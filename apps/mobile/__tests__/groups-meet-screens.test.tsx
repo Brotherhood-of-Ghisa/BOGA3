@@ -251,7 +251,7 @@ it('removes confirmed and unsaved challenges through their respective server and
     const savedId = persisted.challenges[0].challenge_id;
     const savedRow = await screen.findByTestId(`meet-challenge-${savedId}`);
     expect(screen.queryByTestId(`meet-staged-${savedId}`)).toBeNull();
-    const draftRow = screen.getAllByTestId(/^meet-staged-/)[0]; fireEvent.press(within(draftRow).getByText('Remove challenge'));
+    const draftRow = screen.getAllByTestId(/^meet-staged-/)[0]; fireEvent.press(within(draftRow).getByLabelText(/^Remove challenge/));
     expect(api.removeMeetChallenge).not.toHaveBeenCalled();
     fireEvent.press(within(savedRow).getByLabelText(/^Remove challenge/));
     await act(async () => { alert.mock.calls.at(-1)![2]!.find(b => b.text === 'Remove')!.onPress!(); });
@@ -276,7 +276,7 @@ it('repaints page headings and empty-state copy with page inks on Ink + paper', 
 it('keeps the schedule time zone readable on the contrasting page ground', async () => {
   renderWithTheme(<MeetScheduleRoute />); await screen.findByTestId('meet-form-title');
   const appearance: AppearanceChoice = { theme: 'ink-paper', mode: 'light', custom: null };
-  try { await switchTheme(appearance); expect(screen.getByText('Europe/London')).toHaveStyle({ color: rolesFor(appearance).pageInkMuted }); }
+  try { await switchTheme(appearance); expect(screen.getByTestId('meet-form-zone')).toHaveTextContent('Group time · Europe/London'); expect(screen.getByTestId('meet-form-zone')).toHaveStyle({ color: rolesFor(appearance).pageInkMuted }); }
   finally { await switchTheme(DEFAULT_APPEARANCE); }
 });
 describe('meet page layout', () => {
@@ -313,5 +313,42 @@ describe('meet page layout', () => {
     expect(within(row).getByText('Squat')).toBeTruthy(); expect(within(row).getByText('Best 1RM')).toBeTruthy();
     expect(within(row).getByLabelText('Edit challenge Squat')).toBeTruthy(); expect(within(row).getByLabelText('Remove challenge Squat')).toBeTruthy();
     expect(screen.getByLabelText('Add challenge')).toBeTruthy();
+  });
+});
+describe('meet form layout', () => {
+  const start = 1800000000000; // Fri 15 Jan 2027 08:00 in Europe/London
+  it('takes one date with start and end on a row, rolling an earlier end to the next day', async () => {
+    renderWithTheme(<MeetScheduleRoute />); await screen.findByTestId('meet-form-end');
+    expect(screen.queryByTestId('meet-form-endDate')).toBeNull(); expect(screen.queryByTestId('meet-form-ends')).toBeNull();
+    fireEvent.changeText(screen.getByTestId('meet-form-end'), '06:00');
+    expect(screen.getByTestId('meet-form-ends')).toHaveTextContent(/^Ends Sat .*16.* · 06:00 \(next day\)$/);
+    fireEvent.press(screen.getByTestId('meet-form-submit'));
+    await waitFor(() => expect(api.updateMeet).toHaveBeenCalledWith('g1', 'm1', 1, expect.objectContaining({ starts_at_ms: start, ends_at_ms: start + 22 * 3600_000 })));
+  });
+  it('schedules a new meet with no end line and saves start + 3 hours', async () => {
+    mockParams = { groupId: 'g1' }; api.createMeet.mockResolvedValue({ meet: meetFixture() });
+    renderWithTheme(<MeetScheduleRoute />); fireEvent.changeText(await screen.findByTestId('meet-form-venue'), 'My gym');
+    expect(screen.queryByTestId('meet-form-ends')).toBeNull();
+    fireEvent.press(screen.getByTestId('meet-form-submit'));
+    await waitFor(() => expect(api.createMeet).toHaveBeenCalled());
+    const fields = api.createMeet.mock.calls[0][2]; expect(fields.ends_at_ms - fields.starts_at_ms).toBe(3 * 3600_000); expect(fields.starts_at_ms % 60_000).toBe(0);
+  });
+  it('keeps an older meet longer than a day as stored, read-only, until the end time changes', async () => {
+    const detail = meetDetailFixture(); detail.meet = meetFixture({ ends_at_ms: start + 30 * 3600_000, cutoff_at_ms: start + 54 * 3600_000 }); api.getMeet.mockResolvedValue(detail);
+    renderWithTheme(<MeetScheduleRoute />);
+    expect(await screen.findByTestId('meet-form-ends')).toHaveTextContent(/^Ends Sat .*16.* · 14:00$/);
+    fireEvent.changeText(screen.getByTestId('meet-form-title'), 'Renamed'); fireEvent.press(screen.getByTestId('meet-form-submit'));
+    await waitFor(() => expect(api.updateMeet).toHaveBeenCalledWith('g1', 'm1', 1, expect.objectContaining({ title: 'Renamed', ends_at_ms: start + 30 * 3600_000 })));
+  });
+  it('lists saved challenges once, in one card closed by an Add challenge row, and offers Maps once the address resolves', async () => {
+    jest.mocked(Location.geocodeAsync).mockResolvedValueOnce([{ latitude: 51, longitude: 0 } as Location.LocationGeocodedLocation]);
+    jest.mocked(Location.reverseGeocodeAsync).mockResolvedValueOnce([]);
+    renderWithTheme(<MeetScheduleRoute />);
+    const card = await screen.findByTestId('meet-challenges'); expect(screen.getAllByTestId('meet-challenges')).toHaveLength(1);
+    expect(within(card).getByText('Challenges · 1')).toBeTruthy(); expect(within(card).getByTestId('meet-challenge-c1')).toBeTruthy();
+    expect(within(card).getByText('Add challenge')).toBeTruthy(); expect(within(card).queryByText(/^Added by/)).toBeNull();
+    expect(screen.queryByLabelText('Open in Maps')).toBeNull();
+    fireEvent(screen.getByTestId('meet-form-address'), 'blur');
+    expect(await screen.findByLabelText('Open in Maps')).toBeTruthy();
   });
 });

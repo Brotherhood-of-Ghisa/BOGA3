@@ -1,17 +1,17 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
-import { Text, View } from 'react-native';
-import { ActionButton, Card, FormField, FormSection, ScreenScroll, uiSpace, useUiText, useUiTextTone } from '@/components/ui';
+import { useState, type ReactNode } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { ActionButton, FormField, FormSection, Icon, IconButton, ScreenScroll, uiSpace, useUiText, useUiTextTone, type FormFieldProps, type IconName } from '@/components/ui';
 import { GroupsSignInRequired } from '@/components/groups/sign-in-required';
 import { GroupLostAccessState, GroupMissingDataState, GroupStateView, pickInlineError } from '@/components/groups/group-state-view';
 import { GroupWriteNotice } from '@/components/groups/write-notice';
-import { MeetChallengeEditor, MeetChallenges } from '@/components/groups/meet-challenges';
+import { MeetChallengeEditor, MeetChallenges, MeetStagedChallenges, type MeetChallengeFormMode } from '@/components/groups/meet-challenges';
 import { useAuth } from '@/src/auth';
 import { canManageGroup } from '@/src/groups';
 import { isMeetNotFound } from '@/src/groups/api';
 import { openMeetMaps } from '@/src/groups/meet-location';
-import { MEET_METRICS, meetHref } from '@/src/groups/meet-presentation';
-import type { MeetDraft } from '@/src/groups/meet-draft';
+import { meetHref } from '@/src/groups/meet-presentation';
+import { meetDraftEndLine, type MeetDraftKey } from '@/src/groups/meet-draft';
 import { useMeetEditor } from '@/src/groups/use-meet-editor';
 
 export default function MeetScheduleRoute() {
@@ -34,36 +34,97 @@ function MeetEditor({ groupId, meetId, userId }: { groupId: string; meetId: stri
   else body = <MeetEditorFields model={model} userId={userId} groupId={groupId} onSave={() => void complete()} onCheck={() => void complete(true)} />;
   return <ScreenScroll keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets testID="meet-form-screen"><Stack.Screen options={{ title: meetId ? 'Edit meet' : 'Schedule meet' }} />{body}</ScreenScroll>;
 }
-const FIELDS: { key: keyof MeetDraft; label: string; limit?: number }[] = [
-  { key: 'title', label: 'Title', limit: 80 }, { key: 'date', label: 'Date' }, { key: 'start', label: 'Start (HH:MM)' },
-  { key: 'endDate', label: 'End date' }, { key: 'end', label: 'End (HH:MM)' },
-  { key: 'venue', label: 'Venue name', limit: 80 }, { key: 'address', label: 'Address', limit: 200 }, { key: 'note', label: 'Entry note', limit: 1000 },
-];
+/**
+ * The meet form, grouped as the meet page draws it: When (one date, start and
+ * end in the group zone, named once; an end at or before the start ends the
+ * next day [[meets.single-day]]), Where (venue, address and a Maps square once
+ * it resolves), Message, then Challenges.
+ */
 function MeetEditorFields({ model, userId, groupId, onSave, onCheck }: { model: ReturnType<typeof useMeetEditor>; userId: string; groupId: string; onSave: () => void; onCheck: () => void }) {
-  const text = useUiText(); const tone = useUiTextTone(); const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(false);
   const busy = model.pending || model.checking || model.blocked;
-  const editable = !model.meet || model.permissions?.fields;
-  const draft = model.draft!;
+  const editable = !!(!model.meet || model.permissions?.fields) && !busy;
+  const field = (key: MeetDraftKey, label: string, extra: Partial<FormFieldProps> = {}) => <FormField key={key} label={label} accessibilityLabel={label}
+    face="text" value={model.draft![key]} editable={editable} autoCorrect={false} onChangeText={value => model.change(key, value)} testID={`meet-form-${key}`} containerStyle={key === 'title' ? undefined : styles.grow} {...extra} />;
+  const form: MeetChallengeFormMode = { staged: model.staged, disabled: busy,
+    onRemoveStaged: id => model.setStaged(previous => previous.filter(row => row.challengeId !== id)),
+    onAddStaged: !model.meet || model.staged.length ? () => setAdding(true) : undefined };
   return <>
-    <Text allowFontScaling={false} style={[text.meta, tone.pageMuted]}>{model.zone}</Text>
-    <View style={{ gap: uiSpace.md }}>{FIELDS.map(field => <FormField key={field.key} label={field.key === 'date' || field.key === 'endDate' ? `${field.label} (${model.dateFormat})` : field.label} accessibilityLabel={field.key === 'date' || field.key === 'endDate' ? `${field.label} (${model.dateFormat})` : field.label}
-      face={['date', 'start', 'endDate', 'end'].includes(field.key) ? 'figure' : 'text'} value={String(draft[field.key] ?? '')}
-      maxLength={field.limit} editable={!!editable && !busy} multiline={field.key === 'note'} autoCorrect={false}
-      onChangeText={value => model.change(field.key, value)} onBlur={field.key === 'address' ? () => void model.checkAddress() : undefined} testID={`meet-form-${field.key}`} />)}</View>
-    {model.checkingAddress ? <Text allowFontScaling={false} style={[text.meta, tone.pageMuted]}>Checking address…</Text> : null}
-    {model.preview ? <Card><Text allowFontScaling={false} style={text.body}>{model.preview.address}</Text>
-      <ActionButton label="Open in Maps" variant="text" onPress={() => { void openMeetMaps(model.preview!).catch(() => undefined); }} />
-    </Card> : null}
-    {model.message ? <GroupWriteNotice testID="meet-write-notice" tone="error" message={model.message} /> : null}
-    {model.blocked ? <ActionButton label={model.checking ? 'Checking…' : 'Check status'} disabled={model.checking || model.offline} variant="outline" onPress={onCheck} /> : null}
-    {editable ? <ActionButton variant="primary" label={model.pending ? 'Saving…' : model.meet ? 'Save changes' : 'Schedule meet'} disabled={busy || model.checkingAddress} onPress={onSave} testID="meet-form-submit" /> : null}
-    {!model.meet || model.staged.length ? <FormSection title="Challenges">
-      {model.staged.map(c => <View key={c.challengeId} testID={`meet-staged-${c.challengeId}`}><Text allowFontScaling={false} style={text.body}>{`${c.exerciseName} · ${MEET_METRICS[c.metric]}`}</Text>
-        <ActionButton label="Remove challenge" variant="text" disabled={busy} onPress={() => model.setStaged(previous => previous.filter(row => row.challengeId !== c.challengeId))} /></View>)}
-      <ActionButton label="Add challenge" variant="text" disabled={busy || !model.exercises.data} onPress={() => setAdding(true)} />
-    </FormSection> : null}
+    {field('title', 'Title', { maxLength: 80, placeholder: 'Meet name' })}
+    <MeetWhen model={model} field={field} />
+    <MeetWhere model={model} field={field} />
+    <FormSection title="Message">
+      <View style={styles.block}><IconRow icon="notes">{field('note', 'Entry note', { maxLength: 1000, multiline: true })}</IconRow></View>
+    </FormSection>
+    {model.definition.data ? <MeetChallenges data={model.definition.data} userId={userId} onChanged={model.definition.refresh} form={form} />
+      : <MeetStagedChallenges form={form} addDisabled={!model.exercises.data} />}
+    <MeetEditorActions model={model} busy={busy} onSave={onSave} onCheck={onCheck} />
     {adding ? <MeetChallengeEditor groupId={groupId} meetId={null} userId={userId} challenge={null} onDismiss={() => setAdding(false)} onChanged={async () => undefined}
       onStage={challenge => model.setStaged(previous => [...previous, challenge])} /> : null}
-    {model.definition.data ? <MeetChallenges data={model.definition.data} userId={userId} onChanged={model.definition.refresh} /> : null}
   </>;
 }
+
+type FieldFor = (key: MeetDraftKey, label: string, extra?: Partial<FormFieldProps>) => ReactNode;
+
+/** Where: venue and address, a Maps square once the address resolves, and what it resolved to. */
+function MeetWhere({ model, field }: { model: ReturnType<typeof useMeetEditor>; field: FieldFor }) {
+  const text = useUiText(); const tone = useUiTextTone();
+  return <>
+    <FormSection title="Where">
+      <View style={styles.block}>
+        <IconRow icon="location">{field('venue', 'Venue', { maxLength: 80 })}</IconRow>
+        <IconRow>
+          {field('address', 'Address', { maxLength: 200, onBlur: () => void model.checkAddress()})}
+          {model.preview ? <IconButton framed name="arrow-up-right" tone="muted" accessibilityLabel="Open in Maps" testID="meet-form-open-maps" onPress={() => { void openMeetMaps(model.preview!).catch(() => undefined); }} /> : null}
+        </IconRow>
+        {model.checkingAddress ? <Text allowFontScaling={false} style={[text.meta, tone.muted, styles.indent]}>Checking address…</Text> : null}
+        {model.preview ? <Text allowFontScaling={false} style={[text.meta, tone.muted, styles.indent]} testID="meet-form-address-found">{model.preview.address}</Text> : null}
+      </View>
+    </FormSection>
+  </>;
+}
+
+/** The form's write state and its one primary action. */
+function MeetEditorActions({ model, busy, onSave, onCheck }: { model: ReturnType<typeof useMeetEditor>; busy: boolean; onSave: () => void; onCheck: () => void }) {
+  return <>
+    {model.message ? <GroupWriteNotice testID="meet-write-notice" tone="error" message={model.message} /> : null}
+    {model.blocked ? <ActionButton label={model.checking ? 'Checking…' : 'Check status'} disabled={model.checking || model.offline} variant="outline" onPress={onCheck} /> : null}
+    {!model.meet || model.permissions?.fields ? <ActionButton variant="primary" label={model.pending ? 'Saving…' : model.meet ? 'Save changes' : 'Schedule meet'} disabled={busy || model.checkingAddress} onPress={onSave} testID="meet-form-submit" /> : null}
+  </>;
+}
+
+/** When: the group zone named once, one date, start and end on a row, and the end's day spelled out when it rolls over. */
+function MeetWhen({ model, field }: { model: ReturnType<typeof useMeetEditor>; field: FieldFor }) {
+  const text = useUiText(); const tone = useUiTextTone();
+  const draft = model.draft!;
+  const ends = meetDraftEndLine(draft, model.zone!, model.dateFormat);
+  const zone = <View style={styles.accessory}><Text allowFontScaling={false} style={[text.meta, tone.pageMuted]} testID="meet-form-zone">{`Group time · ${model.zone}`}</Text></View>;
+  return <FormSection title="When" titleAccessory={zone}>
+    <View style={styles.block}>
+      <IconRow icon="calendar-grid">{field('date', `Date (${model.dateFormat})`, { face: 'figure' })}</IconRow>
+      <IconRow>
+        {field('start', 'Start (HH:MM)', { face: 'figure'})}
+        <Text allowFontScaling={false} style={[text.figure, tone.faint]}>–</Text>
+        {field('end', 'End (HH:MM)', { face: 'figure'})}
+      </IconRow>
+      {ends ? <Text allowFontScaling={false} style={[text.meta, tone.muted, styles.indent]} testID="meet-form-ends">{ends}</Text> : null}
+    </View>
+  </FormSection>;
+}
+
+/** A row of fields under a leading icon; a row without one keeps the icon's column so fields align. */
+function IconRow({ icon, children }: { icon?: IconName; children: ReactNode }) {
+  return <View style={styles.row}>
+    <View style={styles.icon}>{icon ? <Icon name={icon} colorRole="inkMuted" size="sm" /> : null}</View>
+    <View style={[styles.row, styles.grow]}>{children}</View>
+  </View>;
+}
+
+const styles = StyleSheet.create({
+  block: { padding: uiSpace.md, gap: uiSpace.sm },
+  row: { flexDirection: 'row', alignItems: 'center', gap: uiSpace.sm },
+  grow: { flex: 1 },
+  icon: { width: uiSpace.lg, alignItems: 'center' },
+  indent: { marginLeft: uiSpace.lg + uiSpace.sm },
+  accessory: { marginLeft: 'auto' },
+});

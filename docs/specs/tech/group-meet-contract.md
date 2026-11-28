@@ -29,6 +29,7 @@ and the server never applies.
   of the last successful write returns the meet, a superseded one conflicts.
 - **Window.** The end defaults to start + 3 h, must be after the start and in
   the future, and lies within 7 days of it; a start is at most 400 days ahead.
+  The app's form writes at most a day ([[meets.single-day]]).
 - **States** derive from the clock: Scheduled before `starts_at`, Live to
   `ends_at`, Finalizing to the [[meets.results]] cutoff, then Final; or
   Cancelled. Fields are editable until `ends_at`, except that a started
