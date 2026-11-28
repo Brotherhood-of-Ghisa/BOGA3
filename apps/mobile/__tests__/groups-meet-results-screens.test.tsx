@@ -48,7 +48,7 @@ describe('meet page results', () => {
     expect(within(screen.getByTestId('meet-standings-c1-rest')).getByText('Dana (former)')).toBeTruthy();
     expect(screen.getByText('Added by Alex')).toBeTruthy();
   });
-  it.each([['live', /^Live$/], ['so_far', /^Standings so far · final at/], ['final', /^Final$/], ['refreshed', /^Results refreshed/]] as const)('captions the %s state from the server', async (state, caption) => {
+  it.each([['live', /^Live · You're going$/], ['so_far', /^Standings so far · final at/], ['final', /^Final · You're going$/], ['refreshed', /^Results refreshed/]] as const)('captions the %s state from the server', async (state, caption) => {
     api.getMeetResults.mockResolvedValue(meetResultsFixture({ state, refreshed_at_ms: state === 'refreshed' ? Date.now() : null }));
     renderWithTheme(<MeetRoute />); await screen.findByTestId('meet-standings-c1');
     expect(screen.getByTestId('meet-caption').props.children).toMatch(caption);
@@ -63,9 +63,10 @@ describe('meet page results', () => {
     renderWithTheme(<MeetRoute />); await screen.findByTestId('meet-sessions-empty'); expect(screen.getByTestId('meet-records-empty')).toBeTruthy();
     expect(screen.getByTestId('meet-standings-c1-empty')).toHaveTextContent('No qualifying sets yet');
   });
-  it.each([['scheduled', 'Standings appear once the meet starts'], ['cancelled', 'This meet was cancelled']] as const)('explains empty %s standings', async (state, copy) => {
+  it.each([['scheduled', 'Appear once the meet starts'], ['cancelled', 'This meet was cancelled']] as const)('explains empty %s standings', async (state, copy) => {
     api.getMeetResults.mockResolvedValue({ ...meetResultsFixture({ state }), challenges: [{ ...meetResultsFixture().challenges[0], standings: [] }] });
     renderWithTheme(<MeetRoute />); expect(await screen.findByText(copy)).toBeTruthy();
+    expect(screen.getByTestId('meet-standings-c1-box')).toHaveTextContent(/^Standings/);
     if (state === 'cancelled') { expect(screen.queryByTestId('meet-sessions')).toBeNull(); expect(screen.queryByTestId('meet-records')).toBeNull(); }
     else { expect(screen.getByTestId('meet-sessions')).toBeTruthy(); expect(screen.getByTestId('meet-records')).toBeTruthy(); }
   });

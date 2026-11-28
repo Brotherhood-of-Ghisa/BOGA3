@@ -92,9 +92,9 @@ Decided 2026-10-27.
 
 1. **Two kinds of page.** Tabs have no back; Groups takes the header style
    below for its group switch, the others an in-content `PageHeader`. Every other page has one native stack header on the
-   `paper` ground (no white band, no shadow): a minimal back chevron, an
-   Archivo 700 title, and an optional `headerRight` action (⋮, `+`). No page
-   draws a second back of its own; back returns to where you came from.
+   `paper` ground (no white band, no shadow): a back chevron, an
+   Archivo 700 title (a meet's: a `PageHeader`, header untitled), and an optional `headerRight` action (⋮, `+`). No page
+   draws a second back; back returns to where you came from.
 2. **Motion says where you went.** Tab presses never animate. A page slides
    in from the right, Back reverses it, a modal rises, and the summary after
    Finish fades.

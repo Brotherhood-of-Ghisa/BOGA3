@@ -1,7 +1,7 @@
 /* eslint-disable import/first */
 import * as mockReact from 'react';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
-import { Alert } from 'react-native';
+import { Alert, Modal } from 'react-native';
 import { createInMemoryDatabase, type InMemoryDatabaseFixture } from './helpers/in-memory-db';
 import { competitionGroupDetail, competitionExercise } from './helpers/competition-fixtures';
 import { meetDetailFixture, meetFixture, meetStreamFixture } from './helpers/meet-fixtures';
@@ -15,7 +15,7 @@ jest.mock('@/src/auth', () => ({ useAuth: () => ({ isConfigured: true, user: { i
 jest.mock('@react-native-community/netinfo', () => ({ __esModule: true, default: { addEventListener: (listener: (v: { isConnected: boolean; isInternetReachable: boolean }) => void) => {
   mockListeners.add(listener); listener({ isConnected: mockOnline, isInternetReachable: mockOnline }); return () => mockListeners.delete(listener);
 } } }));
-jest.mock('expo-router', () => ({ useRouter: () => mockRouter, useLocalSearchParams: () => mockParams, Stack: { Screen: () => null }, useFocusEffect: (callback: () => void | (() => void)) => mockReact.useEffect(callback, [callback]) }));
+jest.mock('expo-router', () => ({ useRouter: () => mockRouter, useLocalSearchParams: () => mockParams, Stack: { Screen: ({ options }: { options?: { headerRight?: () => unknown } }) => options?.headerRight?.() ?? null }, useFocusEffect: (callback: () => void | (() => void)) => mockReact.useEffect(callback, [callback]) }));
 jest.mock('expo-location', () => ({ geocodeAsync: jest.fn(), reverseGeocodeAsync: jest.fn(), getForegroundPermissionsAsync: jest.fn() }));
 jest.mock('@/src/groups/api', () => ({ ...jest.requireActual('@/src/groups/api'), getGroup: jest.fn(), listMeets: jest.fn(), getMeet: jest.fn(), getCoWCalendar: jest.fn(),
   listCompetitionExercises: jest.fn(), createMeet: jest.fn(), updateMeet: jest.fn(), cancelMeet: jest.fn(), setMeetJoined: jest.fn(), saveMeetChallenge: jest.fn(), removeMeetChallenge: jest.fn() }));
@@ -68,7 +68,7 @@ it.each(['owner', 'member'] as const)('lays the Meets page out in three sections
     fireEvent.press(screen.getByTestId('meets-schedule')); expect(mockRouter.push).toHaveBeenCalledWith('/group/g1/meets/schedule');
   }
 });
-it('reads each meet card title first, then date and zone, then venue, naming only live, settling and cancelled states', async () => {
+it('reads each meet card title first, then its device-time window, then venue, naming only live, settling and cancelled states', async () => {
   const now = Date.now(); const hour = 3_600_000;
   const live = meetFixture({ meet_id: 'live', state: 'live', title: 'Squat Off', starts_at_ms: now - hour, ends_at_ms: now + hour, cutoff_at_ms: now + 25 * hour });
   const soon = meetFixture({ meet_id: 'soon', title: 'Overhead Open', starts_at_ms: now + 48 * hour, ends_at_ms: now + 51 * hour, cutoff_at_ms: now + 75 * hour });
@@ -78,7 +78,7 @@ it('reads each meet card title first, then date and zone, then venue, naming onl
   api.listMeets.mockResolvedValue({ upcoming: [live, soon], past: [settling, final, cancelled], next_cursor: null });
   renderWithTheme(<MeetsRoute />); const liveCard = await screen.findByTestId('meet-summary-live');
   const lines = (id: string) => within(screen.getByTestId(`meet-summary-${id}`)).getAllByText(/./).map(node => node.props.children);
-  expect(lines('soon').slice(0, 3)).toEqual(['Overhead Open', expect.stringMatching(/· \d\d:\d\d · Europe\/London$/), 'The gym']);
+  expect(lines('soon').slice(0, 3)).toEqual(['Overhead Open', expect.stringMatching(/^\w{3} .+ · \d\d:\d\d – /), 'The gym']);
   expect(within(liveCard).getByTestId('meet-summary-live-live-mark')).toBeTruthy();
   expect(within(liveCard).getByTestId('meet-summary-live-live')).toHaveTextContent(/^Live · ends \d\d:\d\d$/);
   expect(liveCard.props.accessibilityLabel).toMatch(/, Live · ends \d\d:\d\d$/);
@@ -145,14 +145,19 @@ it('lists every roster row as going: joined, link-only and former members', asyn
   expect(screen.getByTestId('meet-going-u3')).toHaveTextContent('Kim · Former member');
   expect(screen.queryByText('No one yet')).toBeNull();
 });
+// Leave sits in the ⋮ sheet; its confirmation waits for the sheet to finish dismissing.
+const pressLeave = async () => {
+  fireEvent.press(await screen.findByTestId('meet-options')); fireEvent.press(await screen.findByTestId('meet-leave'));
+  act(() => screen.UNSAFE_getAllByType(Modal).find(modal => modal.props.testID === 'meet-options-sheet-modal')!.props.onDismiss());
+};
 it('confirms Leave and refuses its online RPC when offline', async () => {
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
   try {
-    renderWithTheme(<MeetRoute />); fireEvent.press(await screen.findByText('Leave meet'));
+    renderWithTheme(<MeetRoute />); await pressLeave();
     expect(api.setMeetJoined).not.toHaveBeenCalled();
     const confirm = () => alert.mock.calls.at(-1)![2]!.find(button => button.text === 'Leave meet')!.onPress!();
     await act(async () => confirm()); expect(api.setMeetJoined).toHaveBeenCalledWith('g1', 'm1', false);
-    online(false); fireEvent.press(screen.getByText('Leave meet')); await act(async () => confirm());
+    online(false); await pressLeave(); await act(async () => confirm());
     await screen.findByText(/Connect to the internet/); expect(api.setMeetJoined).toHaveBeenCalledTimes(1);
   } finally { alert.mockRestore(); }
 });
@@ -168,7 +173,7 @@ describe('Leave also detaches this member\'s sessions', () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     try {
       jest.spyOn(Date, 'now').mockReturnValue(1799999000000);
-      renderWithTheme(<MeetRoute />); fireEvent.press(await screen.findByText('Leave meet'));
+      renderWithTheme(<MeetRoute />); await pressLeave();
       expect(alert.mock.calls.at(-1)![1]).toBe('Your sessions will be removed from this meet.');
       expect(liveIds()).toHaveLength(3);
       await act(async () => alert.mock.calls.at(-1)![2]!.find(button => button.text === 'Leave meet')!.onPress!());
@@ -248,7 +253,7 @@ it('removes confirmed and unsaved challenges through their respective server and
     expect(screen.queryByTestId(`meet-staged-${savedId}`)).toBeNull();
     const draftRow = screen.getAllByTestId(/^meet-staged-/)[0]; fireEvent.press(within(draftRow).getByText('Remove challenge'));
     expect(api.removeMeetChallenge).not.toHaveBeenCalled();
-    fireEvent.press(within(savedRow).getByText('Remove challenge'));
+    fireEvent.press(within(savedRow).getByLabelText(/^Remove challenge/));
     await act(async () => { alert.mock.calls.at(-1)![2]!.find(b => b.text === 'Remove')!.onPress!(); });
     await waitFor(() => expect(screen.queryByTestId(`meet-challenge-${savedId}`)).toBeNull());
     fireEvent.press(screen.getByTestId('meet-form-submit')); await waitFor(() => expect(mockRouter.replace).toHaveBeenCalled());
@@ -273,4 +278,40 @@ it('keeps the schedule time zone readable on the contrasting page ground', async
   const appearance: AppearanceChoice = { theme: 'ink-paper', mode: 'light', custom: null };
   try { await switchTheme(appearance); expect(screen.getByText('Europe/London')).toHaveStyle({ color: rolesFor(appearance).pageInkMuted }); }
   finally { await switchTheme(DEFAULT_APPEARANCE); }
+});
+describe('meet page layout', () => {
+  it('shows the title once, the window in device time with no zone, and Maps as a square', async () => {
+    renderWithTheme(<MeetRoute />);
+    expect(await screen.findByTestId('meet-when')).toHaveTextContent(/08:00 – 11:00$/);
+    expect(screen.getAllByText('Saturday lifts')).toHaveLength(1);
+    expect(screen.queryByText(/Europe\/London/)).toBeNull();
+    expect(screen.getByTestId('meet-entry-note')).toHaveTextContent('Use the side door');
+    expect(screen.getByLabelText('Open in Maps')).toBeTruthy();
+  });
+  it('says a joined member is going and moves Leave behind ⋮; Join stays on the page until joined', async () => {
+    renderWithTheme(<MeetRoute />);
+    expect(await screen.findByTestId('meet-caption')).toHaveTextContent("Scheduled · You're going");
+    expect(screen.queryByTestId('meet-join-leave')).toBeNull();
+    fireEvent.press(screen.getByTestId('meet-options')); expect(await screen.findByTestId('meet-leave')).toBeTruthy();
+    screen.unmount();
+    const detail = meetDetailFixture(); detail.viewer = { role: 'member', joined: false }; api.getMeet.mockResolvedValue(detail);
+    renderWithTheme(<MeetRoute />);
+    expect(await screen.findByTestId('meet-join-leave')).toHaveTextContent('Join meet');
+    expect(screen.getByTestId('meet-caption')).toHaveTextContent(/^Scheduled$/);
+    expect(screen.queryByTestId('meet-options')).toBeNull();
+  });
+  it('shows ⋮ with only Leave to a joined plain member', async () => {
+    const detail = meetDetailFixture(); detail.viewer = { role: 'member', joined: true }; api.getMeet.mockResolvedValue(detail);
+    renderWithTheme(<MeetRoute />); fireEvent.press(await screen.findByTestId('meet-options'));
+    expect(await screen.findByTestId('meet-leave')).toBeTruthy();
+    expect(screen.queryByText('Edit meet')).toBeNull(); expect(screen.queryByText('Cancel meet')).toBeNull();
+  });
+  it('counts Going and Challenges in one header style and frames a challenge’s edit and remove on its title row', async () => {
+    renderWithTheme(<MeetRoute />);
+    expect(await screen.findByText('Going · 1')).toBeTruthy(); expect(screen.getByText('Challenges · 1')).toBeTruthy();
+    const row = screen.getByTestId('meet-challenge-c1');
+    expect(within(row).getByText('Squat')).toBeTruthy(); expect(within(row).getByText('Best 1RM')).toBeTruthy();
+    expect(within(row).getByLabelText('Edit challenge Squat')).toBeTruthy(); expect(within(row).getByLabelText('Remove challenge Squat')).toBeTruthy();
+    expect(screen.getByLabelText('Add challenge')).toBeTruthy();
+  });
 });

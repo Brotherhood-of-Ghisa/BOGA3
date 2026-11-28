@@ -1,7 +1,7 @@
 import type { StagedMeetChallenge } from '@/src/groups/meet-draft';
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { Alert, ScrollView, Text, View } from 'react-native';
-import { ActionButton, ChoiceRow, FormSection, Sheet, uiSpace, useUiText } from '@/components/ui';
+import { ActionButton, ChoiceRow, FormSection, IconButton, makeStyles, Sheet, uiBorder, uiSpace, useUiText, useUiTextTone } from '@/components/ui';
 import { listCompetitionExercises, removeMeetChallenge, saveMeetChallenge } from '@/src/groups/api';
 import { groupCacheKeys } from '@/src/groups/cache';
 import { createCoWId } from '@/src/groups/cow-draft';
@@ -15,12 +15,17 @@ import { MeetStandings } from './meet-standings';
 import { GroupWriteNotice } from './write-notice';
 import { GroupMissingDataState, pickInlineError } from './group-state-view';
 
-/** Online-only challenge editor; author/admin actions and per-challenge versions. */
-export function MeetChallenges({ data, userId, onChanged, results = null }: { data: MeetDetailWire; userId: string; onChanged: () => Promise<void>; results?: MeetResultsWire | null }) {
+/**
+ * The meet's challenges in one card, a hairline between them: the exercise as a
+ * title, its metric under it, framed edit / remove squares on the title row,
+ * then the standings box once the page has `results` (the page says why when it has none).
+ * Online-only; author/admin actions and per-challenge versions.
+ */
+export function MeetChallenges({ data, userId, onChanged, results }: { data: MeetDetailWire; userId: string; onChanged: () => Promise<void>; results?: MeetResultsWire | null }) {
   const catalogueRead = useCallback(() => listCompetitionExercises(data.meet.group_id), [data.meet.group_id]);
   const catalogue = useGroupResource({ userId, cacheKey: groupCacheKeys.groupExercises(data.meet.group_id), fetcher: catalogueRead, evictGroupIdOnNotFound: data.meet.group_id });
   const [editing, setEditing] = useState<MeetChallengeWire | 'new' | null>(null);
-  const text = useUiText(); const now = useMeetClock();
+  const text = useUiText(); const tone = useUiTextTone(); const now = useMeetClock(); const styles = useStyles();
   const permissions = meetPermissions(data.meet, data.viewer.role, now);
   const remove = useGroupAction((challenge: MeetChallengeWire) => removeMeetChallenge(data.meet.group_id, data.meet.meet_id, challenge.challenge_id, challenge.version));
   const [message, setMessage] = useState<string | null>(null);
@@ -29,21 +34,23 @@ export function MeetChallenges({ data, userId, onChanged, results = null }: { da
     setMessage(result.ok ? null : meetWriteMessage(result.error.code, remove.offline));
     await onChanged();
   };
+  const add = permissions.challenges ? <View style={styles.accessory}><IconButton framed name="plus" accessibilityLabel="Add challenge" testID="meet-add-challenge" disabled={!catalogue.data} onPress={() => setEditing('new')} /></View> : null;
   return <>
-    <FormSection title="Challenges">
-      {data.challenges.map(challenge => <View key={challenge.challenge_id} testID={`meet-challenge-${challenge.challenge_id}`} style={{ padding: uiSpace.md, gap: uiSpace.sm }}>
-        <Text allowFontScaling={false} style={text.bodyStrong}>{challenge.exercise_name}</Text>
-        <Text allowFontScaling={false} style={text.body}>{MEET_METRICS[challenge.metric]}</Text>
-        <Text allowFontScaling={false} style={text.meta}>{`Added by ${challenge.author?.username ?? 'Former member'}`}</Text>
+    <FormSection title={`Challenges · ${data.challenges.length}`} titleAccessory={add} testID="meet-challenges">
+      {data.challenges.map((challenge, index) => <View key={challenge.challenge_id} testID={`meet-challenge-${challenge.challenge_id}`} style={[styles.challenge, index > 0 ? styles.divider : null]}>
+        <MeetChallengeHeading name={challenge.exercise_name} metric={challenge.metric}>
+          {permissions.challenges && canEditMeetChallenge(challenge, data.viewer.role, userId) ? <>
+            <IconButton framed name="pencil" tone="muted" accessibilityLabel={`Edit challenge ${challenge.exercise_name}`} testID={`meet-challenge-edit-${challenge.challenge_id}`}
+              disabled={remove.pending || !catalogue.data} onPress={() => setEditing(challenge)} />
+            <IconButton framed name="trash" tone="danger" accessibilityLabel={`Remove challenge ${challenge.exercise_name}`} testID={`meet-challenge-remove-${challenge.challenge_id}`}
+              disabled={remove.pending || !catalogue.data} onPress={() => Alert.alert('Remove challenge?', challenge.exercise_name,
+                [{ text: 'Keep challenge', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: () => void removeChallenge(challenge) }])} />
+          </> : null}
+        </MeetChallengeHeading>
         {results ? <MeetStandings results={results} challenge={challenge} userId={userId} /> : null}
-        {permissions.challenges && canEditMeetChallenge(challenge, data.viewer.role, userId) ? <>
-          <ActionButton label="Edit challenge" variant="text" disabled={remove.pending || !catalogue.data} onPress={() => setEditing(challenge)} />
-          <ActionButton label="Remove challenge" variant="text" tone="danger" disabled={remove.pending || !catalogue.data} onPress={() => Alert.alert('Remove challenge?', challenge.exercise_name,
-            [{ text: 'Keep challenge', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: () => void removeChallenge(challenge) }])} />
-        </> : null}
+        <Text allowFontScaling={false} style={[text.meta, tone.faint]}>{`Added by ${challenge.author?.username ?? 'Former member'}`}</Text>
       </View>)}
-      {!data.challenges.length ? <Text allowFontScaling={false} style={text.body}>No challenges</Text> : null}
-      {permissions.challenges ? <ActionButton label="Add challenge" variant="text" testID="meet-add-challenge" disabled={!catalogue.data} onPress={() => setEditing('new')} /> : null}
+      {!data.challenges.length ? <Text allowFontScaling={false} style={[text.body, styles.challenge]}>No challenges</Text> : null}
     </FormSection>
     {message ? <GroupWriteNotice testID="meet-write-notice" message={message} tone="error" /> : null}
     {editing ? <MeetChallengeEditor key={editing === 'new' ? 'new' : editing.challenge_id} userId={userId}
@@ -51,6 +58,25 @@ export function MeetChallenges({ data, userId, onChanged, results = null }: { da
   </>;
 }
 
+/** A challenge's title row: the exercise, its metric under it, and the row's square controls on the right. */
+export function MeetChallengeHeading({ name, metric, children }: { name: string; metric: MeetMetric; children?: ReactNode }) {
+  const text = useUiText(); const tone = useUiTextTone(); const styles = useStyles();
+  return <View style={styles.heading}>
+    <View style={styles.name}>
+      <Text allowFontScaling={false} style={text.title}>{name}</Text>
+      <Text allowFontScaling={false} style={[text.label, tone.muted]}>{MEET_METRICS[metric]}</Text>
+    </View>
+    {children}
+  </View>;
+}
+
+const useStyles = makeStyles((roles) => ({
+  challenge: { padding: uiSpace.md, gap: uiSpace.sm },
+  divider: { borderTopWidth: uiBorder.width, borderTopColor: roles.ruleSoft },
+  heading: { flexDirection: 'row', alignItems: 'center', gap: uiSpace.sm },
+  name: { flex: 1, gap: uiSpace.xs },
+  accessory: { marginLeft: 'auto' },
+}));
 
 export function MeetChallengeEditor({ groupId, meetId, userId, challenge, onDismiss, onChanged, onStage }: {
   groupId: string; meetId: string | null; userId: string; challenge: MeetChallengeWire | null; onDismiss: () => void; onChanged: () => Promise<void>;

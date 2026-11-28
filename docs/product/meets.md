@@ -59,6 +59,17 @@ history, already in the stream.
 Code: `group_meet_set_scores` and `group_meet_records_json` in
 `supabase/migrations/20261127223000_group_meet_scoring.sql`.
 
+### meets.local-time · presentation · accepted
+
+A meet's times show in the device's own time zone, with no zone named: the
+window is one line, `Sat 14 Dec · 18:00 – 23:59`, an end on the next day
+naming its weekday (`– Sun 02:00`). Only the schedule form names a zone, the
+group's, in which times are entered.
+
+Why: a member reads when to turn up on their own clock; the group zone only
+matters to whoever types the times.
+Code: `meetWhen` and `meetDate` in `apps/mobile/src/groups/meet-presentation.ts`.
+
 ### meets.challenge-metrics · calculation · accepted
 
 A challenge ranks each member's best single qualifying set. 1RM, Volume and

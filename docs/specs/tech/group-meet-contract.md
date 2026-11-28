@@ -18,8 +18,9 @@ that follow its "Authorization" and "RPC conventions" (load
 tokens): every mutation locks the group row `FOR UPDATE` before its role
 check, reads take `KEY SHARE`. Like every group reader, they refuse a client without
 Hold support in a group with a Hold comparison (`UPDATE_REQUIRED`). Times travel as epoch ms; the app shows them in
-the group's calendar zone, which the meet read carries (null for a group
-without one) and the server never applies.
+the device's zone ([[meets.local-time]]) and takes entry in the group's
+calendar zone, which the meet read carries (null for a group without one)
+and the server never applies.
 
 - **Writes.** Owners and admins create, edit and cancel. Create is idempotent
   on a caller-held UUID: an identical retry returns the stored meet; the same

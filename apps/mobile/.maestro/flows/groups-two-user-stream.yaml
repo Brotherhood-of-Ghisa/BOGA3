@@ -553,8 +553,9 @@ appId: com.dinoderek.mobile
     timeout: 15000
 - assertVisible: "Riverside strength and conditioning room"
 - tapOn: { id: "meet-join-leave" }
+# Joined: the details card says so, and Leave moves behind ⋮.
 - extendedWaitUntil:
-    visible: { id: "meet-join-leave", text: "Leave meet" }
+    visible: { id: "meet-caption", text: ".*You're going" }
     timeout: 15000
 - takeScreenshot: "meet-detail-joined"
 # Add challenge ends the page: no centre request beyond its scroll boundary.
@@ -597,7 +598,7 @@ appId: com.dinoderek.mobile
 - extendedWaitUntil:
     visible: { id: "meet-screen" }
     timeout: 15000
-- assertVisible: { id: "meet-join-leave", text: "Leave meet" }
+- assertVisible: { id: "meet-caption", text: ".*You're going" }
 
 # --- 8b. A stale edit: CONFLICT keeps the typed input; status review rebases ---
 # The header's native options button, by its accessibility label.
@@ -687,7 +688,7 @@ appId: com.dinoderek.mobile
     timeout: 15000
 - tapOn: { id: "meet-summary-.*" }
 - extendedWaitUntil:
-    visible: { id: "meet-caption", text: "Live" }
+    visible: { id: "meet-caption", text: "Live · You.re going" }
     timeout: 15000
 - assertVisible: { id: "meet-going-${output.groupsCounterpartyUserId}", text: "${MAESTRO_GROUPS_COUNTERPARTY_USERNAME}" }
 - scrollUntilVisible:
@@ -704,18 +705,22 @@ appId: com.dinoderek.mobile
     timeout: 15000
 - takeScreenshot: "meet-live-sessions"
 
-# --- 8d. Leave online through the native confirmation --------------------------
+# --- 8d. Leave online from ⋮ through the native confirmation ------------------
 - scrollUntilVisible:
-    element: { id: "meet-join-leave" }
+    element: { id: "meet-caption" }
     direction: UP
     centerElement: true
     timeout: 15000
-- tapOn: { id: "meet-join-leave", text: "Leave meet" }
+- tapOn: "Meet options"
+- extendedWaitUntil:
+    visible: { id: "meet-leave" }
+    timeout: 10000
+- tapOn: { id: "meet-leave" }
 - extendedWaitUntil:
     visible: "Your sessions will be removed from this meet\\."
     timeout: 10000
-# The Alert's destructive button shares the page button's label: take the
-# one below the Alert's message.
+# The Alert's destructive button shares the sheet row's label: take the one
+# below the Alert's message.
 - tapOn:
     text: "Leave meet"
     below: "Your sessions will be removed from this meet\\."
