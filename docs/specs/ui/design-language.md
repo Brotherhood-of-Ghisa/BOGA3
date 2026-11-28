@@ -221,8 +221,8 @@ style object, read their role's fields.
   no hairline, and a `rule` handle. **Tapping outside or dragging the handle down
   dismisses; sheets carry no Cancel button.** A sub-page is the native iOS
   page sheet instead: grabber, title, X (`ux-rules.md` "Sheets").
-- Tap targets ≥44; a compact control draws 28 (`compactControlHeight`) and
-  keeps 44 by hit slop. Card-title step arrows: 44 across, vertically what
+- Tap targets ≥44; a compact control draws 28 (`compactControlHeight`), a
+  framed icon 32 (`squareControl`), each keeping 44 by hit slop. Card-title step arrows: 44 across, vertically what
   the card holds. The iOS status bar and the tab bar are never redrawn in
   content.
 - **Geometry lives in `uiGeometry`, spacing in `uiSpace`** — the one spacing

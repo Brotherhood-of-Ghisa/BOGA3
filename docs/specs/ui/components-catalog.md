@@ -46,7 +46,7 @@ For a new block or derivative, follow the selection and review workflow in
 | A sub-page over the current screen: a browser, editor, preview | `PageSheet` (`page-sheet.tsx`); its `PageSheetHeader` also heads the exercise picker route |
 | The screen's one primary action, or an outline / text button; `size="compact"` for a row-level action; `variant="link"` for a heading's link | `ActionButton` (`action-button.tsx`) |
 | A line of words with figures in it (`2 exercises · 3 sets`) | `FigureText` (`figure-text.tsx`) |
-| An icon-only control | `IconButton` (`icon-button.tsx`); optional `nativeHeader` uses the native button host |
+| An icon-only control | `IconButton` (`icon-button.tsx`); `framed`: a row's square; `nativeHeader`: native host |
 | An on-demand explanation, optionally beside a heading | `Information` (`information.tsx`) — owns the info or menu-entry trigger, prose and standard `Sheet` |
 | A glyph | `Icon` (`icon.tsx`, geometry in `icon-glyphs.ts`) |
 | A filter, breakdown, view or compact history links | `SegmentedControl` (`segmented-control.tsx`) — `fill` / `fit` / `inline`, `density="compact"` and icon segments for two controls sharing a row; navigation mode reuses the frame as links |
@@ -62,7 +62,7 @@ For a new block or derivative, follow the selection and review workflow in
 | Wrapping pills, single- or multi-select | `ChipGroup` (`chip-group.tsx`) |
 | A setting on or off, in a sheet or a form card (`density="list"`, optional `description`) | `SwitchRow` (`switch-row.tsx`) |
 | A static label naming a state (`Archived`, `Deleted`, a role) | `Tag` (`tag.tsx`) |
-| A tab screen's in-content title, or a section heading | `PageHeader` / `SectionHeader` (`page-header.tsx`); every other page takes the native header (`ux-rules.md` "Pages") |
+| A tab's or meet's in-content title, or a section heading | `PageHeader` / `SectionHeader` (`page-header.tsx`); other pages take the native header (`ux-rules.md` "Pages") |
 | Words on the page or a card | `useUiGround`, `OnCard` (`ground.tsx`); `useUiGroundInks`, `selectedPill` (`text-roles.ts`) |
 | Pull to refresh | `PageRefreshControl` (`page-refresh-control.tsx`) |
 | Live theme colours: a stylesheet (its builder also gets the mode), a colour prop, the mode | `makeStyles`, `useUiRoles`, `useUiMode` (`theme-context.tsx`), `useUiText`, `useUiGroundTone` (`text-roles.ts`) |

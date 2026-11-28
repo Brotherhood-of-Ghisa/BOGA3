@@ -75,6 +75,7 @@ describe('design-language tokens', () => {
       radius: { card: 4, sheet: 16, control: 4, pill: 999 },
       tapTarget: 44,
       compactControlHeight: 28,
+      squareControl: 32,
       metricValueWidth: 38,
       sheetHandle: { width: 38, height: 4 },
       fieldHeight: 50,

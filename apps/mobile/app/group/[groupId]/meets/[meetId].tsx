@@ -1,7 +1,7 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert, Text } from 'react-native';
-import { ActionButton, ActionRow, Card, FigureText, IconButton, ScreenScroll, Sheet, useUiText } from '@/components/ui';
+import { Alert, Text, View } from 'react-native';
+import { ActionButton, ActionRow, Card, FigureText, FormSection, Icon, IconButton, makeStyles, PageHeader, ScreenScroll, Sheet, uiBorder, uiSpace, useUiText } from '@/components/ui';
 import { PageRefreshControl } from '@/components/ui/page-refresh-control';
 import { GroupsSignInRequired } from '@/components/groups/sign-in-required';
 import { GroupInlineError, GroupLostAccessState, GroupMissingDataState, GroupStateView, pickInlineError } from '@/components/groups/group-state-view';
@@ -13,7 +13,8 @@ import { usePullToRefresh } from '@/components/groups/use-pull-to-refresh';
 import { useAuth } from '@/src/auth';
 import { cancelMeet, isMeetNotFound, refreshMeetResults, setMeetJoined } from '@/src/groups/api';
 import { openMeetMaps } from '@/src/groups/meet-location';
-import { meetCaption, meetDate, meetPermissions, meetScheduleHref, meetTitle, meetWriteMessage } from '@/src/groups/meet-presentation';
+import { meetCaption, meetPermissions, meetScheduleHref, meetTitle, meetWhen, meetWriteMessage } from '@/src/groups/meet-presentation';
+import type { MeetDetailWire, MeetWire } from '@/src/groups/meet-wire';
 import { meetResultsCaption, meetResultsRefreshMessage } from '@/src/groups/meet-results-view-model';
 import { useGroupAction } from '@/src/groups/use-group-action';
 import { leaveMeetLinks } from '@/src/groups/session-meets';
@@ -29,7 +30,7 @@ export default function MeetRoute() {
 }
 function MeetPage({ groupId, meetId, userId }: { groupId: string; meetId: string; userId: string }) {
   const resource = useMeet(groupId, meetId, userId); const router = useRouter(); const text = useUiText(); const format = useDateFormat();
-  const now = useMeetClock(); const [options, setOptions] = useState(false); const [confirmCancel, setConfirmCancel] = useState(false);
+  const now = useMeetClock(); const [options, setOptions] = useState(false); const [confirmCancel, setConfirmCancel] = useState(false); const [confirmLeaving, setConfirmLeaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [leaveNote, setLeaveNote] = useState<string | null>(null);
   const [detaching, setDetaching] = useState(false);
@@ -74,41 +75,77 @@ function MeetPage({ groupId, meetId, userId }: { groupId: string; meetId: string
   const { meet, roster, viewer } = resource.data; const permissions = meetPermissions(meet, viewer.role, now);
   const results = standings.results;
   const caption = (numeric: boolean) => results ? meetResultsCaption(results, format, numeric) : meetCaption(meet, format, now, numeric);
+  const menu = permissions.manager || (permissions.join && viewer.joined);
+  const confirmLeave = () => Alert.alert('Leave meet?', 'Your sessions will be removed from this meet.',
+    [{ text: 'Stay', style: 'cancel' }, { text: 'Leave meet', style: 'destructive', onPress: () => void run('leave') }]);
   return <ScreenScroll testID="meet-screen" refreshControl={<PageRefreshControl refreshing={pull.pulling} onRefresh={pull.onRefresh} />}>
-    <Stack.Screen options={{ title: meetTitle(meet), headerRight: () => permissions.manager ? <IconButton nativeHeader name="more-vertical" accessibilityLabel="Meet options" onPress={() => setOptions(true)} /> : null }} />
+    <Stack.Screen options={{ title: '', headerRight: () => menu ? <IconButton nativeHeader name="more-vertical" accessibilityLabel="Meet options" testID="meet-options" onPress={() => setOptions(true)} /> : null }} />
+    <PageHeader title={meetTitle(meet)} />
     {resource.offline ? <GroupOfflineBanner lastUpdatedAtMs={resource.lastUpdatedAtMs} /> : null}
     {error ? <GroupInlineError testID="meet-inline-error" error={error} onRetry={() => void resource.refresh()} /> : null}
-    <Card>
-      <Text allowFontScaling={false} style={text.bodyStrong}>{meetTitle(meet)}</Text>
-      <Text allowFontScaling={false} style={text.meta} accessibilityLabel={caption(true)} testID="meet-caption">{caption(false)}</Text>
-      <Text allowFontScaling={false} style={text.body} accessibilityLabel={meetDate(meet.starts_at_ms, meet.time_zone, format, true)}><FigureText>{meetDate(meet.starts_at_ms, meet.time_zone, format)}</FigureText></Text>
-      <Text allowFontScaling={false} style={text.body} accessibilityLabel={`${meetDate(meet.ends_at_ms, meet.time_zone, format, true)} · ${meet.time_zone ?? 'UTC'}`}><FigureText>{meetDate(meet.ends_at_ms, meet.time_zone, format)}</FigureText>{` · ${meet.time_zone ?? 'UTC'}`}</Text>
-      <Text allowFontScaling={false} style={text.bodyStrong}>{meet.venue_name}</Text>
-      {meet.address ? <Text allowFontScaling={false} style={text.body}>{meet.address}</Text> : null}
-      <ActionButton label="Open in Maps" variant="text" onPress={() => { void openMeetMaps({ address: meet.address ?? meet.venue_name, latitude: meet.latitude, longitude: meet.longitude }).catch(() => setMessage("Couldn't open Maps. Try again.")); }} />
-      {meet.entry_note ? <Text allowFontScaling={false} style={text.body}>{meet.entry_note}</Text> : null}
-    </Card>
-    {permissions.join ? <ActionButton variant="primary" label={viewer.joined ? 'Leave meet' : 'Join meet'} disabled={action.pending || detaching || mustRefresh} testID="meet-join-leave" onPress={() => viewer.joined
-      ? Alert.alert('Leave meet?', 'Your sessions will be removed from this meet.', [{ text: 'Stay', style: 'cancel' }, { text: 'Leave meet', style: 'destructive', onPress: () => void run('leave') }])
-      : void run('join')} /> : null}
+    <MeetDetailsCard meet={meet} caption={caption} joined={viewer.joined} onMapsError={() => setMessage("Couldn't open Maps. Try again.")} />
+    {permissions.join && !viewer.joined ? <ActionButton variant="primary" label="Join meet" disabled={action.pending || detaching || mustRefresh} testID="meet-join-leave" onPress={() => void run('join')} /> : null}
     {message ? <GroupWriteNotice testID="meet-write-notice" tone="error" message={message} /> : null}
     {leaveNote ? <GroupWriteNotice testID="meet-leave-note" tone="success" message={leaveNote} /> : null}
     {mustRefresh ? <ActionButton label="Check status" variant="outline" disabled={resource.offline} onPress={() => { void resource.refresh().then(() => setMustRefresh(false)); }} /> : null}
-    <Card><Text allowFontScaling={false} style={text.label}>Going</Text>
-      {roster.map(row => <Text allowFontScaling={false} key={row.member.user_id} style={text.body} testID={`meet-going-${row.member.user_id}`}>{`${row.member.username ?? 'Member'}${row.current_member ? '' : ' · Former member'}`}</Text>)}
-      {!roster.length ? <Text allowFontScaling={false} style={text.body}>No one yet</Text> : null}
-    </Card>
+    <MeetGoing roster={roster} />
     <MeetChallenges data={resource.data} userId={userId} onChanged={async () => { await Promise.all([resource.refresh(), standings.refresh()]); }} results={results} />
     {results ? <MeetResultsExtras results={results} userId={userId} /> : standings.offline
       ? <Text allowFontScaling={false} style={text.meta} testID="meet-results-offline">Standings need a connection.</Text>
       : standings.error ? <GroupInlineError testID="meet-results-error" error={standings.error} onRetry={() => void standings.refresh()} /> : null}
-    <Sheet visible={options} onDismiss={() => setOptions(false)} title="Meet options" dismissLabel="Dismiss meet options" onDismissed={() => {
+    <Sheet visible={options} onDismiss={() => setOptions(false)} testID="meet-options-sheet" title="Meet options" dismissLabel="Dismiss meet options" onDismissed={() => {
+      if (confirmLeaving) { setConfirmLeaving(false); confirmLeave(); return; }
       if (!confirmCancel) return; setConfirmCancel(false);
       Alert.alert('Cancel meet?', meetTitle(meet), [{ text: 'Keep meet', style: 'cancel' }, { text: 'Cancel meet', style: 'destructive', onPress: () => void run('cancel') }]);
     }}>
       {permissions.manager ? <ActionRow label="Edit meet" onPress={() => { setOptions(false); router.push(meetScheduleHref(groupId, meetId)); }} /> : null}
       {permissions.refreshResults ? <ActionRow label="Refresh results" testID="meet-refresh-results" onPress={() => { setOptions(false); void refreshResultsNow(); }} /> : null}
+      {permissions.join && viewer.joined ? <ActionRow label="Leave meet" kind="danger" testID="meet-leave" disabled={action.pending || detaching || mustRefresh} onPress={() => { setConfirmLeaving(true); setOptions(false); }} /> : null}
       {permissions.cancel ? <ActionRow label="Cancel meet" kind="danger" onPress={() => { setConfirmCancel(true); setOptions(false); }} /> : null}
     </Sheet>
   </ScreenScroll>;
 }
+
+/** The meet's facts, one icon each: when (device time), where with a Maps square, and the entry message. */
+function MeetDetailsCard({ meet, caption, joined, onMapsError }: { meet: MeetWire; caption: (numeric: boolean) => string; joined: boolean; onMapsError: () => void }) {
+  const text = useUiText(); const format = useDateFormat(); const now = useMeetClock(); const styles = useStyles();
+  const going = joined ? " · You're going" : '';
+  const openMaps = () => { void openMeetMaps({ address: meet.address ?? meet.venue_name, latitude: meet.latitude, longitude: meet.longitude }).catch(onMapsError); };
+  return <Card style={styles.details} testID="meet-details">
+    <Text allowFontScaling={false} style={text.label} accessibilityLabel={`${caption(true)}${going}`} testID="meet-caption">{`${caption(false)}${going}`}</Text>
+    <View style={styles.line}>
+      <Icon name="calendar-grid" colorRole="inkMuted" size="sm" />
+      <Text allowFontScaling={false} style={[text.body, styles.grow]} accessibilityLabel={meetWhen(meet, format, now, true)} testID="meet-when"><FigureText>{meetWhen(meet, format, now)}</FigureText></Text>
+    </View>
+    <View style={styles.line}>
+      <Icon name="location" colorRole="inkMuted" size="sm" />
+      <View style={styles.grow}>
+        <Text allowFontScaling={false} style={text.bodyStrong}>{meet.venue_name}</Text>
+        {meet.address ? <Text allowFontScaling={false} style={text.meta}>{meet.address}</Text> : null}
+      </View>
+      <IconButton framed name="arrow-up-right" tone="muted" accessibilityLabel="Open in Maps" testID="meet-open-maps" onPress={openMaps} />
+    </View>
+    {meet.entry_note ? <View style={styles.line}>
+      <Icon name="notes" colorRole="inkMuted" size="sm" />
+      <Text allowFontScaling={false} style={[text.body, styles.grow]} testID="meet-entry-note">{meet.entry_note}</Text>
+    </View> : null}
+  </Card>;
+}
+
+/** Who is going, under the same section label as the challenges. */
+function MeetGoing({ roster }: { roster: MeetDetailWire['roster'] }) {
+  const text = useUiText(); const styles = useStyles();
+  return <FormSection title={`Going · ${roster.length}`} testID="meet-going">
+    {roster.map((row, index) => <Text allowFontScaling={false} key={row.member.user_id} style={[text.body, styles.member, index > 0 ? styles.divider : null]} testID={`meet-going-${row.member.user_id}`}>
+      {`${row.member.username ?? 'Member'}${row.current_member ? '' : ' · Former member'}`}</Text>)}
+    {!roster.length ? <Text allowFontScaling={false} style={[text.body, styles.member]}>No one yet</Text> : null}
+  </FormSection>;
+}
+
+const useStyles = makeStyles((roles) => ({
+  details: { padding: uiSpace.md, gap: uiSpace.lg },
+  line: { flexDirection: 'row', alignItems: 'center', gap: uiSpace.md },
+  grow: { flex: 1, gap: uiSpace.xs },
+  member: { paddingHorizontal: uiSpace.md, paddingVertical: uiSpace.sm },
+  divider: { borderTopWidth: uiBorder.width, borderTopColor: roles.ruleSoft },
+}));

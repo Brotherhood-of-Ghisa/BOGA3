@@ -28,6 +28,9 @@ export const uiGeometry = {
   // A compact control's drawn height inside a list row (`ActionButton
   // size="compact"`); hit slop keeps its tap target at `tapTarget`.
   compactControlHeight: 28,
+  // A framed icon square inside a card's row (`IconButton framed`): a
+  // challenge's edit / remove. Hit slop keeps its tap target at `tapTarget`.
+  squareControl: 32,
   // A metric's fixed-width value column (`1RM` / `VOL`), so figures align down
   // a list.
   metricValueWidth: 38,
