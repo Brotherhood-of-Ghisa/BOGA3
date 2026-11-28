@@ -116,6 +116,8 @@ export function RootStack() {
         <Stack.Screen name="group/[groupId]/meets/index" options={{ title: 'Meets' }} />
         <Stack.Screen name="group/[groupId]/meets/[meetId]" options={{ title: 'Meet' }} />
         <Stack.Screen name="group/[groupId]/meets/schedule" options={{ title: 'Schedule meet' }} />
+        <Stack.Screen name="group/[groupId]/predictions/[marketId]" options={{ title: 'Prediction' }} />
+        <Stack.Screen name="group/[groupId]/predictions/history" options={{ title: 'Past weeks' }} />
         <Stack.Screen name="group/[groupId]/cows/index" options={{ title: 'CoWs' }} />
         <Stack.Screen name="group/[groupId]/cows/[cowId]" options={{ title: 'CoW standings' }} />
         <Stack.Screen name="group/[groupId]/cows/schedule" options={{ title: 'Schedule CoW' }} />

@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { getPredictionBoard, getPredictionRanking, getPredictionSetting, getPredictionThread, listPredictionHistory } from './api';
 import { groupCacheKeys } from './cache';
 import type { PredictionHistoryWeekWire, PredictionHistoryWire } from './prediction-wire';
@@ -11,10 +11,20 @@ import { useGroupResource } from './use-group-resource';
 // as `lostAccess` (history, which pages online only: `resourceMissing`) meaning "not available", and the screen
 // asks the setting.
 
-/** The Predictions setting: any member reads it; cache-first. */
-export function usePredictionSetting(groupId: string, userId: string) {
-  const fetcher = useCallback(() => getPredictionSetting(groupId), [groupId]);
-  return useGroupResource({ userId, cacheKey: groupCacheKeys.predictionSetting(groupId), fetcher, evictGroupIdOnNotFound: groupId });
+/** The Predictions setting: any member reads it; cache-first. No group selected (null) reads nothing. */
+export function usePredictionSetting(groupId: string | null, userId: string) {
+  const fetcher = useCallback(() => getPredictionSetting(groupId ?? ''), [groupId]);
+  return useGroupResource({ userId, cacheKey: groupId ? groupCacheKeys.predictionSetting(groupId) : null, fetcher, evictGroupIdOnNotFound: groupId });
+}
+
+/** The current time, refreshed each `intervalMs`, for the closes-in caption. */
+export function usePredictionClock(intervalMs = 30_000): number {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), intervalMs);
+    return () => clearInterval(timer);
+  }, [intervalMs]);
+  return now;
 }
 
 /** Next week's open markets and this week's matched bets; cache-first, polled while `active`. */

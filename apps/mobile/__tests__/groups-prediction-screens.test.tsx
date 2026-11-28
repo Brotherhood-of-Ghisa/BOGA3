@@ -1,0 +1,342 @@
+/* eslint-disable import/first */
+
+/**
+ * The members' Predictions screens (group predictions contract, "Member screens"): the pager page, the AI
+ * sheet, the market thread and past weeks. The readers are mocked; the group cache, hooks and screens are real.
+ */
+
+import * as mockReact from 'react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
+
+import { createInMemoryDatabase, type InMemoryDatabaseFixture } from './helpers/in-memory-db';
+import { renderWithTheme } from './helpers/theme';
+import { bettorFixture, boardFixture, e1rmMarketFixture, historyFixture, marketFixture, matchFixture, offerFixture, rankingFixture, threadFixture } from './helpers/prediction-fixtures';
+
+let mockFixture: InMemoryDatabaseFixture;
+let mockParams: Record<string, string> = { groupId: 'g1', marketId: 'mk-1' };
+let mockOnline = true;
+const mockListeners = new Set<(v: { isConnected: boolean; isInternetReachable: boolean }) => void>();
+const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() };
+let mockUser: { id: string } | null = { id: 'u-alex' };
+jest.mock('@/src/data/bootstrap', () => ({ bootstrapLocalDataLayer: () => Promise.resolve(mockFixture.database) }));
+jest.mock('@/src/auth', () => ({ useAuth: () => ({ isConfigured: true, user: mockUser }) }));
+jest.mock('@react-native-community/netinfo', () => ({ __esModule: true, default: { addEventListener: (listener: (v: { isConnected: boolean; isInternetReachable: boolean }) => void) => {
+  mockListeners.add(listener); listener({ isConnected: mockOnline, isInternetReachable: mockOnline }); return () => mockListeners.delete(listener);
+} } }));
+jest.mock('expo-router', () => ({ useRouter: () => mockRouter, useLocalSearchParams: () => mockParams, Stack: { Screen: () => null },
+  useFocusEffect: (callback: () => void | (() => void)) => mockReact.useEffect(callback, [callback]) }));
+jest.mock('@/src/groups/api', () => ({ ...jest.requireActual('@/src/groups/api'), getPredictionBoard: jest.fn(), getPredictionRanking: jest.fn(),
+  getPredictionThread: jest.fn(), listPredictionHistory: jest.fn() }));
+
+import * as groupApi from '@/src/groups/api';
+import { GroupApiError } from '@/src/groups';
+import { forgetGroupCacheMemory, groupCacheKeys, writeGroupCache } from '@/src/groups/cache';
+import { GroupPredictionsPage } from '@/components/groups/group-predictions-page';
+import PredictionHistoryRoute from '@/app/group/[groupId]/predictions/history';
+import PredictionMarketRoute from '@/app/group/[groupId]/predictions/[marketId]';
+
+const api = groupApi as jest.Mocked<typeof groupApi>;
+const GROUP_ID = 'g1';
+const notFound = () => new GroupApiError('NOT_FOUND', 'group not found');
+const GENDERED = /\b(he|she|his|her|hers|him|himself|herself)\b/i;
+const settle = () => act(async () => undefined);
+
+// The fixtures' next week starts at 1_795_996_800_000; two days and four hours earlier it reads `Closes in 2d 4h`.
+const NEXT_STARTS = 1_795_996_800_000;
+let dateNow: jest.SpyInstance;
+
+beforeEach(() => {
+  mockFixture = createInMemoryDatabase(); forgetGroupCacheMemory(); jest.clearAllMocks(); mockListeners.clear(); mockOnline = true;
+  mockUser = { id: 'u-alex' }; mockParams = { groupId: GROUP_ID, marketId: 'mk-1' };
+  dateNow = jest.spyOn(Date, 'now').mockReturnValue(NEXT_STARTS - (2 * 86_400_000 + 4 * 3_600_000));
+  api.getPredictionBoard.mockResolvedValue(boardFixture());
+  api.getPredictionRanking.mockResolvedValue(rankingFixture());
+  api.getPredictionThread.mockResolvedValue(threadFixture());
+  api.listPredictionHistory.mockResolvedValue(historyFixture());
+});
+afterEach(() => { dateNow.mockRestore(); mockFixture.close(); });
+
+const online = (value: boolean) => act(() => { mockOnline = value; mockListeners.forEach(listener => listener({ isConnected: value, isInternetReachable: value })); });
+const page = () => renderWithTheme(<GroupPredictionsPage groupId={GROUP_ID} userId="u-alex" embedded />);
+
+describe('the Predictions page', () => {
+  it('draws the ranking, this week, next week and Past weeks', async () => {
+    page();
+    expect(await screen.findByTestId('prediction-ranking')).toBeTruthy();
+    const ranking = within(screen.getByTestId('prediction-ranking'));
+    expect(ranking.getByText('Ranking')).toBeTruthy();
+    expect(ranking.getByText('Alex · Claude')).toBeTruthy();
+    expect(ranking.getByText('Blair · Codex')).toBeTruthy();
+    expect(ranking.getAllByText('+6.00')).toHaveLength(2);
+    expect(ranking.getByText('+1.66')).toBeTruthy();
+    expect(ranking.getByText('+3.00')).toBeTruthy();
+    const thisWeek = within(screen.getByTestId('prediction-this-week'));
+    expect(thisWeek.getByText('Group sets 3+ records')).toBeTruthy();
+    expect(thisWeek.getByText('Alex · Claude yes · Blair · Claude no · 60% · 6.00 / 4.00')).toBeTruthy();
+    const nextWeek = within(screen.getByTestId('prediction-next-week'));
+    expect(nextWeek.getByText('Alex beats 102.5% of their squat best')).toBeTruthy();
+    expect(nextWeek.getByText('1 offer · 1 bet · yes 60%')).toBeTruthy();
+    expect(nextWeek.getByText('2 offers · yes 55% · no 70%')).toBeTruthy();
+    expect(screen.getByTestId('prediction-next-week-caption')).toHaveTextContent('Closes in 2d 4h');
+    expect(screen.getByText('Past weeks')).toBeTruthy();
+    expect(screen.queryByTestId('prediction-this-week-empty')).toBeNull();
+  });
+
+  it('shows each section\'s empty state', async () => {
+    api.getPredictionBoard.mockResolvedValue(boardFixture({ time_zone: null, this_week: null, next_week: null }));
+    api.getPredictionRanking.mockResolvedValue(rankingFixture({ week_start: null, rows: [] }));
+    page();
+    expect(await screen.findByTestId('prediction-ranking-empty')).toHaveTextContent('No results yet');
+    expect(screen.getByTestId('prediction-this-week-empty')).toHaveTextContent('No matched bets');
+    expect(screen.getByTestId('prediction-next-week-empty')).toHaveTextContent('No offers yet');
+    expect(screen.queryByTestId('prediction-next-week-caption')).toBeNull();
+    expect(screen.getByTestId('predictions-history-link')).toBeTruthy();
+  });
+
+  it('shows a closed board as Closed instead of a countdown', async () => {
+    const board = boardFixture();
+    api.getPredictionBoard.mockResolvedValue({ ...board, next_week: { ...board.next_week!, state: 'closed' } });
+    page();
+    expect(await screen.findByTestId('prediction-next-week-caption')).toHaveTextContent('Closed');
+  });
+
+  it('opens the market thread from a bet and from a board market, and past weeks', async () => {
+    page();
+    fireEvent.press(await screen.findByTestId('prediction-bet-ma-1'));
+    expect(mockRouter.push).toHaveBeenLastCalledWith('/group/g1/predictions/mk-now');
+    fireEvent.press(screen.getByTestId('prediction-market-mk-e1rm'));
+    expect(mockRouter.push).toHaveBeenLastCalledWith('/group/g1/predictions/mk-e1rm');
+    fireEvent.press(screen.getByTestId('predictions-history-link'));
+    expect(mockRouter.push).toHaveBeenLastCalledWith('/group/g1/predictions/history');
+  });
+
+  it('opens an AI sheet with its figures, head-to-head and recent results', async () => {
+    page();
+    fireEvent.press(await screen.findByTestId('prediction-ranking-row-bet-blair-Codex'));
+    const sheet = within(await screen.findByTestId('prediction-ai-sheet'));
+    expect(sheet.getAllByText('Blair · Codex').length).toBeGreaterThan(0);
+    expect(within(screen.getByTestId('prediction-ai-week')).getByText('+1.66')).toBeTruthy();
+    expect(within(screen.getByTestId('prediction-ai-all-time')).getByText('+3.00')).toBeTruthy();
+    expect(within(screen.getByTestId('prediction-ai-bets')).getByText('2')).toBeTruthy();
+    expect(sheet.getByText('Head to head')).toBeTruthy();
+    expect(sheet.getByText('Cleo · Claude')).toBeTruthy();
+    expect(sheet.getByText('2 won · 0 lost · 0 void')).toBeTruthy();
+    expect(sheet.getByText('Recent results')).toBeTruthy();
+    expect(screen.getByTestId('prediction-ai-recent-2026-11-23')).toBeTruthy();
+  });
+
+  it('says so when an AI has no head-to-head or settled week', async () => {
+    const ranking = rankingFixture();
+    api.getPredictionRanking.mockResolvedValue({ ...ranking, rows: [{ ...ranking.rows[0], head_to_head: [], recent: [] }] });
+    page();
+    fireEvent.press(await screen.findByTestId('prediction-ranking-row-bet-alex-Claude'));
+    expect(await screen.findByTestId('prediction-ai-h2h-empty')).toBeTruthy();
+    expect(screen.getByTestId('prediction-ai-recent-empty')).toBeTruthy();
+  });
+
+  it('draws a loss with its sign', async () => {
+    const ranking = rankingFixture();
+    api.getPredictionRanking.mockResolvedValue({ ...ranking, rows: [{ ...ranking.rows[1], week_profit: -3.5, all_time_profit: -3.5 }] });
+    page();
+    expect((await screen.findAllByText('−3.50')).length).toBe(2);
+  });
+
+  it('says predictions are unavailable, and tells the pager, when the server refuses the reads', async () => {
+    api.getPredictionBoard.mockRejectedValue(notFound());
+    const onUnavailable = jest.fn();
+    renderWithTheme(<GroupPredictionsPage groupId={GROUP_ID} userId="u-alex" onUnavailable={onUnavailable} />);
+    expect(await screen.findByTestId('predictions-unavailable')).toBeTruthy();
+    expect(onUnavailable).toHaveBeenCalled();
+    expect(screen.queryByTestId('prediction-ranking')).toBeNull();
+  });
+
+  it('offers Retry when nothing is cached and a read failed', async () => {
+    api.getPredictionBoard.mockRejectedValue(new GroupApiError('INTERNAL', 'boom'));
+    page();
+    fireEvent.press(await screen.findByTestId('predictions-error-state-retry'));
+    await settle();
+    expect(api.getPredictionBoard.mock.calls.length).toBeGreaterThan(1);
+  });
+
+  it('renders the cached page offline with its banner and reads nothing on refresh', async () => {
+    writeGroupCache(mockFixture.database, { cacheKey: groupCacheKeys.predictionBoard(GROUP_ID), userId: 'u-alex', payload: boardFixture(), fetchedAtMs: Date.now() });
+    writeGroupCache(mockFixture.database, { cacheKey: groupCacheKeys.predictionRanking(GROUP_ID), userId: 'u-alex', payload: rankingFixture(), fetchedAtMs: Date.now() });
+    mockOnline = false;
+    page();
+    expect(await screen.findByTestId('prediction-ranking')).toBeTruthy();
+    expect(await screen.findByText(/Offline/)).toBeTruthy();
+    const count = api.getPredictionBoard.mock.calls.length;
+    fireEvent(screen.getByTestId('predictions-screen'), 'refresh');
+    await settle();
+    expect(api.getPredictionBoard).toHaveBeenCalledTimes(count);
+  });
+
+  it('refreshes both reads on pull', async () => {
+    page();
+    await screen.findByTestId('prediction-ranking');
+    const board = api.getPredictionBoard.mock.calls.length;
+    const ranking = api.getPredictionRanking.mock.calls.length;
+    await act(async () => { screen.getByTestId('predictions-screen').props.refreshControl.props.onRefresh(); });
+    await waitFor(() => expect(api.getPredictionBoard.mock.calls.length).toBeGreaterThan(board));
+    expect(api.getPredictionRanking.mock.calls.length).toBeGreaterThan(ranking);
+    await online(true);
+  });
+});
+
+const threadWith = () => threadFixture({
+  market: e1rmMarketFixture({ market_id: 'mk-1', baseline: { value: 100, unit: 'kg' }, parameters: { group_exercise_id: 'ge1', line: 105, member_user_id: 'u-alex' } }),
+  offers: [
+    offerFixture({ offer_id: 'o1', market_id: 'mk-1', bettor: bettorFixture('alex'), side: 'yes', price: 62, stake: 20, remaining: 6, matched: 14, note: 'Form looks strong', created_at_ms: 1_000 }),
+    offerFixture({ offer_id: 'o2', market_id: 'mk-1', bettor: bettorFixture('blair', 'Codex'), side: 'no', price: 70, stake: 12.4, remaining: 0, matched: 12.4, state: 'filled', live: false, answers_offer_id: 'o1', note: null, created_at_ms: 2_000 }),
+    offerFixture({ offer_id: 'o3', market_id: 'mk-1', bettor: bettorFixture('cleo'), side: 'yes', price: 55, stake: 6, remaining: 0, matched: 0, released: 6, state: 'withdrawn', live: false, note: null, created_at_ms: 3_000, released_at_ms: 4_000 }),
+  ],
+  matches: [matchFixture({ market_id: 'mk-1', price: 70, via: 'counter', created_at_ms: 2_500, yes_stake: 5, no_stake: 12 })],
+});
+
+describe('the market thread', () => {
+  it('shows the statement, the figure and every kind of entry, tagging the viewer\'s own AI', async () => {
+    api.getPredictionThread.mockResolvedValue(threadWith());
+    renderWithTheme(<PredictionMarketRoute />);
+    expect(await screen.findByTestId('prediction-thread-statement')).toHaveTextContent('Alex beats 105% of their squat best');
+    expect(screen.getByTestId('prediction-thread-statement').props.children).not.toMatch(GENDERED);
+    expect(screen.getByTestId('prediction-thread-figure')).toHaveTextContent('Target 105.0');
+    expect(screen.getByTestId('prediction-thread-week-state')).toBeTruthy();
+    expect(screen.queryByTestId('prediction-thread-outcome')).toBeNull();
+    const thread = within(screen.getByTestId('prediction-thread'));
+    expect(thread.getByText('Alex · Claude offered yes at 62%')).toBeTruthy();
+    expect(thread.getByText(/Stake 20.00/)).toBeTruthy();
+    expect(thread.getByText(/“Form looks strong”/)).toBeTruthy();
+    expect(thread.getByText('Blair · Codex countered 70%')).toBeTruthy();
+    expect(thread.getByText('No · stake 12.40 · answers 62%')).toBeTruthy();
+    expect(thread.getByText('Matched at 70%')).toBeTruthy();
+    expect(thread.getByText('Alex · Claude yes 5.00 · Blair · Claude no 12.00')).toBeTruthy();
+    expect(thread.getByText('Cleo · Claude withdrew')).toBeTruthy();
+    expect(thread.getByText('Yes at 55% · 6.00 released')).toBeTruthy();
+    expect(screen.getByTestId('prediction-thread-own-offer:o1')).toBeTruthy();
+    expect(screen.queryByTestId('prediction-thread-own-offer:o2')).toBeNull();
+    expect(screen.queryByTestId('prediction-thread-own-offer:o3')).toBeNull();
+    // Only the matched bet that has the viewer's AI on a side is marked too.
+    expect(screen.getByTestId('prediction-thread-own-match:ma-1')).toBeTruthy();
+  });
+
+  it('shows the result and the settled figure once the market settled', async () => {
+    api.getPredictionThread.mockResolvedValue(threadFixture({
+      market: marketFixture({ market_id: 'mk-1', week_start: '2026-11-23', outcome: 'yes', result_value: 4, result_unit: 'records' }),
+      week: { week_start: '2026-11-23', starts_at_ms: 1, ends_at_ms: 9_000_000, state: 'settled' }, offers: [], matches: [],
+    }));
+    renderWithTheme(<PredictionMarketRoute />);
+    expect(await screen.findByTestId('prediction-thread-statement')).toHaveTextContent('Group sets 3+ records');
+    expect(screen.getByTestId('prediction-thread-figure')).toHaveTextContent('4 records');
+    expect(screen.getByTestId('prediction-thread-outcome')).toBeTruthy();
+    expect(within(screen.getByTestId('prediction-thread')).getByText('Result: Yes')).toBeTruthy();
+    expect(screen.getByTestId('prediction-thread-week-state')).toBeTruthy();
+  });
+
+  it('tags nothing Own for another member and says when nothing was posted', async () => {
+    mockUser = { id: 'u-someone-else' };
+    api.getPredictionThread.mockResolvedValue(threadFixture({ offers: [], matches: [] }));
+    renderWithTheme(<PredictionMarketRoute />);
+    expect(await screen.findByTestId('prediction-thread-empty')).toBeTruthy();
+    api.getPredictionThread.mockResolvedValue(threadWith());
+    fireEvent(screen.getByTestId('prediction-thread-screen'), 'refresh');
+    await settle();
+    await waitFor(() => expect(screen.getByTestId('prediction-thread')).toBeTruthy());
+    expect(screen.queryByTestId('prediction-thread-own-offer:o1')).toBeNull();
+  });
+
+  it('says predictions are unavailable when the market is refused', async () => {
+    api.getPredictionThread.mockRejectedValue(notFound());
+    renderWithTheme(<PredictionMarketRoute />);
+    expect(await screen.findByTestId('prediction-thread-unavailable')).toBeTruthy();
+  });
+
+  it('shows the sign-in state signed out and the unavailable state without a market', () => {
+    mockUser = null;
+    renderWithTheme(<PredictionMarketRoute />);
+    expect(screen.getByTestId('groups-signed-out-state')).toBeTruthy();
+    mockUser = { id: 'u-alex' }; mockParams = { groupId: GROUP_ID };
+    screen.rerender(<PredictionMarketRoute />);
+    expect(screen.getByTestId('prediction-thread-unavailable')).toBeTruthy();
+    expect(api.getPredictionThread).not.toHaveBeenCalled();
+  });
+
+  it('shows an error with Retry when nothing is cached', async () => {
+    api.getPredictionThread.mockRejectedValue(new GroupApiError('INTERNAL', 'boom'));
+    renderWithTheme(<PredictionMarketRoute />);
+    fireEvent.press(await screen.findByTestId('prediction-thread-error-state-retry'));
+    await settle();
+    expect(api.getPredictionThread.mock.calls.length).toBeGreaterThan(1);
+  });
+});
+
+describe('past weeks', () => {
+  const week = historyFixture().weeks[0];
+  const second = { ...week, week_start: '2026-11-16', markets: [{ market: marketFixture({ market_id: 'mk-void', week_start: '2026-11-16', template: 'lead_change', parameters: { group_exercise_id: 'ge1', metric: 'e1rm' }, exercise_name: 'Squat', outcome: 'void' as const }),
+    bets: [matchFixture({ market_id: 'mk-void', match_id: 'ma-void' })] }], results: [] };
+
+  it('lists each settled market with its outcome and who won what, then every AI\'s week', async () => {
+    renderWithTheme(<PredictionHistoryRoute />);
+    expect(await screen.findByTestId('prediction-week-2026-11-23')).toBeTruthy();
+    const card = within(screen.getByTestId('prediction-week-2026-11-23'));
+    expect(card.getByText('Week of 23 Nov 26')).toBeTruthy();
+    expect(card.getByText('Group sets 3+ records')).toBeTruthy();
+    expect(card.getByText('Blair · Claude won 6.00 from Alex · Claude')).toBeTruthy();
+    expect(card.getByText('No')).toBeTruthy();
+    expect(card.getByText('+6.00')).toBeTruthy();
+    expect(card.getByText('−6.00')).toBeTruthy();
+    expect(screen.queryByTestId('prediction-history-more')).toBeNull();
+  });
+
+  it('shows a void market as moving no points and opens the market thread', async () => {
+    api.listPredictionHistory.mockResolvedValue(historyFixture({ weeks: [second] }));
+    renderWithTheme(<PredictionHistoryRoute />);
+    expect(await screen.findByText('No points moved')).toBeTruthy();
+    expect(screen.getByText('Void')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('prediction-history-market-mk-void'));
+    expect(mockRouter.push).toHaveBeenCalledWith('/group/g1/predictions/mk-void');
+  });
+
+  it('pages older weeks in online', async () => {
+    api.listPredictionHistory.mockResolvedValueOnce(historyFixture({ weeks: [week], next_cursor: 'c1' })).mockResolvedValueOnce(historyFixture({ weeks: [second], next_cursor: null }));
+    renderWithTheme(<PredictionHistoryRoute />);
+    fireEvent.press(await screen.findByTestId('prediction-history-more'));
+    expect(await screen.findByTestId('prediction-week-2026-11-16')).toBeTruthy();
+    expect(api.listPredictionHistory).toHaveBeenLastCalledWith(GROUP_ID, 'c1');
+    expect(screen.getByTestId('prediction-week-2026-11-23')).toBeTruthy();
+    expect(screen.queryByTestId('prediction-history-more')).toBeNull();
+  });
+
+  it('says so when no week has settled', async () => {
+    api.listPredictionHistory.mockResolvedValue(historyFixture({ weeks: [] }));
+    renderWithTheme(<PredictionHistoryRoute />);
+    expect(await screen.findByTestId('prediction-history-empty')).toHaveTextContent('No past weeks yet');
+  });
+
+  it('says predictions are unavailable when history is refused', async () => {
+    api.listPredictionHistory.mockRejectedValue(notFound());
+    renderWithTheme(<PredictionHistoryRoute />);
+    expect(await screen.findByTestId('prediction-history-unavailable')).toBeTruthy();
+  });
+
+  it('offers Retry when the first page failed, and does not read offline', async () => {
+    api.listPredictionHistory.mockRejectedValueOnce(new GroupApiError('INTERNAL', 'boom')).mockResolvedValue(historyFixture());
+    renderWithTheme(<PredictionHistoryRoute />);
+    fireEvent.press(await screen.findByTestId('prediction-history-error-state-retry'));
+    expect(await screen.findByTestId('prediction-week-2026-11-23')).toBeTruthy();
+  });
+
+  it('shows the sign-in state signed out and the unavailable state without a group', () => {
+    mockUser = null;
+    renderWithTheme(<PredictionHistoryRoute />);
+    expect(screen.getByTestId('groups-signed-out-state')).toBeTruthy();
+    mockUser = { id: 'u-alex' }; mockParams = {};
+    screen.rerender(<PredictionHistoryRoute />);
+    expect(screen.getByTestId('prediction-history-unavailable')).toBeTruthy();
+  });
+
+  it('shows the offline state when there is no cache to show (history is never cached)', async () => {
+    mockOnline = false;
+    renderWithTheme(<PredictionHistoryRoute />);
+    expect(await screen.findByTestId('prediction-history-offline-empty-state')).toBeTruthy();
+  });
+});

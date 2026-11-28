@@ -17,6 +17,8 @@
 | `/group/[groupId]/meets` | Cached upcoming/past meets, online history paging and admin schedule entry | `group/[groupId]/meets/index.tsx` |
 | `/group/[groupId]/meets/[meetId]` | Meet metadata, Maps, roster and online Join/Leave, member challenge editing and admin pre-start cancel | `group/[groupId]/meets/[meetId].tsx` |
 | `/group/[groupId]/meets/schedule` | Admin schedule/edit, group-zone dates, permission-free address check and retained-input conflict recovery; ended metadata locked | `group/[groupId]/meets/schedule.tsx` |
+| `/group/[groupId]/predictions/[marketId]` | A prediction market's thread, read only: the statement, the current figure when known, then offers, counters, matches, withdrawals, notes and the result; an offer on the viewer's own user is tagged `Own`. Unavailable when the setting is off | `group/[groupId]/predictions/[marketId].tsx` |
+| `/group/[groupId]/predictions/history` | Past weeks, online paging: each settled market with its outcome and who won what, then every AI's week; never cached | `group/[groupId]/predictions/history.tsx` |
 | `/group/[groupId]/members` | The member list behind the header's member count, with role actions and `Leave group` | `group/[groupId]/members.tsx` |
 | `/group/[groupId]/edit` | Owner/admin edit of name, description and group calendar time zone | `group/[groupId]/edit.tsx` |
 | `/group/[groupId]/cows` | This week, next week and past CoWs; independent metric preview, online history and admin next-week entry | `group/[groupId]/cows/index.tsx` |
