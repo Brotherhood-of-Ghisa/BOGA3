@@ -14,8 +14,8 @@ export const MEET_UNAVAILABLE_LABEL = 'Unavailable';
 
 /** The caption from the server's own state: finality is the server's, never the clock's. */
 export function meetResultsCaption(results: MeetResultsWire, format: ExerciseDateFormat, numeric = false): string {
-  const { meet, results: state } = results;
-  const at = (ms: number) => meetDate(ms, meet.time_zone, format, numeric);
+  const { results: state } = results;
+  const at = (ms: number) => meetDate(ms, format, numeric);
   switch (state.state) {
     case 'scheduled': return 'Scheduled';
     case 'live': return 'Live';
@@ -71,9 +71,9 @@ export type MeetSessionRow = { key: string; memberUserId: string; sessionId: str
 export function buildMeetSessionRows(results: MeetResultsWire, dateFormat: ExerciseDateFormat, userId: string): MeetSessionRow[] {
   return results.sessions.map(session => {
     const name = formatBoardMemberLabel(session.member, !session.current_member, userId);
-    const date = meetDate(session.started_at_ms, results.meet.time_zone, dateFormat);
+    const date = meetDate(session.started_at_ms, dateFormat);
     return { key: `${session.member.user_id}:${session.session_id}`, memberUserId: session.member.user_id, sessionId: session.session_id,
-      label: `${name} · ${date}`, accessibilityLabel: `${name}, ${meetDate(session.started_at_ms, results.meet.time_zone, dateFormat, true)}` };
+      label: `${name} · ${date}`, accessibilityLabel: `${name}, ${meetDate(session.started_at_ms, dateFormat, true)}` };
   });
 }
 

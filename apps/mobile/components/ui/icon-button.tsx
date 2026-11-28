@@ -3,6 +3,7 @@ import { Pressable, type ViewInstance } from 'react-native';
 import { Touchable } from 'react-native-gesture-handler';
 
 import { useUiGround } from '@/components/ui/ground';
+import { uiEdge } from '@/components/ui/edge';
 import { Icon, type IconName } from '@/components/ui/icon';
 import { makeStyles, useUiRoles } from '@/components/ui/theme-context';
 import { uiGeometry, type UiIconSizeToken, type UiRoleToken } from '@/components/ui/tokens';
@@ -24,6 +25,8 @@ export type IconButtonProps = {
   hitSlop?: number;
   accessibilityHint?: string;
   testID?: string;
+  /** A drawn square (`squareControl`) on the edge, inside a card's row: a challenge's edit / remove. Hit slop keeps 44. */
+  framed?: boolean;
   /** Use a native control inside UIKit headers, which otherwise also scroll on tap. */
   nativeHeader?: boolean;
   ref?: Ref<ViewInstance>;
@@ -57,6 +60,7 @@ export function IconButton({
   accessibilityHint,
   testID,
   nativeHeader = false,
+  framed = false,
   ref,
 }: IconButtonProps) {
   const styles = useStyles();
@@ -83,10 +87,11 @@ export function IconButton({
       accessibilityRole="button"
       accessibilityState={disabled ? { disabled } : undefined}
       disabled={disabled}
-      hitSlop={hitSlop}
+      hitSlop={hitSlop ?? (framed ? FRAMED_HIT_SLOP : undefined)}
       onPress={onPress}
       style={({ pressed }) => [
         styles.control,
+        framed ? styles.framed : null,
         tone === 'accent' ? (disabled ? styles.accentDisabled : styles.accent) : null,
         pressed && !disabled ? (tone === 'accent' ? styles.accentPressed : onPage ? styles.pressed : styles.pressedOnCard) : null,
       ]}
@@ -96,13 +101,21 @@ export function IconButton({
   );
 }
 
-const useStyles = makeStyles((roles) => ({
+const FRAMED_HIT_SLOP = (uiGeometry.tapTarget - uiGeometry.squareControl) / 2;
+
+const useStyles = makeStyles((roles, mode) => ({
   control: {
     width: uiGeometry.tapTarget,
     height: uiGeometry.tapTarget,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: uiGeometry.radius.control,
+  },
+  framed: {
+    width: uiGeometry.squareControl,
+    height: uiGeometry.squareControl,
+    backgroundColor: roles.raised,
+    ...uiEdge(roles, mode, { shape: 'control' }),
   },
   accent: {
     backgroundColor: roles.accent,

@@ -2,7 +2,7 @@ import type { Href } from 'expo-router';
 import type { GroupRole } from './types';
 import type { MeetChallengeWire, MeetMetric, MeetState, MeetStreamItemWire, MeetWire } from './meet-wire';
 import type { ExerciseDateFormat } from '../preferences/model';
-import { formatCompactDate, formatShortDate } from '../utils/local-time';
+import { formatClockTime, formatCompactDate, formatDayMonth, formatShortDate } from '../utils/local-time';
 
 export const meetHref = (groupId: string, meetId?: string): Href =>
   `/group/${encodeURIComponent(groupId)}/meets${meetId ? `/${encodeURIComponent(meetId)}` : ''}` as Href;
@@ -27,16 +27,36 @@ export function meetPermissions(meet: MeetWire, role: GroupRole, now = Date.now(
 export const canEditMeetChallenge = (challenge: MeetChallengeWire, role: GroupRole, userId: string) =>
   role === 'owner' || role === 'admin' || challenge.author?.user_id === userId;
 
-/** Render a group-zone instant using the user's calendar-date preference. */
-export function meetDate(at: number, zone: string | null, format: ExerciseDateFormat, numeric = false): string {
-  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: zone ?? 'UTC', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(at);
-  const part = (key: string) => parts.find(p => p.type === key)!.value;
-  const date = new Date(Number(part('year')), Number(part('month')) - 1, Number(part('day')), 12);
-  return `${numeric ? formatShortDate(date, format) : formatCompactDate(date, format)} · ${part('hour')}:${part('minute')}`;
+/** A meet instant in the device's own zone ([[meets.local-time]]), in the user's calendar-date format. */
+export function meetDate(at: number, format: ExerciseDateFormat, numeric = false): string {
+  const date = new Date(at);
+  return `${numeric ? formatShortDate(date, format) : formatCompactDate(date, format)} · ${formatClockTime(at)}`;
+}
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const SPOKEN_WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const dayKey = (date: Date) => `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+const DAY_MS = 86_400_000;
+
+/**
+ * A meet's window on one line, in the device's zone ([[meets.local-time]]):
+ * `Sat 14 Dec · 18:00 – 23:59`. An end on the next day names its weekday
+ * (`– Sun 02:00`); a later end names its date. The year shows only when it is
+ * not the current one. `spoken` writes the weekdays out for VoiceOver.
+ */
+export function meetWhen(meet: Pick<MeetWire, 'starts_at_ms' | 'ends_at_ms'>, format: ExerciseDateFormat, now = Date.now(), spoken = false): string {
+  const start = new Date(meet.starts_at_ms); const end = new Date(meet.ends_at_ms);
+  const weekday = (date: Date) => (spoken ? SPOKEN_WEEKDAYS : WEEKDAYS)[date.getDay()];
+  const day = (date: Date) => date.getFullYear() === new Date(now).getFullYear() ? formatDayMonth(date, format) : formatCompactDate(date, format);
+  const startLabel = `${weekday(start)} ${day(start)} · ${formatClockTime(meet.starts_at_ms)}`;
+  const nextDay = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1, 12);
+  const endClock = formatClockTime(meet.ends_at_ms);
+  if (dayKey(end) === dayKey(start)) return `${startLabel} – ${endClock}`;
+  if (dayKey(end) === dayKey(nextDay) && meet.ends_at_ms - meet.starts_at_ms <= DAY_MS) return `${startLabel} – ${weekday(end)} ${endClock}`;
+  return `${startLabel} – ${weekday(end)} ${day(end)} · ${endClock}`;
 }
 export function meetCaption(meet: MeetWire, format: ExerciseDateFormat, now = Date.now(), numeric = false) {
   const state = meetState(meet, now);
-  if (state === 'finalizing') return `Standings so far · final at ${meetDate(meet.cutoff_at_ms, meet.time_zone, format, numeric)}`;
+  if (state === 'finalizing') return `Standings so far · final at ${meetDate(meet.cutoff_at_ms, format, numeric)}`;
   return { scheduled: 'Scheduled', live: 'Live', final: 'Final', cancelled: 'Cancelled' }[state];
 }
 export const MEET_STREAM_LABELS: Record<MeetStreamItemWire['event'], string> = {

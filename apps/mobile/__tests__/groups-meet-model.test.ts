@@ -1,6 +1,6 @@
 import { checkMeetAddress, meetMapsUrl } from '@/src/groups/meet-location';
 import { defaultMeetEnd, emptyMeetDraft, meetDraftFields, meetDraftFrom, meetInstant, updateMeetDraft } from '@/src/groups/meet-draft';
-import { canEditMeetChallenge, meetCaption, meetDate, meetMetrics, meetPermissions, meetState, meetWriteMessage } from '@/src/groups/meet-presentation';
+import { canEditMeetChallenge, meetCaption, meetDate, meetWhen, meetMetrics, meetPermissions, meetState, meetWriteMessage } from '@/src/groups/meet-presentation';
 import { groupCacheKeys, evictGroup, readGroupCache, writeGroupCache } from '@/src/groups/cache';
 import { meetDetailFixture, meetFixture } from './helpers/meet-fixtures';
 import { createInMemoryDatabase } from './helpers/in-memory-db';
@@ -20,8 +20,9 @@ it('derives lifecycle and permitted fields at exact boundaries independent of ca
   expect(['owner', 'admin', 'member'].map(role => canEditMeetChallenge(challenge, role as 'owner' | 'admin' | 'member', 'other'))).toEqual([true, true, false]);
   expect(canEditMeetChallenge(challenge, 'member', 'u1')).toBe(true);
 });
-it('uses group zone, date preference, three-hour end and DST-valid wall times', () => {
-  expect(meetDate(Date.parse('2026-10-01T00:00:00Z'), 'America/New_York', 'DD-MM-YYYY')).toContain('30 Sep 26 · 20:00');
+it('shows device time, date preference, three-hour end and DST-valid wall times', () => {
+  // Jest runs in Europe/London (BST on 1 Oct): the device's zone, never the group's.
+  expect(meetDate(Date.parse('2026-10-01T00:00:00Z'), 'DD-MM-YYYY')).toBe('1 Oct 26 · 01:00');
   expect(meetCaption(meet, 'DD-MM-YYYY', meet.ends_at_ms)).toContain('Standings so far · final at');
   expect(meetMetrics(true)).toEqual(['seconds']); expect(meetMetrics(false)).toEqual(['e1rm', 'weight', 'reps', 'volume']);
   expect(defaultMeetEnd(0)).toBe(10800000);
@@ -73,5 +74,30 @@ it.each(['DD-MM-YYYY', 'MM-DD-YYYY', 'YYYY-MM-DD'] as const)('round-trips edited
   expect(meetDraftFields(draft, 'Europe/London', format)).toMatchObject({ starts_at_ms: meet.starts_at_ms, ends_at_ms: meet.ends_at_ms });
   const moved = updateMeetDraft(draft, 'start', '23:00', 'Europe/London', { defaultEnd: true, format });
   expect(meetDraftFields(moved, 'Europe/London', format)).not.toBeNull();
-  expect(meetDate(meet.starts_at_ms, 'Europe/London', format, true)).toMatch(/\d{2}-\d{2}-\d{4}|\d{4}-\d{2}-\d{2}/);
+  expect(meetDate(meet.starts_at_ms, format, true)).toMatch(/\d{2}-\d{2}-\d{4}|\d{4}-\d{2}-\d{2}/);
+});
+
+describe('meetWhen: one line in device time (Jest runs in Europe/London)', () => {
+  const at = (iso: string) => Date.parse(iso);
+  const now = at('2026-11-28T12:00:00Z');
+  const window = (start: string, end: string) => ({ starts_at_ms: at(start), ends_at_ms: at(end) });
+  it('names the start weekday and gives a same-day end as a bare clock', () => {
+    expect(meetWhen(window('2026-12-14T18:00:00Z', '2026-12-14T23:59:00Z'), 'DD-MM-YYYY', now)).toBe('Mon 14 Dec · 18:00 – 23:59');
+    expect(meetWhen(window('2026-12-14T18:00:00Z', '2026-12-14T23:59:00Z'), 'MM-DD-YYYY', now)).toBe('Mon Dec 14 · 18:00 – 23:59');
+  });
+  it('names the weekday of an end past midnight, and speaks the weekdays in full', () => {
+    const late = window('2026-12-12T22:00:00Z', '2026-12-13T02:00:00Z');
+    expect(meetWhen(late, 'DD-MM-YYYY', now)).toBe('Sat 12 Dec · 22:00 – Sun 02:00');
+    expect(meetWhen(late, 'DD-MM-YYYY', now, true)).toBe('Saturday 12 Dec · 22:00 – Sunday 02:00');
+  });
+  it('crosses a clock change by wall time: 22:00 BST to 02:00 GMT the next day', () => {
+    expect(meetWhen(window('2026-10-24T21:00:00Z', '2026-10-25T02:00:00Z'), 'DD-MM-YYYY', now)).toBe('Sat 24 Oct · 22:00 – Sun 02:00');
+  });
+  it('dates an end more than a day out, and adds the year only off the current one', () => {
+    expect(meetWhen(window('2026-12-14T18:00:00Z', '2026-12-16T02:00:00Z'), 'DD-MM-YYYY', now)).toBe('Mon 14 Dec · 18:00 – Wed 16 Dec · 02:00');
+    expect(meetWhen(window('2027-01-04T18:00:00Z', '2027-01-04T20:00:00Z'), 'DD-MM-YYYY', now)).toBe('Mon 4 Jan 27 · 18:00 – 20:00');
+  });
+  it('dates a next-day end that is more than 24 hours after the start', () => {
+    expect(meetWhen(window('2026-12-14T00:30:00Z', '2026-12-15T23:00:00Z'), 'DD-MM-YYYY', now)).toBe('Mon 14 Dec · 00:30 – Tue 15 Dec · 23:00');
+  });
 });

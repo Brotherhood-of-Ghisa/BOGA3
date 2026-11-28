@@ -9,15 +9,15 @@ import { useDateFormat } from '@/src/preferences/hooks';
 /** Custom CompactCard composition: one destination, title and chronological meet metadata. */
 export function MeetSummaryCard({ meet }: { meet: MeetWire }) {
   const router = useRouter(); const text = useUiText(); const format = useDateFormat(); const now = useMeetClock();
-  const date = meetDate(meet.starts_at_ms, meet.time_zone, format);
-  const spokenDate = meetDate(meet.starts_at_ms, meet.time_zone, format, true);
+  const date = meetDate(meet.starts_at_ms, format);
+  const spokenDate = meetDate(meet.starts_at_ms, format, true);
   const spokenCaption = meetCaption(meet, format, now, true);
   const caption = meetCaption(meet, format, now);
   return <CompactCard testID={`meet-summary-${meet.meet_id}`} onPress={() => router.push(meetHref(meet.group_id, meet.meet_id))}
-    accessibilityLabel={`${meetTitle(meet)}, ${spokenDate}, ${meet.time_zone ?? 'UTC'}, ${meet.venue_name}, ${spokenCaption}`}>
+    accessibilityLabel={`${meetTitle(meet)}, ${spokenDate}, ${meet.venue_name}, ${spokenCaption}`}>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: uiSpace.sm }}>
       <View style={{ flex: 1, gap: uiSpace.xs }}>
-        <CompactHeader label={caption} metadata={`${date} · ${meet.time_zone ?? 'UTC'}`} metadataAccessibilityLabel={`${spokenDate} · ${meet.time_zone ?? 'UTC'}`} />
+        <CompactHeader label={caption} metadata={date} metadataAccessibilityLabel={spokenDate} />
         <Text allowFontScaling={false} style={text.bodyStrong}>{meetTitle(meet)}</Text>
         <Text allowFontScaling={false} style={text.body}>{meet.venue_name}</Text>
       </View><Icon name="chevron-right" colorRole="inkMuted" size="sm" />
