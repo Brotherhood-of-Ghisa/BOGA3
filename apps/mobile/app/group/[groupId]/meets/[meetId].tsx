@@ -1,14 +1,14 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { Alert, Text, View } from 'react-native';
-import { ActionButton, ActionRow, Card, FigureText, FormSection, Icon, IconButton, makeStyles, PageHeader, ScreenScroll, Sheet, uiBorder, uiSpace, useUiText } from '@/components/ui';
+import { useCallback, useState, type ReactElement, type ReactNode } from 'react';
+import { Alert, ScrollView, Text, View, type RefreshControlProps } from 'react-native';
+import { ActionButton, ActionRow, Card, FigureText, FormSection, Icon, IconButton, makeStyles, Screen, Sheet, SwipePages, uiBorder, uiSpace, useUiText, type SwipePageFrame } from '@/components/ui';
 import { PageRefreshControl } from '@/components/ui/page-refresh-control';
 import { GroupsSignInRequired } from '@/components/groups/sign-in-required';
 import { GroupInlineError, GroupLostAccessState, GroupMissingDataState, GroupStateView, pickInlineError } from '@/components/groups/group-state-view';
 import { GroupOfflineBanner } from '@/components/groups/offline-banner';
 import { GroupWriteNotice } from '@/components/groups/write-notice';
-import { MeetChallenges } from '@/components/groups/meet-challenges';
-import { MeetResultsExtras } from '@/components/groups/meet-results-extras';
+import { MeetChallengeCards } from '@/components/groups/meet-challenges';
+import { MeetRecordsCard, MeetSessionsCard } from '@/components/groups/meet-results-cards';
 import { usePullToRefresh } from '@/components/groups/use-pull-to-refresh';
 import { useAuth } from '@/src/auth';
 import { cancelMeet, isMeetNotFound, refreshMeetResults, setMeetJoined } from '@/src/groups/api';
@@ -28,6 +28,15 @@ export default function MeetRoute() {
   if (!groupId || !meetId) return <GroupLostAccessState testID="meet-lost-access" />;
   return <MeetPage key={`${user.id}:${groupId}:${meetId}`} groupId={groupId} meetId={meetId} userId={user.id} />;
 }
+type MeetSection = 'overview' | 'challenges' | 'records' | 'sessions';
+const MEET_SECTIONS: readonly MeetSection[] = ['overview', 'challenges', 'records', 'sessions'];
+const MEET_SECTION_LABELS: Record<MeetSection, string> = { overview: 'Overview', challenges: 'Challenges', records: 'Records', sessions: 'Sessions' };
+
+/**
+ * A meet: its title in the native header beside ⋮, then pages swiped between
+ * under tabs (UX pattern 15): Overview (the details card, Join, who is going),
+ * Challenges, Records and Sessions. Notices sit between the tabs and the pages.
+ */
 function MeetPage({ groupId, meetId, userId }: { groupId: string; meetId: string; userId: string }) {
   const resource = useMeet(groupId, meetId, userId); const router = useRouter(); const text = useUiText(); const format = useDateFormat();
   const now = useMeetClock(); const [options, setOptions] = useState(false); const [confirmCancel, setConfirmCancel] = useState(false); const [confirmLeaving, setConfirmLeaving] = useState(false);
@@ -40,12 +49,14 @@ function MeetPage({ groupId, meetId, userId }: { groupId: string; meetId: string
   const standings = useMeetResults(groupId, meetId, userId);
   const refreshResults = useGroupAction(() => refreshMeetResults(groupId, meetId));
   const { refresh: refreshMeet } = resource; const { refresh: refreshStandings } = standings;
-  const pull = usePullToRefresh(useCallback(async () => { await Promise.all([refreshMeet(), refreshStandings()]); }, [refreshMeet, refreshStandings]));
+  const refreshAll = useCallback(async () => { await Promise.all([refreshMeet(), refreshStandings()]); }, [refreshMeet, refreshStandings]);
+  const pull = usePullToRefresh(refreshAll);
+  const [page, setPage] = useState(0); const styles = useStyles();
   const refreshResultsNow = async () => {
     if (refreshResults.pending) return;
     const result = await refreshResults.run();
     setMessage(result.ok ? null : meetResultsRefreshMessage(result.error.code, refreshResults.offline));
-    await Promise.all([resource.refresh(), standings.refresh()]);
+    await refreshAll();
   };
   // The server never writes a member's session links: after the online Leave, tombstone the ones this device holds.
   const loadedMeet = resource.data?.meet;
@@ -66,7 +77,7 @@ function MeetPage({ groupId, meetId, userId }: { groupId: string; meetId: string
       setDetaching(false);
     }
     if (!result.ok && !action.offline && ['CONFLICT', 'NETWORK', 'INTERNAL'].includes(result.error.code)) setMustRefresh(true);
-    await Promise.all([resource.refresh(), standings.refresh()]);
+    await refreshAll();
   };
   const error = pickInlineError(resource.error);
   if (isMeetNotFound(resource.error)) return <GroupStateView testID="meet-state" title="Meet unavailable" />;
@@ -76,23 +87,42 @@ function MeetPage({ groupId, meetId, userId }: { groupId: string; meetId: string
   const results = standings.results;
   const caption = (numeric: boolean) => results ? meetResultsCaption(results, format, numeric) : meetCaption(meet, format, now, numeric);
   const menu = permissions.manager || (permissions.join && viewer.joined);
+  const busy = action.pending || detaching || mustRefresh;
+  const cancelled = results?.results.state === 'cancelled';
   const confirmLeave = () => Alert.alert('Leave meet?', 'Your sessions will be removed from this meet.',
     [{ text: 'Stay', style: 'cancel' }, { text: 'Leave meet', style: 'destructive', onPress: () => void run('leave') }]);
-  return <ScreenScroll testID="meet-screen" refreshControl={<PageRefreshControl refreshing={pull.pulling} onRefresh={pull.onRefresh} />}>
-    <Stack.Screen options={{ title: '', headerRight: () => menu ? <IconButton nativeHeader name="more-vertical" accessibilityLabel="Meet options" testID="meet-options" onPress={() => setOptions(true)} /> : null }} />
-    <PageHeader title={meetTitle(meet)} />
-    {resource.offline ? <GroupOfflineBanner lastUpdatedAtMs={resource.lastUpdatedAtMs} /> : null}
-    {error ? <GroupInlineError testID="meet-inline-error" error={error} onRetry={() => void resource.refresh()} /> : null}
-    <MeetDetailsCard meet={meet} caption={caption} joined={viewer.joined} onMapsError={() => setMessage("Couldn't open Maps. Try again.")} />
-    {permissions.join && !viewer.joined ? <ActionButton variant="primary" label="Join meet" disabled={action.pending || detaching || mustRefresh} testID="meet-join-leave" onPress={() => void run('join')} /> : null}
-    {message ? <GroupWriteNotice testID="meet-write-notice" tone="error" message={message} /> : null}
-    {leaveNote ? <GroupWriteNotice testID="meet-leave-note" tone="success" message={leaveNote} /> : null}
-    {mustRefresh ? <ActionButton label="Check status" variant="outline" disabled={resource.offline} onPress={() => { void resource.refresh().then(() => setMustRefresh(false)); }} /> : null}
-    <MeetGoing roster={roster} />
-    <MeetChallenges data={resource.data} userId={userId} onChanged={async () => { await Promise.all([resource.refresh(), standings.refresh()]); }} results={results} />
-    {results ? <MeetResultsExtras results={results} userId={userId} /> : standings.offline
-      ? <Text allowFontScaling={false} style={text.meta} testID="meet-results-offline">Standings need a connection.</Text>
-      : standings.error ? <GroupInlineError testID="meet-results-error" error={standings.error} onRetry={() => void standings.refresh()} /> : null}
+  const refreshControl = () => <PageRefreshControl refreshing={pull.pulling} onRefresh={pull.onRefresh} />;
+  const resultsMissing = results ? null : standings.offline
+    ? <Text allowFontScaling={false} style={text.meta} testID="meet-results-offline">Standings need a connection.</Text>
+    : standings.error ? <GroupInlineError testID="meet-results-error" error={standings.error} onRetry={() => void standings.refresh()} /> : null;
+  const notices = [
+    resource.offline ? <GroupOfflineBanner key="offline" lastUpdatedAtMs={resource.lastUpdatedAtMs} /> : null,
+    error ? <GroupInlineError key="error" testID="meet-inline-error" error={error} onRetry={() => void resource.refresh()} /> : null,
+    message ? <GroupWriteNotice key="message" testID="meet-write-notice" tone="error" message={message} /> : null,
+    leaveNote ? <GroupWriteNotice key="leave" testID="meet-leave-note" tone="success" message={leaveNote} /> : null,
+    mustRefresh ? <ActionButton key="check" label="Check status" variant="outline" disabled={resource.offline} onPress={() => { void resource.refresh().then(() => setMustRefresh(false)); }} /> : null,
+    resultsMissing ? <View key="results">{resultsMissing}</View> : null,
+  ].filter(Boolean);
+  const renderPage: Record<MeetSection, (frame: SwipePageFrame) => ReactNode> = {
+    overview: (frame) => <MeetScrollPage frame={frame} refreshControl={refreshControl()} testID="meet-overview">
+      <MeetDetailsCard meet={meet} caption={caption} joined={viewer.joined} onMapsError={() => setMessage("Couldn't open Maps. Try again.")} />
+      {permissions.join && !viewer.joined ? <ActionButton variant="primary" label="Join meet" disabled={busy} testID="meet-join-leave" onPress={() => void run('join')} /> : null}
+      <MeetGoing roster={roster} />
+    </MeetScrollPage>,
+    challenges: (frame) => <MeetScrollPage frame={frame} refreshControl={refreshControl()} testID="meet-challenges-page">
+      <MeetChallengeCards data={resource.data!} userId={userId} onChanged={refreshAll} results={results} />
+    </MeetScrollPage>,
+    records: (frame) => <MeetScrollPage frame={frame} refreshControl={refreshControl()} testID="meet-records-page">
+      {cancelled ? <GroupStateView testID="meet-records-cancelled" title="Meet cancelled" /> : results ? <MeetRecordsCard results={results} userId={userId} /> : null}
+    </MeetScrollPage>,
+    sessions: (frame) => <MeetScrollPage frame={frame} refreshControl={refreshControl()} testID="meet-sessions-page">
+      {cancelled ? <GroupStateView testID="meet-sessions-cancelled" title="Meet cancelled" /> : results ? <MeetSessionsCard results={results} userId={userId} /> : null}
+    </MeetScrollPage>,
+  };
+  return <Screen testID="meet-screen">
+    <Stack.Screen options={{ title: meetTitle(meet), headerRight: () => menu ? <IconButton nativeHeader name="more-vertical" accessibilityLabel="Meet options" testID="meet-options" onPress={() => setOptions(true)} /> : null }} />
+    <SwipePages testID="meet-pages" page={page} onPageChange={setPage} banner={notices.length ? <View style={styles.notices}>{notices}</View> : undefined}
+      pages={MEET_SECTIONS.map(section => ({ key: section, label: MEET_SECTION_LABELS[section], render: renderPage[section], tabTestID: `meet-tab-${section}` }))} />
     <Sheet visible={options} onDismiss={() => setOptions(false)} testID="meet-options-sheet" title="Meet options" dismissLabel="Dismiss meet options" onDismissed={() => {
       if (confirmLeaving) { setConfirmLeaving(false); confirmLeave(); return; }
       if (!confirmCancel) return; setConfirmCancel(false);
@@ -100,10 +130,18 @@ function MeetPage({ groupId, meetId, userId }: { groupId: string; meetId: string
     }}>
       {permissions.manager ? <ActionRow label="Edit meet" onPress={() => { setOptions(false); router.push(meetScheduleHref(groupId, meetId)); }} /> : null}
       {permissions.refreshResults ? <ActionRow label="Refresh results" testID="meet-refresh-results" onPress={() => { setOptions(false); void refreshResultsNow(); }} /> : null}
-      {permissions.join && viewer.joined ? <ActionRow label="Leave meet" kind="danger" testID="meet-leave" disabled={action.pending || detaching || mustRefresh} onPress={() => { setConfirmLeaving(true); setOptions(false); }} /> : null}
+      {permissions.join && viewer.joined ? <ActionRow label="Leave meet" kind="danger" testID="meet-leave" disabled={busy} onPress={() => { setConfirmLeaving(true); setOptions(false); }} /> : null}
       {permissions.cancel ? <ActionRow label="Cancel meet" kind="danger" onPress={() => { setConfirmCancel(true); setOptions(false); }} /> : null}
     </Sheet>
-  </ScreenScroll>;
+  </Screen>;
+}
+
+/** One meet page: it scrolls on its own and pulls to refresh the meet and its results. */
+function MeetScrollPage({ frame, refreshControl, testID, children }: { frame: SwipePageFrame; refreshControl: ReactElement<RefreshControlProps>; testID: string; children: ReactNode }) {
+  const styles = useStyles();
+  return <ScrollView testID={testID} style={{ width: frame.width, height: frame.height }} contentContainerStyle={styles.page} refreshControl={refreshControl} showsVerticalScrollIndicator={false}>
+    {children}
+  </ScrollView>;
 }
 
 /** The meet's facts, one icon each: when (device time), where with a Maps square, and the entry message. */
@@ -148,4 +186,6 @@ const useStyles = makeStyles((roles) => ({
   grow: { flex: 1, gap: uiSpace.xs },
   member: { paddingHorizontal: uiSpace.md, paddingVertical: uiSpace.sm },
   divider: { borderTopWidth: uiBorder.width, borderTopColor: roles.ruleSoft },
+  page: { paddingBottom: uiSpace.lg, gap: uiSpace.md },
+  notices: { paddingHorizontal: uiSpace.lg, paddingTop: uiSpace.sm, gap: uiSpace.sm },
 }));

@@ -8,7 +8,9 @@ export type MeetResultsState = 'scheduled' | 'live' | 'so_far' | 'final' | 'refr
 export type MeetStandingUnit = 'kg' | 'percent_bw' | 'kg_reps' | 'percent_bw_reps' | 'reps' | 'seconds';
 export type MeetStandingWire = {
   place: number; member: GroupMemberRef; current_member: boolean; value: number | null; unit: MeetStandingUnit; unavailable: boolean;
-  set: { set_id: string; session_id: string; recording_mode: string; reps_value: string | null; duration_sec: number | null; weight_value: string | null };
+  set: { set_id: string; session_id: string; recording_mode: string; reps_value: string | null; duration_sec: number | null; weight_value: string | null;
+    /** When the set's device last wrote it (client ms); frozen with the snapshot once results are final. */
+    recorded_at_ms: number };
   certified: boolean;
 };
 export type MeetResultsWire = {
@@ -41,9 +43,9 @@ function isStanding(v: unknown): v is MeetStandingWire {
   const set = v.set;
   return positive(v.place) && member(v.member) && typeof v.current_member === 'boolean' && typeof v.unit === 'string' && UNITS.includes(v.unit) &&
     typeof v.unavailable === 'boolean' && (v.value === null ? v.unavailable : finite(v.value) && !v.unavailable) &&
-    typeof v.certified === 'boolean' && exact(set, ['set_id', 'session_id', 'recording_mode', 'reps_value', 'duration_sec', 'weight_value']) &&
+    typeof v.certified === 'boolean' && exact(set, ['set_id', 'session_id', 'recording_mode', 'reps_value', 'duration_sec', 'weight_value', 'recorded_at_ms']) &&
     id(set.set_id) && id(set.session_id) && id(set.recording_mode) && text(set.reps_value) && text(set.weight_value) &&
-    (set.duration_sec === null || finite(set.duration_sec));
+    (set.duration_sec === null || finite(set.duration_sec)) && integer(set.recorded_at_ms);
 }
 const isSession = (v: unknown) => exact(v, ['member', 'current_member', 'session_id', 'started_at_ms', 'completed_at_ms']) && member(v.member) &&
   typeof v.current_member === 'boolean' && id(v.session_id) && integer(v.started_at_ms) && (v.completed_at_ms === null || integer(v.completed_at_ms));

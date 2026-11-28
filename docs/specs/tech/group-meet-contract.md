@@ -178,7 +178,8 @@ and while the evaluator is behind, so both are `CONFLICT`; so is a cancelled
 meet.
 
 **Reads** (current members): one meet's results, per live challenge its ranked
-rows with the set, value, unit and ✓, a caption state (`scheduled`, `live`,
+rows with the set (and `recorded_at_ms`, when its device last wrote it,
+frozen with the snapshot), value, unit and ✓, a caption state (`scheduled`, `live`,
 `so_far` with the final time, `final`, `refreshed` with when and who,
 `cancelled`), the counting sessions, and the group records set in them, read
 live ([[meets.results-display]]). Every read applies
