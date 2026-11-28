@@ -14,7 +14,6 @@ import { listCompetitionExercises } from '@/src/groups/api';
 import type { CompetitionExerciseListWire } from '@/src/groups/competition-wire';
 import { ScreenScroll } from '@/components/ui';
 import { useAuth } from '@/src/auth';
-import { isDevMode } from '@/src/utils/isDevMode';
 import {
   canManageGroup,
   describeGroupWriteError,
@@ -114,7 +113,7 @@ function EditGroupContent({ userId, groupId }: { userId: string; groupId: string
   return (
     <ScreenScroll keyboardShouldPersistTaps="handled" testID="group-edit-screen">
       {body}
-      {isDevMode() && group.data && canManageGroup(group.data.group.my_role) && !group.lostAccess ? <PredictionsSettingRow groupId={groupId} userId={userId} /> : null}
+      {group.data && canManageGroup(group.data.group.my_role) && !group.lostAccess ? <PredictionsSettingRow groupId={groupId} userId={userId} /> : null}
       {group.data && canManageGroup(group.data.group.my_role) && !group.lostAccess ? <CoWTimeZone groupId={groupId} userId={userId} autoFocus={focusTimeZone} onAccessChange={() => void group.refresh()} /> : null}
     </ScreenScroll>
   );
