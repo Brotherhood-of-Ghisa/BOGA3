@@ -688,7 +688,7 @@ appId: com.dinoderek.mobile
     timeout: 15000
 - tapOn: { id: "meet-summary-.*" }
 - extendedWaitUntil:
-    visible: { id: "meet-caption", text: "Live" }
+    visible: { id: "meet-caption", text: "Live · You.re going" }
     timeout: 15000
 - assertVisible: { id: "meet-going-${output.groupsCounterpartyUserId}", text: "${MAESTRO_GROUPS_COUNTERPARTY_USERNAME}" }
 - scrollUntilVisible:
