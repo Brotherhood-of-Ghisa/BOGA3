@@ -70,6 +70,19 @@ Why: a member reads when to turn up on their own clock; the group zone only
 matters to whoever types the times.
 Code: `meetWhen` and `meetDate` in `apps/mobile/src/groups/meet-presentation.ts`.
 
+### meets.single-day · definition · accepted
+
+A meet is scheduled as one date with a start and an end time, both in the
+group's zone. An end at or before the start ends the next day, a calendar day
+later on the group's clock (so 22:00 → 02:00 spans a clock change by wall
+time), and an end equal to the start lasts 24 hours. The form spells out a
+next-day end. An older meet longer than a day keeps its stored end, shown
+read-only, until its end time is edited.
+
+Why: a meet is an evening at a gym; a second date field only invited mistakes.
+Code: `meetDraftEndDay`, `meetDraftFields` and `meetDraftEndLine` in
+`apps/mobile/src/groups/meet-draft.ts`.
+
 ### meets.challenge-metrics · calculation · accepted
 
 A challenge ranks each member's best single qualifying set. 1RM, Volume and

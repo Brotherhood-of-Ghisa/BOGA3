@@ -1,5 +1,5 @@
 import { checkMeetAddress, meetMapsUrl } from '@/src/groups/meet-location';
-import { defaultMeetEnd, emptyMeetDraft, meetDraftFields, meetDraftFrom, meetInstant, updateMeetDraft } from '@/src/groups/meet-draft';
+import { defaultMeetEnd, emptyMeetDraft, meetDraftEndDay, meetDraftEndLine, meetDraftFields, meetDraftFrom, meetInstant, updateMeetDraft, type MeetDraft } from '@/src/groups/meet-draft';
 import { canEditMeetChallenge, meetCaption, meetDate, meetWhen, meetMetrics, meetPermissions, meetState, meetWriteMessage } from '@/src/groups/meet-presentation';
 import { groupCacheKeys, evictGroup, readGroupCache, writeGroupCache } from '@/src/groups/cache';
 import { meetDetailFixture, meetFixture } from './helpers/meet-fixtures';
@@ -32,7 +32,7 @@ it('shows device time, date preference, three-hour end and DST-valid wall times'
   let draft = meetDraftFrom(meet, 'UTC');
   expect(meetDraftFields(draft, 'UTC')).toMatchObject({ starts_at_ms: meet.starts_at_ms, ends_at_ms: meet.ends_at_ms });
   draft = updateMeetDraft(draft, 'start', '23:00', 'UTC', { defaultEnd: true });
-  expect(draft.end).toBe('02:00'); expect(draft.endDate).not.toBe(draft.date);
+  expect(draft.end).toBe('02:00'); expect(meetDraftEndDay(draft)?.nextDay).toBe(true);
   expect(meetDraftFields({ ...draft, venue: '' }, 'UTC')).toBeNull();
   expect(updateMeetDraft({ ...draft, latitude: 1, longitude: 2 }, 'address', 'New place', 'UTC', { defaultEnd: false })).toMatchObject({ latitude: null, longitude: null });
   expect(emptyMeetDraft('UTC').venue).toBe('');
@@ -99,5 +99,48 @@ describe('meetWhen: one line in device time (Jest runs in Europe/London)', () =>
   });
   it('dates a next-day end that is more than 24 hours after the start', () => {
     expect(meetWhen(window('2026-12-14T00:30:00Z', '2026-12-15T23:00:00Z'), 'DD-MM-YYYY', now)).toBe('Mon 14 Dec · 00:30 – Tue 15 Dec · 23:00');
+  });
+});
+
+describe('one date, an end at or before the start ends the next day', () => {
+  const now = Date.parse('2026-11-28T12:00:00Z');
+  const draft = (patch: Partial<MeetDraft>): MeetDraft => ({ title: '', date: '2026-12-12', start: '18:00', end: '23:59', longEnd: null,
+    venue: 'Gym', address: '', note: '', latitude: null, longitude: null, ...patch });
+  const window = (d: MeetDraft, zone = 'Europe/London') => { const f = meetDraftFields(d, zone)!; return [new Date(f.starts_at_ms).toISOString(), new Date(f.ends_at_ms).toISOString()]; };
+  it('keeps a later end on the start day, and says nothing under the times', () => {
+    expect(window(draft({}))).toEqual(['2026-12-12T18:00:00.000Z', '2026-12-12T23:59:00.000Z']);
+    expect(meetDraftEndLine(draft({}), 'Europe/London', 'YYYY-MM-DD', now)).toBeNull();
+  });
+  it('rolls an earlier end to the next day and spells the day out', () => {
+    const late = draft({ start: '22:00', end: '02:00' });
+    expect(window(late)).toEqual(['2026-12-12T22:00:00.000Z', '2026-12-13T02:00:00.000Z']);
+    expect(meetDraftEndLine(late, 'Europe/London', 'YYYY-MM-DD', now)).toBe('Ends Sun Dec 13 · 02:00 (next day)');
+    expect(meetDraftEndLine({ ...late, date: '13-12-2026' }, 'Europe/London', 'DD-MM-YYYY', now)).toBe('Ends Mon 14 Dec · 02:00 (next day)');
+  });
+  it('reads an end equal to the start as 24 hours', () => {
+    expect(window(draft({ start: '18:00', end: '18:00' }))).toEqual(['2026-12-12T18:00:00.000Z', '2026-12-13T18:00:00.000Z']);
+  });
+  it('adds a calendar day across a clock change, so wall times hold (BST 22:00 → GMT 02:00 is 5 hours)', () => {
+    expect(window(draft({ date: '2026-10-24', start: '22:00', end: '02:00' }))).toEqual(['2026-10-24T21:00:00.000Z', '2026-10-25T02:00:00.000Z']);
+    expect(window(draft({ date: '2026-03-28', start: '22:00', end: '03:00' }))).toEqual(['2026-03-28T22:00:00.000Z', '2026-03-29T02:00:00.000Z']);
+    expect(window(draft({ date: '2026-12-31', start: '22:00', end: '02:00' }), 'UTC')).toEqual(['2026-12-31T22:00:00.000Z', '2027-01-01T02:00:00.000Z']);
+  });
+  it('refuses a next-day end that does not exist on the clock', () => {
+    expect(meetDraftFields(draft({ date: '2026-03-28', start: '22:00', end: '01:30' }), 'Europe/London')).toBeNull();
+  });
+  it('round-trips a stored meet of up to a day, and keeps a longer one read-only until the end time is edited', () => {
+    const night = { title: null, starts_at_ms: Date.parse('2026-12-12T22:00:00Z'), ends_at_ms: Date.parse('2026-12-13T02:00:00Z'), venue_name: 'Gym', address: null, entry_note: null, latitude: null, longitude: null };
+    expect(meetDraftFrom(night, 'Europe/London')).toMatchObject({ start: '22:00', end: '02:00', longEnd: null });
+    const long = { ...night, ends_at_ms: Date.parse('2026-12-15T02:00:00Z') };
+    const held = meetDraftFrom(long, 'Europe/London');
+    expect(held.longEnd).toBe(long.ends_at_ms);
+    expect(meetDraftFields(held, 'Europe/London')).toMatchObject({ ends_at_ms: long.ends_at_ms });
+    expect(meetDraftEndLine(held, 'Europe/London', 'DD-MM-YYYY', now)).toBe('Ends Tue 15 Dec · 02:00. A new end time ends within a day.');
+    expect(meetDraftFields(updateMeetDraft(held, 'title', 'Renamed', 'Europe/London', { defaultEnd: false }), 'Europe/London')).toMatchObject({ ends_at_ms: long.ends_at_ms, title: 'Renamed' });
+    const shortened = updateMeetDraft(held, 'end', '03:00', 'Europe/London', { defaultEnd: false });
+    expect(shortened.longEnd).toBeNull(); expect(window(shortened)[1]).toBe('2026-12-13T03:00:00.000Z');
+  });
+  it('rejects a malformed date or time', () => {
+    expect(meetDraftEndDay(draft({ end: '2am' }))).toBeNull(); expect(meetDraftFields(draft({ date: '12/12/2026' }), 'UTC')).toBeNull();
   });
 });
