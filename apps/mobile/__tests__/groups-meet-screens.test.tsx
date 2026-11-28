@@ -294,10 +294,18 @@ describe('meet form layout', () => {
     fireEvent.press(screen.getByTestId('meet-form-submit'));
     await waitFor(() => expect(api.updateMeet).toHaveBeenCalledWith('g1', 'm1', 1, expect.objectContaining({ starts_at_ms: start, ends_at_ms: start + 22 * 3600_000 })));
   });
+  it('schedules a new meet with no end line and saves start + 3 hours', async () => {
+    mockParams = { groupId: 'g1' }; api.createMeet.mockResolvedValue({ meet: meetFixture() });
+    renderWithTheme(<MeetScheduleRoute />); fireEvent.changeText(await screen.findByTestId('meet-form-venue'), 'My gym');
+    expect(screen.queryByTestId('meet-form-ends')).toBeNull();
+    fireEvent.press(screen.getByTestId('meet-form-submit'));
+    await waitFor(() => expect(api.createMeet).toHaveBeenCalled());
+    const fields = api.createMeet.mock.calls[0][2]; expect(fields.ends_at_ms - fields.starts_at_ms).toBe(3 * 3600_000); expect(fields.starts_at_ms % 60_000).toBe(0);
+  });
   it('keeps an older meet longer than a day as stored, read-only, until the end time changes', async () => {
     const detail = meetDetailFixture(); detail.meet = meetFixture({ ends_at_ms: start + 30 * 3600_000, cutoff_at_ms: start + 54 * 3600_000 }); api.getMeet.mockResolvedValue(detail);
     renderWithTheme(<MeetScheduleRoute />);
-    expect(await screen.findByTestId('meet-form-ends')).toHaveTextContent(/^Ends Sat .*16.* · 14:00\. A new end time ends within a day\.$/);
+    expect(await screen.findByTestId('meet-form-ends')).toHaveTextContent(/^Ends Sat .*16.* · 14:00$/);
     fireEvent.changeText(screen.getByTestId('meet-form-title'), 'Renamed'); fireEvent.press(screen.getByTestId('meet-form-submit'));
     await waitFor(() => expect(api.updateMeet).toHaveBeenCalledWith('g1', 'm1', 1, expect.objectContaining({ title: 'Renamed', ends_at_ms: start + 30 * 3600_000 })));
   });

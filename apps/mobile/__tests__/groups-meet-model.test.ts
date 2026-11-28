@@ -135,10 +135,23 @@ describe('one date, an end at or before the start ends the next day', () => {
     const held = meetDraftFrom(long, 'Europe/London');
     expect(held.longEnd).toBe(long.ends_at_ms);
     expect(meetDraftFields(held, 'Europe/London')).toMatchObject({ ends_at_ms: long.ends_at_ms });
-    expect(meetDraftEndLine(held, 'Europe/London', 'DD-MM-YYYY', now)).toBe('Ends Tue 15 Dec · 02:00. A new end time ends within a day.');
+    expect(meetDraftEndLine(held, 'Europe/London', 'DD-MM-YYYY', now)).toBe('Ends Tue 15 Dec · 02:00');
     expect(meetDraftFields(updateMeetDraft(held, 'title', 'Renamed', 'Europe/London', { defaultEnd: false }), 'Europe/London')).toMatchObject({ ends_at_ms: long.ends_at_ms, title: 'Renamed' });
     const shortened = updateMeetDraft(held, 'end', '03:00', 'Europe/London', { defaultEnd: false });
     expect(shortened.longEnd).toBeNull(); expect(window(shortened)[1]).toBe('2026-12-13T03:00:00.000Z');
+  });
+  it('draws no line for a next-day end that does not exist on the clock', () => {
+    expect(meetDraftEndLine(draft({ date: '2026-03-28', start: '22:00', end: '01:30' }), 'Europe/London', 'YYYY-MM-DD', now)).toBeNull();
+  });
+  it('opens a new meet as a one-day meet even when the clock is mid-minute, its end following the date', () => {
+    jest.useFakeTimers().setSystemTime(Date.parse('2026-11-28T17:04:37.781Z'));
+    try {
+      const fresh = emptyMeetDraft('Europe/London');
+      expect(fresh).toMatchObject({ date: '2026-11-29', start: '17:04', end: '20:04', longEnd: null });
+      expect(meetDraftEndLine(fresh, 'Europe/London')).toBeNull();
+      const moved = updateMeetDraft({ ...fresh, longEnd: 1 }, 'date', '2026-12-05', 'Europe/London', { defaultEnd: true });
+      expect(moved.longEnd).toBeNull(); expect(window({ ...moved, venue: 'Gym' })).toEqual(['2026-12-05T17:04:00.000Z', '2026-12-05T20:04:00.000Z']);
+    } finally { jest.useRealTimers(); }
   });
   it('rejects a malformed date or time', () => {
     expect(meetDraftEndDay(draft({ end: '2am' }))).toBeNull(); expect(meetDraftFields(draft({ date: '12/12/2026' }), 'UTC')).toBeNull();

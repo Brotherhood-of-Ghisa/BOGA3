@@ -59,8 +59,11 @@ const draftEnds = (draft: MeetDraft, zone: string, format: ExerciseDateFormat) =
   const day = meetDraftEndDay(draft, format);
   return day ? meetInstant(day.key, draft.end, zone) : null;
 };
-export const emptyMeetDraft = (zone: string, format: ExerciseDateFormat = 'YYYY-MM-DD'): MeetDraft => meetDraftFrom({ title: null, starts_at_ms: Date.now() + 86400_000,
-  ends_at_ms: defaultMeetEnd(Date.now() + 86400_000), venue_name: '', address: null, entry_note: null, latitude: null, longitude: null }, zone, format);
+/** A new meet: tomorrow at this minute for 3 hours. Whole minutes, so the form draws its end as the one-day rule reads it. */
+export const emptyMeetDraft = (zone: string, format: ExerciseDateFormat = 'YYYY-MM-DD'): MeetDraft => {
+  const start = Math.floor((Date.now() + 86400_000) / 60_000) * 60_000;
+  return { ...meetDraftFrom({ title: null, starts_at_ms: start, ends_at_ms: defaultMeetEnd(start), venue_name: '', address: null, entry_note: null, latitude: null, longitude: null }, zone, format), longEnd: null };
+};
 export function meetDraftFields(draft: MeetDraft, zone: string, format: ExerciseDateFormat = 'YYYY-MM-DD'): MeetFields | null {
   const starts = meetInstant(dateKey(draft.date, format), draft.start, zone); const ends = draftEnds(draft, zone, format);
   if (starts === null || ends === null || ends <= starts || ends - starts > 7 * 86400_000 || !draft.venue.trim()) return null;
@@ -80,7 +83,7 @@ export function updateMeetDraft(draft: MeetDraft, key: MeetDraftKey, value: stri
   if (key === 'end') next.longEnd = null;
   if (defaultEnd && (key === 'date' || key === 'start')) {
     const instant = meetInstant(dateKey(next.date, format), next.start, zone);
-    if (instant !== null) next.end = zoneParts(defaultMeetEnd(instant), zone).time;
+    if (instant !== null) { next.end = zoneParts(defaultMeetEnd(instant), zone).time; next.longEnd = null; }
   }
   return next;
 }
@@ -98,10 +101,11 @@ const dayLabel = (key: string, format: ExerciseDateFormat, now: number) => {
 export function meetDraftEndLine(draft: MeetDraft, zone: string, format: ExerciseDateFormat = 'YYYY-MM-DD', now = Date.now()): string | null {
   if (draft.longEnd !== null) {
     const end = zoneParts(draft.longEnd, zone);
-    return `Ends ${dayLabel(end.date, format, now)} · ${end.time}. A new end time ends within a day.`;
+    return `Ends ${dayLabel(end.date, format, now)} · ${end.time}`;
   }
   const day = meetDraftEndDay(draft, format);
-  return day?.nextDay ? `Ends ${dayLabel(day.key, format, now)} · ${draft.end} (next day)` : null;
+  // An end that does not exist on the clock (a spring-forward hour) draws no line; the save refuses it.
+  return day?.nextDay && meetInstant(day.key, draft.end, zone) !== null ? `Ends ${dayLabel(day.key, format, now)} · ${draft.end} (next day)` : null;
 }
 export const sameMeetFields = (meet: MeetWire, fields: MeetFields) => Object.entries(fields).every(([key, value]) => meet[key as keyof MeetFields] === value);
 
