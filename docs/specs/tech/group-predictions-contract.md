@@ -5,12 +5,9 @@
 > offers, matching, counters and the stake limit, settlement and ranking, and
 > the member screens.
 > **Not here:** what the code states (columns, SQL, wire shapes, messages,
-> tests). Names not fixed yet (tables, RPCs, routes, error tokens) are written
-> as "named by the implementing change" until that change fills them in.
-> **Status:** the setting, offers, matching, counters, withdrawal, the stake
-> limit, close, settlement, weekly results, the reset, the agent routes and
-> tools, the member readers, the mobile data layer, the Group Edit row and the
-> member screens are built.
+> tests).
+> **Status:** as built: every rule here is implemented and proved end to end
+> ("Verification ownership").
 > **Load when:** changing group predictions, the predictions setting, or the
 > Predictions screens. If changing the agent reads, the AI-scheduled CoW or the
 > agent routes and tools, load
@@ -267,4 +264,14 @@ Members read; nothing here writes.
   `supabase/tests/groups-predictions-settlement.sh` (`groups-competitions`).
 - **Group isolation:** the group authorization lanes, with negative tests for
   non-members, the setting off, and agent tokens.
-- **Acceptance:** one full week through two AIs of one user, moving the clock.
+- **Acceptance:** `supabase/tests/groups-predictions-acceptance.sh`
+  (`groups-competitions`) plays one full week through real OAuth grants and
+  the agent routes: two AIs of one user plus another member's AI, the setting
+  gate, crossing, partial fills, self-match, counters, withdrawal and the
+  stake limit, the AI-picked CoW, the moved-clock sweep's close
+  and settlement, and the agent and member reads of the results.
+- **Member screens:** the prediction screen and pager tests in
+  `apps/mobile/__tests__/` (`groups-prediction-*`, `groups-screens`); the
+  app's typed client against the live readers in the `groups-api-live` lane.
+  No Maestro flow: Jest renders every screen state, and the live lane proves
+  the wire.
