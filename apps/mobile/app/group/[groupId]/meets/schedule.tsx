@@ -41,7 +41,7 @@ function MeetEditor({ groupId, meetId, userId }: { groupId: string; meetId: stri
  * it resolves), Message, then Challenges.
  */
 function MeetEditorFields({ model, userId, groupId, onSave, onCheck }: { model: ReturnType<typeof useMeetEditor>; userId: string; groupId: string; onSave: () => void; onCheck: () => void }) {
-  const text = useUiText(); const tone = useUiTextTone(); const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(false);
   const busy = model.pending || model.checking || model.blocked;
   const editable = !!(!model.meet || model.permissions?.fields) && !busy;
   const field = (key: MeetDraftKey, label: string, extra: Partial<FormFieldProps> = {}) => <FormField key={key} label={label} accessibilityLabel={label}
@@ -52,6 +52,24 @@ function MeetEditorFields({ model, userId, groupId, onSave, onCheck }: { model: 
   return <>
     {field('title', 'Title', { maxLength: 80, placeholder: 'Meet name' })}
     <MeetWhen model={model} field={field} />
+    <MeetWhere model={model} field={field} />
+    <FormSection title="Message">
+      <View style={styles.block}><IconRow icon="notes">{field('note', 'Entry note', { maxLength: 1000, multiline: true })}</IconRow></View>
+    </FormSection>
+    {model.definition.data ? <MeetChallenges data={model.definition.data} userId={userId} onChanged={model.definition.refresh} form={form} />
+      : <MeetStagedChallenges form={form} addDisabled={!model.exercises.data} />}
+    <MeetEditorActions model={model} busy={busy} onSave={onSave} onCheck={onCheck} />
+    {adding ? <MeetChallengeEditor groupId={groupId} meetId={null} userId={userId} challenge={null} onDismiss={() => setAdding(false)} onChanged={async () => undefined}
+      onStage={challenge => model.setStaged(previous => [...previous, challenge])} /> : null}
+  </>;
+}
+
+type FieldFor = (key: MeetDraftKey, label: string, extra?: Partial<FormFieldProps>) => ReactNode;
+
+/** Where: venue and address, a Maps square once the address resolves, and what it resolved to. */
+function MeetWhere({ model, field }: { model: ReturnType<typeof useMeetEditor>; field: FieldFor }) {
+  const text = useUiText(); const tone = useUiTextTone();
+  return <>
     <FormSection title="Where">
       <View style={styles.block}>
         <IconRow icon="location">{field('venue', 'Venue', { maxLength: 80 })}</IconRow>
@@ -63,20 +81,17 @@ function MeetEditorFields({ model, userId, groupId, onSave, onCheck }: { model: 
         {model.preview ? <Text allowFontScaling={false} style={[text.meta, tone.muted, styles.indent]} testID="meet-form-address-found">{model.preview.address}</Text> : null}
       </View>
     </FormSection>
-    <FormSection title="Message">
-      <View style={styles.block}><IconRow icon="notes">{field('note', 'Entry note', { maxLength: 1000, multiline: true })}</IconRow></View>
-    </FormSection>
-    {model.definition.data ? <MeetChallenges data={model.definition.data} userId={userId} onChanged={model.definition.refresh} form={form} />
-      : <MeetStagedChallenges form={form} addDisabled={!model.exercises.data} />}
-    {model.message ? <GroupWriteNotice testID="meet-write-notice" tone="error" message={model.message} /> : null}
-    {model.blocked ? <ActionButton label={model.checking ? 'Checking…' : 'Check status'} disabled={model.checking || model.offline} variant="outline" onPress={onCheck} /> : null}
-    {!model.meet || model.permissions?.fields ? <ActionButton variant="primary" label={model.pending ? 'Saving…' : model.meet ? 'Save changes' : 'Schedule meet'} disabled={busy || model.checkingAddress} onPress={onSave} testID="meet-form-submit" /> : null}
-    {adding ? <MeetChallengeEditor groupId={groupId} meetId={null} userId={userId} challenge={null} onDismiss={() => setAdding(false)} onChanged={async () => undefined}
-      onStage={challenge => model.setStaged(previous => [...previous, challenge])} /> : null}
   </>;
 }
 
-type FieldFor = (key: MeetDraftKey, label: string, extra?: Partial<FormFieldProps>) => ReactNode;
+/** The form's write state and its one primary action. */
+function MeetEditorActions({ model, busy, onSave, onCheck }: { model: ReturnType<typeof useMeetEditor>; busy: boolean; onSave: () => void; onCheck: () => void }) {
+  return <>
+    {model.message ? <GroupWriteNotice testID="meet-write-notice" tone="error" message={model.message} /> : null}
+    {model.blocked ? <ActionButton label={model.checking ? 'Checking…' : 'Check status'} disabled={model.checking || model.offline} variant="outline" onPress={onCheck} /> : null}
+    {!model.meet || model.permissions?.fields ? <ActionButton variant="primary" label={model.pending ? 'Saving…' : model.meet ? 'Save changes' : 'Schedule meet'} disabled={busy || model.checkingAddress} onPress={onSave} testID="meet-form-submit" /> : null}
+  </>;
+}
 
 /** When: the group zone named once, one date, start and end on a row, and the end's day spelled out when it rolls over. */
 function MeetWhen({ model, field }: { model: ReturnType<typeof useMeetEditor>; field: FieldFor }) {
