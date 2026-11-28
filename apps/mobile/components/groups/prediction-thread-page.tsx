@@ -8,6 +8,7 @@ import { isPredictionMarketNotFound } from '@/src/groups/api';
 import { usePredictionThread } from '@/src/groups/use-predictions';
 import { GroupInlineError, GroupMissingDataState, GroupStateView, pickInlineError } from './group-state-view';
 import { GroupOfflineBanner } from './offline-banner';
+import { PredictionRowText } from './prediction-row-text';
 import { usePullToRefresh } from './use-pull-to-refresh';
 
 const WEEK_STATE_LABELS = { open: 'Open', closed: 'Closed', settled: 'Settled' } as const;
@@ -60,9 +61,11 @@ function ThreadRow({ item }: { item: PredictionThreadItem }) {
   const note = item.kind === 'offer' || item.kind === 'counter' ? item.note : null;
   const detail = [line.detail, note ? `“${note}”` : null].filter(Boolean).join('\n');
   const own = isOwn(item);
-  return <ListRow density="list" own={own} label={line.label} description={detail || undefined} accessible
+  return <ListRow density="list" own={own} accessible
     accessibilityLabel={[line.spoken, line.detail, note ? `note: ${note}` : null, own ? 'Own' : null].filter(Boolean).join(', ')}
-    meta={own ? <Tag label="Own" testID={`prediction-thread-own-${item.key}`} /> : undefined} testID={`prediction-thread-item-${item.key}`} />;
+    meta={own ? <Tag label="Own" testID={`prediction-thread-own-${item.key}`} /> : undefined} testID={`prediction-thread-item-${item.key}`}>
+    <PredictionRowText title={line.label} detail={detail} />
+  </ListRow>;
 }
 
 const useStyles = makeStyles(() => ({

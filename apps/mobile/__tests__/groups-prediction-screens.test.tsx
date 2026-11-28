@@ -100,6 +100,14 @@ describe('the Predictions page', () => {
     expect(await screen.findByTestId('prediction-next-week-caption')).toHaveTextContent('Closed');
   });
 
+  it('lets a long market statement wrap on the board rows', async () => {
+    page();
+    await screen.findByTestId('prediction-ranking');
+    const statements = [...screen.getAllByText('Group sets 3+ records'), screen.getByText('Alex beats 102.5% of their squat best')];
+    expect(statements).toHaveLength(3);
+    for (const statement of statements) expect(statement.props.numberOfLines).toBeUndefined();
+  });
+
   it('opens the market thread from a bet and from a board market, and past weeks', async () => {
     page();
     fireEvent.press(await screen.findByTestId('prediction-bet-ma-1'));
@@ -217,6 +225,14 @@ describe('the market thread', () => {
     expect(screen.queryByTestId('prediction-thread-own-offer:o3')).toBeNull();
     // Only the matched bet that has the viewer's AI on a side is marked too.
     expect(screen.getByTestId('prediction-thread-own-match:ma-1')).toBeTruthy();
+  });
+
+  it('lets long statements and thread lines wrap instead of cutting them to one line', async () => {
+    api.getPredictionThread.mockResolvedValue(threadWith());
+    renderWithTheme(<PredictionMarketRoute />);
+    const row = await screen.findByText('Alex · Claude offered yes at 62%');
+    expect(row.props.numberOfLines).toBeUndefined();
+    expect(screen.getByText(/Stake 20.00/).props.numberOfLines).toBeUndefined();
   });
 
   it('shows the result and the settled figure once the market settled', async () => {

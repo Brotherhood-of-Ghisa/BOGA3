@@ -4,6 +4,7 @@ import { Icon, ListCard, ListCardHeader, ListRow, makeStyles, uiSpace, useUiText
 import {
   predictionBetDetail, predictionBoardDetail, predictionClosesIn, predictionMarketHref, predictionStatement,
 } from '@/src/groups/prediction-presentation';
+import { PredictionRowText } from './prediction-row-text';
 import type { PredictionBetRow, PredictionBoardMarketRow } from '@/src/groups/prediction-view-model';
 
 const chevron = <Icon name="chevron-right" colorRole="inkMuted" size="sm" />;
@@ -18,9 +19,9 @@ export function PredictionThisWeekCard({ groupId, bets }: { groupId: string; bet
     {bets.map(bet => {
       const statement = predictionStatement(bet.facts);
       const detail = predictionBetDetail(bet);
-      return <ListRow key={bet.matchId} density="list" own={bet.own} label={statement} description={detail} trailing={chevron}
+      return <ListRow key={bet.matchId} density="list" own={bet.own} trailing={chevron}
         testID={`prediction-bet-${bet.matchId}`} accessibilityLabel={`${statement}, ${detail}`} accessibilityHint="Opens the market thread"
-        onPress={() => router.push(predictionMarketHref(groupId, bet.facts.marketId))} />;
+        onPress={() => router.push(predictionMarketHref(groupId, bet.facts.marketId))}><PredictionRowText title={statement} detail={detail} /></ListRow>;
     })}
     {bets.length === 0 ? <Text allowFontScaling={false} style={[text.body, tone.muted, styles.empty]} testID="prediction-this-week-empty">No matched bets</Text> : null}
   </ListCard>;
@@ -39,9 +40,9 @@ export function PredictionNextWeekCard({ groupId, markets, closesAtMs, nowMs, st
     {markets.map(row => {
       const statement = predictionStatement(row.facts);
       const detail = predictionBoardDetail(row);
-      return <ListRow key={row.facts.marketId} density="list" label={statement} description={detail} trailing={chevron}
+      return <ListRow key={row.facts.marketId} density="list" trailing={chevron}
         testID={`prediction-market-${row.facts.marketId}`} accessibilityLabel={`${statement}, ${detail}`} accessibilityHint="Opens the market thread"
-        onPress={() => router.push(predictionMarketHref(groupId, row.facts.marketId))} />;
+        onPress={() => router.push(predictionMarketHref(groupId, row.facts.marketId))}><PredictionRowText title={statement} detail={detail} /></ListRow>;
     })}
     {markets.length === 0 ? <Text allowFontScaling={false} style={[text.body, tone.muted, styles.empty]} testID="prediction-next-week-empty">No offers yet</Text> : null}
   </ListCard>;

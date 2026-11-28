@@ -11,6 +11,7 @@ import { usePredictionHistory } from '@/src/groups/use-predictions';
 import { useDateFormat } from '@/src/preferences/hooks';
 import { GroupInlineError, GroupMissingDataState, GroupStateView, pickInlineError } from './group-state-view';
 import { GroupOfflineBanner } from './offline-banner';
+import { PredictionRowText } from './prediction-row-text';
 import { ProfitFigure } from './prediction-profit';
 import { usePullToRefresh } from './use-pull-to-refresh';
 
@@ -48,10 +49,10 @@ function HistoryWeek({ groupId, week }: { groupId: string; week: PredictionHisto
       const statement = predictionStatement(facts);
       const results = bets.map(bet => predictionBetResult(bet)).filter((line): line is string => line !== null);
       const detail = facts.outcome === 'void' || results.length === 0 ? 'No points moved' : results.join('\n');
-      return <ListRow key={facts.marketId} density="list" label={statement} description={detail} testID={`prediction-history-market-${facts.marketId}`}
+      return <ListRow key={facts.marketId} density="list" testID={`prediction-history-market-${facts.marketId}`}
         accessibilityLabel={`${statement}, ${facts.outcome ? PREDICTION_OUTCOME_LABELS[facts.outcome] : 'Not settled'}, ${detail.replace(/\n/g, ', ')}`}
         accessibilityHint="Opens the market thread" meta={facts.outcome ? <Tag label={PREDICTION_OUTCOME_LABELS[facts.outcome]} /> : undefined}
-        onPress={() => router.push(predictionMarketHref(groupId, facts.marketId))} />;
+        onPress={() => router.push(predictionMarketHref(groupId, facts.marketId))}><PredictionRowText title={statement} detail={detail} /></ListRow>;
     })}
     {week.results.map(result => <ListRow key={result.bettor.bettorId} density="compact" own={result.bettor.own} label={result.bettor.name}
       testID={`prediction-history-result-${week.weekStart}-${result.bettor.bettorId}`} accessible

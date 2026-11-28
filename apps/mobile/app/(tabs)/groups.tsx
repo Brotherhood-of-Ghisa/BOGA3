@@ -123,7 +123,7 @@ function GroupsTabContent({ userId }: { userId: string }) {
   useEffect(() => {
     if (selectedGroupId) setLastViewedGroupId(selectedGroupId);
   }, [selectedGroupId]);
-  const { sections, segment, settled, refreshSetting } = useGroupSections(selectedGroupId, userId, picked);
+  const { sections, segment, settled, settingLost, refreshSetting } = useGroupSections(selectedGroupId, userId, picked);
   // A pick whose page is gone stays shown as At a glance and is forgotten, so it does not return unprompted.
   if (settled && segment !== picked) setPicked(segment);
 
@@ -153,7 +153,7 @@ function GroupsTabContent({ userId }: { userId: string }) {
   // Lost access to the selected group: refresh My groups so the group goes
   // and the selection moves to another.
   const refreshMine = mine.refresh;
-  const lostAccess = stream.lostAccess || boards.lostAccess || glance.resource.lostAccess;
+  const lostAccess = stream.lostAccess || boards.lostAccess || glance.resource.lostAccess || settingLost;
   useEffect(() => {
     if (lostAccess) void refreshMine();
   }, [lostAccess, refreshMine]);
@@ -314,7 +314,7 @@ function useGroupSections(groupId: string | null, userId: string, picked: Groups
   const [lastEnabled, setLastEnabled] = useState(false);
   if (enabled !== null && enabled !== lastEnabled) setLastEnabled(enabled);
   const sections = groupSectionsFor(enabled ?? lastEnabled);
-  return { sections, segment: sections.includes(picked) ? picked : 'glance', settled: enabled !== null, refreshSetting: setting.refresh };
+  return { sections, segment: sections.includes(picked) ? picked : 'glance', settled: enabled !== null, settingLost: setting.lostAccess, refreshSetting: setting.refresh };
 }
 
 const frameStyle = (frame: SwipePageFrame) => ({ width: frame.width, height: frame.height });
