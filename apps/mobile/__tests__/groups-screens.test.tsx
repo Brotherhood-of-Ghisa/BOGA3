@@ -544,6 +544,40 @@ describe('Groups tab', () => {
       expect(screen.getByTestId('groups-tab-glance').props.accessibilityState?.selected).toBe(true);
     });
 
+    it('refreshes My groups when the setting read says the group is gone', async () => {
+      api.getPredictionSetting.mockRejectedValue(notFound());
+      render(<GroupsTabRoute />);
+      await screen.findByTestId('groups-tab-glance');
+      await waitFor(() => expect(api.listMyGroups.mock.calls.length).toBeGreaterThan(1));
+    });
+
+    it('asks the setting again on pull to refresh, so a page appears once an admin turns predictions on', async () => {
+      render(<GroupsTabRoute />);
+      await openStream();
+      await waitFor(() => expect(api.getPredictionSetting).toHaveBeenCalled());
+      expect(screen.queryByTestId('groups-tab-predictions')).toBeNull();
+      predictionsOn(['group-a']);
+      await pullToRefresh('groups-stream-list');
+      expect(await screen.findByTestId('groups-tab-predictions')).toBeTruthy();
+    });
+
+    it('reads no prediction for a newly selected group until its setting is known', async () => {
+      predictionsOn(['group-a']);
+      render(<GroupsTabRoute />);
+      await screen.findByTestId('groups-tab-predictions');
+      fireEvent.press(screen.getByTestId('groups-tab-predictions'));
+      await screen.findByTestId('prediction-ranking');
+      const slow = deferred<{ group_id: string; enabled: boolean }>();
+      api.getPredictionSetting.mockImplementation(groupId => groupId === 'group-b' ? slow.promise : Promise.resolve({ group_id: groupId, enabled: true }));
+      api.getPredictionBoard.mockClear();
+      pickGroup('group-b');
+      await act(async () => undefined);
+      expect(api.getPredictionBoard).not.toHaveBeenCalledWith('group-b');
+      await act(async () => { slow.resolve({ group_id: 'group-b', enabled: false }); });
+      await waitForGone(() => screen.queryByTestId('groups-tab-predictions'));
+      expect(api.getPredictionBoard).not.toHaveBeenCalledWith('group-b');
+    });
+
     it('opens from a link naming the section', async () => {
       predictionsOn(['group-a']);
       mockParams = { groupId: 'group-a', section: 'predictions' };

@@ -251,7 +251,7 @@ function GroupsTabContent({ userId }: { userId: string }) {
         style={frameStyle(frame)}
       />,
     meets: (frame) => (<View style={frameStyle(frame)}>{segment === 'meets' ? <GroupMeetsPage key={`${userId}:${selectedGroupId}`} userId={userId} groupId={selectedGroupId} embedded /> : null}</View>),
-    predictions: (frame) => (<View style={frameStyle(frame)}>{segment === 'predictions'
+    predictions: (frame) => (<View style={frameStyle(frame)}>{segment === 'predictions' && settled
       ? <GroupPredictionsPage key={`${userId}:${selectedGroupId}`} userId={userId} groupId={selectedGroupId} embedded onUnavailable={refreshSetting} /> : null}</View>),
     cows: (frame) => (
       <View style={frameStyle(frame)}>
