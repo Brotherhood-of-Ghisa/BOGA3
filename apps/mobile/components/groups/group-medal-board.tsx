@@ -9,8 +9,8 @@ const MARK_COLUMNS = [{ key: 'gold', label: 'ðŸ¥‡' }, { key: 'silver', label: 'ð
 
 type MedalBoardProps = {
   board: MedalBoard;
-  /** The card's title; the group's Medals by default. */
-  title?: string;
+  /** The card's title; the group's Medals by default. `null` when a section header above names the board: the counts' labels head it alone. */
+  title?: string | null;
   /** Prefix of the card's testIDs (`<prefix>`, `-row-<id>`, `-me`, `-toggle`, `-empty`). */
   testIDPrefix?: string;
   emptyLabel?: string;
@@ -42,7 +42,8 @@ export function GroupMedalBoard({ board, title = 'Medals', testIDPrefix = 'group
     leading={<Text allowFontScaling={false} style={[text.figure, tone.muted, { width: rankWidth }]}>{row.rank}</Text>}
     meta={counts(row)} label={row.memberLabel} />;
   const rankWidth = statsTableColumnWidth('', board.rows.map(row => String(row.rank)));
-  return <ListCard testID={testIDPrefix} header={<ListCardHeader label={title} trailing={counts()} />}
+  return <ListCard testID={testIDPrefix} header={title === null ? null : <ListCardHeader label={title} trailing={counts()} />}
+    columnLabels={title === null ? counts() : undefined}
     footer={board.state === 'ready' ? <>
       {own ? medalRow(own, true) : null}
       {!board.me ? <ListRow density="compact" accessible accessibilityLabel="You, Not ranked" testID={`${testIDPrefix}-unranked`}>

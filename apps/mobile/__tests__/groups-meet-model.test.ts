@@ -1,6 +1,7 @@
 import { checkMeetAddress, meetMapsUrl } from '@/src/groups/meet-location';
 import { defaultMeetEnd, emptyMeetDraft, meetDraftEndDay, meetDraftEndLine, meetDraftFields, meetDraftFrom, meetInstant, updateMeetDraft, type MeetDraft } from '@/src/groups/meet-draft';
-import { canEditMeetChallenge, meetCaption, meetDate, meetWhen, meetMetrics, meetPermissions, meetState, meetWriteMessage } from '@/src/groups/meet-presentation';
+import { canEditMeetChallenge, meetCaption, meetCardStatus, meetDate, meetWhen, meetMetrics, meetPermissions, meetState, meetWriteMessage } from '@/src/groups/meet-presentation';
+import { formatClockTime } from '@/src/utils/local-time';
 import { groupCacheKeys, evictGroup, readGroupCache, writeGroupCache } from '@/src/groups/cache';
 import { meetDetailFixture, meetFixture } from './helpers/meet-fixtures';
 import { createInMemoryDatabase } from './helpers/in-memory-db';
@@ -36,6 +37,13 @@ it('shows device time, date preference, three-hour end and DST-valid wall times'
   expect(meetDraftFields({ ...draft, venue: '' }, 'UTC')).toBeNull();
   expect(updateMeetDraft({ ...draft, latitude: 1, longitude: 2 }, 'address', 'New place', 'UTC', { defaultEnd: false })).toMatchObject({ latitude: null, longitude: null });
   expect(emptyMeetDraft('UTC').venue).toBe('');
+});
+it('names only the exceptional states on a meet card: live with its end, settling and cancelled as a tag', () => {
+  expect(meetCardStatus(meet, 'DD-MM-YYYY', meet.starts_at_ms - 1)).toBeNull();
+  expect(meetCardStatus(meet, 'DD-MM-YYYY', meet.starts_at_ms)).toEqual({ kind: 'live', label: `Live · ends ${formatClockTime(meet.ends_at_ms)}` });
+  expect(meetCardStatus(meet, 'DD-MM-YYYY', meet.ends_at_ms)).toEqual({ kind: 'tag', label: meetCaption(meet, 'DD-MM-YYYY', meet.ends_at_ms) });
+  expect(meetCardStatus(meet, 'DD-MM-YYYY', meet.cutoff_at_ms)).toBeNull();
+  expect(meetCardStatus({ ...meet, cancelled_at_ms: 1 }, 'DD-MM-YYYY')).toEqual({ kind: 'tag', label: 'Cancelled' });
 });
 it('explains duplicate/conflict/offline without replacing input', () => {
   expect(meetWriteMessage('DUPLICATE')).toContain('exercise and metric'); expect(meetWriteMessage('CONFLICT')).toContain('input is kept');

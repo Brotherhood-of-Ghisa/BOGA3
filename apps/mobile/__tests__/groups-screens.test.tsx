@@ -495,6 +495,9 @@ describe('Groups tab', () => {
       render(<GroupsTabRoute />);
       await screen.findByTestId('groups-tab-predictions');
       expect(tabIds()).toEqual([...TABS_OFF, 'groups-tab-predictions']);
+      // Short tab names keep all six pages in view on a phone.
+      expect([...TABS_OFF, 'groups-tab-predictions'].map(id => within(screen.getByTestId(id)).getByText(/./).props.children))
+        .toEqual(['Stream', 'Home', 'Boards', 'CoW', 'Meets', 'Preds']);
       expect(api.getPredictionBoard).not.toHaveBeenCalled();
       fireEvent.press(screen.getByTestId('groups-tab-predictions'));
       expect(await screen.findByTestId('prediction-ranking')).toBeTruthy();

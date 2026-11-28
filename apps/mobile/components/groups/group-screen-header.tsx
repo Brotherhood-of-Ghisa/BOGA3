@@ -19,12 +19,12 @@ export const groupSectionsFor = (predictionsOn: boolean): readonly GroupsSection
   predictionsOn ? GROUP_SECTIONS : GROUP_SECTIONS.filter(section => section !== 'predictions');
 
 export const GROUP_SECTION_LABELS: Record<GroupsSection, string> = {
-  glance: 'At a glance',
+  glance: 'Home',
   stream: 'Stream',
-  leaderboards: 'Leaderboards',
-  cows: 'CoWs',
+  leaderboards: 'Boards',
+  cows: 'CoW',
   meets: 'Meets',
-  predictions: 'Predictions',
+  predictions: 'Preds',
 };
 
 export type GroupScreenHeaderProps = {
