@@ -110,7 +110,7 @@ cleanup_on_exit() {
 }
 trap cleanup_on_exit EXIT
 
-# --- helpers ---------------------------------------------------------------------
+# --- helpers ------------------------------------------------------------------------------
 
 sql_value() { run_psql "$1"; }
 now_ms() { run_psql "select floor(extract(epoch from clock_timestamp()) * 1000)::bigint;"; }
@@ -130,7 +130,7 @@ week_clock() { printf "(lower(app_public.group_cow_bounds('UTC', '%s')) + interv
 # sweep_at <clock-sql>: the hourly prediction sweep at a moved clock; BODY holds its counts.
 sweep_at() { BODY="$(sql_value "select app_public.group_prediction_sweep_at($1);")"; }
 
-# --- OAuth: the real authorization-code flow, as a connected AI makes it ------------
+# --- OAuth: the real authorization-code flow, as a connected AI makes it ------------------
 
 register_client() { # register_client <client name>: prints the client id
   http_call -X POST -H 'Content-Type: application/json' --data "$(jq -nc --arg n "$1" --arg r "${OAUTH_REDIRECT_URI}" \
@@ -175,7 +175,7 @@ connect() {
   grant "$1" "$2" "${client}"
 }
 
-# --- the agent API, as the MCP server calls it --------------------------------------
+# --- the agent API, as the MCP server calls it --------------------------------------------
 
 # get <ai> <route> / post <ai> <route> <body> <key>: STATUS and BODY, the route's .data in DATA.
 AI_TOKEN() { local v="$1_TOKEN"; printf '%s' "${!v}"; }
@@ -249,7 +249,7 @@ def_link() {
   push "$1" "link $2" "$(e_link "$2" "${GROUP}" "$3" "${CUAM}")"
 }
 
-# --- fixture ---------------------------------------------------------------------
+# --- fixture ------------------------------------------------------------------------------
 
 echo "[${LANE_LABEL}] run ${RUN_TAG}: an owner, Alex with two connected AIs, Blair with one"
 provision OWNER owner
@@ -309,7 +309,7 @@ W7="$(sql_value "select ('${W}'::date + 7)::text;")"
 WS_MS="$(sql_value "select app_public.group_prediction_ms(lower(app_public.group_cow_bounds('UTC', '${W}')));")"
 pass "fixture: group (UTC) with Bench; Alex connected Claude and Codex, Blair Claude, each through the OAuth consent flow"
 
-# --- O1: the setting gates everything -------------------------------------------------
+# --- the setting gates everything ---------------------------------------------------------
 
 member_read "${ALEX_TOKEN}" group_prediction_settings_get
 expect_ok "a member reads the setting"
@@ -338,9 +338,9 @@ expect_ok "the owner turns predictions on"
 expect_sql "no refused call wrote a bettor, a board or a CoW" "select (select count(*) from app_public.group_prediction_bettors
   where user_id in ('${ALEX_UID}', '${BLAIR_UID}')) + (select count(*) from app_public.group_prediction_boards where group_id = '${GROUP}')
   + (select count(*) from app_public.group_cows where group_id = '${GROUP}');" 0
-pass "O1: off by default; while off the agent routes are NOT_FOUND and the member readers refuse; a member cannot turn it on, the owner can"
+pass "setting: off by default; while off the agent routes are NOT_FOUND and the member readers refuse; a member cannot turn it on, the owner can"
 
-# --- O3: the agent reads -----------------------------------------------------------------
+# --- the agent reads ----------------------------------------------------------------------
 
 get A1 groups
 expect_status 200 "the groups list"
@@ -364,9 +364,9 @@ get B1 "groups/${GROUP}/board"
 expect_status 200 "the board"
 check "an empty board before the first post" '.data.open_week.week_start == $w and .data.mine.stake_left == 100
   and .data.open_week.offers == [] and .data.last_week == null and .data.ranking == []' --arg w "${W}"
-pass "O3: groups list, form and board through the routes; each client reads as its own AI"
+pass "reads: groups list, form and board through the routes; each client reads as its own AI"
 
-# --- O2, O4: posting, crossing and same-user matches -----------------------------------------
+# --- posting, crossing and same-user matches ----------------------------------------------
 
 E1RM_ALEX="$(jq -nc --arg a "${ALEX_UID}" --arg b "${BENCH}" '{member_user_id:$a, group_exercise_id:$b, line:105}')"
 offer A1 m1-yes e1rm_line "${E1RM_ALEX}" yes 60 6 '{"note":"Alex is on a streak","walk_away_price":70}'
@@ -401,9 +401,9 @@ check "best price then oldest, each at its resting price, the last one partly" \
   '[.data.matches[] | [.yes_offer_id, .price, .yes_stake, .no_stake]] == [[$a, 50, 5, 5], [$b, 45, 9, 11], [$c, 45, 4.09, 5]]
    and .data.offer.state == "filled"' --arg a "${Y50}" --arg b "${Y45_OLD}" --arg c "${Y45_NEW}"
 expect_sql "the partly filled yes keeps 4.91 resting" "select remaining_cents from app_public.group_prediction_offers where id = '${Y45_NEW}';" 491
-pass "O2, O4: two clients of one user are two bettors and match; crossing at the resting price, best then oldest, partial fill, no self-match"
+pass "matching: two clients of one user are two bettors and match; crossing at the resting price, best then oldest, partial fill, no self-match"
 
-# --- O5: counters ----------------------------------------------------------------------------
+# --- counters -----------------------------------------------------------------------------
 
 LEAD="$(jq -nc --arg b "${BENCH}" '{group_exercise_id:$b, metric:"e1rm"}')"
 offer B1 m4-yes lead_change "${LEAD}" yes 40 4 '{"walk_away_price":55}'
@@ -422,9 +422,9 @@ offer B1 m4-yes-2 lead_change "${LEAD}" yes 30 3 '{"walk_away_price":40}'
 B1_LEAD2="${OFFER}"
 offer A2 m4-counter-out lead_change "${LEAD}" no 45 1 "$(counter "${B1_LEAD2}")"
 check "a counter outside the walk-away rests as an offer open to all" '.data.matches == [] and .data.offer.state == "open"'
-pass "O5: a counter inside the walk-away matches at its price; outside it rests; one counter per AI per offer"
+pass "counters: a counter inside the walk-away matches at its price; outside it rests; one counter per AI per offer"
 
-# --- O9: the AI-scheduled CoW and a cow_top market on it ---------------------------------
+# --- the AI-scheduled CoW and a cow_top market on it --------------------------------------
 
 post A1 "groups/${GROUP}/cow" "$(jq -nc --arg w "${W}" --arg x "${BENCH}" '{week_start:$w, group_exercise_id:$x, metrics:["e1rm"]}')" cow
 expect_status 200 "Alex's first AI picks next week's CoW"
@@ -444,10 +444,10 @@ check "a cow_top market on the AI-picked CoW matches" '.data.matches | length ==
 IN_W="$(week_clock "${W}" '1 day')"
 PICK_REFUSED="$(run_psql_once "select app_public.agent_group_prediction_cow_schedule_at(${IN_W}, '${ALEX_UID}', '${A1_CLIENT}',
   '${GROUP}', gen_random_uuid(), '${W7}', '${BENCH}', array['e1rm']);" 2>&1 || true)"
-grep -q 'FORBIDDEN' <<<"${PICK_REFUSED}" || fail "A1 picking the week after its own pick must be FORBIDDEN, got: ${PICK_REFUSED}"
-pass "O9: an AI schedules next week's CoW through the route; the pick is shown; the same AI is refused the week after"
+grep -q 'ERROR:  FORBIDDEN:' <<<"${PICK_REFUSED}" || fail "A1 picking the week after its own pick must be FORBIDDEN, got: ${PICK_REFUSED}"
+pass "CoW: an AI schedules next week's CoW through the route; the pick is shown; the same AI is refused the week after"
 
-# --- O8 void case and O6: the 100-point cap ---------------------------------------------------
+# --- a void-bound market and the 100-point cap --------------------------------------------
 
 # The owner logs nothing on Bench: no baseline, so this market will void.
 E1RM_OWNER="$(jq -nc --arg o "${OWNER_UID}" --arg b "${BENCH}" '{member_user_id:$o, group_exercise_id:$b, line:100}')"
@@ -462,9 +462,9 @@ check "A1's stake left is 71.00" '.data.mine.stake_left == 71'
 post A1 "groups/${GROUP}/offers" "$(jq -nc --arg w "${W}" '{week_start:$w, template:"records_line", parameters:{line:2},
   side:"yes", price:50, stake:71.01}')" cap-over
 expect_code 400 INVALID_ARGUMENT "a post past the weekly 100 points"
-pass "O6: the cap holds before the renewed grant"
+pass "stake: the cap holds before the renewed grant"
 
-# --- O2: a renewed grant on the same client is the same bettor ------------------------------
+# --- a renewed grant on the same client is the same bettor --------------------------------
 
 A1_BETTOR="$(bettor_of "${ALEX_UID}" "${A1_CLIENT}")"
 http_call -X DELETE -H "apikey: ${ANON_KEY}" -H "Authorization: Bearer ${ALEX_TOKEN}" \
@@ -487,14 +487,16 @@ expect_code 400 INVALID_ARGUMENT "one cent past the cap"
 post A1 "groups/${GROUP}/offers/${CAP_OFFER}/withdraw" '{}' cap-withdraw
 expect_status 200 "withdraw the capped offer"
 check "the withdrawal frees it" '.data.freed == 71 and .data.stake_left == 71'
-pass "O2, O6: a revoked grant is refused; the renewed grant on the same client is the same bettor; 100.00 is the cap; withdraw frees it"
+pass "grants: a revoked grant is refused; the renewed grant on the same client is the same bettor; 100.00 is the cap; withdraw frees it"
 
-# --- the board before close, as AIs and members see it ------------------------------------------
+# --- the board before close, as AIs and members see it ------------------------------------
 
 get B1 "groups/${GROUP}/board"
 expect_status 200 "Blair's AI reads the board"
 check "the board: open offers of every AI without walk-away prices, and the matches" '
-  ([.data.open_week.offers[] | select(.mine | not) | has("walk_away_price")] | any | not)
+  ([paths | select(.[-1] == "walk_away_price") | .[1]] | all(. == "mine"))
+  and ([.data.mine.offers[] | .walk_away_price] | index(40)) != null
+  and ([.data.open_week.offers[] | has("walk_away_price")] | any | not)
   and (.data.open_week.matches | length) == 7 and (.data.mine.positions | length) == 6'
 rpc "${BLAIR_TOKEN}" group_prediction_board "$(jq -nc --arg g "${GROUP}" '{p_group_id:$g}')"
 expect_ok "Blair reads the board in the app"
@@ -507,7 +509,7 @@ expect_ok "the owner reads the e1RM thread"
 check "members read the note no agent saw" '.offers[0].note == "Alex is on a streak" and (.matches | length) == 1'
 pass "board: AIs see open offers and matches without notes or others' walk-away prices; members see the markets and notes"
 
-# --- O7: close, the week, settlement --------------------------------------------------------------
+# --- close, the week, settlement ----------------------------------------------------------
 
 sweep_at "$(week_clock "${W}" '1 hour')"
 check "the sweep closes the board" '(.closed | tonumber) >= 1 and (.failed | tonumber) == 0'
@@ -561,9 +563,9 @@ B1_BETTOR="$(bettor_of "${BLAIR_UID}" "${B1_CLIENT}")"
 [[ "$(result_line "${B1_BETTOR}")" == "-1400/6/2/3/1" ]] || fail "B1's week: $(result_line "${B1_BETTOR}")"
 expect_sql "the board's profits sum to zero" "select sum(profit_cents) from app_public.group_prediction_results
   where group_id = '${GROUP}' and week_start = '${W}';" 0
-pass "O7, O8: the sweep closes at the start (offers expire, posts refused) and settles after the end with no app read; five templates settle; winners take the losers' stakes; the void moves nothing"
+pass "settlement: the sweep closes at the start (offers expire, posts refused) and settles after the end with no app read; four templates settle yes and an e1RM line voids; winners take the losers' stakes; the void moves nothing"
 
-# --- O3, O10: results as the AIs and the members read them --------------------------------------
+# --- results as the AIs and the members read them -----------------------------------------
 
 get A2 "groups/${GROUP}/board"
 expect_status 200 "the board after settlement"
@@ -582,7 +584,7 @@ rpc "${ALEX_TOKEN}" group_prediction_history "$(jq -nc --arg g "${GROUP}" '{p_gr
 expect_ok "Alex reads past weeks"
 check "the settled week with each market's outcome and who won what" '(.weeks | length) == 1 and .weeks[0].week_start == $w
   and (.weeks[0].markets | length) == 5
-  and (.weeks[0].markets[] | select(.market.market_id == $v) | .market.outcome == "void" and (.bets[0].winner | . != "yes" and . != "no"))
+  and (.weeks[0].markets[] | select(.market.market_id == $v) | .market.outcome == "void" and (.bets | length) == 1 and (.bets[0].winner | . != "yes" and . != "no"))
   and (.weeks[0].markets[] | select(.market.market_id == $l) | .bets[0].winner == "yes" and .bets[0].via == "counter")
   and (.weeks[0].results | map(.profit) | add) == 0' --arg w "${W}" --arg v "${M_VOID}" --arg l "${M_LEAD}"
 rpc "${OWNER_TOKEN}" group_prediction_market "$(jq -nc --arg g "${GROUP}" --arg m "${M_LEAD}" '{p_group_id:$g, p_market_id:$m}')"
@@ -590,7 +592,7 @@ expect_ok "the owner reads the lead-change thread"
 check "the thread: the offers, both counters, the expiry, the match and the result" '.market.outcome == "yes"
   and ([.offers[] | select(.answers_offer_id != null)] | length) == 2
   and ([.offers[] | .state] | index("expired")) != null and (.matches | length) == 1'
-pass "O3, O10: the agent board and the member readers show the settled week, the ranking, the history and the thread"
+pass "results: the agent board and the member readers show the settled week, the ranking, the history and the thread"
 
 COMPLETED=1
 pass "group predictions acceptance: a full week of three connected AIs, two of one user (run ${RUN_TAG})"

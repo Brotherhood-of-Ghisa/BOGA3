@@ -5,10 +5,9 @@
 > offers, matching, counters and the stake limit, settlement and ranking, and
 > the member screens.
 > **Not here:** what the code states (columns, SQL, wire shapes, messages,
-> tests). Names not fixed yet (tables, RPCs, routes, error tokens) are written
-> as "named by the implementing change" until that change fills them in.
-> **Status:** as built: every rule here and in the agent contract is
-> implemented and proved end to end ("Verification ownership").
+> tests).
+> **Status:** as built: every rule here is implemented and proved end to end
+> ("Verification ownership").
 > **Load when:** changing group predictions, the predictions setting, or the
 > Predictions screens. If changing the agent reads, the AI-scheduled CoW or the
 > agent routes and tools, load
