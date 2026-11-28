@@ -4,6 +4,7 @@ import { Card, ListCard, ListCardHeader, ListRow, ScreenScroll, Tag, makeStyles,
 import { PageRefreshControl } from '@/components/ui/page-refresh-control';
 import { PREDICTION_OUTCOME_LABELS, predictionFigure, predictionStatement, predictionThreadLine } from '@/src/groups/prediction-presentation';
 import { buildPredictionThread, type PredictionThreadItem } from '@/src/groups/prediction-view-model';
+import { isPredictionMarketNotFound } from '@/src/groups/api';
 import { usePredictionThread } from '@/src/groups/use-predictions';
 import { GroupInlineError, GroupMissingDataState, GroupStateView, pickInlineError } from './group-state-view';
 import { GroupOfflineBanner } from './offline-banner';
@@ -24,7 +25,12 @@ export function PredictionThreadPage({ groupId, marketId, userId }: { groupId: s
   const refresh = usePullToRefresh(async () => { await thread.refresh(); });
   const view = useMemo(() => (thread.data ? buildPredictionThread(thread.data, userId) : null), [thread.data, userId]);
   const error = pickInlineError(thread.error);
-  if (thread.lostAccess) return <ScreenScroll testID="prediction-thread-screen"><GroupStateView testID="prediction-thread-unavailable" title="Predictions aren't available" /></ScreenScroll>;
+  if (thread.lostAccess) {
+    const missing = isPredictionMarketNotFound(thread.error);
+    return <ScreenScroll testID="prediction-thread-screen">
+      <GroupStateView testID={missing ? 'prediction-thread-missing' : 'prediction-thread-unavailable'} title={missing ? 'Prediction not found' : "Predictions aren't available"} />
+    </ScreenScroll>;
+  }
   const statement = view ? predictionStatement(view.facts) : '';
   const figure = view ? predictionFigure(view.facts) : null;
   return <ScreenScroll testID="prediction-thread-screen" refreshControl={<PageRefreshControl refreshing={refresh.pulling} onRefresh={refresh.onRefresh} />}>

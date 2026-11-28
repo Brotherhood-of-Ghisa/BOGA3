@@ -1,6 +1,6 @@
 import {
   PREDICTION_OUTCOME_LABELS, predictionBetDetail, predictionBetResult, predictionBoardDetail, predictionClosesIn, predictionFigure,
-  predictionHistoryHref, predictionMarketHref, predictionStatement, predictionThreadLine, predictionWeekLabel,
+  predictionHistoryHref, predictionMarketHref, predictionStatement, predictionThreadLine, predictionWeekLabel, predictionWeekSpoken,
 } from '@/src/groups/prediction-presentation';
 import { buildPredictionBoard, buildPredictionThread, toPredictionMarketFacts, type PredictionMarketFacts } from '@/src/groups/prediction-view-model';
 import { bettorFixture, boardFixture, e1rmMarketFixture, marketFixture, matchFixture, offerFixture, threadFixture } from './helpers/prediction-fixtures';
@@ -18,10 +18,10 @@ describe('statements from template parameters', () => {
     ['working sets', facts({ template: 'sets_line', parameters: { line: 40, member_user_id: 'u-alex' }, member: alex }), 'Alex logs 40+ sets'],
     ['group records', facts({ template: 'records_line', parameters: { line: 3 } }), 'Group sets 3+ records'],
     ['a CoW top', facts({ template: 'cow_top', parameters: { member_user_id: 'u-alex', metric: 'e1rm' }, member: alex }), 'Alex tops the CoW 1RM'],
-    ['a CoW top on volume', facts({ template: 'cow_top', parameters: { member_user_id: 'u-alex', metric: 'volume' }, member: alex }), 'Alex tops the CoW Volume'],
-    ['a CoW top on improvement', facts({ template: 'cow_top', parameters: { member_user_id: 'u-alex', metric: 'improvement' }, member: alex }), 'Alex tops the CoW Improvement'],
-    ['a lead change', facts({ template: 'lead_change', parameters: { group_exercise_id: 'ge1', metric: 'e1rm' }, exercise_name: 'Squat' }), 'Squat 1RM lead changes'],
-    ['a hold lead change', facts({ template: 'lead_change', parameters: { group_exercise_id: 'ge1', metric: 'seconds' }, exercise_name: 'Plank' }), 'Plank Time lead changes'],
+    ['a CoW top on volume', facts({ template: 'cow_top', parameters: { member_user_id: 'u-alex', metric: 'volume' }, member: alex }), 'Alex tops the CoW volume'],
+    ['a CoW top on improvement', facts({ template: 'cow_top', parameters: { member_user_id: 'u-alex', metric: 'improvement' }, member: alex }), 'Alex tops the CoW improvement'],
+    ['a lead change', facts({ template: 'lead_change', parameters: { group_exercise_id: 'ge1', metric: 'e1rm' }, exercise_name: 'Squat' }), 'The squat 1RM lead changes hands'],
+    ['a hold lead change', facts({ template: 'lead_change', parameters: { group_exercise_id: 'ge1', metric: 'seconds' }, exercise_name: 'Plank' }), 'The plank time lead changes hands'],
   ])('%s', (_label, input, expected) => {
     expect(predictionStatement(input)).toBe(expected);
     expect(predictionStatement(input)).not.toMatch(GENDERED);
@@ -32,7 +32,7 @@ describe('statements from template parameters', () => {
     const e1rm = { ...toPredictionMarketFacts(e1rmMarketFixture()), memberName: null, exerciseName: null };
     expect(predictionStatement(e1rm)).toBe('A member beats 102.5% of their exercise best');
     const lead = { ...toPredictionMarketFacts(e1rmMarketFixture()), template: 'lead_change' as const, exerciseName: null, metric: 'weird' };
-    expect(predictionStatement(lead)).toBe('exercise score lead changes');
+    expect(predictionStatement(lead)).toBe('The exercise score lead changes hands');
     expect(Object.values([lead, e1rm]).map(predictionStatement).join(' ')).not.toMatch(GENDERED);
   });
 
@@ -73,9 +73,10 @@ describe('captions and routes', () => {
     [3 * 86_400_000 + 4 * 3_600_000 + 59_000, 'Closes in 3d 4h'], [2 * 3_600_000 + 20 * 60_000, 'Closes in 2h 20m'], [12 * 60_000, 'Closes in 12m'],
     [59_000, 'Closing'], [0, 'Closing'], [-5_000, 'Closing'],
   ])('closes in %d ms reads %s', (ms, expected) => expect(predictionClosesIn(1_000_000 + ms, 1_000_000)).toBe(expected));
-  it('names a week in the user date format', () => {
-    expect(predictionWeekLabel('2026-11-30', 'DD-MM-YYYY')).toBe('30 Nov 26');
-    expect(predictionWeekLabel('2026-11-30', 'MM-DD-YYYY')).toBe('Nov 30 26');
+  it('names a week as a calendar-week heading, and speaks it in full numeric dates', () => {
+    expect(predictionWeekLabel('2026-11-30', 'DD-MM-YYYY')).toBe('30 Nov – 6 Dec 2026');
+    expect(predictionWeekLabel('2026-11-30', 'MM-DD-YYYY')).toBe('Nov 30 – Dec 6 2026');
+    expect(predictionWeekSpoken('2026-11-30', 'DD-MM-YYYY')).toBe('30-11-2026 – 06-12-2026');
   });
   it('routes to the thread and to history, encoding ids', () => {
     expect(predictionMarketHref('g 1', 'm/1')).toBe('/group/g%201/predictions/m%2F1');

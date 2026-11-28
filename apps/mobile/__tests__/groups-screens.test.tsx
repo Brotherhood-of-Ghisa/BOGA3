@@ -510,7 +510,37 @@ describe('Groups tab', () => {
       fireEvent.press(screen.getByTestId('groups-tab-predictions'));
       await screen.findByTestId('prediction-ranking');
       pickGroup('group-b');
-      await waitFor(() => expect(screen.queryByTestId('groups-tab-predictions')).toBeNull());
+      await waitForGone(() => screen.queryByTestId('groups-tab-predictions'));
+      expect(screen.getByTestId('groups-tab-glance').props.accessibilityState?.selected).toBe(true);
+    });
+
+    it('keeps the Predictions page while the next group\'s setting loads, when both have it on', async () => {
+      predictionsOn(['group-a', 'group-b']);
+      render(<GroupsTabRoute />);
+      await screen.findByTestId('groups-tab-predictions');
+      fireEvent.press(screen.getByTestId('groups-tab-predictions'));
+      await screen.findByTestId('prediction-ranking');
+      const slow = deferred<{ group_id: string; enabled: boolean }>();
+      api.getPredictionSetting.mockImplementation(groupId => groupId === 'group-b' ? slow.promise : Promise.resolve({ group_id: groupId, enabled: true }));
+      pickGroup('group-b');
+      expect(screen.getByTestId('groups-tab-predictions').props.accessibilityState?.selected).toBe(true);
+      await act(async () => { slow.resolve({ group_id: 'group-b', enabled: true }); });
+      expect(screen.getByTestId('groups-tab-predictions').props.accessibilityState?.selected).toBe(true);
+    });
+
+    it('forgets a Predictions pick once its page is gone, so it does not return unprompted', async () => {
+      predictionsOn(['group-a', 'group-b']);
+      render(<GroupsTabRoute />);
+      await screen.findByTestId('groups-tab-predictions');
+      fireEvent.press(screen.getByTestId('groups-tab-predictions'));
+      await screen.findByTestId('prediction-ranking');
+      predictionsOn(['group-a']);
+      pickGroup('group-b');
+      await waitForGone(() => screen.queryByTestId('groups-tab-predictions'));
+      expect(screen.getByTestId('groups-tab-glance').props.accessibilityState?.selected).toBe(true);
+      predictionsOn(['group-a', 'group-b']);
+      pickGroup('group-a');
+      await screen.findByTestId('groups-tab-predictions');
       expect(screen.getByTestId('groups-tab-glance').props.accessibilityState?.selected).toBe(true);
     });
 
@@ -538,7 +568,7 @@ describe('Groups tab', () => {
       predictionsOn([]);
       fireEvent.press(screen.getByTestId('groups-tab-predictions'));
       await waitFor(() => expect(api.getPredictionSetting.mock.calls.length).toBeGreaterThan(calls));
-      await waitFor(() => expect(screen.queryByTestId('groups-tab-predictions')).toBeNull());
+      await waitForGone(() => screen.queryByTestId('groups-tab-predictions'));
     });
   });
 

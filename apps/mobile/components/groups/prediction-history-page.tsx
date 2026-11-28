@@ -4,7 +4,7 @@ import { Text, View } from 'react-native';
 import { ActionButton, ListCard, ListCardHeader, ListRow, ScreenScroll, Tag, makeStyles, uiSpace, useUiText, useUiTextTone } from '@/components/ui';
 import { PageRefreshControl } from '@/components/ui/page-refresh-control';
 import {
-  PREDICTION_OUTCOME_LABELS, predictionBetResult, predictionMarketHref, predictionStatement, predictionWeekLabel,
+  PREDICTION_OUTCOME_LABELS, predictionBetResult, predictionMarketHref, predictionStatement, predictionWeekLabel, predictionWeekSpoken,
 } from '@/src/groups/prediction-presentation';
 import { buildPredictionHistoryWeek, type PredictionHistoryWeekRow } from '@/src/groups/prediction-view-model';
 import { usePredictionHistory } from '@/src/groups/use-predictions';
@@ -41,8 +41,9 @@ export function PredictionHistoryPage({ groupId, userId }: { groupId: string; us
 function HistoryWeek({ groupId, week }: { groupId: string; week: PredictionHistoryWeekRow }) {
   const router = useRouter();
   const format = useDateFormat();
-  const label = `Week of ${predictionWeekLabel(week.weekStart, format)}`;
-  return <ListCard testID={`prediction-week-${week.weekStart}`} header={<ListCardHeader label={label} />}>
+  return <ListCard testID={`prediction-week-${week.weekStart}`}
+    header={<ListCardHeader label="Week" metadata={predictionWeekLabel(week.weekStart, format)}
+      metadataAccessibilityLabel={predictionWeekSpoken(week.weekStart, format)} metadataTestID={`prediction-week-${week.weekStart}-heading`} />}>
     {week.markets.map(({ facts, bets }) => {
       const statement = predictionStatement(facts);
       const results = bets.map(bet => predictionBetResult(bet)).filter((line): line is string => line !== null);

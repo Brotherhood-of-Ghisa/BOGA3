@@ -123,7 +123,9 @@ function GroupsTabContent({ userId }: { userId: string }) {
   useEffect(() => {
     if (selectedGroupId) setLastViewedGroupId(selectedGroupId);
   }, [selectedGroupId]);
-  const { sections, segment, refreshSetting } = useGroupSections(selectedGroupId, userId, picked);
+  const { sections, segment, settled, refreshSetting } = useGroupSections(selectedGroupId, userId, picked);
+  // A pick whose page is gone stays shown as At a glance and is forgotten, so it does not return unprompted.
+  if (settled && segment !== picked) setPicked(segment);
 
   // No group selected (My groups loading or empty): read nothing.
   // Only the pages in view poll: At a glance also draws the stream's recent items.
@@ -300,11 +302,19 @@ function GroupsTabContent({ userId }: { userId: string }) {
   );
 }
 
-/** The pages a group shows and the one in view: `Predictions` exists only for a group with the setting on; the pick falls back to At a glance without it. */
+/**
+ * The pages a group shows and the one in view. `Predictions` exists only for a group with the setting on. While
+ * a newly selected group's setting is still loading the last known answer stands, so switching between two
+ * groups that have it on does not bounce the pager; once the setting is known the pick falls back to At a glance
+ * when the page is gone (`settled` says it is known).
+ */
 function useGroupSections(groupId: string | null, userId: string, picked: GroupsSection) {
   const setting = usePredictionSetting(groupId, userId);
-  const sections = groupSectionsFor(setting.data?.enabled === true);
-  return { sections, segment: sections.includes(picked) ? picked : 'glance', refreshSetting: setting.refresh };
+  const enabled = setting.data ? setting.data.enabled : null;
+  const [lastEnabled, setLastEnabled] = useState(false);
+  if (enabled !== null && enabled !== lastEnabled) setLastEnabled(enabled);
+  const sections = groupSectionsFor(enabled ?? lastEnabled);
+  return { sections, segment: sections.includes(picked) ? picked : 'glance', settled: enabled !== null, refreshSetting: setting.refresh };
 }
 
 const frameStyle = (frame: SwipePageFrame) => ({ width: frame.width, height: frame.height });

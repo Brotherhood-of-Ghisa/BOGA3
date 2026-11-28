@@ -250,6 +250,13 @@ describe('the market thread', () => {
     expect(await screen.findByTestId('prediction-thread-unavailable')).toBeTruthy();
   });
 
+  it('says the prediction was not found when only the market is unknown', async () => {
+    api.getPredictionThread.mockRejectedValue(new GroupApiError('NOT_FOUND', 'market not found'));
+    renderWithTheme(<PredictionMarketRoute />);
+    expect(await screen.findByTestId('prediction-thread-missing')).toHaveTextContent('Prediction not found');
+    expect(screen.queryByTestId('prediction-thread-unavailable')).toBeNull();
+  });
+
   it('shows the sign-in state signed out and the unavailable state without a market', () => {
     mockUser = null;
     renderWithTheme(<PredictionMarketRoute />);
@@ -278,7 +285,8 @@ describe('past weeks', () => {
     renderWithTheme(<PredictionHistoryRoute />);
     expect(await screen.findByTestId('prediction-week-2026-11-23')).toBeTruthy();
     const card = within(screen.getByTestId('prediction-week-2026-11-23'));
-    expect(card.getByText('Week of 23 Nov 26')).toBeTruthy();
+    expect(screen.getByTestId('prediction-week-2026-11-23-heading')).toHaveTextContent('23–29 Nov 2026');
+    expect(screen.getByTestId('prediction-week-2026-11-23-heading').props.accessibilityLabel).toMatch(/2026/);
     expect(card.getByText('Group sets 3+ records')).toBeTruthy();
     expect(card.getByText('Blair · Claude won 6.00 from Alex · Claude')).toBeTruthy();
     expect(card.getByText('No')).toBeTruthy();

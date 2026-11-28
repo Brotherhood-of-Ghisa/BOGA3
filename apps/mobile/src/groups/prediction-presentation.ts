@@ -1,7 +1,7 @@
 import type { Href } from 'expo-router';
 import type { ExerciseDateFormat } from '../preferences/model';
 import { formatOneRepMax } from '../exercise-calculations/format';
-import { formatCompactDate } from '../utils/local-time';
+import { formatCalendarWeek, formatCalendarWeekHeading } from '../utils/local-time';
 import type { PredictionBetRow, PredictionMarketFacts, PredictionThreadItem } from './prediction-view-model';
 import { formatPredictionPoints } from './prediction-view-model';
 import type { PredictionOutcome } from './prediction-wire';
@@ -14,7 +14,7 @@ export const predictionMarketHref = (groupId: string, marketId: string): Href =>
   `/group/${encodeURIComponent(groupId)}/predictions/${encodeURIComponent(marketId)}` as Href;
 export const predictionHistoryHref = (groupId: string): Href => `/group/${encodeURIComponent(groupId)}/predictions/history` as Href;
 
-const METRIC_WORDS: Record<string, string> = { e1rm: '1RM', volume: 'Volume', improvement: 'Improvement', seconds: 'Time' };
+const METRIC_WORDS: Record<string, string> = { e1rm: '1RM', volume: 'volume', improvement: 'improvement', seconds: 'time' };
 const metricWord = (metric: string | null): string => (metric && METRIC_WORDS[metric]) || 'score';
 
 /** A line as the market names it: `100`, `97.5`. */
@@ -27,13 +27,14 @@ const inSentence = (name: string): string => (/[A-Z]{2,}/.test(name) ? name : na
 export function predictionStatement(facts: PredictionMarketFacts): string {
   const who = facts.memberName ?? 'A member';
   const exercise = facts.exerciseName ?? 'exercise';
+  const exerciseInSentence = inSentence(exercise);
   const line = facts.line === null ? '' : lineText(facts.line);
   switch (facts.template) {
-    case 'e1rm_line': return `${who} beats ${line}% of their ${inSentence(exercise)} best`;
+    case 'e1rm_line': return `${who} beats ${line}% of their ${exerciseInSentence} best`;
     case 'sets_line': return `${who} logs ${line}+ sets`;
     case 'records_line': return `Group sets ${line}+ records`;
     case 'cow_top': return `${who} tops the CoW ${metricWord(facts.metric)}`;
-    case 'lead_change': return `${exercise} ${metricWord(facts.metric)} lead changes`;
+    case 'lead_change': return `The ${exerciseInSentence} ${metricWord(facts.metric)} lead changes hands`;
   }
 }
 
@@ -73,11 +74,11 @@ export function predictionClosesIn(closesAtMs: number, nowMs: number): string {
   return `Closes in ${minutes}m`;
 }
 
-/** A week's Monday start (`2026-11-30`) in the user's calendar-date format. */
-export function predictionWeekLabel(weekStart: string, format: ExerciseDateFormat): string {
-  const [year, month, day] = weekStart.split('-').map(Number);
-  return formatCompactDate(new Date(year, month - 1, day, 12), format);
-}
+/** A week's Monday start (`2026-11-30`) as a calendar-week heading (`30 Nov – 6 Dec 2026`), like the CoW weeks. */
+export const predictionWeekLabel = (weekStart: string, format: ExerciseDateFormat): string => formatCalendarWeekHeading(weekStart, format);
+
+/** The same week for speech: full numeric dates. */
+export const predictionWeekSpoken = (weekStart: string, format: ExerciseDateFormat): string => formatCalendarWeek(weekStart, format);
 
 export const predictionPriceText = (price: number): string => `${price}%`;
 

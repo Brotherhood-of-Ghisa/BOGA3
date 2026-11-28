@@ -85,6 +85,8 @@ const render = async (initialUrl: string) =>
       'group/[groupId]/meets/index': () => <Text testID="meet-list-stub">Meets</Text>,
       'group/[groupId]/meets/[meetId]': () => <Text testID="meet-detail-stub">Meet</Text>,
       'group/[groupId]/meets/schedule': () => <Text testID="meet-schedule-stub">Schedule meet</Text>,
+      'group/[groupId]/predictions/[marketId]': () => <Text testID="prediction-thread-stub">Prediction</Text>,
+      'group/[groupId]/predictions/history': () => <Text testID="prediction-history-stub">Past weeks</Text>,
       'rm-curve': () => <Text testID="curve-stub">RM curve</Text>,
       'maestro-harness': () => <Text testID="harness-stub">Harness</Text>,
       'ui-gallery': () => <Text testID="gallery-stub">Gallery</Text>,
@@ -316,6 +318,8 @@ it.each([
   ['/group/g1/meets', 'meet-list-stub'],
   ['/group/g1/meets/m1', 'meet-detail-stub'],
   ['/group/g1/meets/schedule', 'meet-schedule-stub'],
+  ['/group/g1/predictions/m1', 'prediction-thread-stub'],
+  ['/group/g1/predictions/history', 'prediction-history-stub'],
 ])('protects %s until signed in and bootstrapped', async (path, id) => {
   const router = await render(path);
   expect(await screen.findByTestId('sign-in-screen')).toBeTruthy();
