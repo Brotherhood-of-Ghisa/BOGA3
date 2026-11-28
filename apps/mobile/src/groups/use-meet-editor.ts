@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createMeet, getGroup, getMeet, isMeetNotFound, listCompetitionExercises, saveMeetChallenge, updateMeet } from './api';
 import { groupCacheKeys } from './cache';
 import { createCoWId } from './cow-draft';
-import { emptyMeetDraft, meetDraftFields, meetDraftFrom, sameMeetFields, updateMeetDraft, type MeetDraft, type StagedMeetChallenge } from './meet-draft';
+import { emptyMeetDraft, meetDraftFields, meetDraftFrom, sameMeetFields, updateMeetDraft, type MeetDraft, type MeetDraftKey, type StagedMeetChallenge } from './meet-draft';
 import { meetPermissions, meetWriteMessage } from './meet-presentation';
 import { checkMeetAddress, type MeetLocation } from './meet-location';
 import { useGroupAction } from './use-group-action';
@@ -50,9 +50,9 @@ export function useMeetEditor(groupId: string, meetId: string | null, userId: st
   });
   const refreshDefinition = definition.refresh;
   useEffect(() => { if (createdId && !action.pending) void refreshDefinition(); }, [createdId, action.pending, refreshDefinition]);
-  const change = (key: keyof MeetDraft, value: string) => {
+  const change = (key: MeetDraftKey, value: string) => {
     if (!draft || !zone) return;
-    if (key === 'end' || key === 'endDate') setDefaultEnd(false);
+    if (key === 'end') setDefaultEnd(false);
     if (key === 'address') { addressSequence.current++; setPreview(null); setCheckingAddress(false); }
     setDraft(updateMeetDraft(draft, key, value, zone, { defaultEnd, format: dateFormat }));
   };
