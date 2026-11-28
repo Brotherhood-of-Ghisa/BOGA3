@@ -39,6 +39,21 @@ export function meetCaption(meet: MeetWire, format: ExerciseDateFormat, now = Da
   if (state === 'finalizing') return `Standings so far · final at ${meetDate(meet.cutoff_at_ms, meet.time_zone, format, numeric)}`;
   return { scheduled: 'Scheduled', live: 'Live', final: 'Final', cancelled: 'Cancelled' }[state];
 }
+/** A group-zone clock time, `13:00`. */
+export function meetTime(at: number, zone: string | null): string {
+  return new Intl.DateTimeFormat('en-GB', { timeZone: zone ?? 'UTC', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at);
+}
+/**
+ * The status a meet card names: `live` (marked as in progress), or a `tag` for
+ * a cancelled meet or one whose results are still settling; a scheduled or
+ * final meet names none — its section says which it is.
+ */
+export function meetCardStatus(meet: MeetWire, format: ExerciseDateFormat, now = Date.now()): { kind: 'live' | 'tag'; label: string } | null {
+  const state = meetState(meet, now);
+  if (state === 'live') return { kind: 'live', label: `Live · ends ${meetTime(meet.ends_at_ms, meet.time_zone)}` };
+  if (state === 'finalizing' || state === 'cancelled') return { kind: 'tag', label: meetCaption(meet, format, now) };
+  return null;
+}
 export const MEET_STREAM_LABELS: Record<MeetStreamItemWire['event'], string> = {
   scheduled: 'Meet scheduled', on: 'Meet is on', results: 'Meet results', cancelled: 'Meet cancelled',
   results_refreshed: 'Results refreshed', challenge_changed: 'Challenge changed',

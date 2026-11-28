@@ -1,6 +1,6 @@
 import { checkMeetAddress, meetMapsUrl } from '@/src/groups/meet-location';
 import { defaultMeetEnd, emptyMeetDraft, meetDraftFields, meetDraftFrom, meetInstant, updateMeetDraft } from '@/src/groups/meet-draft';
-import { canEditMeetChallenge, meetCaption, meetDate, meetMetrics, meetPermissions, meetState, meetWriteMessage } from '@/src/groups/meet-presentation';
+import { canEditMeetChallenge, meetCaption, meetCardStatus, meetDate, meetMetrics, meetPermissions, meetState, meetTime, meetWriteMessage } from '@/src/groups/meet-presentation';
 import { groupCacheKeys, evictGroup, readGroupCache, writeGroupCache } from '@/src/groups/cache';
 import { meetDetailFixture, meetFixture } from './helpers/meet-fixtures';
 import { createInMemoryDatabase } from './helpers/in-memory-db';
@@ -35,6 +35,14 @@ it('uses group zone, date preference, three-hour end and DST-valid wall times', 
   expect(meetDraftFields({ ...draft, venue: '' }, 'UTC')).toBeNull();
   expect(updateMeetDraft({ ...draft, latitude: 1, longitude: 2 }, 'address', 'New place', 'UTC', { defaultEnd: false })).toMatchObject({ latitude: null, longitude: null });
   expect(emptyMeetDraft('UTC').venue).toBe('');
+});
+it('names only the exceptional states on a meet card: live with its end, settling and cancelled as a tag', () => {
+  expect(meetTime(Date.parse('2026-10-01T12:00:00Z'), 'America/New_York')).toBe('08:00');
+  expect(meetCardStatus(meet, 'DD-MM-YYYY', meet.starts_at_ms - 1)).toBeNull();
+  expect(meetCardStatus(meet, 'DD-MM-YYYY', meet.starts_at_ms)).toEqual({ kind: 'live', label: `Live · ends ${meetTime(meet.ends_at_ms, meet.time_zone)}` });
+  expect(meetCardStatus(meet, 'DD-MM-YYYY', meet.ends_at_ms)).toEqual({ kind: 'tag', label: meetCaption(meet, 'DD-MM-YYYY', meet.ends_at_ms) });
+  expect(meetCardStatus(meet, 'DD-MM-YYYY', meet.cutoff_at_ms)).toBeNull();
+  expect(meetCardStatus({ ...meet, cancelled_at_ms: 1 }, 'DD-MM-YYYY')).toEqual({ kind: 'tag', label: 'Cancelled' });
 });
 it('explains duplicate/conflict/offline without replacing input', () => {
   expect(meetWriteMessage('DUPLICATE')).toContain('exercise and metric'); expect(meetWriteMessage('CONFLICT')).toContain('input is kept');

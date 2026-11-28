@@ -57,6 +57,38 @@ it.each(['owner', 'member'] as const)('shows the meet preview to %s, reserving s
   renderWithTheme(<MeetGroupPreview groupId="g1" userId="u1" role={role} />); await screen.findByTestId('meet-summary-m1');
   expect(!!screen.queryByTestId('group-meets-schedule')).toBe(role === 'owner');
 });
+it.each(['owner', 'member'] as const)('lays the Meets page out in three sections, the square schedule + for admins only (%s)', async role => {
+  api.getGroup.mockResolvedValue({ ...competitionGroupDetail, group: { ...competitionGroupDetail.group, my_role: role } });
+  renderWithTheme(<MeetsRoute />); await screen.findByTestId('meet-summary-m1');
+  const headings = screen.getAllByRole('header').map(node => node.props.children);
+  expect(headings).toEqual(['Next meet', 'Medals', 'Past meets']);
+  await waitFor(() => expect(!!screen.queryByTestId('meets-schedule')).toBe(role === 'owner'));
+  if (role === 'owner') {
+    expect(screen.getByLabelText('Schedule meet')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('meets-schedule')); expect(mockRouter.push).toHaveBeenCalledWith('/group/g1/meets/schedule');
+  }
+});
+it('reads each meet card title first, then date and zone, then venue, naming only live, settling and cancelled states', async () => {
+  const now = Date.now(); const hour = 3_600_000;
+  const live = meetFixture({ meet_id: 'live', state: 'live', title: 'Squat Off', starts_at_ms: now - hour, ends_at_ms: now + hour, cutoff_at_ms: now + 25 * hour });
+  const soon = meetFixture({ meet_id: 'soon', title: 'Overhead Open', starts_at_ms: now + 48 * hour, ends_at_ms: now + 51 * hour, cutoff_at_ms: now + 75 * hour });
+  const final = meetFixture({ meet_id: 'final', state: 'final', title: 'Deadlift Day', starts_at_ms: now - 100 * hour, ends_at_ms: now - 97 * hour, cutoff_at_ms: now - 73 * hour });
+  const settling = meetFixture({ meet_id: 'settling', state: 'finalizing', title: 'Row Race', starts_at_ms: now - 5 * hour, ends_at_ms: now - 2 * hour, cutoff_at_ms: now + 22 * hour });
+  const cancelled = meetFixture({ meet_id: 'cancelled', title: 'Bench Bash', starts_at_ms: now - 200 * hour, ends_at_ms: now - 197 * hour, cutoff_at_ms: now - 173 * hour, cancelled_at_ms: now - 300 * hour, state: 'cancelled' });
+  api.listMeets.mockResolvedValue({ upcoming: [live, soon], past: [settling, final, cancelled], next_cursor: null });
+  renderWithTheme(<MeetsRoute />); const liveCard = await screen.findByTestId('meet-summary-live');
+  const lines = (id: string) => within(screen.getByTestId(`meet-summary-${id}`)).getAllByText(/./).map(node => node.props.children);
+  expect(lines('soon').slice(0, 3)).toEqual(['Overhead Open', expect.stringMatching(/· \d\d:\d\d · Europe\/London$/), 'The gym']);
+  expect(within(liveCard).getByTestId('meet-summary-live-live-mark')).toBeTruthy();
+  expect(within(liveCard).getByTestId('meet-summary-live-live')).toHaveTextContent(/^Live · ends \d\d:\d\d$/);
+  expect(liveCard.props.accessibilityLabel).toMatch(/, Live · ends \d\d:\d\d$/);
+  expect(screen.queryByTestId('meet-summary-soon-live-mark')).toBeNull();
+  expect(screen.getByTestId('meet-summary-cancelled-tag')).toHaveTextContent('Cancelled');
+  expect(screen.getByTestId('meet-summary-settling-tag')).toHaveTextContent(/^Standings so far · final at/);
+  for (const id of ['soon', 'final']) expect(screen.queryByTestId(`meet-summary-${id}-tag`)).toBeNull();
+  for (const word of ['Scheduled', 'Final']) expect(screen.queryByText(word)).toBeNull();
+  expect(screen.getByTestId('meet-summary-final').props.accessibilityLabel).toContain('Final');
+});
 it('joins online and refuses the write when offline', async () => {
   const detail = meetDetailFixture(); detail.viewer.joined = false; api.getMeet.mockResolvedValue(detail);
   renderWithTheme(<MeetRoute />); fireEvent.press(await screen.findByText('Join meet'));
@@ -230,8 +262,7 @@ it('repaints page headings and empty-state copy with page inks on Ink + paper', 
   const appearance: AppearanceChoice = { theme: 'ink-paper', mode: 'light', custom: null };
   try {
     await switchTheme(appearance); const roles = rolesFor(appearance);
-    expect(screen.getByText('Next meets')).toHaveStyle({ color: roles.pageInkMuted });
-    expect(screen.getByText('Past meets')).toHaveStyle({ color: roles.pageInkMuted });
+    for (const heading of ['Next meet', 'Medals', 'Past meets']) expect(screen.getByText(heading)).toHaveStyle({ color: roles.pageInk });
     expect(screen.getByText('Nothing scheduled')).toHaveStyle({ color: roles.pageInk });
     expect(screen.getByText('No past meets')).toHaveStyle({ color: roles.pageInk });
   } finally { await switchTheme(DEFAULT_APPEARANCE); }

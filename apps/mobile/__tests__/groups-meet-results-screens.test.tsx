@@ -125,9 +125,9 @@ describe('Refresh results', () => {
 });
 
 describe('Meets leaderboard', () => {
-  it('pins ranked trophy counts on the Meets page with a former member marked and shared ranks', async () => {
+  it('pins ranked trophy counts under the Medals header with a former member marked and shared ranks', async () => {
     renderWithTheme(<MeetsRoute />); const board = await screen.findByTestId('meet-leaderboard');
-    expect(within(board).getByTestId('meet-leaderboard-row-u1')).toBeTruthy(); expect(within(board).getByText('Meets leaderboard')).toBeTruthy();
+    expect(within(board).getByTestId('meet-leaderboard-row-u1')).toBeTruthy(); expect(within(board).queryByText('Meets leaderboard')).toBeNull(); expect(within(board).getByText('🥇')).toBeTruthy();
     fireEvent.press(within(board).getByTestId('meet-leaderboard-toggle'));
     expect(within(screen.getByTestId('meet-leaderboard')).getByLabelText('4th, Dana, Former, Gold 0, Silver 0, Bronze 2')).toBeTruthy();
     for (const name of ['Blake', 'Casey']) expect(screen.getByLabelText(`2nd, ${name}, Gold 1, Silver 1, Bronze 0`)).toBeTruthy();

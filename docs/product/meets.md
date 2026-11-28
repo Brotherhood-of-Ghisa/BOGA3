@@ -79,7 +79,8 @@ the group's final, non-cancelled meets. Members with a trophy rank by gold,
 then silver, then bronze; equal tuples share a rank, ordered by name then ID.
 Members without a trophy are not listed. Former members stay, marked; deleted
 accounts leave. Rescoring and Refresh update it. It is separate from
-[[groups.medals]].
+[[groups.medals]], though the Meets page heads it `Medals` too: it counts
+meet trophies, not board medals.
 
 Why: compare who wins meets, not who holds boards.
 Code: `group_meet_leaderboard`, `group_meet_trophies` and the

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Text, View } from 'react-native';
 
 import { ActionButton } from '@/components/ui/action-button';
@@ -29,11 +30,14 @@ type SectionHeaderProps = {
   // A way to the full view of the section ("View groups"): a caps text button,
   // never the screen's primary.
   action?: { label: string; onPress: () => void; testID?: string; accessibilityLabel?: string };
+  // A control on the right instead of the text action: a square `IconButton`
+  // (`Next meet`'s schedule `+`).
+  trailing?: ReactNode;
 };
 
 // A section's heading inside a screen: Archivo 700 at `lg`, in `pageInk` on
 // the page, with an optional text action on the right.
-export function SectionHeader({ title, action }: SectionHeaderProps) {
+export function SectionHeader({ title, action, trailing }: SectionHeaderProps) {
   const styles = useStyles();
   const onPage = useUiGround() === 'page';
   return (
@@ -49,7 +53,7 @@ export function SectionHeader({ title, action }: SectionHeaderProps) {
           testID={action.testID}
           variant="text"
         />
-      ) : null}
+      ) : trailing ?? null}
     </View>
   );
 }
