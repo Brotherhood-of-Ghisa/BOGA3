@@ -9,8 +9,8 @@
 > as "named by the implementing change" until that change fills them in.
 > **Status:** the setting, offers, matching, counters, withdrawal, the stake
 > limit, close, settlement, weekly results, the reset, the agent routes and
-> tools, the member readers, the mobile data layer and the Group Edit row are
-> built (names below). The screens are not yet.
+> tools, the member readers, the mobile data layer, the Group Edit row and the
+> member screens are built.
 > **Load when:** changing group predictions, the predictions setting, or the
 > Predictions screens. If changing the agent reads, the AI-scheduled CoW or the
 > agent routes and tools, load

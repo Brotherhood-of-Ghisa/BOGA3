@@ -1,4 +1,5 @@
 import { GroupMeetsPage } from '@/components/groups/group-meets-page';
+import { GroupPredictionsPage } from '@/components/groups/group-predictions-page';
 import { groupSessionHref } from '@/src/navigation/routes';
 import { getCompetitionPodiums } from '@/src/groups/api';
 import type { CompetitionPodiumsWire as GroupMetricPodiumWire } from '@/src/groups/competition-wire';
@@ -20,8 +21,8 @@ import {
   GroupsEmptyActions,
   GroupsEmptyState,
   GroupsSignInRequired,
-  GROUP_SECTIONS,
   GROUP_SECTION_LABELS,
+  groupSectionsFor,
   pickInlineError,
   useGroupScreenStyles,
   usePullToRefresh,
@@ -32,6 +33,7 @@ import { IconButton, ScreenScroll, SwipePages, makeStyles, uiSpace, type SwipePa
 import { DEFAULT_HIDDEN_STREAM_EVENT_KINDS, type StreamEventKind } from '@/src/groups/competition-stream-view-model';
 import { groupRankSeriesEnd, type GroupHomeMetric } from '@/src/groups/home-periods';
 import { useGroupGlance } from '@/src/groups/use-group-glance';
+import { usePredictionSetting } from '@/src/groups/use-predictions';
 import { isDevMode } from '@/src/utils/isDevMode';
 import { useAuth } from '@/src/auth';
 import {
@@ -49,12 +51,13 @@ const firstParam = (value: string | string[] | undefined): string | null =>
   (Array.isArray(value) ? value[0] : value) ?? null;
 
 const toSection = (value: string | null): GroupsSection | null =>
-  value === 'glance' || value === 'stream' || value === 'leaderboards' || value === 'cows' || value === 'meets' ? value : null;
+  value === 'glance' || value === 'stream' || value === 'leaderboards' || value === 'cows' || value === 'meets' || value === 'predictions' ? value : null;
 
 /**
  * The Groups screen (groups contract): one group at a time, named by the
- * native title and picked from it, in five pages swiped between — Stream,
- * At a glance (where it opens), Leaderboards, CoWs, Meets — under tabs naming them.
+ * native title and picked from it, in pages swiped between — Stream,
+ * At a glance (where it opens), Leaderboards, CoWs, Meets and, only when the
+ * group has predictions on, Predictions — under tabs naming them.
  * Managing groups (join, create, the group page) lives behind the header's
  * `Manage`. `?groupId=` preselects a group and `?section=` its page.
  */
@@ -91,11 +94,11 @@ function GroupsTabContent({ userId }: { userId: string }) {
     setLastViewedGroupId(groupId);
     rerender();
   }, []);
-  const [segment, setSegment] = useState<GroupsSection>('glance');
+  const [picked, setPicked] = useState<GroupsSection>('glance');
   // Keep the glance and leaderboard reads after their first visit.
   const [visited, setVisited] = useState<readonly GroupsSection[]>(['glance']);
   const showSection = (next: GroupsSection) => {
-    setSegment(next);
+    setPicked(next);
     if (!visited.includes(next)) setVisited([...visited, next]);
   };
   // At a glance ranks the selected metric by calendar week for this visit.
@@ -120,6 +123,9 @@ function GroupsTabContent({ userId }: { userId: string }) {
   useEffect(() => {
     if (selectedGroupId) setLastViewedGroupId(selectedGroupId);
   }, [selectedGroupId]);
+  const { sections, segment, settled, settingLost, refreshSetting } = useGroupSections(selectedGroupId, userId, picked);
+  // A pick whose page is gone stays shown as At a glance and is forgotten, so it does not return unprompted.
+  if (settled && segment !== picked) setPicked(segment);
 
   // No group selected (My groups loading or empty): read nothing.
   // Only the pages in view poll: At a glance also draws the stream's recent items.
@@ -147,7 +153,7 @@ function GroupsTabContent({ userId }: { userId: string }) {
   // Lost access to the selected group: refresh My groups so the group goes
   // and the selection moves to another.
   const refreshMine = mine.refresh;
-  const lostAccess = stream.lostAccess || boards.lostAccess || glance.resource.lostAccess;
+  const lostAccess = stream.lostAccess || boards.lostAccess || glance.resource.lostAccess || settingLost;
   useEffect(() => {
     if (lostAccess) void refreshMine();
   }, [lostAccess, refreshMine]);
@@ -156,8 +162,8 @@ function GroupsTabContent({ userId }: { userId: string }) {
   const refreshBoards = boards.refresh;
   const refreshGlance = glance.resource.refresh;
   const refreshAll = useCallback(
-    () => Promise.all([refreshMine(), refreshStream(), refreshBoards(), refreshGlance()]),
-    [refreshMine, refreshStream, refreshBoards, refreshGlance],
+    () => Promise.all([refreshMine(), refreshStream(), refreshBoards(), refreshGlance(), refreshSetting()]),
+    [refreshMine, refreshStream, refreshBoards, refreshGlance, refreshSetting],
   );
   const { pulling, onRefresh } = usePullToRefresh(refreshAll);
   // The banner speaks for the page in view; each page draws its own read's state.
@@ -178,7 +184,7 @@ function GroupsTabContent({ userId }: { userId: string }) {
       selectedGroupId={selectedGroupId}
     />
   );
-  const notices = segment === 'cows' || segment === 'meets' ? null : (
+  const notices = segment === 'cows' || segment === 'meets' || segment === 'predictions' ? null : (
     <>
       {offline ? <GroupOfflineBanner lastUpdatedAtMs={segmentResource.lastUpdatedAtMs ?? mine.lastUpdatedAtMs} /> : null}
       {inlineError && (groups !== null || segmentResource.data !== null) ? (
@@ -245,6 +251,8 @@ function GroupsTabContent({ userId }: { userId: string }) {
         style={frameStyle(frame)}
       />,
     meets: (frame) => (<View style={frameStyle(frame)}>{segment === 'meets' ? <GroupMeetsPage key={`${userId}:${selectedGroupId}`} userId={userId} groupId={selectedGroupId} embedded /> : null}</View>),
+    predictions: (frame) => (<View style={frameStyle(frame)}>{segment === 'predictions' && settled
+      ? <GroupPredictionsPage key={`${userId}:${selectedGroupId}`} userId={userId} groupId={selectedGroupId} embedded onUnavailable={refreshSetting} /> : null}</View>),
     cows: (frame) => (
       <View style={frameStyle(frame)}>
         {segment === 'cows' ? <GroupCoWsPage key={`${userId}:${selectedGroupId}`} userId={userId} groupId={selectedGroupId} embedded /> : null}
@@ -274,9 +282,9 @@ function GroupsTabContent({ userId }: { userId: string }) {
             {notices}
           </View>
         }
-        onPageChange={(index) => showSection(GROUP_SECTIONS[index] ?? 'glance')}
-        page={GROUP_SECTIONS.indexOf(segment)}
-        pages={GROUP_SECTIONS.map((section) => ({
+        onPageChange={(index) => showSection(sections[index] ?? 'glance')}
+        page={sections.indexOf(segment)}
+        pages={sections.map((section) => ({
           key: section,
           label: GROUP_SECTION_LABELS[section],
           render: renderPage[section],
@@ -292,6 +300,21 @@ function GroupsTabContent({ userId }: { userId: string }) {
       />
     </>
   );
+}
+
+/**
+ * The pages a group shows and the one in view. `Predictions` exists only for a group with the setting on. While
+ * a newly selected group's setting is still loading the last known answer stands, so switching between two
+ * groups that have it on does not bounce the pager; once the setting is known the pick falls back to At a glance
+ * when the page is gone (`settled` says it is known).
+ */
+function useGroupSections(groupId: string | null, userId: string, picked: GroupsSection) {
+  const setting = usePredictionSetting(groupId, userId);
+  const enabled = setting.data ? setting.data.enabled : null;
+  const [lastEnabled, setLastEnabled] = useState(false);
+  if (enabled !== null && enabled !== lastEnabled) setLastEnabled(enabled);
+  const sections = groupSectionsFor(enabled ?? lastEnabled);
+  return { sections, segment: sections.includes(picked) ? picked : 'glance', settled: enabled !== null, settingLost: setting.lostAccess, refreshSetting: setting.refresh };
 }
 
 const frameStyle = (frame: SwipePageFrame) => ({ width: frame.width, height: frame.height });

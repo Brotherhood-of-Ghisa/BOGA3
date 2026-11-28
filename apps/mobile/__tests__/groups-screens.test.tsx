@@ -68,6 +68,9 @@ jest.mock('@/src/groups/api', () => {
   listCompetitionExercises: jest.fn(),
   getCompetitionPodiums: jest.fn(),
   getCompetitionPeriodTotals: jest.fn(),
+  getPredictionSetting: jest.fn(),
+  getPredictionBoard: jest.fn(),
+  getPredictionRanking: jest.fn(),
   };
 });
 
@@ -92,6 +95,7 @@ import type { CompetitionPeriodTotalsWire } from '@/src/groups/competition-wire'
 import { SIGN_IN_ROUTE } from '@/src/navigation/routes';
 import { resolveMainTab } from '@/src/navigation/main-tabs';
 
+import { boardFixture, rankingFixture } from './helpers/prediction-fixtures';
 import GroupsTabRoute from '../app/(tabs)/groups';
 import GroupScreenRoute from '../app/group/[groupId]/index';
 import GroupMembersRoute from '../app/group/[groupId]/members';
@@ -304,6 +308,9 @@ beforeEach(() => {
   api.getCompetitionSessionRecords.mockResolvedValue({ ...sessionRecords(), records: [] });
   api.listCompetitionExercises.mockResolvedValue({ contract_version: 4, exercises: [] } as unknown as Awaited<ReturnType<typeof api.listCompetitionExercises>>);
   api.getCompetitionPodiums.mockResolvedValue({ contract_version: 4,certified: false,podiums: [] });
+  api.getPredictionSetting.mockImplementation(async groupId => ({ group_id: groupId, enabled: false }));
+  api.getPredictionBoard.mockResolvedValue(boardFixture({ group_id: 'group-a' }));
+  api.getPredictionRanking.mockResolvedValue(rankingFixture({ group_id: 'group-a' }));
 });
 
 afterEach(() => {
@@ -465,6 +472,138 @@ describe('Groups tab', () => {
     expect(await screen.findByText('Nothing scheduled')).toBeTruthy();
     expect(sectionLabel()).toBe('CoWs');
     expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  describe('the Predictions page', () => {
+    const TABS_OFF = ['groups-tab-stream', 'groups-tab-glance', 'groups-tab-leaderboards', 'groups-tab-cows', 'groups-tab-meets'];
+    const tabIds = () => within(screen.getByTestId('groups-screen')).getAllByRole('tab').map(tab => tab.props.testID);
+    const predictionsOn = (groupIds: string[]) =>
+      api.getPredictionSetting.mockImplementation(async groupId => ({ group_id: groupId, enabled: groupIds.includes(groupId) }));
+
+    it('adds no page, and reads no prediction, while the setting is off', async () => {
+      render(<GroupsTabRoute />);
+      await screen.findByTestId('groups-tab-glance');
+      await waitFor(() => expect(api.getPredictionSetting).toHaveBeenCalledWith('group-a'));
+      expect(tabIds()).toEqual(TABS_OFF);
+      expect(screen.queryByTestId('groups-tab-predictions')).toBeNull();
+      expect(api.getPredictionBoard).not.toHaveBeenCalled();
+      expect(api.getPredictionRanking).not.toHaveBeenCalled();
+    });
+
+    it('adds a sixth page for a group with the setting on, read only when it is opened', async () => {
+      predictionsOn(['group-a']);
+      render(<GroupsTabRoute />);
+      await screen.findByTestId('groups-tab-predictions');
+      expect(tabIds()).toEqual([...TABS_OFF, 'groups-tab-predictions']);
+      expect(api.getPredictionBoard).not.toHaveBeenCalled();
+      fireEvent.press(screen.getByTestId('groups-tab-predictions'));
+      expect(await screen.findByTestId('prediction-ranking')).toBeTruthy();
+      expect(api.getPredictionBoard).toHaveBeenCalledWith('group-a');
+      expect(api.getPredictionRanking).toHaveBeenCalledWith('group-a');
+      expect(screen.getByTestId('groups-tab-predictions').props.accessibilityState?.selected).toBe(true);
+    });
+
+    it('follows the group: the page goes with a group that has predictions off', async () => {
+      predictionsOn(['group-a']);
+      render(<GroupsTabRoute />);
+      await screen.findByTestId('groups-tab-predictions');
+      fireEvent.press(screen.getByTestId('groups-tab-predictions'));
+      await screen.findByTestId('prediction-ranking');
+      pickGroup('group-b');
+      await waitForGone(() => screen.queryByTestId('groups-tab-predictions'));
+      expect(screen.getByTestId('groups-tab-glance').props.accessibilityState?.selected).toBe(true);
+    });
+
+    it('keeps the Predictions page while the next group\'s setting loads, when both have it on', async () => {
+      predictionsOn(['group-a', 'group-b']);
+      render(<GroupsTabRoute />);
+      await screen.findByTestId('groups-tab-predictions');
+      fireEvent.press(screen.getByTestId('groups-tab-predictions'));
+      await screen.findByTestId('prediction-ranking');
+      const slow = deferred<{ group_id: string; enabled: boolean }>();
+      api.getPredictionSetting.mockImplementation(groupId => groupId === 'group-b' ? slow.promise : Promise.resolve({ group_id: groupId, enabled: true }));
+      pickGroup('group-b');
+      expect(screen.getByTestId('groups-tab-predictions').props.accessibilityState?.selected).toBe(true);
+      await act(async () => { slow.resolve({ group_id: 'group-b', enabled: true }); });
+      expect(screen.getByTestId('groups-tab-predictions').props.accessibilityState?.selected).toBe(true);
+    });
+
+    it('forgets a Predictions pick once its page is gone, so it does not return unprompted', async () => {
+      predictionsOn(['group-a', 'group-b']);
+      render(<GroupsTabRoute />);
+      await screen.findByTestId('groups-tab-predictions');
+      fireEvent.press(screen.getByTestId('groups-tab-predictions'));
+      await screen.findByTestId('prediction-ranking');
+      predictionsOn(['group-a']);
+      pickGroup('group-b');
+      await waitForGone(() => screen.queryByTestId('groups-tab-predictions'));
+      expect(screen.getByTestId('groups-tab-glance').props.accessibilityState?.selected).toBe(true);
+      predictionsOn(['group-a', 'group-b']);
+      pickGroup('group-a');
+      await screen.findByTestId('groups-tab-predictions');
+      expect(screen.getByTestId('groups-tab-glance').props.accessibilityState?.selected).toBe(true);
+    });
+
+    it('refreshes My groups when the setting read says the group is gone', async () => {
+      api.getPredictionSetting.mockRejectedValue(notFound());
+      render(<GroupsTabRoute />);
+      await screen.findByTestId('groups-tab-glance');
+      await waitFor(() => expect(api.listMyGroups.mock.calls.length).toBeGreaterThan(1));
+    });
+
+    it('asks the setting again on pull to refresh, so a page appears once an admin turns predictions on', async () => {
+      render(<GroupsTabRoute />);
+      await openStream();
+      await waitFor(() => expect(api.getPredictionSetting).toHaveBeenCalled());
+      expect(screen.queryByTestId('groups-tab-predictions')).toBeNull();
+      predictionsOn(['group-a']);
+      await pullToRefresh('groups-stream-list');
+      expect(await screen.findByTestId('groups-tab-predictions')).toBeTruthy();
+    });
+
+    it('reads no prediction for a newly selected group until its setting is known', async () => {
+      predictionsOn(['group-a']);
+      render(<GroupsTabRoute />);
+      await screen.findByTestId('groups-tab-predictions');
+      fireEvent.press(screen.getByTestId('groups-tab-predictions'));
+      await screen.findByTestId('prediction-ranking');
+      const slow = deferred<{ group_id: string; enabled: boolean }>();
+      api.getPredictionSetting.mockImplementation(groupId => groupId === 'group-b' ? slow.promise : Promise.resolve({ group_id: groupId, enabled: true }));
+      api.getPredictionBoard.mockClear();
+      pickGroup('group-b');
+      await act(async () => undefined);
+      expect(api.getPredictionBoard).not.toHaveBeenCalledWith('group-b');
+      await act(async () => { slow.resolve({ group_id: 'group-b', enabled: false }); });
+      await waitForGone(() => screen.queryByTestId('groups-tab-predictions'));
+      expect(api.getPredictionBoard).not.toHaveBeenCalledWith('group-b');
+    });
+
+    it('opens from a link naming the section', async () => {
+      predictionsOn(['group-a']);
+      mockParams = { groupId: 'group-a', section: 'predictions' };
+      render(<GroupsTabRoute />);
+      expect(await screen.findByTestId('prediction-ranking')).toBeTruthy();
+    });
+
+    it('opens At a glance for a link to Predictions when the group has it off', async () => {
+      mockParams = { groupId: 'group-a', section: 'predictions' };
+      render(<GroupsTabRoute />);
+      await screen.findByTestId('groups-tab-glance');
+      expect(screen.getByTestId('groups-tab-glance').props.accessibilityState?.selected).toBe(true);
+      expect(api.getPredictionBoard).not.toHaveBeenCalled();
+    });
+
+    it('asks the setting again when a read says predictions are unavailable, and drops the page once it is off', async () => {
+      predictionsOn(['group-a']);
+      api.getPredictionBoard.mockRejectedValue(notFound());
+      render(<GroupsTabRoute />);
+      await screen.findByTestId('groups-tab-predictions');
+      const calls = api.getPredictionSetting.mock.calls.length;
+      predictionsOn([]);
+      fireEvent.press(screen.getByTestId('groups-tab-predictions'));
+      await waitFor(() => expect(api.getPredictionSetting.mock.calls.length).toBeGreaterThan(calls));
+      await waitForGone(() => screen.queryByTestId('groups-tab-predictions'));
+    });
   });
 
   it('keeps a failed CoWs read retryable inside its tab', async () => {
