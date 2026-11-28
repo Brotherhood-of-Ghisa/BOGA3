@@ -45,7 +45,7 @@ function MeetEditorFields({ model, userId, groupId, onSave, onCheck }: { model: 
   const busy = model.pending || model.checking || model.blocked;
   const editable = !!(!model.meet || model.permissions?.fields) && !busy;
   const field = (key: MeetDraftKey, label: string, extra: Partial<FormFieldProps> = {}) => <FormField key={key} label={label} accessibilityLabel={label}
-    face="text" value={model.draft![key]} editable={editable} autoCorrect={false} onChangeText={value => model.change(key, value)} testID={`meet-form-${key}`} {...extra} />;
+    face="text" value={model.draft![key]} editable={editable} autoCorrect={false} onChangeText={value => model.change(key, value)} testID={`meet-form-${key}`} containerStyle={key === 'title' ? undefined : styles.grow} {...extra} />;
   const form: MeetChallengeFormMode = { staged: model.staged, disabled: busy,
     onRemoveStaged: id => model.setStaged(previous => previous.filter(row => row.challengeId !== id)),
     onAddStaged: !model.meet || model.staged.length ? () => setAdding(true) : undefined };
@@ -56,7 +56,7 @@ function MeetEditorFields({ model, userId, groupId, onSave, onCheck }: { model: 
       <View style={styles.block}>
         <IconRow icon="location">{field('venue', 'Venue', { maxLength: 80 })}</IconRow>
         <IconRow>
-          {field('address', 'Address', { maxLength: 200, onBlur: () => void model.checkAddress(), containerStyle: styles.grow })}
+          {field('address', 'Address', { maxLength: 200, onBlur: () => void model.checkAddress()})}
           {model.preview ? <IconButton framed name="arrow-up-right" tone="muted" accessibilityLabel="Open in Maps" testID="meet-form-open-maps" onPress={() => { void openMeetMaps(model.preview!).catch(() => undefined); }} /> : null}
         </IconRow>
         {model.checkingAddress ? <Text allowFontScaling={false} style={[text.meta, tone.muted, styles.indent]}>Checking address…</Text> : null}
@@ -88,9 +88,9 @@ function MeetWhen({ model, field }: { model: ReturnType<typeof useMeetEditor>; f
     <View style={styles.block}>
       <IconRow icon="calendar-grid">{field('date', `Date (${model.dateFormat})`, { face: 'figure' })}</IconRow>
       <IconRow>
-        {field('start', 'Start (HH:MM)', { face: 'figure', containerStyle: styles.grow })}
+        {field('start', 'Start (HH:MM)', { face: 'figure'})}
         <Text allowFontScaling={false} style={[text.figure, tone.faint]}>–</Text>
-        {field('end', 'End (HH:MM)', { face: 'figure', containerStyle: styles.grow })}
+        {field('end', 'End (HH:MM)', { face: 'figure'})}
       </IconRow>
       {ends ? <Text allowFontScaling={false} style={[text.meta, tone.muted, styles.indent]} testID="meet-form-ends">{ends}</Text> : null}
     </View>
