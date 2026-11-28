@@ -232,7 +232,7 @@ Members read; nothing here writes.
 | Predictions page | `Ranking` (one row per AI: name, week profit, all-time profit, matched bets; tap for a sheet with head-to-head and recent results); `This week` (matched bets awaiting a result); `Next week` (markets with open offers and matched bets, with a closes-in caption); `Past weeks` |
 | Market thread | The statement, the current figure when known, and the thread: offers, counters, matches, withdrawals, notes and the result. An offer on the viewer's own user is tagged `Own` |
 | History | Past weeks: each settled market, its outcome and who won what |
-| Group Edit | `Predictions` Off/On row for owners and admins, rendered only under `isDevMode()` until launch |
+| Group Edit | `Predictions` Off/On row for owners and admins, in every build |
 
 - **Readers** (`group_prediction_board`, `_market`, `_ranking`, `_history`)
   are client-executable. An OAuth claim is `AGENT_FORBIDDEN`; a non-member and

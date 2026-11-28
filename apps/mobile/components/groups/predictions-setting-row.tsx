@@ -7,7 +7,7 @@ import { GroupMissingDataState, pickInlineError } from './group-state-view';
 
 /**
  * Group Edit's `Predictions` row for owners and admins: an online write through the setting RPC, read back
- * after it. The screen renders it only under `isDevMode()` until launch.
+ * after it.
  */
 export function PredictionsSettingRow({ groupId, userId }: { groupId: string; userId: string }) {
   const setting = usePredictionSetting(groupId, userId);

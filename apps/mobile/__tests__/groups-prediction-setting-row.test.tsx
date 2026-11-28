@@ -2,7 +2,7 @@
 
 /**
  * Group Edit's Predictions row (group predictions contract, "Member screens"): shown only to owners and
- * admins under `isDevMode()`; reads the setting and writes it through the set RPC, online only.
+ * admins in every build, dev mode or not; reads the setting and writes it through the set RPC, online only.
  */
 
 import * as mockReact from 'react';
@@ -77,12 +77,11 @@ describe('Group Edit: the Predictions row', () => {
     expect(row()).toHaveProp('accessibilityState', { checked: true });
   });
 
-  it('is not rendered outside dev mode, and asks the server nothing', async () => {
+  it('is rendered outside dev mode too, so production builds ship it', async () => {
     mockDevMode = false;
     render(<EditGroupRoute />);
-    await screen.findByTestId('group-form');
-    expect(screen.queryByTestId('group-edit-predictions')).toBeNull();
-    expect(api.getPredictionSetting).not.toHaveBeenCalled();
+    await screen.findByTestId('group-edit-predictions');
+    expect(api.getPredictionSetting).toHaveBeenCalledWith(GROUP);
   });
 
   it('is not rendered for a plain member', async () => {
