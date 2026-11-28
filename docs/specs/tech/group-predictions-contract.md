@@ -267,12 +267,11 @@ Members read; nothing here writes.
 - **Acceptance:** `supabase/tests/groups-predictions-acceptance.sh`
   (`groups-competitions`) plays one full week through real OAuth grants and
   the agent routes: two AIs of one user plus another member's AI, the setting
-  gate, every offer rule, the AI-picked CoW, the moved-clock sweep's close
+  gate, crossing, partial fills, self-match, counters, withdrawal and the
+  stake limit, the AI-picked CoW, the moved-clock sweep's close
   and settlement, and the agent and member reads of the results.
 - **Member screens:** the prediction screen and pager tests in
   `apps/mobile/__tests__/` (`groups-prediction-*`, `groups-screens`); the
   app's typed client against the live readers in the `groups-api-live` lane.
   No Maestro flow: Jest renders every screen state, and the live lane proves
   the wire.
-- **Tools and consent:** the `mcp-unit`, `mcp-smoke` and `agent-auth-web`
-  lanes.

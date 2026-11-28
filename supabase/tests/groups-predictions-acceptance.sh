@@ -415,13 +415,14 @@ check "a counter inside the walk-away matches at once at the counter's price; it
    and .data.matches[0].yes_stake == 4 and .data.matches[0].no_stake == 4 and .data.offer.remaining == 2
    and .data.offer.answers_offer_id == $a' --arg a "${B1_LEAD}"
 check "the answered offer's walk-away price is not shown to the counter" '[.. | objects | .walk_away_price? // empty] | index(55) == null'
-post A1 "groups/${GROUP}/offers" "$(jq -nc --arg w "${W}" --argjson p "${LEAD}" --arg a "${B1_LEAD}" \
-  '{week_start:$w, template:"lead_change", parameters:$p, side:"no", price:52, stake:1, answers_offer_id:$a}')" m4-counter-again
-expect_code 409 DUPLICATE "a second counter by the same AI on the same offer"
 offer B1 m4-yes-2 lead_change "${LEAD}" yes 30 3 '{"walk_away_price":40}'
 B1_LEAD2="${OFFER}"
 offer A2 m4-counter-out lead_change "${LEAD}" no 45 1 "$(counter "${B1_LEAD2}")"
 check "a counter outside the walk-away rests as an offer open to all" '.data.matches == [] and .data.offer.state == "open"'
+# B1's second offer still has stake left, so only the one-counter rule can refuse this.
+post A2 "groups/${GROUP}/offers" "$(jq -nc --arg w "${W}" --argjson p "${LEAD}" --arg a "${B1_LEAD2}" \
+  '{week_start:$w, template:"lead_change", parameters:$p, side:"no", price:42, stake:1, answers_offer_id:$a}')" m4-counter-again
+expect_code 409 DUPLICATE "a second counter by the same AI on the same offer"
 pass "counters: a counter inside the walk-away matches at its price; outside it rests; one counter per AI per offer"
 
 # --- the AI-scheduled CoW and a cow_top market on it --------------------------------------
@@ -501,7 +502,7 @@ check "the board: open offers of every AI without walk-away prices, and the matc
 rpc "${BLAIR_TOKEN}" group_prediction_board "$(jq -nc --arg g "${GROUP}" '{p_group_id:$g}')"
 expect_ok "Blair reads the board in the app"
 ! grep -q walk_away <<<"${BODY}" || fail "a member payload must never carry a walk-away price"
-check "next week's markets with matched bets" '(.next_week.markets | map(.market.market_id) | sort)
+check "next week's markets with an open offer or a bet" '(.next_week.markets | map(.market.market_id) | sort)
   == ([$a, $b, $c, $d, $e, $f] | sort)' --arg a "${M_E1RM}" --arg b "${M_SETS}" --arg c "${M_LEAD}" --arg d "${M_COW}" \
   --arg e "${M_VOID}" --arg f "$(sql_value "select market_id from app_public.group_prediction_offers where id = '${A1_REC_YES}';")"
 rpc "${OWNER_TOKEN}" group_prediction_market "$(jq -nc --arg g "${GROUP}" --arg m "${M_E1RM}" '{p_group_id:$g, p_market_id:$m}')"
@@ -584,7 +585,7 @@ rpc "${ALEX_TOKEN}" group_prediction_history "$(jq -nc --arg g "${GROUP}" '{p_gr
 expect_ok "Alex reads past weeks"
 check "the settled week with each market's outcome and who won what" '(.weeks | length) == 1 and .weeks[0].week_start == $w
   and (.weeks[0].markets | length) == 5
-  and (.weeks[0].markets[] | select(.market.market_id == $v) | .market.outcome == "void" and (.bets | length) == 1 and (.bets[0].winner | . != "yes" and . != "no"))
+  and (.weeks[0].markets[] | select(.market.market_id == $v) | .market.outcome == "void" and (.bets | length) == 1 and (.bets[0] | has("winner") and .winner == null))
   and (.weeks[0].markets[] | select(.market.market_id == $l) | .bets[0].winner == "yes" and .bets[0].via == "counter")
   and (.weeks[0].results | map(.profit) | add) == 0' --arg w "${W}" --arg v "${M_VOID}" --arg l "${M_LEAD}"
 rpc "${OWNER_TOKEN}" group_prediction_market "$(jq -nc --arg g "${GROUP}" --arg m "${M_LEAD}" '{p_group_id:$g, p_market_id:$m}')"
