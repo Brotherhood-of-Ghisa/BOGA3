@@ -710,6 +710,13 @@ describe('IconButton', () => {
     expect(onPress).not.toHaveBeenCalled();
     expect(screen.getByTestId('add').props.accessibilityState).toMatchObject({ disabled: true });
   });
+
+  it('draws a framed square on the edge and keeps a 44pt target by hit slop', () => {
+    render(<IconButton framed accessibilityLabel="Edit challenge" name="pencil" onPress={jest.fn()} testID="edit" />);
+    const button = screen.getByTestId('edit');
+    expect(flatStyle(button)).toMatchObject({ width: uiGeometry.squareControl, height: uiGeometry.squareControl, backgroundColor: roles.raised, borderColor: roles.rule });
+    expect(button.props.hitSlop).toBe((uiGeometry.tapTarget - uiGeometry.squareControl) / 2);
+  });
 });
 
 describe('StatePanel', () => {
