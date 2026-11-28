@@ -1,7 +1,6 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert } from 'react-native';
-import { Text, View } from 'react-native';
+import { Alert, Text, View } from 'react-native';
 import { ActionButton, ActionRow, Card, FigureText, FormSection, Icon, IconButton, makeStyles, PageHeader, ScreenScroll, Sheet, uiBorder, uiSpace, useUiText } from '@/components/ui';
 import { PageRefreshControl } from '@/components/ui/page-refresh-control';
 import { GroupsSignInRequired } from '@/components/groups/sign-in-required';

@@ -62,7 +62,7 @@ For a new block or derivative, follow the selection and review workflow in
 | Wrapping pills, single- or multi-select | `ChipGroup` (`chip-group.tsx`) |
 | A setting on or off, in a sheet or a form card (`density="list"`, optional `description`) | `SwitchRow` (`switch-row.tsx`) |
 | A static label naming a state (`Archived`, `Deleted`, a role) | `Tag` (`tag.tsx`) |
-| A tab screen's in-content title, or a section heading | `PageHeader` / `SectionHeader` (`page-header.tsx`); every other page takes the native header (`ux-rules.md` "Pages") |
+| A tab's or meet's in-content title, or a section heading | `PageHeader` / `SectionHeader` (`page-header.tsx`); other pages take the native header (`ux-rules.md` "Pages") |
 | Words on the page or a card | `useUiGround`, `OnCard` (`ground.tsx`); `useUiGroundInks`, `selectedPill` (`text-roles.ts`) |
 | Pull to refresh | `PageRefreshControl` (`page-refresh-control.tsx`) |
 | Live theme colours: a stylesheet (its builder also gets the mode), a colour prop, the mode | `makeStyles`, `useUiRoles`, `useUiMode` (`theme-context.tsx`), `useUiText`, `useUiGroundTone` (`text-roles.ts`) |

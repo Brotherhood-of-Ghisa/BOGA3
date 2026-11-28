@@ -8,18 +8,16 @@ import { GroupBoardRow } from './group-board-row';
 
 /**
  * One challenge's standings in a sunken box: the podium (places 1–3, ties
- * kept together) over the rest of the standings, in the board row; before any
- * results load, the box alone. Rows
+ * kept together) over the rest of the standings, in the board row, or why it is empty. Rows
  * show the ✓ of a certified set; a hidden figure reads "Unavailable" with its
  * place kept.
  */
-export function MeetStandings({ results, challenge, userId }: { results: MeetResultsWire | null; challenge: MeetChallengeWire; userId: string }) {
+export function MeetStandings({ results, challenge, userId }: { results: MeetResultsWire; challenge: MeetChallengeWire; userId: string }) {
   const text = useUiText(); const tone = useUiTextTone(); const format = useDateFormat(); const styles = useStyles();
-  const standings = results?.challenges.find(entry => entry.challenge.challenge_id === challenge.challenge_id)?.standings ?? [];
+  const standings = results.challenges.find(entry => entry.challenge.challenge_id === challenge.challenge_id)?.standings ?? [];
   const testID = `meet-standings-${challenge.challenge_id}`;
   let body;
-  if (!results) body = null;
-  else if (!standings.length) body = <View style={styles.empty}>
+  if (!standings.length) body = <View style={styles.empty}>
     {results.results.state === 'scheduled' ? <Icon name="timer" colorRole="inkFaint" size="sm" /> : null}
     <Text allowFontScaling={false} style={[text.meta, tone.muted]} testID={`${testID}-empty`}>{emptyLabel(results)}</Text>
   </View>;

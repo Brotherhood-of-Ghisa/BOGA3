@@ -18,7 +18,7 @@ import { GroupMissingDataState, pickInlineError } from './group-state-view';
 /**
  * The meet's challenges in one card, a hairline between them: the exercise as a
  * title, its metric under it, framed edit / remove squares on the title row,
- * then the standings box when the page passes `results` (null while they load).
+ * then the standings box once the page has `results` (the page says why when it has none).
  * Online-only; author/admin actions and per-challenge versions.
  */
 export function MeetChallenges({ data, userId, onChanged, results }: { data: MeetDetailWire; userId: string; onChanged: () => Promise<void>; results?: MeetResultsWire | null }) {
@@ -47,7 +47,7 @@ export function MeetChallenges({ data, userId, onChanged, results }: { data: Mee
                 [{ text: 'Keep challenge', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: () => void removeChallenge(challenge) }])} />
           </> : null}
         </MeetChallengeHeading>
-        {results !== undefined ? <MeetStandings results={results} challenge={challenge} userId={userId} /> : null}
+        {results ? <MeetStandings results={results} challenge={challenge} userId={userId} /> : null}
         <Text allowFontScaling={false} style={[text.meta, tone.faint]}>{`Added by ${challenge.author?.username ?? 'Former member'}`}</Text>
       </View>)}
       {!data.challenges.length ? <Text allowFontScaling={false} style={[text.body, styles.challenge]}>No challenges</Text> : null}
