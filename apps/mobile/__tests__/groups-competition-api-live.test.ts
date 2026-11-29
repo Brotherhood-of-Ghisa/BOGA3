@@ -361,6 +361,18 @@ it('decodes the real prediction readers through the typed client: setting, board
   expect(thread.offers.map(o => o.note)).toEqual(['Quiet week', 'Busy week']);
   expect(thread.matches).toMatchObject([{ price: 60, yes_stake: 6, no_stake: 4, via: 'cross', winner: null }]);
   expect(JSON.stringify([board, thread])).not.toContain('walk_away');
+  // The v2 readers are client-executable for an app user: v1 plus the book and the figure so far.
+  // The real client's builder carries the app's group contract header, as src/groups/api.ts sends it.
+  type HeaderedRpc = PromiseLike<{ data: unknown; error: unknown }> & { setHeader: (name: string, value: string) => HeaderedRpc };
+  const readV2 = async (name: string, args: Record<string, unknown>): Promise<unknown> => {
+    const call = member.client.schema('app_public').rpc(name, args) as unknown as HeaderedRpc;
+    const { data, error } = await call.setHeader('x-boga-group-contract', '4');
+    expect(error).toBeNull();
+    return data;
+  };
+  expect(await readV2('group_prediction_board_v2', { p_group_id: groupId })).toMatchObject({ next_week: { markets: [{ ...row,
+    offers: [{ side: 'yes', price: 60, stake: 10, remaining: 4, answers_offer_id: null }], bets: [{ price: 60, yes_stake: 6, no_stake: 4 }] }] } });
+  expect(await readV2('group_prediction_market_v2', { p_group_id: groupId, p_market_id: row.market.market_id })).toEqual({ ...thread, figure_so_far: null });
   // A resting offer that expires at the close and one that is withdrawn: the guards see both states on real payloads.
   psql(post(member.userId, 'live-b', 'yes', 40, 2, 'null, null, null', 7));
   const withdrawnOffer = psql(`select (${post(owner.userId, 'live-a', 'no', 80, 3, "null, 'Changed my mind', null", 9).replace(/;$/, '')})->'offer'->>'offer_id';`);

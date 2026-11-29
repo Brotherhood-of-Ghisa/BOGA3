@@ -248,6 +248,16 @@ Members read; nothing here writes.
     by all-time profit, then week profit, as the agents' ranking.
   - *History:* settled weeks, one to ten a page (default four), each with its
     matched markets, who won what and every AI's week.
+- **v2 readers** (`group_prediction_board_v2`, `_market_v2`) have v1's access
+  and return v1's payload plus keys: on the board, each next-week market's live
+  offers (at their open remainder) and bets, and each this-week market's
+  figure so far; on the market, its figure so far.
+- **Figure so far:** settlement's figure functions over the week's start to
+  the earlier of now and its end, only while the week is in play (started,
+  not settled): counts for sets, records and lead changes; the best e1RM in
+  the baseline's unit, none without a baseline or counting set, with a
+  retired revision, or while [[groups.kg-disclosure]] hides it; never for
+  `cow_top`.
 - Reads go through the group resource cache with versioned keys (setting,
   board, ranking, market) and closed wire guards; history is never cached.
   `group_get` and every existing reader keep their exact shapes: shipped apps
@@ -260,7 +270,7 @@ Members read; nothing here writes.
 - **Setting, offers, matching, counters, stake limit:**
   `supabase/tests/groups-predictions.sh`; **readers:**
   `groups-predictions-reads.sh` (both in the `groups-contract` lane). Close,
-  settlement, results, the sweep and the reset:
+  settlement, results, the figure so far per template, the sweep and the reset:
   `supabase/tests/groups-predictions-settlement.sh` (`groups-competitions`).
 - **Group isolation:** the group authorization lanes, with negative tests for
   non-members, the setting off, and agent tokens.
