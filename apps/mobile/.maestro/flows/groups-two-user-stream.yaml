@@ -561,10 +561,10 @@ appId: com.dinoderek.mobile
     visible: { id: "meet-caption", text: ".*You're going" }
     timeout: 15000
 - takeScreenshot: "meet-detail-joined"
-# Add challenge ends the page: no centre request beyond its scroll boundary.
-- scrollUntilVisible:
-    element: { id: "meet-add-challenge" }
-    direction: DOWN
+# Challenges is its own page; Add heads it as a framed +.
+- tapOn: { id: "meet-tab-challenges" }
+- extendedWaitUntil:
+    visible: { id: "meet-add-challenge" }
     timeout: 15000
 - tapOn: { id: "meet-add-challenge" }
 - extendedWaitUntil:
@@ -694,6 +694,7 @@ appId: com.dinoderek.mobile
     visible: { id: "meet-caption", text: "Live · You.re going" }
     timeout: 15000
 - assertVisible: { id: "meet-going-${output.groupsCounterpartyUserId}", text: "${MAESTRO_GROUPS_COUNTERPARTY_USERNAME}" }
+- tapOn: { id: "meet-tab-challenges" }
 - scrollUntilVisible:
     element: { id: "meet-standings-.*-podium" }
     direction: DOWN
@@ -701,6 +702,7 @@ appId: com.dinoderek.mobile
     timeout: 15000
 - assertVisible: { id: "group-board-row-1-member", text: "${MAESTRO_GROUPS_COUNTERPARTY_USERNAME}" }
 - takeScreenshot: "meet-live-standings"
+- tapOn: { id: "meet-tab-sessions" }
 - scrollUntilVisible:
     element: { id: "meet-session-${output.groupsSessionId}" }
     direction: DOWN
@@ -709,10 +711,9 @@ appId: com.dinoderek.mobile
 - takeScreenshot: "meet-live-sessions"
 
 # --- 8d. Leave online from ⋮ through the native confirmation ------------------
-- scrollUntilVisible:
-    element: { id: "meet-caption" }
-    direction: UP
-    centerElement: true
+- tapOn: { id: "meet-tab-overview" }
+- extendedWaitUntil:
+    visible: { id: "meet-caption" }
     timeout: 15000
 - tapOn: "Meet options"
 - extendedWaitUntil:

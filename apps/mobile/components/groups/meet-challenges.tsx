@@ -1,7 +1,7 @@
 import type { StagedMeetChallenge } from '@/src/groups/meet-draft';
 import { useCallback, useState, type ReactNode } from 'react';
 import { Alert, ScrollView, Text, View } from 'react-native';
-import { ActionButton, ActionRow, ChoiceRow, FormSection, IconButton, makeStyles, Sheet, uiBorder, uiSpace, useUiText, useUiTextTone } from '@/components/ui';
+import { ActionButton, ActionRow, Card, ChoiceRow, FormSection, IconButton, makeStyles, SearchField, SectionHeader, Sheet, uiBorder, uiSpace, useUiText, useUiTextTone } from '@/components/ui';
 import { listCompetitionExercises, removeMeetChallenge, saveMeetChallenge } from '@/src/groups/api';
 import { groupCacheKeys } from '@/src/groups/cache';
 import { createCoWId } from '@/src/groups/cow-draft';
@@ -11,9 +11,12 @@ import { useGroupAction } from '@/src/groups/use-group-action';
 import { useGroupResource } from '@/src/groups/use-group-resource';
 import { useMeetClock } from '@/src/groups/use-meets';
 import type { MeetResultsWire } from '@/src/groups/meet-results-wire';
+import { meetChallengeLatestAtMs } from '@/src/groups/meet-results-view-model';
 import { MeetStandings } from './meet-standings';
+import { GroupCycleButton } from './group-cycle-button';
+import { filterPodiumCards, sortPodiumCards } from './group-leaderboards-page';
 import { GroupWriteNotice } from './write-notice';
-import { GroupMissingDataState, pickInlineError } from './group-state-view';
+import { GroupMissingDataState, GroupStateView, pickInlineError } from './group-state-view';
 
 /** The schedule form's challenges: rows staged before the meet saves, and how Add works there. */
 export type MeetChallengeFormMode = {
@@ -24,19 +27,12 @@ export type MeetChallengeFormMode = {
   disabled: boolean;
 };
 
-/**
- * The meet's challenges in one card, a hairline between them: the exercise as a
- * title, its metric under it, framed edit / remove squares on the title row.
- * On the page: who added it, the standings box once the page has `results`
- * (the page says why when it has none), and Add as a framed + in the header.
- * In the form (`form`): staged rows after the saved ones and Add as the card's
- * last row. Online-only; author/admin actions and per-challenge versions.
- */
-export function MeetChallenges({ data, userId, onChanged, results, form }: { data: MeetDetailWire; userId: string; onChanged: () => Promise<void>; results?: MeetResultsWire | null; form?: MeetChallengeFormMode }) {
+/** Add, edit and remove for a meet's saved challenges: the catalogue Add needs, the editor in view and the remove write. */
+function useChallengeActions(data: MeetDetailWire, userId: string, onChanged: () => Promise<void>) {
   const catalogueRead = useCallback(() => listCompetitionExercises(data.meet.group_id), [data.meet.group_id]);
   const catalogue = useGroupResource({ userId, cacheKey: groupCacheKeys.groupExercises(data.meet.group_id), fetcher: catalogueRead, evictGroupIdOnNotFound: data.meet.group_id });
   const [editing, setEditing] = useState<MeetChallengeWire | 'new' | null>(null);
-  const now = useMeetClock(); const styles = useStyles();
+  const now = useMeetClock();
   const permissions = meetPermissions(data.meet, data.viewer.role, now);
   const remove = useGroupAction((challenge: MeetChallengeWire) => removeMeetChallenge(data.meet.group_id, data.meet.meet_id, challenge.challenge_id, challenge.version));
   const [message, setMessage] = useState<string | null>(null);
@@ -45,23 +41,82 @@ export function MeetChallenges({ data, userId, onChanged, results, form }: { dat
     setMessage(result.ok ? null : meetWriteMessage(result.error.code, remove.offline));
     await onChanged();
   };
-  const addDisabled = !catalogue.data || !!form?.disabled;
-  const onAdd = form?.onAddStaged ?? (() => setEditing('new'));
-  const headerAdd = permissions.challenges && !form ? <View style={styles.accessory}><IconButton framed name="plus" accessibilityLabel="Add challenge" testID="meet-add-challenge" disabled={addDisabled} onPress={onAdd} /></View> : null;
-  const staged = form?.staged ?? [];
-  return <>
-    <FormSection title={`Challenges · ${data.challenges.length + staged.length}`} titleAccessory={headerAdd} testID="meet-challenges">
-      {data.challenges.map((challenge, index) => <SavedChallengeRow key={challenge.challenge_id} challenge={challenge} divider={index > 0} userId={userId} results={results} showAuthor={!form}
-        editable={permissions.challenges && canEditMeetChallenge(challenge, data.viewer.role, userId)} disabled={remove.pending || addDisabled}
-        onEdit={() => setEditing(challenge)} onRemove={() => Alert.alert('Remove challenge?', challenge.exercise_name,
-          [{ text: 'Keep challenge', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: () => void removeChallenge(challenge) }])} />)}
-      {staged.map((challenge, index) => <StagedChallengeRow key={challenge.challengeId} challenge={challenge} divider={index + data.challenges.length > 0} disabled={!!form?.disabled} onRemove={() => form!.onRemoveStaged(challenge.challengeId)} />)}
-      {!data.challenges.length && !staged.length ? <NoChallenges /> : null}
-      {form && permissions.challenges ? <ActionRow kind="act" icon="plus" label="Add challenge" divider={data.challenges.length + staged.length > 0} disabled={addDisabled} onPress={onAdd} testID="meet-add-challenge" /> : null}
-    </FormSection>
-    {message ? <GroupWriteNotice testID="meet-write-notice" message={message} tone="error" /> : null}
+  const confirmRemove = (challenge: MeetChallengeWire) => Alert.alert('Remove challenge?', challenge.exercise_name,
+    [{ text: 'Keep challenge', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: () => void removeChallenge(challenge) }]);
+  const notice = message ? <GroupWriteNotice testID="meet-write-notice" message={message} tone="error" /> : null;
+  const editor = <>
     {editing ? <MeetChallengeEditor key={editing === 'new' ? 'new' : editing.challenge_id} userId={userId}
       groupId={data.meet.group_id} meetId={data.meet.meet_id} challenge={editing === 'new' ? null : editing} onDismiss={() => setEditing(null)} onChanged={onChanged} /> : null}
+  </>;
+  const editable = (challenge: MeetChallengeWire) => permissions.challenges && canEditMeetChallenge(challenge, data.viewer.role, userId);
+  return { catalogue, permissions, setEditing, confirmRemove, removing: remove.pending, editable, notice, editor };
+}
+
+/** How the meet page orders its challenge cards: by exercise name, or the latest ranked set first. */
+export type MeetChallengeOrder = 'name' | 'recent';
+const ORDER_OPTIONS = [
+  { value: 'name' as const, label: 'A–Z', spokenLabel: 'A to Z' },
+  { value: 'recent' as const, label: 'Last updated' },
+];
+
+/**
+ * The meet page's Challenges: a section header with Add as a framed +, a
+ * search box narrowing the cards by exercise name and a pill ordering them
+ * A–Z or by the latest set in their standings (`recorded_at_ms`; challenges
+ * without standings last), then one card per challenge: the exercise as a
+ * title, its metric, framed edit / remove squares, the standings box once the
+ * page has `results`, and who added it. Online-only writes; author/admin
+ * actions and per-challenge versions.
+ */
+export function MeetChallengeCards({ data, userId, onChanged, results }: { data: MeetDetailWire; userId: string; onChanged: () => Promise<void>; results: MeetResultsWire | null }) {
+  const actions = useChallengeActions(data, userId, onChanged); const styles = useStyles();
+  const [query, setQuery] = useState(''); const [order, setOrder] = useState<MeetChallengeOrder>('name');
+  const addDisabled = !actions.catalogue.data;
+  const cards = data.challenges.map(challenge => ({ challenge, name: challenge.exercise_name, archived: challenge.exercise_archived,
+    latestRecordAtMs: meetChallengeLatestAtMs(results, challenge.challenge_id) }));
+  const shown = sortPodiumCards(filterPodiumCards(cards, query), order);
+  const add = actions.permissions.challenges
+    ? <IconButton framed name="plus" accessibilityLabel="Add challenge" testID="meet-add-challenge" disabled={addDisabled} onPress={() => actions.setEditing('new')} /> : undefined;
+  return <View style={styles.cards} testID="meet-challenges">
+    <SectionHeader title={`Challenges · ${data.challenges.length}`} trailing={add} />
+    {actions.notice}
+    {data.challenges.length ? <View style={styles.controls}>
+      <View style={styles.search}>
+        <SearchField accessibilityLabel="Search challenges" onChangeText={setQuery} placeholder="Search exercises" testID="meet-challenges-search" value={query} />
+      </View>
+      <GroupCycleButton accessibilityLabel="Order" onChange={setOrder} options={ORDER_OPTIONS} style={styles.order} testID="meet-challenges-order" value={order} />
+    </View> : <Card><NoChallenges /></Card>}
+    {data.challenges.length && !shown.length ? <GroupStateView testID="meet-challenges-no-match" title="No challenges match" /> : null}
+    {shown.map(({ challenge }) => <Card key={challenge.challenge_id} testID={`meet-challenge-${challenge.challenge_id}`} style={styles.challenge}>
+      <SavedChallengeBody challenge={challenge} userId={userId} results={results} showAuthor editable={actions.editable(challenge)} disabled={actions.removing || addDisabled}
+        onEdit={() => actions.setEditing(challenge)} onRemove={() => actions.confirmRemove(challenge)} />
+    </Card>)}
+    {actions.editor}
+  </View>;
+}
+
+/**
+ * The schedule form's challenges in one card, a hairline between them: the
+ * saved ones (edit / remove), the staged rows after them, and Add as the
+ * card's last row.
+ */
+export function MeetChallenges({ data, userId, onChanged, form }: { data: MeetDetailWire; userId: string; onChanged: () => Promise<void>; form: MeetChallengeFormMode }) {
+  const actions = useChallengeActions(data, userId, onChanged); const styles = useStyles();
+  const addDisabled = !actions.catalogue.data || form.disabled;
+  const onAdd = form.onAddStaged ?? (() => actions.setEditing('new'));
+  const count = data.challenges.length + form.staged.length;
+  return <>
+    <FormSection title={`Challenges · ${count}`} testID="meet-challenges">
+      {data.challenges.map((challenge, index) => <View key={challenge.challenge_id} testID={`meet-challenge-${challenge.challenge_id}`} style={[styles.challenge, index > 0 ? styles.divider : null]}>
+        <SavedChallengeBody challenge={challenge} userId={userId} showAuthor={false} editable={actions.editable(challenge)} disabled={actions.removing || addDisabled}
+          onEdit={() => actions.setEditing(challenge)} onRemove={() => actions.confirmRemove(challenge)} />
+      </View>)}
+      {form.staged.map((challenge, index) => <StagedChallengeRow key={challenge.challengeId} challenge={challenge} divider={index + data.challenges.length > 0} disabled={form.disabled} onRemove={() => form.onRemoveStaged(challenge.challengeId)} />)}
+      {!count ? <NoChallenges /> : null}
+      {actions.permissions.challenges ? <ActionRow kind="act" icon="plus" label="Add challenge" divider={count > 0} disabled={addDisabled} onPress={onAdd} testID="meet-add-challenge" /> : null}
+    </FormSection>
+    {actions.notice}
+    {actions.editor}
   </>;
 }
 
@@ -74,11 +129,12 @@ export function MeetStagedChallenges({ form, addDisabled }: { form: MeetChalleng
   </FormSection>;
 }
 
-function SavedChallengeRow({ challenge, divider, userId, results, showAuthor, editable, disabled, onEdit, onRemove }: {
-  challenge: MeetChallengeWire; divider: boolean; userId: string; results?: MeetResultsWire | null; showAuthor: boolean; editable: boolean; disabled: boolean; onEdit: () => void; onRemove: () => void;
+/** A saved challenge's content; the caller draws its frame (a card on the page, a divided row on the form). */
+function SavedChallengeBody({ challenge, userId, results, showAuthor, editable, disabled, onEdit, onRemove }: {
+  challenge: MeetChallengeWire; userId: string; results?: MeetResultsWire | null; showAuthor: boolean; editable: boolean; disabled: boolean; onEdit: () => void; onRemove: () => void;
 }) {
-  const text = useUiText(); const tone = useUiTextTone(); const styles = useStyles();
-  return <View testID={`meet-challenge-${challenge.challenge_id}`} style={[styles.challenge, divider ? styles.divider : null]}>
+  const text = useUiText(); const tone = useUiTextTone();
+  return <>
     <MeetChallengeHeading name={challenge.exercise_name} metric={challenge.metric}>
       {editable ? <>
         <IconButton framed name="pencil" tone="muted" accessibilityLabel={`Edit challenge ${challenge.exercise_name}`} testID={`meet-challenge-edit-${challenge.challenge_id}`} disabled={disabled} onPress={onEdit} />
@@ -87,7 +143,7 @@ function SavedChallengeRow({ challenge, divider, userId, results, showAuthor, ed
     </MeetChallengeHeading>
     {results ? <MeetStandings results={results} challenge={challenge} userId={userId} /> : null}
     {showAuthor ? <Text allowFontScaling={false} style={[text.meta, tone.faint]}>{`Added by ${challenge.author?.username ?? 'Former member'}`}</Text> : null}
-  </View>;
+  </>;
 }
 
 /** A challenge staged on the form, saved with the meet; removing it needs no confirmation. */
@@ -122,7 +178,10 @@ const useStyles = makeStyles((roles) => ({
   divider: { borderTopWidth: uiBorder.width, borderTopColor: roles.ruleSoft },
   heading: { flexDirection: 'row', alignItems: 'center', gap: uiSpace.sm },
   name: { flex: 1, gap: uiSpace.xs },
-  accessory: { marginLeft: 'auto' },
+  cards: { gap: uiSpace.md },
+  controls: { flexDirection: 'row', alignItems: 'center', gap: uiSpace.sm },
+  search: { flex: 1, minWidth: 0 },
+  order: { flex: 0, minWidth: 112 },
 }));
 
 export function MeetChallengeEditor({ groupId, meetId, userId, challenge, onDismiss, onChanged, onStage }: {

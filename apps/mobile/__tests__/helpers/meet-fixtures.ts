@@ -15,7 +15,7 @@ export const meetStreamFixture = (event: MeetStreamItemWire['event'] = 'schedule
 export const standingFixture = (patch: Partial<MeetStandingWire> & { id?: string; name?: string | null } = {}): MeetStandingWire => {
   const { id = 'u1', name = 'Alex', ...rest } = patch;
   return { place: 1, member: { user_id: id, username: name }, current_member: true, value: 142.5, unit: 'kg', unavailable: false,
-    set: { set_id: `s-${id}`, session_id: `x-${id}`, recording_mode: 'reps', reps_value: '1', duration_sec: null, weight_value: '140' }, certified: false, ...rest };
+    set: { set_id: `s-${id}`, session_id: `x-${id}`, recording_mode: 'reps', reps_value: '1', duration_sec: null, weight_value: '140', recorded_at_ms: 1_000 }, certified: false, ...rest };
 };
 export const meetResultsFixture = (patch: Partial<MeetResultsWire['results']> = {}, meet = meetFixture()): MeetResultsWire => ({
   meet, results: { state: 'live', final_at_ms: meet.cutoff_at_ms, refreshed_at_ms: null, refreshed_by: null, ...patch },
