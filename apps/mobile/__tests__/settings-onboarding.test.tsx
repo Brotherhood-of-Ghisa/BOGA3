@@ -101,6 +101,7 @@ const ROW_ORDER = [
   'settings-appearance-row',
   'settings-notifications-row',
   'settings-data-sync-row',
+  'settings-tools-row',
   'settings-everything-else-row',
   'settings-about-version',
   'settings-about-release',
@@ -160,6 +161,7 @@ describe('the Settings home', () => {
     ['settings-muscles-row', '/settings-muscles'],
     ['settings-effort-row', '/settings-effort'],
     ['settings-data-sync-row', '/settings-data-sync'],
+    ['settings-tools-row', '/tools'],
     ['settings-everything-else-row', '/settings-everything-else'],
   ])('%s opens %s', async (testID, route) => {
     await renderSettings();

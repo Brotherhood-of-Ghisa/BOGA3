@@ -149,6 +149,25 @@ export const checkAndTriggerRoundBoundary = (round: number): void => {
   }
 };
 
+export function getRepeatingTimerProgress(totalElapsedMs: number, intervalSec: number) {
+  const elapsedMs = totalElapsedMs - REPEATING_TIMER_PREPARATION_SEC * 1000;
+  const isPreparing = elapsedMs < 0;
+  const intervalMs = Math.max(1, intervalSec) * 1000;
+  const round = isPreparing ? 0 : Math.floor(elapsedMs / intervalMs) + 1;
+  const roundElapsedMs = elapsedMs % intervalMs;
+  const remainingMs = isPreparing ? -elapsedMs : intervalMs - roundElapsedMs;
+
+  return { round, remainingMs };
+}
+
+export function getNextRepeatingTimerCue(totalElapsedMs: number, intervalSec: number): { elapsedMs: number; kind: 'short' | 'long' } {
+  const boundaryMs = totalElapsedMs + getRepeatingTimerProgress(totalElapsedMs, intervalSec).remainingMs;
+  const warningMs = boundaryMs - 5_000;
+  const elapsedMs = totalElapsedMs < warningMs ? warningMs
+    : Math.min(boundaryMs, warningMs + (Math.floor((totalElapsedMs - warningMs) / 1_000) + 1) * 1_000);
+  return { elapsedMs, kind: elapsedMs === boundaryMs ? 'long' : 'short' };
+}
+
 export const deriveRepeatingTimerView = (
   entry: RepeatingTimerEntry,
   sessionId: string,
@@ -158,17 +177,12 @@ export const deriveRepeatingTimerView = (
   const totalElapsedMs = isPaused
     ? entry.accumulatedMs
     : Math.max(0, nowMs - entry.startedAtMs + entry.accumulatedMs);
-  const elapsedMs = totalElapsedMs - REPEATING_TIMER_PREPARATION_SEC * 1000;
-  const isPreparing = elapsedMs < 0;
-  const intervalMs = Math.max(1, entry.intervalSec) * 1000;
-  const round = isPreparing ? 0 : Math.floor(elapsedMs / intervalMs) + 1;
-  const roundElapsedMs = elapsedMs % intervalMs;
-  const remainingMs = isPreparing ? -elapsedMs : intervalMs - roundElapsedMs;
+  const { round, remainingMs } = getRepeatingTimerProgress(totalElapsedMs, entry.intervalSec);
   const remainingSec = Math.max(1, Math.ceil(remainingMs / 1000));
 
   return {
     mode: 'repeating',
-    status: isPaused ? 'paused' : isPreparing ? 'preparing' : 'running',
+    status: isPaused ? 'paused' : round === 0 ? 'preparing' : 'running',
     sessionId,
     round,
     remainingSec,
@@ -215,15 +229,8 @@ function scheduleRoundBoundaryCue(): void {
 
   const nowMs = Date.now();
   const totalElapsedMs = Math.max(0, nowMs - activeEntry.startedAtMs + activeEntry.accumulatedMs);
-  const preparationMs = REPEATING_TIMER_PREPARATION_SEC * 1000;
-  const intervalMs = activeEntry.intervalSec * 1000;
-  const boundaryMs = totalElapsedMs < preparationMs ? preparationMs
-    : preparationMs + (Math.floor((totalElapsedMs - preparationMs) / intervalMs) + 1) * intervalMs;
-  const warningMs = boundaryMs - 5_000;
-  const nextCueMs = totalElapsedMs < warningMs ? warningMs
-    : Math.min(boundaryMs, warningMs + (Math.floor((totalElapsedMs - warningMs) / 1_000) + 1) * 1_000);
-  const targetMs = nowMs + nextCueMs - totalElapsedMs;
-  const kind = nextCueMs === boundaryMs ? 'long' : 'short';
+  const { elapsedMs, kind } = getNextRepeatingTimerCue(totalElapsedMs, activeEntry.intervalSec);
+  const targetMs = nowMs + elapsedMs - totalElapsedMs;
   roundBoundaryTimeout = setTimeout(() => {
     if (token !== cueGeneration) return;
     if (Date.now() - targetMs <= 250) {

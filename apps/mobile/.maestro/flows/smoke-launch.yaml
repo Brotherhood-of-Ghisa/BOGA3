@@ -7,11 +7,13 @@ appId: com.dinoderek.mobile
 #   2. Train, Progress and More each open from the persistent tab bar;
 #   3. Train's Start opens an empty session view, and the tab bar stays on it.
 #   4. iOS Tools opens the motion tool under a native header and Back returns to Tools.
+#   5. Settings opens Tools and both timers present fullscreen, cover the tabs, and Close returns to Tools.
 # Why device:
 #   1. the dev-client boot and the root layout;
 #   2. real tab navigation;
 #   3. the root-stack push over the tabs.
 #   4. native stack push and Back over the tabs, with the rebuilt motion module on a sensorless simulator.
+#   5. React Native Modal presentation and the accessibility of the underlying native stack cannot be observed in Jest.
 # Jest counterpart: __tests__/main-tabs.test.tsx (tabs and the one bottom
 #   bar), __tests__/today-screen.test.tsx (the Progress card),
 #   __tests__/today-group-card.test.tsx (the Groups cards) and
@@ -96,6 +98,37 @@ appId: com.dinoderek.mobile
       - takeScreenshot: "04b-bench-angle-sensor-notice"
       - tapOn: { id: "BackButton" }
       - assertVisible: { id: "tools-screen" }
+      - tapOn: { id: "BackButton" }
+      - tapOn: { id: "more-settings-row" }
+      - assertVisible: { id: "settings-screen" }
+      - scrollUntilVisible:
+          element: { id: "settings-tools-row" }
+          direction: DOWN
+      - tapOn: { id: "settings-tools-row" }
+      - assertVisible: { id: "tools-screen" }
+      - tapOn: { id: "tools-repeat-timer-row" }
+      - assertVisible: { id: "tool-repeat-timer-focus" }
+      - assertNotVisible: { id: "main-tab-bar" }
+      - waitForAnimationToEnd
+      - takeScreenshot: "04c-repeat-timer-ready"
+      - tapOn: "Start repeat timer"
+      - assertVisible: "Pause repeat timer"
+      - takeScreenshot: "04d-repeat-timer-running"
+      - tapOn: "Close repeat timer"
+      - assertVisible: { id: "tools-screen" }
+      - tapOn: { id: "tools-countdown-timer-row" }
+      - assertVisible: { id: "tool-countdown-timer-focus" }
+      - assertNotVisible: { id: "main-tab-bar" }
+      - waitForAnimationToEnd
+      - takeScreenshot: "04e-countdown-timer-ready"
+      - tapOn: "Start countdown timer"
+      - tapOn: "Pause countdown timer"
+      - assertVisible: "Resume countdown timer"
+      - takeScreenshot: "04f-countdown-timer-paused"
+      - tapOn: "Close countdown timer"
+      - assertVisible: { id: "tools-screen" }
+      - tapOn: { id: "BackButton" }
+      - assertVisible: { id: "settings-screen" }
 - tapOn:
     id: "top-level-tab-today"
 - assertVisible:
