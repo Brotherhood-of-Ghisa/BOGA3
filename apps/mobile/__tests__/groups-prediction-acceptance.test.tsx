@@ -6,6 +6,10 @@
  * `supabase/tests/groups-predictions-acceptance.sh` (`fixtures/prediction-acceptance/`, written by that run with
  * `PREDICTION_ACCEPTANCE_FIXTURES` set): the app's real RPC wrappers, closed wire guards, cache, hooks and screens
  * read them through a mocked Supabase client. The viewer is Alex, whose two AIs (Claude, Codex) play Blair's Claude.
+ *
+ * To regenerate the payloads (the run's week moves with them):
+ *   PREDICTION_ACCEPTANCE_FIXTURES="$PWD/apps/mobile/__tests__/fixtures/prediction-acceptance" \
+ *     ./supabase/scripts/run-suite.sh groups-predictions-acceptance.sh
  */
 
 import * as mockReact from 'react';
@@ -42,6 +46,8 @@ import { GroupPredictionsPage } from '@/components/groups/group-predictions-page
 import PredictionHistoryRoute from '@/app/group/[groupId]/predictions/history';
 import PredictionMarketRoute from '@/app/group/[groupId]/predictions/[marketId]';
 import { formatPredictionPoints } from '@/src/groups/prediction-view-model';
+import { predictionWeekLabel } from '@/src/groups/prediction-presentation';
+import { DEFAULT_ACCOUNT_LOCAL_PREFERENCES } from '@/src/preferences/model';
 import type { PredictionBoardWire, PredictionHistoryWire, PredictionMatchWire, PredictionOfferWire, PredictionThreadWire } from '@/src/groups/prediction-wire';
 import { isPredictionBoardWire, isPredictionHistoryWire, isPredictionRankingWire, isPredictionThreadWire } from '@/src/groups/prediction-wire';
 import boardOpenJson from './fixtures/prediction-acceptance/board-open.json';
@@ -77,6 +83,8 @@ const FIXTURES = {
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
 const W_STARTS = FIXTURES.boardOpen.next_week!.starts_at_ms;
+/** The run's week as the screens name it (`30 Nov – 6 Dec 2026`), in the default date format. */
+const WEEK_LABEL = predictionWeekLabel(FIXTURES.boardOpen.next_week!.week_start, DEFAULT_ACCOUNT_LOCAL_PREFERENCES.dateFormat);
 const GENDERED = /\b(he|she|his|her|hers|him|himself|herself)\b/i;
 const settle = () => act(async () => undefined);
 let dateNow: jest.SpyInstance;
@@ -127,10 +135,34 @@ const colour = (node: { props: { style?: unknown } }) => StyleSheet.flatten(node
 const points = (value: number) => formatPredictionPoints(value);
 const chance = (side: 'yes' | 'no', price: number) => (side === 'yes' ? `Yes ${price}%` : `No ${100 - price}%`);
 
-/** O7 on whatever is on screen: sides by their own chance only, never decimal odds or `no p%`, no gendered pronoun. */
+/** The prices of every offer and bet a payload carries. */
+const pricesOf = (payload: unknown): number[] => {
+  const found: number[] = [];
+  const walk = (v: unknown) => {
+    if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === 'object') {
+      const o = v as Record<string, unknown>;
+      if (typeof o.price === 'number' && ('offer_id' in o || 'match_id' in o)) found.push(o.price);
+      Object.values(o).forEach(walk);
+    }
+  };
+  walk(payload);
+  return found;
+};
+
+/**
+ * One wording on whatever is on screen ([[copy.prediction-sides]]): each side by its own chance (a no side at price p
+ * is `No (100 − p)%`, never `No p%` or `no p%`), never decimal odds, and no gendered pronoun.
+ */
 const expectOneWording = () => {
   const all = texts();
-  expect(all.filter(t => /\bno \d+%|\bodds\b|decimal|\d\.\d+x\b/.test(t))).toEqual([]);
+  const prices = pricesOf(mockPayloads);
+  const chances = new Set(prices.flatMap(p => [chance('yes', p), chance('no', p)]));
+  const named = all.flatMap(t => [...t.matchAll(/\b(?:yes|no) \d+%/gi)].map(m => m[0]));
+  expect(named.filter(c => !chances.has(c))).toEqual([]);
+  // A no side named by the yes price would read `No p%` where the payload has no price 100 − p.
+  expect(named.filter(c => c.startsWith('No ') && !prices.includes(100 - Number(c.slice(3, -1))))).toEqual([]);
+  expect(all.filter(t => /\bodds\b|decimal|\d\.\d+x\b/i.test(t))).toEqual([]);
   expect(all.filter(t => GENDERED.test(t))).toEqual([]);
 };
 
@@ -262,7 +294,7 @@ describe('the week in play', () => {
     await marketPage('mk-records');
     expect(screen.getByTestId('prediction-thread-figure')).toHaveTextContent('4 records so far');
     expect(screen.getByTestId('prediction-thread-week-state')).toHaveTextContent('In play');
-    expect(screen.getByTestId('prediction-thread-caption')).toHaveTextContent('30 Nov – 6 Dec 2026');
+    expect(screen.getByTestId('prediction-thread-caption')).toHaveTextContent(WEEK_LABEL);
     const offers = within(screen.getByTestId('prediction-thread-offers'));
     expect(offers.getByText('Expired')).toBeTruthy();
     expect(offers.getByText('4.00 released')).toBeTruthy();
@@ -326,7 +358,7 @@ describe('the settled week', () => {
   it('Past weeks: each market\'s outcome and settling figure, signed results with the losing side faint, and each AI\'s week', async () => {
     await pastWeeks();
     const card = within(screen.getByTestId(`prediction-week-${week.week_start}`));
-    expect(screen.getByTestId(`prediction-week-${week.week_start}-heading`)).toHaveTextContent('30 Nov – 6 Dec 2026');
+    expect(screen.getByTestId(`prediction-week-${week.week_start}-heading`)).toHaveTextContent(WEEK_LABEL);
     const settledText = (id: string) => screen.getByTestId(`prediction-market-${id}`).props.accessibilityLabel as string;
     expect(settledText('mk-e1rm')).toBe('Alex beats 105% of their bench best, Yes won · Best 128.2 · Target 122.4');
     expect(settledText('mk-records')).toBe('Group sets 1+ records, Yes won · 4 records');

@@ -116,7 +116,7 @@ cleanup_on_exit() {
     [[ ${status} -ne 0 ]] || status=1
   fi
   psql_session_stop
-  rm -rf "${DUMP_DIR}"
+  [[ -z "${DUMP_DIR:-}" ]] || rm -rf "${DUMP_DIR}"
   exit "${status}"
 }
 trap cleanup_on_exit EXIT
