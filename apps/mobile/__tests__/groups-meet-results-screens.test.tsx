@@ -1,9 +1,10 @@
 /* eslint-disable import/first */
 import * as mockReact from 'react';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
+import { Alert } from 'react-native';
 import { createInMemoryDatabase, type InMemoryDatabaseFixture } from './helpers/in-memory-db';
-import { competitionGroupDetail } from './helpers/competition-fixtures';
-import { leaderboardFixture, meetDetailFixture, meetFixture, meetResultsFixture, trophiesFixture } from './helpers/meet-fixtures';
+import { competitionExercise, competitionGroupDetail } from './helpers/competition-fixtures';
+import { leaderboardFixture, meetDetailFixture, meetFixture, meetResultsFixture, standingFixture, trophiesFixture } from './helpers/meet-fixtures';
 let mockFixture: InMemoryDatabaseFixture;
 let mockOnline = true;
 const mockListeners = new Set<(v: { isConnected: boolean; isInternetReachable: boolean }) => void>();
@@ -17,7 +18,7 @@ jest.mock('expo-router', () => ({ useRouter: () => mockRouter, useLocalSearchPar
   useFocusEffect: (callback: () => void | (() => void)) => mockReact.useEffect(callback, [callback]) }));
 jest.mock('expo-location', () => ({ geocodeAsync: jest.fn(), reverseGeocodeAsync: jest.fn(), getForegroundPermissionsAsync: jest.fn() }));
 jest.mock('@/src/groups/api', () => ({ ...jest.requireActual('@/src/groups/api'), getGroup: jest.fn(), listMeets: jest.fn(), getMeet: jest.fn(),
-  listCompetitionExercises: jest.fn(), getMeetResults: jest.fn(), refreshMeetResults: jest.fn(), getMeetLeaderboard: jest.fn(), listMeetTrophies: jest.fn() }));
+  listCompetitionExercises: jest.fn(), removeMeetChallenge: jest.fn(), getMeetResults: jest.fn(), refreshMeetResults: jest.fn(), getMeetLeaderboard: jest.fn(), listMeetTrophies: jest.fn() }));
 import * as groupApi from '@/src/groups/api';
 import { forgetGroupCacheMemory, groupCacheKeys, writeGroupCache } from '@/src/groups/cache';
 import MeetRoute from '@/app/group/[groupId]/meets/[meetId]';
@@ -34,9 +35,69 @@ beforeEach(() => {
   mockFixture = createInMemoryDatabase(); forgetGroupCacheMemory(); jest.clearAllMocks(); mockListeners.clear(); mockOnline = true;
   api.getGroup.mockResolvedValue(OWNER); api.getMeet.mockResolvedValue(detailFor()); api.listMeets.mockResolvedValue({ upcoming: [meetFixture()], past: [], next_cursor: null });
   api.getMeetResults.mockResolvedValue(meetResultsFixture()); api.getMeetLeaderboard.mockResolvedValue(leaderboardFixture());
-  api.listMeetTrophies.mockResolvedValue(trophiesFixture());
+  api.listMeetTrophies.mockResolvedValue(trophiesFixture()); api.listCompetitionExercises.mockReset(); api.removeMeetChallenge.mockReset();
 });
 afterEach(() => mockFixture.close());
+
+describe('meet page sections and challenge cards', () => {
+  const challenge = (id: string, name: string) => ({ ...meetDetailFixture().challenges[0], challenge_id: id, group_exercise_id: `ge-${id}`, exercise_name: name });
+  const recorded = (id: string, at: number) => standingFixture({ id, set: { ...standingFixture({ id }).set, recorded_at_ms: at } });
+  const threeChallenges = () => {
+    const challenges = [challenge('c1', 'Squat'), challenge('c2', 'bench press'), challenge('c3', 'Deadlift')];
+    api.getMeet.mockResolvedValue({ ...detailFor(), challenges });
+    api.getMeetResults.mockResolvedValue({ ...meetResultsFixture(), challenges: [
+      { challenge: challenges[0], standings: [recorded('u1', 5_000), recorded('u2', 6_000)] },
+      { challenge: challenges[1], standings: [] },
+      { challenge: challenges[2], standings: [recorded('u1', 9_000)] }] });
+  };
+  const shownOrder = () => screen.getAllByTestId(/^meet-challenge-c\d+$/).map(card => card.props.testID);
+  it('swipes between Overview, Challenges, Records and Sessions under tabs that name them', async () => {
+    renderWithTheme(<MeetRoute />); await screen.findByTestId('meet-standings-c1');
+    expect(['overview', 'challenges', 'records', 'sessions'].map(section => screen.getByTestId(`meet-tab-${section}`))
+      .map(tab => within(tab).getByText(/./).props.children)).toEqual(['Overview', 'Challenges', 'Records', 'Sessions']);
+    expect(within(screen.getByTestId('meet-overview')).getByTestId('meet-details')).toBeTruthy();
+    expect(within(screen.getByTestId('meet-overview')).getByTestId('meet-going')).toBeTruthy();
+    expect(within(screen.getByTestId('meet-challenges-page')).getByTestId('meet-challenge-c1')).toBeTruthy();
+    expect(within(screen.getByTestId('meet-records-page')).getByTestId('meet-records')).toBeTruthy();
+    expect(within(screen.getByTestId('meet-sessions-page')).getByTestId('meet-sessions')).toBeTruthy();
+  });
+  it('draws one card per challenge, A–Z ignoring case, and orders by the latest ranked set, empty standings last', async () => {
+    threeChallenges(); renderWithTheme(<MeetRoute />); await screen.findByTestId('meet-standings-c3');
+    expect(shownOrder()).toEqual(['meet-challenge-c2', 'meet-challenge-c3', 'meet-challenge-c1']);
+    fireEvent.press(screen.getByTestId('meet-challenges-order'));
+    expect(screen.getByTestId('meet-challenges-order')).toHaveTextContent('Last updated');
+    expect(shownOrder()).toEqual(['meet-challenge-c3', 'meet-challenge-c1', 'meet-challenge-c2']);
+  });
+  it('shows a failed remove under the Challenges heading, above the cards', async () => {
+    threeChallenges(); api.listCompetitionExercises.mockResolvedValue({ contract_version: 4, exercises: [competitionExercise] });
+    api.removeMeetChallenge.mockRejectedValue(new groupApi.GroupApiError('CONFLICT', 'stale'));
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    try {
+      renderWithTheme(<MeetRoute />); await screen.findByTestId('meet-standings-c3');
+      expect(screen.queryByTestId('meet-write-notice')).toBeNull();
+      await waitFor(() => expect(screen.getByTestId('meet-challenge-remove-c1')).toBeEnabled());
+      fireEvent.press(screen.getByTestId('meet-challenge-remove-c1'));
+      await act(async () => { alert.mock.calls.at(-1)![2]!.find(b => b.text === 'Remove')!.onPress!(); });
+      const page = screen.getByTestId('meet-challenges');
+      const notice = await within(page).findByTestId('meet-write-notice');
+      const order = within(page).getAllByTestId(/^(meet-write-notice|meet-challenge-c\d+)$/).map(node => node.props.testID);
+      expect(order[0]).toBe('meet-write-notice'); expect(notice).toBeTruthy();
+    } finally { alert.mockRestore(); }
+  });
+  it('narrows the cards by exercise name and says when nothing matches', async () => {
+    threeChallenges(); renderWithTheme(<MeetRoute />); await screen.findByTestId('meet-standings-c3');
+    fireEvent.changeText(screen.getByTestId('meet-challenges-search'), '  BENCH ');
+    expect(shownOrder()).toEqual(['meet-challenge-c2']);
+    fireEvent.changeText(screen.getByTestId('meet-challenges-search'), 'row');
+    expect(screen.queryAllByTestId(/^meet-challenge-c\d+$/)).toHaveLength(0); expect(screen.getByTestId('meet-challenges-no-match')).toBeTruthy();
+  });
+  it('orders A–Z before the results arrive, every challenge without standings', async () => {
+    threeChallenges(); api.getMeetResults.mockRejectedValue(new groupApi.GroupApiError('INTERNAL', 'boom'));
+    renderWithTheme(<MeetRoute />); await screen.findByTestId('meet-results-error');
+    fireEvent.press(screen.getByTestId('meet-challenges-order'));
+    expect(shownOrder()).toEqual(['meet-challenge-c2', 'meet-challenge-c3', 'meet-challenge-c1']);
+  });
+});
 
 describe('meet page results', () => {
   it('shows each challenge podium and full standings with the certified mark and who added it', async () => {
@@ -58,7 +119,7 @@ describe('meet page results', () => {
     expect(mockRouter.push).toHaveBeenCalledWith('/group-session/u2/x-u2?groupId=g1');
     expect(screen.getByTestId('meet-records')).toHaveTextContent(/Squat\s+·\s+You/); expect(screen.getByTestId('meet-records')).toHaveTextContent(/1RM\s+142\.5/);
   });
-  it('says so when nothing counted, and shows no extras for a cancelled meet', async () => {
+  it('says so when nothing counted', async () => {
     api.getMeetResults.mockResolvedValue({ ...meetResultsFixture(), sessions: [], records: [], challenges: [{ ...meetResultsFixture().challenges[0], standings: [] }] });
     renderWithTheme(<MeetRoute />); await screen.findByTestId('meet-sessions-empty'); expect(screen.getByTestId('meet-records-empty')).toBeTruthy();
     expect(screen.getByTestId('meet-standings-c1-empty')).toHaveTextContent('No qualifying sets yet');
@@ -67,7 +128,10 @@ describe('meet page results', () => {
     api.getMeetResults.mockResolvedValue({ ...meetResultsFixture({ state }), challenges: [{ ...meetResultsFixture().challenges[0], standings: [] }] });
     renderWithTheme(<MeetRoute />); expect(await screen.findByText(copy)).toBeTruthy();
     expect(screen.getByTestId('meet-standings-c1-box')).toHaveTextContent(/^Standings/);
-    if (state === 'cancelled') { expect(screen.queryByTestId('meet-sessions')).toBeNull(); expect(screen.queryByTestId('meet-records')).toBeNull(); }
+    if (state === 'cancelled') {
+      expect(screen.queryByTestId('meet-sessions')).toBeNull(); expect(screen.queryByTestId('meet-records')).toBeNull();
+      expect(screen.getByTestId('meet-sessions-cancelled')).toBeTruthy(); expect(screen.getByTestId('meet-records-cancelled')).toBeTruthy();
+    }
     else { expect(screen.getByTestId('meet-sessions')).toBeTruthy(); expect(screen.getByTestId('meet-records')).toBeTruthy(); }
   });
   it('never draws standings from the cache: offline it says they need a connection', async () => {

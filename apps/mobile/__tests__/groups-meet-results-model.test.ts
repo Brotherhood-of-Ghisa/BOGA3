@@ -6,7 +6,7 @@ jest.mock('@/src/auth/supabase', () => ({ getRequiredSupabaseMobileClient: () =>
 import * as api from '@/src/groups/api';
 import { isCompetitionCachePayload } from '@/src/groups/competition-cache-guards';
 import { groupCacheKeys } from '@/src/groups/cache';
-import { buildMeetLeaderboard, buildMeetRecordRows, buildMeetSessionRows, buildMeetStandingRows, meetResultsCaption, meetResultsRefreshMessage,
+import { buildMeetLeaderboard, buildMeetRecordRows, meetChallengeLatestAtMs, buildMeetSessionRows, buildMeetStandingRows, meetResultsCaption, meetResultsRefreshMessage,
   meetSetFigure, splitMeetStandings } from '@/src/groups/meet-results-view-model';
 import { GROUP_OFFLINE_ACTION_MESSAGE } from '@/src/groups/use-group-action';
 import { isMeetLeaderboardWire, isMeetResultsWire, isMeetTrophiesWire } from '@/src/groups/meet-results-wire';
@@ -46,7 +46,7 @@ describe('standing rows', () => {
     expect(split.podium.map(r => r.rank)).toEqual([1, 2, 2]); expect(split.rest.map(r => r.rank)).toEqual([4]);
   });
   it('shows a hidden figure as unavailable with the place kept and the load withheld', () => {
-    const hidden = standingFixture({ value: null, unavailable: true, set: { set_id: 's', session_id: 'zz', recording_mode: 'reps', reps_value: '5', duration_sec: null, weight_value: null } });
+    const hidden = standingFixture({ value: null, unavailable: true, set: { set_id: 's', session_id: 'zz', recording_mode: 'reps', reps_value: '5', duration_sec: null, weight_value: null, recorded_at_ms: 1_000 } });
     const [row] = buildMeetStandingRows(results, [hidden], 'e1rm', 'u9', 'dd/mm/yyyy' as never);
     expect(row).toMatchObject({ rank: 1, valueLabel: 'Unavailable', detailLabel: '5 reps', dateLabel: '' });
   });
@@ -57,10 +57,10 @@ describe('standing rows', () => {
     expect(buildMeetStandingRows(results, [standingFixture(patch)], 'e1rm', 'u9', 'dd/mm/yyyy' as never)[0].valueLabel).toBe(label);
   });
   it('describes weighted, bodyweight and hold sets', () => {
-    expect(meetSetFigure({ set_id: 'a', session_id: 'b', recording_mode: 'hold', reps_value: null, duration_sec: 30, weight_value: '20' })).toBe('20.0 × 30 s');
-    expect(meetSetFigure({ set_id: 'a', session_id: 'b', recording_mode: 'hold', reps_value: null, duration_sec: 30, weight_value: null })).toBe('30 s');
-    expect(meetSetFigure({ set_id: 'a', session_id: 'b', recording_mode: 'reps', reps_value: '8', duration_sec: null, weight_value: ' ' })).toBe('8 reps');
-    expect(meetSetFigure({ set_id: 'a', session_id: 'b', recording_mode: 'reps', reps_value: null, duration_sec: null, weight_value: null })).toBe('0 reps');
+    expect(meetSetFigure({ set_id: 'a', session_id: 'b', recording_mode: 'hold', reps_value: null, duration_sec: 30, weight_value: '20', recorded_at_ms: 1_000 })).toBe('20.0 × 30 s');
+    expect(meetSetFigure({ set_id: 'a', session_id: 'b', recording_mode: 'hold', reps_value: null, duration_sec: 30, weight_value: null, recorded_at_ms: 1_000 })).toBe('30 s');
+    expect(meetSetFigure({ set_id: 'a', session_id: 'b', recording_mode: 'reps', reps_value: '8', duration_sec: null, weight_value: ' ', recorded_at_ms: 1_000 })).toBe('8 reps');
+    expect(meetSetFigure({ set_id: 'a', session_id: 'b', recording_mode: 'reps', reps_value: null, duration_sec: null, weight_value: null, recorded_at_ms: 1_000 })).toBe('0 reps');
   });
 });
 
@@ -75,6 +75,18 @@ describe('sessions and records', () => {
     expect(buildMeetRecordRows(results, 'u9')[0]).toMatchObject({ title: 'Squat · Alex', figures: '1RM 142.5' });
     const hidden = { ...results, records: [{ ...results.records[0], boards: [{ metric: 'volume', unit: 'kg_reps', value: null, unavailable: true }] }] };
     expect(buildMeetRecordRows(hidden, 'u9')[0].figures).toBe('Volume Unavailable');
+  });
+});
+
+describe('challenge last update', () => {
+  it('is the newest recorded set in the challenge standings, null with none or no results', () => {
+    const results = meetResultsFixture();
+    results.challenges[0].standings = [standingFixture({ set: { ...standingFixture().set, recorded_at_ms: 5_000 } }),
+      standingFixture({ id: 'u2', set: { ...standingFixture().set, recorded_at_ms: 9_000 } }), standingFixture({ id: 'u3', set: { ...standingFixture().set, recorded_at_ms: 7_000 } })];
+    expect(meetChallengeLatestAtMs(results, 'c1')).toBe(9_000);
+    expect(meetChallengeLatestAtMs(results, 'missing')).toBeNull();
+    expect(meetChallengeLatestAtMs({ ...results, challenges: [{ ...results.challenges[0], standings: [] }] }, 'c1')).toBeNull();
+    expect(meetChallengeLatestAtMs(null, 'c1')).toBeNull();
   });
 });
 
@@ -134,7 +146,8 @@ describe('wire guards and RPCs', () => {
     for (const bad of [null, { ...base, extra: 1 }, { ...base, results: { ...base.results, state: 'bogus' } },
       { ...base, challenges: [{ ...base.challenges[0], standings: [{ ...base.challenges[0].standings[0], value: null }] }] },
       { ...base, challenges: [{ ...base.challenges[0], standings: [{ ...base.challenges[0].standings[0], unit: 'lb' }] }] },
-      { ...base, challenges: [base.challenges[0], base.challenges[0]] }, { ...base, sessions: [{ session_id: 'x' }] }, { ...base, records: [{}] }]) {
+      { ...base, challenges: [base.challenges[0], base.challenges[0]] }, { ...base, sessions: [{ session_id: 'x' }] }, { ...base, records: [{}] },
+      ...[undefined, -1, 1.5, '1000'].map(recorded => ({ ...base, challenges: [{ ...base.challenges[0], standings: [standingFixture({ set: { ...standingFixture().set, recorded_at_ms: recorded as number } })] }] }))]) {
       expect(isMeetResultsWire(bad)).toBe(false);
     }
     expect(isMeetLeaderboardWire({ rows: [{ rank: 0 }] })).toBe(false);

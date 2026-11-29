@@ -15,7 +15,8 @@ jest.mock('@/src/auth', () => ({ useAuth: () => ({ isConfigured: true, user: { i
 jest.mock('@react-native-community/netinfo', () => ({ __esModule: true, default: { addEventListener: (listener: (v: { isConnected: boolean; isInternetReachable: boolean }) => void) => {
   mockListeners.add(listener); listener({ isConnected: mockOnline, isInternetReachable: mockOnline }); return () => mockListeners.delete(listener);
 } } }));
-jest.mock('expo-router', () => ({ useRouter: () => mockRouter, useLocalSearchParams: () => mockParams, Stack: { Screen: ({ options }: { options?: { headerRight?: () => unknown } }) => options?.headerRight?.() ?? null }, useFocusEffect: (callback: () => void | (() => void)) => mockReact.useEffect(callback, [callback]) }));
+const mockScreenTitles: (string | undefined)[] = [];
+jest.mock('expo-router', () => ({ useRouter: () => mockRouter, useLocalSearchParams: () => mockParams, Stack: { Screen: ({ options }: { options?: { title?: string; headerRight?: () => unknown } }) => { mockScreenTitles.push(options?.title); return options?.headerRight?.() ?? null; } }, useFocusEffect: (callback: () => void | (() => void)) => mockReact.useEffect(callback, [callback]) }));
 jest.mock('expo-location', () => ({ geocodeAsync: jest.fn(), reverseGeocodeAsync: jest.fn(), getForegroundPermissionsAsync: jest.fn() }));
 jest.mock('@/src/groups/api', () => ({ ...jest.requireActual('@/src/groups/api'), getGroup: jest.fn(), listMeets: jest.fn(), getMeet: jest.fn(), getCoWCalendar: jest.fn(),
   listCompetitionExercises: jest.fn(), createMeet: jest.fn(), updateMeet: jest.fn(), cancelMeet: jest.fn(), setMeetJoined: jest.fn(), saveMeetChallenge: jest.fn(), removeMeetChallenge: jest.fn() }));
@@ -45,7 +46,7 @@ beforeEach(() => {
   api.saveMeetChallenge.mockResolvedValue({ challenge: meetDetailFixture().challenges[0] });
   api.updateMeet.mockResolvedValue({ meet: meetFixture({ version: 2 }) });
 });
-afterEach(() => mockFixture.close());
+afterEach(() => { mockFixture.close(); jest.restoreAllMocks(); });
 it('renders the cached browser offline with its navigation and admin schedule action', async () => {
   writeGroupCache(mockFixture.database, { cacheKey: groupCacheKeys.meets('g1'), userId: 'u1', payload: { upcoming: [meetFixture()], past: [], next_cursor: null }, fetchedAtMs: Date.now() });
   writeGroupCache(mockFixture.database, { cacheKey: groupCacheKeys.group('g1'), userId: 'u1', payload: competitionGroupDetail, fetchedAtMs: Date.now() });
@@ -280,10 +281,11 @@ it('keeps the schedule time zone readable on the contrasting page ground', async
   finally { await switchTheme(DEFAULT_APPEARANCE); }
 });
 describe('meet page layout', () => {
-  it('shows the title once, the window in device time with no zone, and Maps as a square', async () => {
+  it('titles the native header with the meet, not the page; the window in device time with no zone, and Maps as a square', async () => {
     renderWithTheme(<MeetRoute />);
     expect(await screen.findByTestId('meet-when')).toHaveTextContent(/08:00 – 11:00$/);
-    expect(screen.getAllByText('Saturday lifts')).toHaveLength(1);
+    expect(mockScreenTitles.at(-1)).toBe('Saturday lifts');
+    expect(screen.queryByText('Saturday lifts')).toBeNull();
     expect(screen.queryByText(/Europe\/London/)).toBeNull();
     expect(screen.getByTestId('meet-entry-note')).toHaveTextContent('Use the side door');
     expect(screen.getByLabelText('Open in Maps')).toBeTruthy();
@@ -326,6 +328,8 @@ describe('meet form layout', () => {
     await waitFor(() => expect(api.updateMeet).toHaveBeenCalledWith('g1', 'm1', 1, expect.objectContaining({ starts_at_ms: start, ends_at_ms: start + 22 * 3600_000 })));
   });
   it('schedules a new meet with no end line and saves start + 3 hours', async () => {
+    // A morning clock: from 21:00 the default start + 3 hours rolls past midnight and draws the end line.
+    jest.spyOn(Date, 'now').mockReturnValue(new Date(2030, 0, 15, 10, 0).getTime());
     mockParams = { groupId: 'g1' }; api.createMeet.mockResolvedValue({ meet: meetFixture() });
     renderWithTheme(<MeetScheduleRoute />); fireEvent.changeText(await screen.findByTestId('meet-form-venue'), 'My gym');
     expect(screen.queryByTestId('meet-form-ends')).toBeNull();

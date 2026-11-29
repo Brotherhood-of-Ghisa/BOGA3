@@ -62,6 +62,12 @@ export function buildMeetStandingRows(results: MeetResultsWire, standings: MeetS
   });
 }
 
+/** The newest `recorded_at_ms` among a challenge's ranked sets: when its standings last moved. Null with no standings. */
+export function meetChallengeLatestAtMs(results: MeetResultsWire | null | undefined, challengeId: string): number | null {
+  const standings = results?.challenges.find(row => row.challenge.challenge_id === challengeId)?.standings ?? [];
+  return standings.length ? Math.max(...standings.map(row => row.set.recorded_at_ms)) : null;
+}
+
 /** Places 1–3 are the podium; everyone else is the rest of the standings. */
 export const splitMeetStandings = <T extends { rank: number }>(rows: T[]) => ({
   podium: rows.filter(row => row.rank <= MEET_PODIUM_PLACES), rest: rows.filter(row => row.rank > MEET_PODIUM_PLACES),

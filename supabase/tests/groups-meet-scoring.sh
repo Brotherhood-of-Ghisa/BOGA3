@@ -19,7 +19,7 @@
 #   - the cutoff snapshot is written once (a retry, a concurrent advance, a
 #     failed attempt and a deferred one while the evaluator is behind), copies
 #     every set of every counting link (unlinked exercises too), and results
-#     then come only from it: a set edit changes nothing until Refresh, which
+#     then come only from it: a set edit (values, ✓, recorded time) changes nothing until Refresh, which
 #     re-snapshots, reranks and writes one stream item per call;
 #   - a challenge added, edited or removed after the cutoff rescores from the
 #     snapshot; a challenge on an exercise nobody linked is empty;
@@ -353,11 +353,21 @@ expect_places "${CH_SQUAT}" "" "a challenge on an exercise nobody linked is empt
 check "the counting sessions: inside the window, shared, live link" \
   '[.sessions[].session_id] | sort == ([$a, $b, $c, $d] | sort)' \
   --arg a "${A_MAIN}" --arg b "${B_MAIN}" --arg c "${C_MAIN}" --arg d "${D_MAIN}"
-check "a standings row carries its set" \
+set_written_ms() {
+  run_psql "select updated_at from app_public.exercise_sets where owner_user_id = '$1' and id = '$2';"
+}
+# recorded_of <challenge> <member>: the recorded_at_ms of the member's ranked set.
+recorded_of() {
+  jq -r --arg c "$1" --arg u "$2" '[.challenges[] | select(.challenge.challenge_id == $c) | .standings[]
+    | select(.member.user_id == $u) | .set.recorded_at_ms][0]' <<<"${BODY}"
+}
+check "a standings row carries its set, recorded when its device last wrote it" \
   '[.challenges[] | select(.challenge.challenge_id == $c) | .standings[] | select(.member.user_id == $u)][0]
-     | .set == {set_id: $s, session_id: $m, recording_mode: "reps", reps_value: "5", duration_sec: null, weight_value: "100"}
+     | .set == {set_id: $s, session_id: $m, recording_mode: "reps", reps_value: "5", duration_sec: null, weight_value: "100",
+                recorded_at_ms: $w}
        and .current_member and .certified == false and .unavailable == false' \
-  --arg c "${CH_E1RM}" --arg u "${A_UID}" --arg s "${A_MAIN}-bench-1" --arg m "${A_MAIN}"
+  --arg c "${CH_E1RM}" --arg u "${A_UID}" --arg s "${A_MAIN}-bench-1" --arg m "${A_MAIN}" \
+  --argjson w "$(set_written_ms "${A_UID}" "${A_MAIN}-bench-1")"
 check "group records set in the counting sessions" \
   '(.records | length) > 0 and all(.records[]; .session_id as $s | [$a, $b, $c, $d] | index($s))' \
   --arg a "${A_MAIN}" --arg b "${B_MAIN}" --arg c "${C_MAIN}" --arg d "${D_MAIN}"
@@ -551,6 +561,7 @@ pass "snapshot: once at the cutoff (retry, concurrent advance, failure, evaluato
 
 # --- after the cutoff: edits, Refresh, rescoring ------------------------------------
 
+B_RECORDED_AT_CUTOFF="$(set_written_ms "${B_UID}" "${B_MAIN}-bench-1")"
 # After the cutoff: A's bench goes up; B re-enters the certified set's weight
 # (same value, new raw text, so its certification ends); A links Curl, which
 # the snapshot holds unlinked, to Squat.
@@ -570,6 +581,9 @@ check "the final ✓ stays on the figures it witnessed" \
   '[.challenges[] | select(.challenge.challenge_id == $c) | .standings[] | select(.member.user_id == $u)
      | [.certified, .set.weight_value]] == [[true, "100"]]' --arg c "${CH_E1RM}" --arg u "${B_UID}"
 expect_places "${CH_SQUAT}" "" "the snapshot keeps the mapping it took: a later link changes nothing until Refresh"
+[[ "$(recorded_of "${CH_E1RM}" "${B_UID}")" == "${B_RECORDED_AT_CUTOFF}" &&
+   "$(set_written_ms "${B_UID}" "${B_MAIN}-bench-1")" != "${B_RECORDED_AT_CUTOFF}" ]] ||
+  fail "the snapshot keeps the set's recorded time it took: ${BODY}"
 
 rpc "${B_TOKEN}" group_meet_refresh_results "$(jq -nc --arg g "${GID}" --arg m "${MEET}" '{p_group_id:$g,p_meet_id:$m}')"
 expect_error FORBIDDEN "a member cannot refresh results"
@@ -583,6 +597,8 @@ expect_places "${CH_SQUAT}" "A=1" "Refresh takes the mapping as it stands now"
 check "Refresh takes the ✓ as it stands now" \
   '[.challenges[] | select(.challenge.challenge_id == $c) | .standings[] | select(.member.user_id == $u)
      | [.certified, .set.weight_value]] == [[false, "100.0"]]' --arg c "${CH_E1RM}" --arg u "${B_UID}"
+[[ "$(recorded_of "${CH_E1RM}" "${B_UID}")" == "$(set_written_ms "${B_UID}" "${B_MAIN}-bench-1")" ]] ||
+  fail "Refresh takes the set's recorded time as it stands now: ${BODY}"
 [[ "$(meet_items "${MEET}" results_refreshed)" == 1 ]] || fail "Refresh writes one stream item"
 rpc "${OWNER_TOKEN}" group_meet_refresh_results "$(jq -nc --arg g "${GID}" --arg m "${MEET}" '{p_group_id:$g,p_meet_id:$m}')"
 expect_ok "Refresh again"
