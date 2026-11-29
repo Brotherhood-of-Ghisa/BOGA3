@@ -1,7 +1,7 @@
 import {
-  PREDICTION_OUTCOME_LABELS, predictionBetDetail, predictionBetResult, predictionBoardDetail, predictionClosesIn, predictionFigure,
-  predictionFigureSoFar, predictionHistoryHref, predictionMarketHref, predictionSideText, predictionStatement, predictionThreadLine,
-  predictionWeekLabel, predictionWeekSpoken,
+  PREDICTION_OUTCOME_LABELS, predictionBetDetail, predictionBetResult, predictionBetsCaption, predictionBoardDetail, predictionClosesIn, predictionFigure,
+  predictionFigureSoFar, predictionHistoryHref, predictionInPlayCaption, predictionMarketFigure, predictionMarketHref, predictionOfferOpenCaption,
+  predictionSettledText, predictionSideText, predictionStatement, predictionThreadLine, predictionWeekLabel, predictionWeekSpoken, predictionWeekStateLabel,
 } from '@/src/groups/prediction-presentation';
 import { buildPredictionBoard, buildPredictionThread, toPredictionMarketFacts, type PredictionMarketFacts } from '@/src/groups/prediction-view-model';
 import { bettorFixture, boardFixture, e1rmMarketFixture, marketFixture, matchFixture, offerFixture, threadFixture } from './helpers/prediction-fixtures';
@@ -108,25 +108,56 @@ describe('thread lines', () => {
       offerFixture({ offer_id: 'o2', bettor: bettorFixture('blair'), side: 'no', price: 70, stake: 5, remaining: 0, matched: 0, released: 5, state: 'withdrawn', live: false, answers_offer_id: 'o1', note: null, created_at_ms: 2, released_at_ms: 3 }),
       offerFixture({ offer_id: 'o3', bettor: bettorFixture('cleo'), side: 'yes', price: 40, stake: 2.5, remaining: 0, matched: 0, released: 2.5, state: 'expired', live: false, note: null, created_at_ms: 4, released_at_ms: 5 }),
     ],
-    matches: [matchFixture({ created_at_ms: 3 })], market: marketFixture({ outcome: 'yes', result_value: 4, result_unit: 'records' }),
+    matches: [matchFixture({ created_at_ms: 3, yes_offer_id: 'o1', no_offer_id: 'o2' })], market: marketFixture({ outcome: 'yes', result_value: 4, result_unit: 'records' }),
   });
   const lines = buildPredictionThread(thread, 'u-alex').items.map(predictionThreadLine);
-  it('reads an offer, a counter, a match, a withdrawal, an expiry and the result', () => {
+  it('reads an offer, a counter, a take, a withdrawal, an expiry and the result in the page wording', () => {
     expect(lines.map(line => line.label)).toEqual([
-      'Alex · Claude offered Yes 60%', 'Blair · Claude countered No 30%', 'Matched at Yes 60% · No 40%', 'Blair · Claude withdrew',
-      'Cleo · Claude offered Yes 40%', "Cleo · Claude's offer expired", 'Result: Yes',
+      'Alex · Claude offered Yes 60% · 10.00', 'Blair · Claude countered with No 30% · 5.00', 'Blair · Claude took No 40% · 4.00', 'Withdrawn: 5.00 of Blair · Claude\'s No 30%',
+      'Cleo · Claude offered Yes 40% · 2.50', "Expired: 2.50 of Cleo · Claude's Yes 40%", 'Result: Yes won · 4 records',
     ]);
-    const byLabel = Object.fromEntries(lines.map(line => [line.label, line.detail]));
-    expect(byLabel['Alex · Claude offered Yes 60%']).toBe('Stake 10.00');
-    expect(byLabel['Blair · Claude countered No 30%']).toBe('Stake 5.00 · answers Yes 60%');
-    expect(byLabel['Matched at Yes 60% · No 40%']).toBe('Alex · Claude Yes 6.00 · Blair · Claude No 4.00');
-    expect(byLabel["Cleo · Claude's offer expired"]).toBe('Yes 40% · 2.50 released');
-    expect(byLabel['Blair · Claude withdrew']).toBe('No 30% · 5.00 released');
-    expect(byLabel['Result: Yes']).toBeNull();
+    expect(lines.map(line => line.detail)).toEqual([null, 'Answers Yes 60% from Alex · Claude', 'Bet: 10.00', null, null, null, null]);
   });
-  it('a counter that answers an offer outside the thread omits the answered price', () => {
+  it('says a settled bet is not in play, and a counter that answers an offer outside the thread omits what it answers', () => {
+    const settled = buildPredictionThread(threadFixture({ market: marketFixture({ outcome: 'no', result_value: 1, result_unit: 'records' }), offers: [], matches: [matchFixture()] }), 'u-x');
+    expect(predictionThreadLine(settled.items[0]).detail).toBe('Bet: 10.00');
     const [counter] = buildPredictionThread(threadFixture({ offers: [offerFixture({ answers_offer_id: 'elsewhere', note: null })], matches: [] }), 'u-x').items;
-    expect(predictionThreadLine(counter).detail).toBe('Stake 10.00');
+    expect(predictionThreadLine(counter).detail).toBeNull();
+  });
+});
+
+describe('market page captions', () => {
+  const e1rm = (over: Parameters<typeof e1rmMarketFixture>[0] = {}) => toPredictionMarketFacts(e1rmMarketFixture({ baseline: { value: 150, unit: 'kg' }, parameters: { group_exercise_id: 'ge1', line: 112, member_user_id: 'u-alex' }, ...over }));
+  it('names the settled result with the figure that settled it, and an e1RM line with its target', () => {
+    expect(predictionSettledText(facts({ outcome: 'no', result_value: 38, result_unit: 'sets' }))).toBe('No won · 38 sets');
+    expect(predictionSettledText(facts({ outcome: 'yes', result_value: 4, result_unit: 'records' }))).toBe('Yes won · 4 records');
+    expect(predictionSettledText(e1rm({ outcome: 'no', result_value: 150, result_unit: 'kg' }))).toBe('No won · Best 150.0 · Target 168.0');
+    expect(predictionSettledText(facts({ outcome: 'void' }))).toBe('Void');
+    expect(predictionSettledText(facts())).toBeNull();
+  });
+  it('shows the result once settled, the figure so far while in play, else an e1RM line\'s target', () => {
+    const play = toPredictionMarketFacts(marketFixture({ template: 'sets_line', parameters: { line: 45, member_user_id: 'u-casey' }, member: { user_id: 'u-casey', username: 'Casey' } }), { value: 32, unit: 'sets' });
+    expect(predictionMarketFigure(play)).toBe('32 sets so far');
+    expect(predictionInPlayCaption(play)).toBe('32 sets so far');
+    expect(predictionMarketFigure(toPredictionMarketFacts(e1rmMarketFixture({ baseline: { value: 150, unit: 'kg' }, parameters: { group_exercise_id: 'ge1', line: 112, member_user_id: 'u-alex' } }), { value: 140, unit: 'kg' })))
+      .toBe('Best so far 140.0 · Target 168.0');
+    expect(predictionMarketFigure(e1rm())).toBe('Target 168.0');
+    expect(predictionMarketFigure(facts())).toBeNull();
+    expect(predictionMarketFigure(facts({ outcome: 'no', result_value: 38, result_unit: 'sets' }))).toBe('No won · 38 sets');
+  });
+  it('labels a week state: in play until the week ends, then closed until it settles', () => {
+    expect([predictionWeekStateLabel('open', 100, 50), predictionWeekStateLabel('closed', 100, 50), predictionWeekStateLabel('closed', 100, 100), predictionWeekStateLabel('settled', 100, 500)])
+      .toEqual(['Open', 'In play', 'Closed', 'Settled']);
+  });
+  it('captions an offer by what is open, and of what it was posted with once part matched', () => {
+    expect(predictionOfferOpenCaption({ remaining: 2.5, stake: 10 })).toBe('2.50 open of 10.00');
+    expect(predictionOfferOpenCaption({ remaining: 3.34, stake: 3.34 })).toBe('3.34 open');
+  });
+  it('captions the bets by what is in play, and what moved once settled', () => {
+    const view = { inPlayLabel: '12.50', movedLabel: '5.00', moved: 5 };
+    expect(predictionBetsCaption(view, false)).toBe('12.50 in play');
+    expect(predictionBetsCaption(view, true)).toBe('12.50 in play · 5.00 moved');
+    expect(predictionBetsCaption({ ...view, moved: 0, movedLabel: '0.00' }, true)).toBe('12.50 in play');
   });
 });
 
@@ -155,8 +186,8 @@ describe('side wording', () => {
     expect(text).not.toMatch(/\d\.\d+x|\bodds\b/i);
     expect(text).not.toMatch(GENDERED);
     // Every `No n%` names the no side's chance: 100 minus the price it posted at.
-    expect(predictionThreadLine(thread.items.find(i => i.kind === 'offer')!).label).toBe('Alex · Claude offered No 60%');
-    expect(text).toContain('Blair · Claude countered Yes 40%');
+    expect(predictionThreadLine(thread.items.find(i => i.kind === 'offer')!).label).toBe('Alex · Claude offered No 60% · 10.00');
+    expect(text).toContain('Blair · Claude countered with Yes 40%');
   });
 });
 

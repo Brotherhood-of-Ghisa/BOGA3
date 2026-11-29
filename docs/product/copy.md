@@ -111,3 +111,10 @@ A market's money reads under Risks and Wins columns named once in the card heade
 
 Why: one reading of every bet and offer, with the figures named once, not on each line.
 Code: `apps/mobile/components/groups/prediction-blocks.tsx`.
+
+### copy.prediction-market-page · presentation · accepted
+
+A market's page leads with its statement and one figure line: the result once settled (`No won · 38 sets`, an e1RM line with its target), `so far` while in play, else an e1RM line's target. A tag names the week (`Open`, `In play`, `Settled`) beside `Closes in 1d 4h` or the week's dates. Bets and Offers are cards; an offer reads `2.50 open of 10.00` (a counter is tagged `Counter`), a released one `Expired` or `Withdrawn` with `2.50 released`. The thread reads `Blair · ChatGPT took Yes 40% · 5.00` with `Bet: 12.50 in play`; an offer that matched in full as it was posted is that take alone.
+
+Why: the same side wording, figures and captions on the overview and the market page.
+Code: `apps/mobile/components/groups/prediction-thread-page.tsx`; `apps/mobile/src/groups/prediction-presentation.ts`.
