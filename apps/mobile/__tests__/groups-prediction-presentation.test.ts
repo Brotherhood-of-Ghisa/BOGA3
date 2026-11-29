@@ -156,8 +156,8 @@ describe('market page captions', () => {
   it('captions the bets by what is in play, and what moved once settled', () => {
     const view = { inPlayLabel: '12.50', movedLabel: '5.00', moved: 5 };
     expect(predictionBetsCaption(view, false)).toBe('12.50 in play');
-    expect(predictionBetsCaption(view, true)).toBe('12.50 in play · 5.00 moved');
-    expect(predictionBetsCaption({ ...view, moved: 0, movedLabel: '0.00' }, true)).toBe('12.50 in play');
+    expect(predictionBetsCaption(view, true)).toBe('12.50 · 5.00 moved');
+    expect(predictionBetsCaption({ ...view, moved: 0, movedLabel: '0.00' }, true)).toBe('12.50');
   });
 });
 

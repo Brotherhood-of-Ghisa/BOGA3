@@ -155,9 +155,9 @@ export const predictionWeekStateLabel = (state: 'open' | 'closed' | 'settled', e
 export const predictionOfferOpenCaption = (offer: Pick<PredictionOfferRow, 'remaining' | 'stake'>): string =>
   offer.remaining < offer.stake ? `${formatPredictionPoints(offer.remaining)} open of ${formatPredictionPoints(offer.stake)}` : `${formatPredictionPoints(offer.remaining)} open`;
 
-/** The caption of the Bets block: the points in play, and once settled the points that moved. */
+/** The caption of the Bets block: the points in play; once settled, the points staked and, when any, the points that moved. */
 export const predictionBetsCaption = (view: Pick<PredictionThreadView, 'inPlayLabel' | 'movedLabel' | 'moved'>, settled: boolean): string =>
-  settled && view.moved > 0 ? `${view.inPlayLabel} in play · ${view.movedLabel} moved` : `${view.inPlayLabel} in play`;
+  !settled ? `${view.inPlayLabel} in play` : view.moved > 0 ? `${view.inPlayLabel} · ${view.movedLabel} moved` : view.inPlayLabel;
 
 /** One thread entry: its label (what happened) and the detail line under it. */
 export function predictionThreadLine(item: PredictionThreadItem): { label: string; detail: string | null; spoken: string } {

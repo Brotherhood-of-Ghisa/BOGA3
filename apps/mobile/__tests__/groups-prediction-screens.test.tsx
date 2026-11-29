@@ -402,7 +402,7 @@ describe('the market thread', () => {
     expect(bets.getByText('Risked')).toBeTruthy();
     expect(bets.getByText('Result')).toBeTruthy();
     expect(bets.queryByText('Wins')).toBeNull();
-    expect(bets.getByText('12.50 in play · 5.00 moved')).toBeTruthy();
+    expect(bets.getByText('12.50 · 5.00 moved')).toBeTruthy();
     expect(screen.getByTestId('prediction-bet-ma-1-yes')).toHaveTextContent('Yes 40%Blair · ChatGPT5.00−5.00');
     expect(screen.getByTestId('prediction-bet-ma-1-no')).toHaveTextContent('No 60%Alex · ClaudeOwn7.50+5.00');
     const offers = within(screen.getByTestId('prediction-thread-offers'));
