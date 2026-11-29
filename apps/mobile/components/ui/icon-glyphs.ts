@@ -187,6 +187,20 @@ export const ICON_GLYPHS = {
     path('M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71'),
   ],
   user: [path('M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2'), circle(12, 7, 4)],
+  // Lucide `archive` (its rect as a path): archive a group exercise.
+  archive: [
+    path('M3 3h18a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z'),
+    path('M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8'),
+    path('M10 12h4'),
+  ],
+  // Lucide `archive-restore` (its rect as a path): unarchive a group exercise.
+  unarchive: [
+    path('M3 3h18a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z'),
+    path('M4 8v11a2 2 0 0 0 2 2h2'),
+    path('M20 8v11a2 2 0 0 1-2 2h-2'),
+    path('m9 15 3-3 3 3'),
+    path('M12 12v9'),
+  ],
   // Lucide `log-out`: leave a group.
   leave: [
     path('m16 17 5-5-5-5'),

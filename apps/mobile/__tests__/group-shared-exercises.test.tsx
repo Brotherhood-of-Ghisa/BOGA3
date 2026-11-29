@@ -412,6 +412,8 @@ describe('GroupSharedExercisesList', () => {
     });
     expect(screen.queryByTestId('group-shared-exercise-shared-ex-1-link-btn')).toBeNull();
 
+    // Add as new lives in the row's details sheet.
+    fireEvent.press(screen.getByTestId('group-shared-exercise-shared-ex-1-open'));
     const addNewBtn = screen.getByTestId('group-shared-exercise-shared-ex-1-add-new-btn');
     expect(addNewBtn).toBeTruthy();
 
@@ -509,5 +511,41 @@ describe('GroupSharedExercisesList', () => {
     expect(screen.queryByTestId('group-shared-exercise-shared-standalone-1-add-btn')).toBeNull();
     expect(screen.queryByTestId('group-shared-exercise-shared-standalone-1-add-new-btn')).toBeNull();
     expect(screen.queryByTestId('group-shared-exercise-shared-standalone-1-add-another-btn')).toBeNull();
+  });
+
+  const renderList = (role: 'member' | 'admin' = 'member') => render(
+    <GroupSharedExercisesList groupId="group-1" groupName="Powerlifting Club" myRole={role} offline={false} userId="user-me" />,
+  );
+
+  it('draws one-line rows: name, who shared it, one quick Add, and no accent button', async () => {
+    renderList();
+    await screen.findByTestId('group-shared-exercise-shared-ex-1-open');
+    expect(screen.getByTestId('group-shared-exercise-shared-ex-1-meta')).toHaveTextContent(/^lifter_joe · /);
+    expect(screen.getByTestId('group-shared-exercise-shared-ex-1-add-btn')).toHaveTextContent('Add');
+    // Customize… and the details are in the sheet, not on the row.
+    expect(screen.queryByTestId('group-shared-exercise-shared-ex-1-customize-btn')).toBeNull();
+    expect(screen.queryByText(/Leaderboard:/)).toBeNull();
+    // A member cannot remove someone else's share.
+    expect(screen.queryByTestId('group-shared-exercise-shared-ex-1-delete-btn')).toBeNull();
+  });
+
+  it('opens the details sheet: weight entry, leaderboard and every action', async () => {
+    renderList();
+    fireEvent.press(await screen.findByTestId('group-shared-exercise-shared-ex-1-open'));
+    const sheet = screen.getByTestId('group-shared-exercise-sheet');
+    expect(sheet).toHaveTextContent(/Weight entry/);
+    expect(sheet).toHaveTextContent(/Bench Press \(Competition\)/);
+    expect(screen.getByTestId('group-shared-exercise-shared-ex-1-sheet-add')).toBeTruthy();
+    expect(screen.getByTestId('group-shared-exercise-shared-ex-1-customize-btn')).toBeTruthy();
+  });
+
+  it('filters the rows by name, ignoring case, and says when nothing matches', async () => {
+    renderList();
+    await screen.findByTestId('group-shared-exercise-shared-ex-1-open');
+    fireEvent.changeText(screen.getByTestId('group-shared-exercises-filter'), 'PAUSED');
+    expect(screen.getByTestId('group-shared-exercise-shared-ex-1-open')).toBeTruthy();
+    fireEvent.changeText(screen.getByTestId('group-shared-exercises-filter'), 'squat');
+    expect(screen.queryByTestId('group-shared-exercise-shared-ex-1-open')).toBeNull();
+    expect(screen.getByTestId('group-shared-exercises-no-match')).toBeTruthy();
   });
 });

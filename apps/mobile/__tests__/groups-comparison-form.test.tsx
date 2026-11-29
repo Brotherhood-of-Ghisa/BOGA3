@@ -158,9 +158,9 @@ describe('group comparison rule editor: creating and edge inputs', () => {
     expect(screen.queryByTestId('group-rules-revision')).toBeNull();
   });
 
-  it('shows the current revision, with no hint under a field', () => {
+  it('shows no rules revision, and no hint under a field', () => {
     render(<GroupComparisonForm {...props} onSubmit={jest.fn()} />);
-    expect(screen.getByTestId('group-rules-revision')).toHaveTextContent('Rules revision 2');
+    expect(screen.queryByText(/Rules revision/)).toBeNull();
     expect(screen.queryByText(/opening view/)).toBeNull();
     expect(screen.queryByText(/applicable weight/)).toBeNull();
     expect(screen.queryByText(/shared across both sides/)).toBeNull();

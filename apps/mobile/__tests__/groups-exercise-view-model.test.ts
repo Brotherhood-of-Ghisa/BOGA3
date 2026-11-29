@@ -13,7 +13,7 @@ import {
   describeGroupExerciseWriteError,
   formatGroupExerciseLinkStatus,
   groupExerciseActionSuccessMessage,
-  groupExerciseActionsFor,
+  visibleExerciseRows,
   groupExerciseArchiveConfirmation,
   searchStandardExercises,
   type GroupExercise,
@@ -102,17 +102,19 @@ describe('buildGroupExerciseRows', () => {
   });
 });
 
-describe('groupExerciseActionsFor (contract: owner, admin)', () => {
-  const active = { archived_at_ms: null };
-  const archived = { archived_at_ms: 1 };
+describe('visibleExerciseRows (the Exercise library filter)', () => {
+  const rows = buildGroupExerciseRows([exercise('ge-bench', 'Bench Press'), { ...exercise('ge-old', 'Old Bench'), archived_at_ms: 1 }, exercise('ge-row', 'Cable Row')], []);
+  const ids = (shown: typeof rows) => shown.map((row) => row.groupExerciseId);
 
-  it.each<[GroupRole, string[], string[]]>([
-    ['owner', ['rename', 'archive'], ['unarchive']],
-    ['admin', ['rename', 'archive'], ['unarchive']],
-    ['member', [], []],
-  ])('%s: active %j, archived %j', (role, onActive, onArchived) => {
-    expect(groupExerciseActionsFor(role, active)).toEqual(onActive);
-    expect(groupExerciseActionsFor(role, archived)).toEqual(onArchived);
+  it('hides archived rows unless shown', () => {
+    expect(ids(visibleExerciseRows(rows, '', false))).toEqual(['ge-bench', 'ge-row']);
+    expect(ids(visibleExerciseRows(rows, '', true))).toEqual(['ge-bench', 'ge-row', 'ge-old']);
+  });
+
+  it('keeps rows whose name holds the trimmed filter, ignoring case', () => {
+    expect(ids(visibleExerciseRows(rows, '  BENCH ', false))).toEqual(['ge-bench']);
+    expect(ids(visibleExerciseRows(rows, 'bench', true))).toEqual(['ge-bench', 'ge-old']);
+    expect(ids(visibleExerciseRows(rows, 'squat', true))).toEqual([]);
   });
 });
 

@@ -22,6 +22,8 @@ export type LinkableExercise = {
   id: string;
   name: string;
   deletedAt: Date | null;
+  /** How its weight is entered, for the exercise page's `Your link`; absent where a caller does not read it. */
+  loadInputMode?: ExerciseCatalogExercise['loadInputMode'];
   /** Primary muscle mappings, for muscle-name search ([[search.buildExerciseCatalogSearchText]]). */
   mappings: ExerciseCatalogExercise['mappings'];
 };

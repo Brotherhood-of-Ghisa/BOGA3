@@ -183,7 +183,7 @@ Only the transitions below navigate; other routes never navigate on their own.
 | `/group/new`, `/group/join` | `/group/<groupId>` | after create, join, or `Open group` when already a member (`replace`, so Back returns to where the flow started) |
 | `/group/<groupId>` | `/group/<groupId>/members`, `/exercises`, `/shared` | the `Members`, `Exercise library` and `Shared library` rows (`push`) |
 | `/group/<groupId>/members` | `/group/<groupId>/invite` | owner/admin `Invite` (`push`) |
-| `/group/<groupId>/exercises` | `/exercises/new`, `/exercises/<exerciseId>/edit` | owner/admin `Add exercise` / `Edit comparison` (`push`); each `back()` after saving |
+| `/group/<groupId>/exercises` | `/exercises/new`, `/exercises/<exerciseId>/edit` | owner/admin `Add exercise`, and any member's row tap (`push`); each `back()` after saving |
 | `/group/<groupId>` | `/groups` | after a successful leave from `Your membership` (`dismissTo('/groups')`); the tab's focus refresh drops the group from the chips |
 | `/groups` | `/group/<groupId>/leaderboards/<exerciseId>` | a podium card on the Leaderboards page (`push`, no query: opens on All) |
 | `…/leaderboards/<exerciseId>` | `…/history?metric=&scope=` | the header `History`, passing the current toggles and rules revision |

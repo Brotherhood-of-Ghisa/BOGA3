@@ -260,7 +260,7 @@ appId: com.dinoderek.mobile
 # The group's exercises live on the Exercise library page.
 - openLink: "boga3://group/${output.groupsGroupId}/exercises"
 # An owner's row is one pressable element, found by its joined accessibility
-# label ("<name>, <weight entry>, <link status>").
+# label ("<name>, <link state>").
 - extendedWaitUntil:
     visible:
       id: "group-exercises-add-button"
@@ -304,7 +304,7 @@ appId: com.dinoderek.mobile
     id: "group-exercise-form-submit"
 - extendedWaitUntil:
     visible:
-      text: "Sled Push, Per side, Not linked"
+      text: "Sled Push, not linked"
     timeout: 15000
 - waitForAnimationToEnd
 - takeScreenshot: "groups-04b-1-exercises-added"

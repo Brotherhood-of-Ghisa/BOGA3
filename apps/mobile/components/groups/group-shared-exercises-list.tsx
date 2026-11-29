@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ComponentProps } from 'react';
 import { Alert, ScrollView, Text, View } from 'react-native';
 
 import {
@@ -8,15 +8,11 @@ import {
 import {
   ActionButton,
   Card,
-  IconButton,
   ListRow,
   SearchField,
   Sheet,
-  Tag,
   makeStyles,
-  uiFonts,
   uiSpace,
-  uiTypography,
 } from '@/components/ui';
 import {
   saveExerciseCatalogExercise,
@@ -27,8 +23,7 @@ import {
   linkExercise,
   listLinks,
 } from '@/src/data/exercise-group-links';
-import { useExerciseCatalog, type ExerciseCatalogCacheSnapshot } from '@/src/exercise-catalog/cache';
-import { LOAD_INPUT_MODE_LABELS } from '@/src/exercise-core';
+import { useExerciseCatalog } from '@/src/exercise-catalog/cache';
 import {
   createGroupSharedExercise,
   deleteGroupSharedExercise,
@@ -37,17 +32,14 @@ import {
   useGroupResource,
   type GroupRole,
 } from '@/src/groups';
-import { formatBoardDate } from '@/src/groups/board-view-model';
 import type {
   GroupSharedExerciseItemWire,
   GroupSharedExercisesListWire,
 } from '@/src/groups/competition-wire';
-import type { MyGroupExerciseLink } from '@/src/groups/exercise-view-model';
-import { formatMemberName } from '@/src/groups/stream-view-model';
 import { useMyGroupExerciseLinks } from '@/src/groups/use-my-group-exercise-links';
 import { useDateFormat } from '@/src/preferences/hooks';
-import type { ExerciseDateFormat } from '@/src/preferences/model';
 
+import { GroupSharedExerciseRow, GroupSharedExerciseSheet } from './group-shared-exercise-row';
 import { GroupMissingDataState, GroupStateView } from './group-state-view';
 import { GroupWriteNotice } from './write-notice';
 
@@ -62,180 +54,6 @@ type Props = {
 };
 
 type Feedback = { tone: 'error' | 'success'; message: string };
-
-type GroupSharedExerciseCardProps = {
-  item: GroupSharedExerciseItemWire;
-  userId: string | null;
-  dateFormat: ExerciseDateFormat;
-  catalog: ExerciseCatalogCacheSnapshot;
-  links: readonly MyGroupExerciseLink[] | null;
-  canDelete: boolean;
-  isPending: boolean;
-  onDelete: (item: GroupSharedExerciseItemWire) => void;
-  onLinkExisting: (item: GroupSharedExerciseItemWire, personalExerciseId: string) => void;
-  onDirectAdd: (item: GroupSharedExerciseItemWire) => void;
-  onCustomize: (item: GroupSharedExerciseItemWire) => void;
-};
-
-function GroupSharedExerciseCard({
-  item,
-  userId,
-  dateFormat,
-  catalog,
-  links,
-  canDelete,
-  isPending,
-  onDelete,
-  onLinkExisting,
-  onDirectAdd,
-  onCustomize,
-}: GroupSharedExerciseCardProps) {
-  const styles = useStyles();
-  const isAuthor = item.shared_by.user_id === userId;
-  const who = isAuthor ? 'You' : formatMemberName(item.shared_by.username);
-  const date = formatBoardDate(item.exercise.created_at_ms, dateFormat);
-  const matching = catalog.exercises.find(
-    (e) => !e.deletedAt && e.name.trim().toLowerCase() === item.exercise.name.trim().toLowerCase(),
-  );
-  const isItemLinked = Boolean(
-    matching &&
-    item.exercise.group_exercise_id &&
-    links?.some(
-      (l) =>
-        l.exerciseDefinitionId === matching.id &&
-        l.groupExerciseId === item.exercise.group_exercise_id,
-    ),
-  );
-  const isUnlinkedInGroup = Boolean(
-    matching &&
-    links !== null &&
-    !links.some((l) => l.exerciseDefinitionId === matching.id),
-  );
-  const canLinkExisting = Boolean(matching && item.exercise.group_exercise_id && isUnlinkedInGroup);
-  const itemTestID = `group-shared-exercise-${item.id}`;
-
-  const statusTag = useMemo(() => {
-    if (isAuthor) return null;
-    if (isItemLinked) {
-      return <Tag label="In your exercises (Linked)" testID={`${itemTestID}-status-linked`} tone="neutral" />;
-    }
-    if (matching && (!item.exercise.group_exercise_id || !canLinkExisting)) {
-      return <Tag label="Already in your exercises" testID={`${itemTestID}-status-exists`} tone="neutral" />;
-    }
-    return null;
-  }, [canLinkExisting, isAuthor, isItemLinked, item.exercise.group_exercise_id, itemTestID, matching]);
-
-  const actions = useMemo(() => {
-    if (isAuthor || isItemLinked) {
-      return null;
-    }
-    if (canLinkExisting && matching) {
-      return (
-        <>
-          <ActionButton
-            accessibilityLabel={`Link ${matching.name} to leaderboard`}
-            disabled={isPending}
-            label="Link to leaderboard"
-            onPress={() => void onLinkExisting(item, matching.id)}
-            size="compact"
-            testID={`${itemTestID}-link-btn`}
-            variant="primary"
-          />
-          <ActionButton
-            accessibilityLabel="Add as new exercise"
-            disabled={isPending}
-            label="Add as new"
-            onPress={() => void onDirectAdd(item)}
-            size="compact"
-            testID={`${itemTestID}-add-new-btn`}
-            variant="outline"
-          />
-        </>
-      );
-    }
-    if (matching) {
-      if (item.exercise.group_exercise_id && !canLinkExisting) {
-        return (
-          <ActionButton
-            accessibilityLabel="Add as new exercise"
-            disabled={isPending}
-            label="Add as new"
-            onPress={() => void onDirectAdd(item)}
-            size="compact"
-            testID={`${itemTestID}-add-new-btn`}
-            variant="outline"
-          />
-        );
-      }
-      return null;
-    }
-    return (
-      <>
-        <ActionButton
-          accessibilityLabel={`Add ${item.exercise.name} to my exercises`}
-          disabled={isPending}
-          label="Add to my exercises"
-          onPress={() => void onDirectAdd(item)}
-          size="compact"
-          testID={`${itemTestID}-add-btn`}
-          variant="primary"
-        />
-        <ActionButton
-          accessibilityLabel="Customize exercise before adding"
-          disabled={isPending}
-          label="Customize…"
-          onPress={() => onCustomize(item)}
-          size="compact"
-          testID={`${itemTestID}-customize-btn`}
-          variant="outline"
-        />
-      </>
-    );
-  }, [
-    canLinkExisting,
-    isAuthor,
-    isItemLinked,
-    isPending,
-    item,
-    itemTestID,
-    matching,
-    onCustomize,
-    onDirectAdd,
-    onLinkExisting,
-  ]);
-
-  return (
-    <Card key={item.id} style={styles.card} testID={itemTestID}>
-      <View style={styles.cardHeader}>
-        <Text allowFontScaling={false} style={styles.cardAuthor}>
-          {who} · {date}
-        </Text>
-        {canDelete ? (
-          <IconButton
-            accessibilityLabel={`Delete ${item.exercise.name}`}
-            disabled={isPending}
-            name="trash"
-            onPress={() => onDelete(item)}
-            size="sm"
-            testID={`${itemTestID}-delete-btn`}
-            tone="danger"
-          />
-        ) : null}
-      </View>
-      <Text allowFontScaling={false} style={styles.exerciseName}>
-        {item.exercise.name}
-      </Text>
-      <View style={styles.tagsRow}>
-        <Tag label={LOAD_INPUT_MODE_LABELS[item.exercise.load_input_mode]} tone="neutral" />
-        {item.exercise.group_exercise_name ? (
-          <Tag label={`Leaderboard: ${item.exercise.group_exercise_name}`} tone="neutral" />
-        ) : null}
-        {statusTag}
-      </View>
-      {actions ? <View style={styles.cardActions}>{actions}</View> : null}
-    </Card>
-  );
-}
 
 type ShareExercisePickerSheetProps = {
   visible: boolean;
@@ -352,6 +170,8 @@ export function GroupSharedExercisesList({ groupId, groupName, myRole, userId, o
   const links = useMyGroupExerciseLinks(groupId);
 
   const [sharePickerOpen, setSharePickerOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [openItem, setOpenItem] = useState<GroupSharedExerciseItemWire | null>(null);
   const [shareSearch, setShareSearch] = useState('');
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
@@ -477,17 +297,21 @@ export function GroupSharedExercisesList({ groupId, groupName, myRole, userId, o
       .filter((e) => q.length === 0 || e.name.toLowerCase().includes(q));
   }, [catalog.exercises, shareSearch]);
 
-  const items = resource.data?.shared_exercises ?? [];
+  const all = resource.data?.shared_exercises ?? [];
+  const needle = query.trim().toLowerCase();
+  const items = needle === '' ? all : all.filter((item) => item.exercise.name.toLowerCase().includes(needle));
+  const actions = { onDelete: handleDelete, onLinkExisting: handleLinkExisting, onDirectAdd: handleDirectAdd, onCustomize: handleCustomize };
 
   return (
     <View style={styles.container} testID="group-shared-exercises-section">
       <View style={styles.header}>
-        <Text allowFontScaling={false} accessibilityRole="header" style={styles.microLabel}>
-          Shared library
-        </Text>
+        <View style={styles.filter}>
+          <SearchField accessibilityLabel="Filter shared exercises by name" autoCapitalize="none" autoCorrect={false}
+            onChangeText={setQuery} placeholder="Filter by name" testID="group-shared-exercises-filter" value={query} />
+        </View>
         <ActionButton
           accessibilityLabel="Share exercise with group"
-          label="+ Share exercise"
+          label="Share"
           onPress={() => setSharePickerOpen(true)}
           testID="group-shared-exercises-share-btn"
           variant="outline"
@@ -505,32 +329,20 @@ export function GroupSharedExercisesList({ groupId, groupName, myRole, userId, o
           onRetry={resource.refresh}
           testIDPrefix="group-shared-exercises"
         />
-      ) : items.length === 0 ? (
-        <GroupStateView
-          body="Share exercises from your personal catalog with the group so members can add or link them."
-          testID="group-shared-exercises-empty"
-          title="No shared exercises yet"
-        />
       ) : (
-        <View style={styles.list} testID="group-shared-exercises-list">
-          {items.map((item) => (
-            <GroupSharedExerciseCard
-              canDelete={canDelete(item)}
-              catalog={catalog}
-              dateFormat={dateFormat}
-              isPending={pendingId === item.id}
-              item={item}
-              key={item.id}
-              links={links.links}
-              onCustomize={handleCustomize}
-              onDelete={handleDelete}
-              onDirectAdd={handleDirectAdd}
-              onLinkExisting={handleLinkExisting}
-              userId={userId}
-            />
-          ))}
-        </View>
+        <SharedExerciseRows all={all} items={items} onOpen={setOpenItem} rowProps={{ ...actions, catalog, dateFormat, links: links.links, userId }}
+          canDelete={canDelete} pendingId={pendingId} />
       )}
+
+      <GroupSharedExerciseSheet
+        {...actions}
+        catalog={catalog}
+        isPending={openItem !== null && pendingId === openItem.id}
+        item={openItem}
+        links={links.links}
+        onClose={() => setOpenItem(null)}
+        userId={userId}
+      />
 
       {/* Sheet to pick personal exercise to share */}
       <ShareExercisePickerSheet
@@ -550,16 +362,48 @@ export function GroupSharedExercisesList({ groupId, groupName, myRole, userId, o
 
 const useStyles = makeStyles((roles) => ({
   container: { gap: uiSpace.md },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  microLabel: { fontFamily: uiFonts.display.family, fontSize: uiTypography.size.sm, color: roles.inkMuted },
-  list: { gap: uiSpace.sm },
-  card: { padding: uiSpace.md, gap: uiSpace.xs },
-  cardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  cardAuthor: { fontFamily: uiFonts.body.family, fontSize: uiTypography.size.sm, color: roles.inkMuted },
-  exerciseName: { fontFamily: uiFonts.display.family, fontSize: uiTypography.size.lg, color: roles.ink },
-  tagsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: uiSpace.xs, marginTop: uiSpace.xs },
-  cardActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: uiSpace.sm, marginTop: uiSpace.xs },
+  // The filter and Share share one bar.
+  header: { flexDirection: 'row', alignItems: 'center', gap: uiSpace.sm },
+  filter: { flex: 1 },
   sheetContent: { gap: uiSpace.md, maxHeight: 400 },
   sheetList: { maxHeight: 320 },
   emptySearchText: { padding: uiSpace.md, textAlign: 'center', color: roles.inkMuted },
 }));
+
+type SharedRowsProps = {
+  all: readonly GroupSharedExerciseItemWire[];
+  items: readonly GroupSharedExerciseItemWire[];
+  onOpen: (item: GroupSharedExerciseItemWire) => void;
+  canDelete: (item: GroupSharedExerciseItemWire) => boolean;
+  pendingId: string | null;
+  rowProps: Omit<ComponentProps<typeof GroupSharedExerciseRow>, 'item' | 'canDelete' | 'isPending' | 'onOpen' | 'divider'>;
+};
+
+/** The list's body: the empty state, no match for the filter, or one `Card` of rows. */
+function SharedExerciseRows({ all, items, onOpen, canDelete, pendingId, rowProps }: SharedRowsProps) {
+  if (all.length === 0) {
+    return (
+      <GroupStateView
+        body="Share exercises from your personal catalog with the group so members can add or link them."
+        testID="group-shared-exercises-empty"
+        title="No shared exercises yet"
+      />
+    );
+  }
+  if (items.length === 0) return <GroupStateView testID="group-shared-exercises-no-match" title="No shared exercises match" />;
+  return (
+    <Card testID="group-shared-exercises-list">
+      {items.map((item, index) => (
+        <GroupSharedExerciseRow
+          {...rowProps}
+          canDelete={canDelete(item)}
+          divider={index > 0}
+          isPending={pendingId === item.id}
+          item={item}
+          key={item.id}
+          onOpen={onOpen}
+        />
+      ))}
+    </Card>
+  );
+}
