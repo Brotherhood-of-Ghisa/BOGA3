@@ -80,13 +80,15 @@ describe('option rows', () => {
 });
 
 describe('controls', () => {
-  it('labels a button in button, a compact one in the ink micro-label', () => {
+  it('labels a button in button, a compact one in the micro-label, both in accent as outlines', () => {
     render(<>
       <ActionButton label="Save" onPress={jest.fn()} variant="outline" />
       <ActionButton label="Certify" onPress={jest.fn()} size="compact" variant="outline" />
     </>);
-    expect(style(screen.getByText('Save'))).toMatchObject(textRoles.button);
-    expect(style(screen.getByText('Certify'))).toMatchObject({ ...textRoles.label, ...textTones.ink });
+    const { color: _buttonColour, ...buttonFace } = textRoles.button;
+    const { color: _labelColour, ...labelFace } = textRoles.label;
+    expect(style(screen.getByText('Save'))).toMatchObject({ ...buttonFace, color: roles.accent });
+    expect(style(screen.getByText('Certify'))).toMatchObject({ ...labelFace, color: roles.accent });
   });
 
   it('labels chips, toggle chips, segments and tags with the micro-label', () => {

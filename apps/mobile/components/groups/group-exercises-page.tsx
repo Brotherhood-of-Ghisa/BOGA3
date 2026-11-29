@@ -7,8 +7,6 @@ import {
   ActionButton,
   Card,
   Notice,
-  SegmentedControl,
-  type SegmentedControlOption,
   uiGeometry,
   uiSpace,
   useUiText,
@@ -47,7 +45,6 @@ import { GroupExercisePickSheet, type GroupExercisePickTarget } from './group-ex
 import { GroupExerciseRow } from './group-exercise-row';
 import { GroupExerciseUnlinkSheet } from './group-exercise-unlink-sheet';
 import { GroupMissingDataState, GroupStateView } from './group-state-view';
-import { GroupSharedExercisesList } from './group-shared-exercises-list';
 import { GroupWriteNotice } from './write-notice';
 
 type Feedback = { tone: 'error' | 'success'; message: string };
@@ -63,13 +60,7 @@ type GroupExercisesPageProps = {
   onRetry: () => void;
   /** Re-reads `group_get` after a refusal, so a demoted admin loses the actions. */
   refreshGroup: () => Promise<void>;
-  userId?: string | null;
 };
-
-const TAB_OPTIONS: readonly SegmentedControlOption<'leaderboards' | 'shared'>[] = [
-  { value: 'leaderboards', label: 'Leaderboards' },
-  { value: 'shared', label: 'Shared library' },
-];
 
 const runArchiveWrite = (groupId: string, action: 'archive' | 'unarchive', groupExerciseId: string) =>
   archiveCompetitionExercise(groupId,groupExerciseId,action === 'archive');
@@ -96,12 +87,10 @@ export function GroupExercisesPage({
   error,
   onRetry,
   refreshGroup,
-  userId,
 }: GroupExercisesPageProps) {
   const text = useUiText();
   const tone = useUiTextTone();
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<'leaderboards' | 'shared'>('leaderboards');
   const links = useMyGroupExerciseLinks(groupId);
   const [sheetExercise, setSheetExercise] = useState<GroupExercise | null>(null);
   const [pickTarget, setPickTarget] = useState<GroupExercisePickTarget | null>(null);
@@ -217,7 +206,7 @@ export function GroupExercisesPage({
         <Text allowFontScaling={false} accessibilityRole="header" style={[text.label, tone.pageMuted, styles.microLabel]} testID="group-screen-exercises-title">
           Exercises
         </Text>
-        {activeTab === 'leaderboards' && canManage ? (
+        {canManage ? (
           <ActionButton
             accessibilityLabel="Add exercise"
             label="Add exercise"
@@ -227,29 +216,8 @@ export function GroupExercisesPage({
           />
         ) : null}
       </View>
-      <SegmentedControl
-        onChange={setActiveTab}
-        options={TAB_OPTIONS}
-        testIDPrefix="group-exercises-tab"
-        value={activeTab}
-      />
     </View>
   );
-
-  if (activeTab === 'shared') {
-    return (
-      <View style={styles.page} testID="group-screen-exercises">
-        {header}
-        <GroupSharedExercisesList
-          groupId={groupId}
-          groupName={groupName}
-          myRole={myRole}
-          offline={offline}
-          userId={userId ?? null}
-        />
-      </View>
-    );
-  }
 
   if (!exercises.data) {
     return (

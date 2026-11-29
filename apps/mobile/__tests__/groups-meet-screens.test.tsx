@@ -30,7 +30,6 @@ import { forgetGroupCacheMemory, groupCacheKeys, writeGroupCache } from '@/src/g
 import MeetRoute from '@/app/group/[groupId]/meets/[meetId]';
 import MeetScheduleRoute from '@/app/group/[groupId]/meets/schedule';
 import MeetsRoute from '@/app/group/[groupId]/meets';
-import { MeetGroupPreview } from '@/components/groups/meet-group-preview';
 import { MeetStreamCard } from '@/components/groups/meet-stream-card';
 import { DEFAULT_APPEARANCE, type AppearanceChoice } from '@/components/ui/theme-presets';
 import { renderWithTheme, rolesFor, switchTheme } from './helpers/theme';
@@ -53,10 +52,6 @@ it('renders the cached browser offline with its navigation and admin schedule ac
   mockOnline = false; renderWithTheme(<MeetsRoute />);
   fireEvent.press(await screen.findByTestId('meet-summary-m1')); expect(mockRouter.push).toHaveBeenCalledWith('/group/g1/meets/m1');
   expect(await screen.findByText(/Offline/)).toBeTruthy(); const count = api.listMeets.mock.calls.length; fireEvent(screen.getByTestId('meets-screen'), 'refresh'); await act(async () => undefined); expect(api.listMeets).toHaveBeenCalledTimes(count);
-});
-it.each(['owner', 'member'] as const)('shows the meet preview to %s, reserving schedule for admins', async role => {
-  renderWithTheme(<MeetGroupPreview groupId="g1" userId="u1" role={role} />); await screen.findByTestId('meet-summary-m1');
-  expect(!!screen.queryByTestId('group-meets-schedule')).toBe(role === 'owner');
 });
 it.each(['owner', 'member'] as const)('lays the Meets page out in three sections, the square schedule + for admins only (%s)', async role => {
   api.getGroup.mockResolvedValue({ ...competitionGroupDetail, group: { ...competitionGroupDetail.group, my_role: role } });

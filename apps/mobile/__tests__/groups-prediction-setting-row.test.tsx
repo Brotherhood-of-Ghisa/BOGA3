@@ -1,7 +1,7 @@
 /* eslint-disable import/first */
 
 /**
- * Group Edit's Predictions row (group predictions contract, "Member screens"): shown only to owners and
+ * The group page's Predictions row (group predictions contract, "Member screens"): shown only to owners and
  * admins in every build, dev mode or not; reads the setting and writes it through the set RPC, online only.
  */
 
@@ -37,7 +37,7 @@ jest.mock('@/src/groups/api', () => ({
 
 import * as groupsApi from '@/src/groups/api';
 import { GROUP_OFFLINE_ACTION_MESSAGE, GroupApiError, groupCacheKeys, readGroupCache, type GroupGetResult, type GroupRole } from '@/src/groups';
-import EditGroupRoute from '../app/group/[groupId]/edit';
+import GroupScreenRoute from '../app/group/[groupId]/index';
 
 const api = groupsApi as jest.Mocked<typeof groupsApi>;
 const GROUP = 'group-a';
@@ -47,7 +47,7 @@ const detail = (role: GroupRole): GroupGetResult => ({
 });
 const setting = (enabled: boolean) => ({ group_id: GROUP, enabled });
 const emitNetInfo = (isConnected: boolean) => act(() => { for (const listener of mockNetInfoListeners) listener({ isConnected }); });
-const row = () => screen.getByTestId('group-edit-predictions');
+const row = () => screen.getByTestId('group-settings-predictions');
 
 beforeEach(() => {
   mockFixture = createInMemoryDatabase();
@@ -60,11 +60,11 @@ beforeEach(() => {
 });
 afterEach(() => mockFixture.close());
 
-describe('Group Edit: the Predictions row', () => {
+describe('Group page: the Predictions row', () => {
   it.each<GroupRole>(['owner', 'admin'])('shows %s the row, off by default, and reads the setting', async role => {
     api.getGroup.mockResolvedValue(detail(role));
-    render(<EditGroupRoute />);
-    await screen.findByTestId('group-edit-predictions');
+    render(<GroupScreenRoute />);
+    await screen.findByTestId('group-settings-predictions');
     expect(api.getPredictionSetting).toHaveBeenCalledWith(GROUP);
     expect(row()).toHaveProp('accessibilityState', { checked: false });
     expect(screen.getByText('Predictions')).toBeTruthy();
@@ -72,30 +72,31 @@ describe('Group Edit: the Predictions row', () => {
 
   it('shows the setting as on when it is on', async () => {
     api.getPredictionSetting.mockResolvedValue(setting(true));
-    render(<EditGroupRoute />);
-    await screen.findByTestId('group-edit-predictions');
+    render(<GroupScreenRoute />);
+    await screen.findByTestId('group-settings-predictions');
     expect(row()).toHaveProp('accessibilityState', { checked: true });
   });
 
   it('is rendered outside dev mode too, so production builds ship it', async () => {
     mockDevMode = false;
-    render(<EditGroupRoute />);
-    await screen.findByTestId('group-edit-predictions');
+    render(<GroupScreenRoute />);
+    await screen.findByTestId('group-settings-predictions');
     expect(api.getPredictionSetting).toHaveBeenCalledWith(GROUP);
   });
 
   it('is not rendered for a plain member', async () => {
     api.getGroup.mockResolvedValue(detail('member'));
-    render(<EditGroupRoute />);
-    await screen.findByTestId('group-edit-forbidden');
-    expect(screen.queryByTestId('group-edit-predictions')).toBeNull();
+    render(<GroupScreenRoute />);
+    await screen.findByTestId('group-membership-row');
+    expect(screen.queryByTestId('group-settings-predictions')).toBeNull();
+    expect(screen.queryByTestId('group-settings-predictions-status')).toBeNull();
     expect(api.getPredictionSetting).not.toHaveBeenCalled();
   });
 
   it('turns predictions on through the set RPC and reads the setting back', async () => {
     api.setPredictionSetting.mockResolvedValue(setting(true));
-    render(<EditGroupRoute />);
-    await screen.findByTestId('group-edit-predictions');
+    render(<GroupScreenRoute />);
+    await screen.findByTestId('group-settings-predictions');
     api.getPredictionSetting.mockResolvedValue(setting(true));
     await act(async () => { fireEvent.press(row()); });
     expect(api.setPredictionSetting).toHaveBeenCalledWith(GROUP, true);
@@ -106,8 +107,8 @@ describe('Group Edit: the Predictions row', () => {
   it('turns predictions off again', async () => {
     api.getPredictionSetting.mockResolvedValue(setting(true));
     api.setPredictionSetting.mockResolvedValue(setting(false));
-    render(<EditGroupRoute />);
-    await screen.findByTestId('group-edit-predictions');
+    render(<GroupScreenRoute />);
+    await screen.findByTestId('group-settings-predictions');
     api.getPredictionSetting.mockResolvedValue(setting(false));
     await act(async () => { fireEvent.press(row()); });
     expect(api.setPredictionSetting).toHaveBeenCalledWith(GROUP, false);
@@ -115,37 +116,37 @@ describe('Group Edit: the Predictions row', () => {
   });
 
   it('refuses offline: no write, the row says why and keeps its state', async () => {
-    render(<EditGroupRoute />);
-    await screen.findByTestId('group-edit-predictions');
+    render(<GroupScreenRoute />);
+    await screen.findByTestId('group-settings-predictions');
     emitNetInfo(false);
     await act(async () => { fireEvent.press(row()); });
     expect(api.setPredictionSetting).not.toHaveBeenCalled();
-    expect(screen.getByTestId('group-edit-predictions-error')).toHaveTextContent(GROUP_OFFLINE_ACTION_MESSAGE);
+    expect(screen.getByTestId('group-settings-predictions-error')).toHaveTextContent(GROUP_OFFLINE_ACTION_MESSAGE);
     expect(row()).toHaveProp('accessibilityState', { checked: false });
   });
 
   it('shows a refused write and re-reads the setting', async () => {
     api.setPredictionSetting.mockRejectedValue(new GroupApiError('FORBIDDEN', 'only owners and admins can change predictions'));
-    render(<EditGroupRoute />);
-    await screen.findByTestId('group-edit-predictions');
+    render(<GroupScreenRoute />);
+    await screen.findByTestId('group-settings-predictions');
     const reads = api.getPredictionSetting.mock.calls.length;
     await act(async () => { fireEvent.press(row()); });
-    expect(screen.getByTestId('group-edit-predictions-error')).toBeTruthy();
+    expect(screen.getByTestId('group-settings-predictions-error')).toBeTruthy();
     expect(api.getPredictionSetting.mock.calls.length).toBeGreaterThan(reads);
   });
 
   it('offers a retry while the setting cannot be read, and no row before it loads', async () => {
     api.getPredictionSetting.mockRejectedValueOnce(new GroupApiError('INTERNAL', 'broken')).mockResolvedValue(setting(false));
-    render(<EditGroupRoute />);
-    expect(await screen.findByTestId('group-edit-predictions-error-state')).toBeTruthy();
-    expect(screen.queryByTestId('group-edit-predictions')).toBeNull();
-    await act(async () => { fireEvent.press(screen.getByTestId('group-edit-predictions-error-state-retry')); });
-    await screen.findByTestId('group-edit-predictions');
+    render(<GroupScreenRoute />);
+    expect(await screen.findByTestId('group-settings-predictions-status')).toHaveTextContent(/Please try again/);
+    expect(screen.queryByTestId('group-settings-predictions')).toBeNull();
+    await act(async () => { fireEvent.press(screen.getByTestId('group-settings-predictions-status-retry')); });
+    await screen.findByTestId('group-settings-predictions');
   });
 
   it('says it is offline when the setting has never loaded', async () => {
     api.getPredictionSetting.mockRejectedValue(new GroupApiError('NETWORK', 'down'));
-    render(<EditGroupRoute />);
-    expect(await screen.findByTestId('group-edit-predictions-offline-empty-state')).toBeTruthy();
+    render(<GroupScreenRoute />);
+    expect(await screen.findByTestId('group-settings-predictions-status')).toHaveTextContent(/Offline/);
   });
 });

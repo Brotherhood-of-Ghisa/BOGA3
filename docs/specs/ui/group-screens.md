@@ -10,17 +10,18 @@
 
 | Route | What it is for | File |
 | --- | --- | --- |
-| `/group/mine` | My groups: active memberships, `Join group` / `Create group` — the way into a group's management page | `group/mine.tsx` |
+| `/group/mine` | Manage groups: active memberships, `Join group` / `Create group` — the way into a group's settings page | `group/mine.tsx` |
 | `/group/new` | Create a group (inline username gate first when the username is blank) | `group/new.tsx` |
 | `/group/join` | Join by code: code field, preview card, `Join group` | `group/join.tsx` |
-| `/group/[groupId]` | The group screen, for *managing* the group: header, owner/admin Invite + Edit, CoW and meet previews, and the group's exercises with link / unlink. Stream and leaderboards live on `/groups` | `group/[groupId]/index.tsx` |
+| `/group/[groupId]` | The group's settings, edited in place: Name and Description (owner/admin, saved on leaving the field), Members, Your membership (role, Leave), notifications, owner/admin Predictions and Bodyweight calculations, Time zone (owner/admin pick from a list), Exercise library, Shared library. Stream, leaderboards, CoWs and meets live on `/groups` | `group/[groupId]/index.tsx` |
+| `/group/[groupId]/exercises` | Exercise library: the group's exercises with link / unlink, owner/admin Add exercise and row actions | `group/[groupId]/exercises/index.tsx` |
+| `/group/[groupId]/shared` | Shared library: exercises members shared with the group, to add or link; share one of mine | `group/[groupId]/shared.tsx` |
 | `/group/[groupId]/meets` | Cached upcoming/past meets, online history paging and admin schedule entry | `group/[groupId]/meets/index.tsx` |
 | `/group/[groupId]/meets/[meetId]` | The meet's title in the native header beside ⋮; swiped pages (UX pattern 15) `Overview` (a details card: device-time window [[meets.local-time]], venue with a Maps square, message; Join until joined, Leave in ⋮; Going), `Challenges` (search by exercise, a pill ordering A–Z or by the latest ranked set; one card per challenge with framed edit/remove and a standings box), `Records`, `Sessions`; admin pre-start cancel | `group/[groupId]/meets/[meetId].tsx` |
 | `/group/[groupId]/meets/schedule` | Admin schedule/edit grouped as the meet page (When: one date, start–end in the named group zone [[meets.single-day]]; Where with a Maps square once the address resolves; Message; one Challenges card), permission-free address check and retained-input conflict recovery; ended metadata locked | `group/[groupId]/meets/schedule.tsx` |
 | `/group/[groupId]/predictions/[marketId]` | A prediction market's thread, read only: the statement, the current figure when known, then offers, counters, matches, withdrawals, notes and the result; an offer on the viewer's own user is tagged `Own`. Unavailable when the setting is off | `group/[groupId]/predictions/[marketId].tsx` |
 | `/group/[groupId]/predictions/history` | Past weeks, online paging: each settled market with its outcome and who won what, then every AI's week; never cached | `group/[groupId]/predictions/history.tsx` |
-| `/group/[groupId]/members` | The member list behind the header's member count, with role actions and `Leave group` | `group/[groupId]/members.tsx` |
-| `/group/[groupId]/edit` | Owner/admin edit of name, description and group calendar time zone | `group/[groupId]/edit.tsx` |
+| `/group/[groupId]/members` | The member list behind the group page's Members row: owner/admin `Invite`, then role actions | `group/[groupId]/members.tsx` |
 | `/group/[groupId]/cows` | This week, next week and past CoWs; independent metric preview, online history and admin next-week entry | `group/[groupId]/cows/index.tsx` |
 | `/group/[groupId]/cows/[cowId]` | Online full standings, server ranks/units and finality; metric switch replaces pages | `group/[groupId]/cows/[cowId].tsx` |
 | `/group/[groupId]/cows/schedule` | Admin create/edit/cancel before start; fixed next week, active exercise picker, independent metric choices and uncertain-write recovery | `group/[groupId]/cows/schedule.tsx` |

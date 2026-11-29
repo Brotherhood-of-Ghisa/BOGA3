@@ -927,8 +927,8 @@ describe('My groups', () => {
   it('lists my groups with count and role, and opens one', async () => {
     render(<MyGroupsRoute />);
     const row = await screen.findByTestId('group-summary-row-group-a');
-    expect(within(row).getByText("3 members · You're the owner")).toBeTruthy();
-    expect(screen.getByText("2 members · You're a member")).toBeTruthy();
+    expect(within(row).getByText('3 members · Owner')).toBeTruthy();
+    expect(screen.getByText('2 members · Member')).toBeTruthy();
     fireEvent.press(row);
     expect(mockPush).toHaveBeenCalledWith('/group/group-a');
   });
@@ -953,17 +953,24 @@ describe('Group screen', () => {
     mockParams = { groupId: 'group-a' };
   });
 
-  it('is for managing the group: header and exercises, no stream or leaderboards', async () => {
-    render(<GroupScreenRoute />);
-    expect(await screen.findByTestId('group-screen-name')).toBeTruthy();
-    expect(screen.getByText('Garage Gym')).toBeTruthy();
-    expect(screen.getByText('Early crew')).toBeTruthy();
-    expect(screen.getByText("3 members · You're the owner")).toBeTruthy();
-    expect(screen.getByTestId('group-screen-exercises-title')).toBeTruthy();
-    await waitFor(() => expect(api.listCompetitionExercises).toHaveBeenCalledWith('group-a'));
+  it('holds only settings: details, members, membership, settings and the library row; no stream, boards, CoWs or meets', async () => {
+    const view = render(<GroupScreenRoute />);
+    expect(await screen.findByTestId('group-details-name-input')).toHaveProp('value', 'Garage Gym');
+    expect(screen.getByTestId('group-details-description-input')).toHaveProp('value', 'Early crew');
+    expect(screen.getByTestId('group-screen-members-link')).toHaveTextContent(/3 members/);
+    expect(screen.getByTestId('group-membership-role')).toHaveTextContent('Owner');
+    expect(screen.getByTestId('group-screen-exercise-library-link')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('group-screen-shared-library-link'));
+    expect(mockPush).toHaveBeenCalledWith('/group/group-a/shared');
+    const tree = JSON.stringify(view.toJSON(), (key, value) => key === 'props' ? { testID: value.testID } : value);
+    const order = ['group-details', 'group-screen-members-link', 'group-membership-row', 'group-screen-settings', 'group-screen-exercise-library-link', 'group-screen-shared-library-link'];
+    expect(order.map((id) => tree.indexOf(`"${id}"`))).toEqual([...order.map((id) => tree.indexOf(`"${id}"`))].sort((a, b) => a - b));
     expect(api.getCompetitionStream).not.toHaveBeenCalled();
-    expect(screen.queryByTestId('group-screen-segment-row')).toBeNull();
-    // D14: members live behind the header member count.
+    expect(api.listCompetitionExercises).not.toHaveBeenCalled();
+    for (const gone of ['group-screen-segment-row', 'group-screen-exercises-title', 'group-cow-section', 'group-meets-schedule', 'group-screen-invite-button', 'group-screen-edit-button']) {
+      expect(screen.queryByTestId(gone)).toBeNull();
+    }
+    // D14: members live behind the Members row.
     fireEvent.press(screen.getByTestId('group-screen-members-link'));
     expect(mockPush).toHaveBeenCalledWith('/group/group-a/members');
   });
@@ -984,7 +991,7 @@ describe('Group screen', () => {
       mockParams = { groupId: 'group-b' };
       rerender(<GroupScreenRoute />);
 
-      await waitFor(() => expect(screen.getByTestId('group-screen-name')).toHaveTextContent('Lunch Lifters'));
+      await waitFor(() => expect(screen.getByTestId('group-details-name')).toHaveTextContent(/Lunch Lifters/));
       expect(await screen.findByText('Offline · last updated 09:05')).toBeTruthy();
       expect(screen.queryByRole('switch', { name: 'Mute notifications' })).toBeNull();
       expect(within(screen.getByTestId('group-notifications-status')).getByText('Offline')).toBeTruthy();

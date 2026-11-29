@@ -191,8 +191,8 @@ next selection edge, including offline; a rollover triggers a fresh read.
 
 ## Mobile reads and writes
 
-Group management uses `components/groups/cow-group-preview.tsx` for independent
-metric podiums. Today uses `components/today/group-cow-summary.tsx`: one CoW
+The Groups tab's CoWs page shows independent metric podiums; group management
+shows none. Today uses `components/today/group-cow-summary.tsx`: one CoW
 card under the week board, this week's exercise (linking to that challenge) and
 its 1RM podium (else its first metric's), with `‹ ›` around the dates stepping
 to last week's CoW and back. Its separate `group_cow_previous_summary`

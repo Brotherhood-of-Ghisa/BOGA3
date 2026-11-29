@@ -106,7 +106,7 @@ import type { CompetitionExerciseWire, CompetitionExerciseListWire } from '@/src
 
 import EditGroupExerciseRoute from '../app/group/[groupId]/exercises/[exerciseId]/edit';
 import NewGroupExerciseRoute from '../app/group/[groupId]/exercises/new';
-import GroupScreenRoute from '../app/group/[groupId]/index';
+import GroupExerciseLibraryRoute from '../app/group/[groupId]/exercises/index';
 import { DEFAULT_APPEARANCE } from '@/components/ui/theme-presets';
 
 import { renderWithTheme, rolesFor } from './helpers/theme';
@@ -135,12 +135,6 @@ const ROW = exercise('ge-row', 'Cable Row', { rules: { ...exercise('unused','').
 const OLD = exercise('ge-old', 'Old Squat', { archived_at_ms: T0 });
 /** Server order (contract): active first, then by name. */
 const LIST: CompetitionExerciseListWire = { contract_version: 4, exercises: [BENCH, ROW, OLD] };
-
-const META: Record<GroupRole, string> = {
-  owner: "3 members · You're the owner",
-  admin: "3 members · You're an admin",
-  member: "3 members · You're a member",
-};
 
 const detailFor = (role: GroupRole): GroupGetResult => ({
   group: { group_id: GROUP_ID, name: 'Garage Gym', description: null, member_count: 3, my_role: role,
@@ -177,11 +171,11 @@ const pressAlertButton = async (spy: jest.SpyInstance, text: string) => {
 
 const openGroupAs = async (role: GroupRole) => {
   api.getGroup.mockResolvedValue(detailFor(role));
-  // The exercise editor page opens over the group page (Add as new).
-  renderWithTheme(<WithExerciseEditorPage><GroupScreenRoute /></WithExerciseEditorPage>);
+  // The exercise editor page opens over the library page (Add as new).
+  renderWithTheme(<WithExerciseEditorPage><GroupExerciseLibraryRoute /></WithExerciseEditorPage>);
   // Without a jest cache, CI runs this file first, so its first render also
   // pays the process's cold start; the 1 s default can expire before it lands.
-  await screen.findByText(META[role], {}, { timeout: 10_000 });
+  await screen.findByTestId('group-screen-exercises-title', {}, { timeout: 10_000 });
 };
 
 const openExercisesAs = async (role: GroupRole) => {
@@ -226,33 +220,28 @@ afterEach(() => {
   fixture.close();
 });
 
-describe('Group page (D10, D14)', () => {
-  it('is for managing the group: the header, then its Exercises; no segments, stream or leaderboards', async () => {
+describe('Exercise library page (D10)', () => {
+  it('holds the group exercises only: no stream or leaderboards', async () => {
     await openGroupAs('member');
     expect(screen.getByTestId('group-screen-exercises-title')).toBeTruthy();
     expect(await screen.findByTestId('group-exercises-list')).toBeTruthy();
-    expect(screen.queryByTestId('group-screen-segment-row')).toBeNull();
     expect(api.getCompetitionStream).not.toHaveBeenCalled();
     expect(api.getCompetitionPodiums).not.toHaveBeenCalled();
+    // The Shared library is its own page now.
+    expect(screen.queryByText('Shared library')).toBeNull();
   });
 
-  // G6: Invite is the one accent; Add exercise, in the list or the empty state, is an outline.
-  it.each<GroupRole>(['owner', 'admin', 'member'])('%s: at most one accent, and only Invite', async (role) => {
+  // G6: Add exercise, in the list or the empty state, is a secondary: the page has no accent.
+  it.each<GroupRole>(['owner', 'admin', 'member'])('%s: no accent on the page', async (role) => {
     await openExercisesAs(role);
-    expect(primaryGrounds()).toEqual(role === 'member' ? [] : ['group-screen-invite-button']);
+    expect(primaryGrounds()).toEqual([]);
   });
 
-  it('owner with no exercises: the empty state adds no second accent', async () => {
+  it('owner with no exercises: the empty state adds no accent', async () => {
     api.listCompetitionExercises.mockResolvedValue({ contract_version: 4,exercises: [] });
     await openGroupAs('owner');
     await screen.findByTestId('group-exercises-empty');
-    expect(primaryGrounds()).toEqual(['group-screen-invite-button']);
-  });
-
-  it('opens the Members screen from the header member count', async () => {
-    await openGroupAs('member');
-    fireEvent.press(screen.getByTestId('group-screen-members-link'));
-    expect(mockRouter.push).toHaveBeenCalledWith(`/group/${GROUP_ID}/members`);
+    expect(primaryGrounds()).toEqual([]);
   });
 });
 
@@ -325,8 +314,7 @@ describe('Exercises page (E0.4)', () => {
     mockInitialOnline = false;
     api.getGroup.mockRejectedValue(new GroupApiError('NETWORK', 'Network request failed.'));
     api.listCompetitionExercises.mockRejectedValue(new GroupApiError('NETWORK', 'Network request failed.'));
-    renderWithTheme(<GroupScreenRoute />);
-    await screen.findByText(META.owner);
+    renderWithTheme(<GroupExerciseLibraryRoute />);
     await screen.findByTestId('group-exercises-list');
     expect(await screen.findByText(/Offline · last updated 09:05/)).toBeTruthy();
   });
@@ -343,8 +331,8 @@ describe('Exercises page (E0.4)', () => {
     seedCache(groupCacheKeys.groupExercises(GROUP_ID), LIST);
     api.listCompetitionExercises.mockRejectedValue(new GroupApiError('NOT_FOUND', 'group not found'));
     api.getGroup.mockResolvedValue(detailFor('owner'));
-    renderWithTheme(<GroupScreenRoute />);
-    expect(await screen.findByTestId('group-screen-lost-access')).toBeTruthy();
+    renderWithTheme(<GroupExerciseLibraryRoute />);
+    expect(await screen.findByTestId('group-library-lost-access')).toBeTruthy();
     await waitFor(() => expect(readGroupCache(fixture.database, groupCacheKeys.groupExercises(GROUP_ID), USER_ID)).toBeNull());
   });
 });
@@ -762,8 +750,7 @@ describe('Every exercise write: offline refusal and server failure', () => {
     await act(async () => {
       fireEvent.press(screen.getByTestId('group-exercise-action-unarchive'));
     });
-    await screen.findByText(META.member);
-    expect(screen.queryByTestId('group-exercises-add-button')).toBeNull();
+    await waitFor(() => expect(screen.queryByTestId('group-exercises-add-button')).toBeNull());
     fireEvent.press(screen.getByTestId('group-exercise-row-ge-row'));
     expect(screen.queryByTestId('group-exercise-actions-sheet')).toBeNull();
   });
@@ -1264,9 +1251,9 @@ describe('Design language', () => {
     await openExercisesAs('owner');
     const section = screen.getByTestId('group-screen-exercises');
     expect(accentGrounds(section)).toEqual([]);
+    // The secondary: an accent tint, never the accent ground itself.
     expect(StyleSheet.flatten(screen.getByTestId('group-exercises-add-button').props.style)).toMatchObject({
-      borderColor: roles.rule,
-      backgroundColor: roles.surface,
+      backgroundColor: roles.accentWash,
     });
     expect(screen.getByTestId('group-exercise-archived-ge-old')).toHaveTextContent('Archived');
   });

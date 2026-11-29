@@ -106,12 +106,11 @@ export function RootStack() {
         <Stack.Screen name="gyms" options={{ title: 'Gyms' }} />
         {/* The picker replaces this title with the part it edits. */}
         <Stack.Screen name="theme-custom" options={{ title: 'Custom colour' }} />
-        <Stack.Screen name="group/mine" options={{ title: 'My groups' }} />
+        <Stack.Screen name="group/mine" options={{ title: 'Manage groups' }} />
         <Stack.Screen name="group/new" options={{ title: 'New group' }} />
         <Stack.Screen name="group/join" options={{ title: 'Join group' }} />
         {/* The group screen replaces this title with the group's name once loaded. */}
         <Stack.Screen name="group/[groupId]/index" options={{ title: 'Group' }} />
-        <Stack.Screen name="group/[groupId]/edit" options={{ title: 'Edit group' }} />
         <Stack.Screen name="group/[groupId]/invite" options={{ title: 'Invite' }} />
         <Stack.Screen name="group/[groupId]/meets/index" options={{ title: 'Meets' }} />
         <Stack.Screen name="group/[groupId]/meets/[meetId]" options={{ title: 'Meet' }} />
@@ -122,6 +121,8 @@ export function RootStack() {
         <Stack.Screen name="group/[groupId]/cows/[cowId]" options={{ title: 'CoW standings' }} />
         <Stack.Screen name="group/[groupId]/cows/schedule" options={{ title: 'Schedule CoW' }} />
         <Stack.Screen name="group/[groupId]/members" options={{ title: 'Members' }} />
+        <Stack.Screen name="group/[groupId]/exercises/index" options={{ title: 'Exercise library' }} />
+        <Stack.Screen name="group/[groupId]/shared" options={{ title: 'Shared library' }} />
         <Stack.Screen
           name="group/[groupId]/exercises/new"
           options={{ title: 'Add exercise' }}

@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert, ScrollView, Text, View } from 'react-native';
+import { Alert, ScrollView, View } from 'react-native';
 import { PageRefreshControl } from '@/components/ui/page-refresh-control';
 
 import {
@@ -17,13 +17,11 @@ import {
   useGroupScreenStyles,
   usePullToRefresh,
 } from '@/components/groups';
-import { ActionButton, Card, useUiText, useUiTextTone } from '@/components/ui';
+import { ActionButton, Card } from '@/components/ui';
 import { useAuth } from '@/src/auth';
 import {
-  OWNER_LEAVE_NOTICE,
-  canLeaveGroup,
+  canManageGroup,
   describeGroupWriteError,
-  evictGroupFromDevice,
   formatMemberCount,
   formatMyRole,
   getGroup,
@@ -31,7 +29,6 @@ import {
   groupMemberActionConfirmation,
   groupMemberActionSuccessMessage,
   groupMemberActionsFor,
-  leaveGroup,
   removeGroupMember,
   setGroupMemberRole,
   transferGroupOwnership,
@@ -62,10 +59,10 @@ const runMemberWrite = (groupId: string, action: GroupMemberAction, userId: stri
 };
 
 /**
- * The Members screen (product D14; groups contract), opened from the
- * group header's member count: the header card, members in server order as
- * one `Card` of rows, the per-member action sheet (role matrix), and Leave
- * (an outline in `danger`) or the owner's transfer notice.
+ * The Members screen (product D14; groups contract), opened from the group
+ * page's Members row: the header card, owner/admin Invite (the screen's one
+ * `accent`), members in server order as one `Card` of rows and the per-member
+ * action sheet (role matrix). Leaving is the group page's Your membership row.
  */
 export default function GroupMembersRoute() {
   const { isConfigured, user } = useAuth();
@@ -90,8 +87,6 @@ function LostAccessState() {
 
 function GroupMembersContent({ userId, groupId }: { userId: string; groupId: string }) {
   const groupScreenStyles = useGroupScreenStyles();
-  const text = useUiText();
-  const tone = useUiTextTone();
   const router = useRouter();
   const fetcher = useCallback(() => getGroup(groupId), [groupId]);
   const group = useGroupResource<GroupGetResult>({
@@ -103,7 +98,6 @@ function GroupMembersContent({ userId, groupId }: { userId: string; groupId: str
   const [sheetMember, setSheetMember] = useState<GroupMember | null>(null);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const memberWrite = useGroupAction(runMemberWrite);
-  const leave = useGroupAction(leaveGroup);
   const refreshGroup = group.refresh;
   const { pulling, onRefresh } = usePullToRefresh(refreshGroup);
 
@@ -134,18 +128,6 @@ function GroupMembersContent({ userId, groupId }: { userId: string; groupId: str
     ]);
   };
 
-  const performLeave = async () => {
-    setFeedback(null);
-    const result = await leave.run(groupId);
-    if (result.ok) {
-      await evictGroupFromDevice(groupId);
-      // Back to the Groups tab, whose focus refresh drops this group from the chips and My groups.
-      router.dismissTo('/groups');
-      return;
-    }
-    setFeedback({ tone: 'error', message: describeGroupWriteError(result.error) });
-  };
-
   if (group.lostAccess) {
     return <LostAccessState />;
   }
@@ -163,12 +145,6 @@ function GroupMembersContent({ userId, groupId }: { userId: string; groupId: str
   }
 
   const summary = data.group;
-  const confirmLeave = () => {
-    Alert.alert(`Leave ${summary.name}?`, "You'll stop seeing its stream. Sessions you already shared stay in the group.", [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Leave', style: 'destructive', onPress: () => void performLeave() },
-    ]);
-  };
   const sheetActions = sheetMember ? groupMemberActionsFor(summary.my_role, userId, sheetMember) : [];
 
   return (
@@ -182,6 +158,14 @@ function GroupMembersContent({ userId, groupId }: { userId: string; groupId: str
         metaTestID="group-members-meta"
         name={summary.name}
       />
+      {canManageGroup(summary.my_role) ? (
+        <ActionButton
+          label="Invite"
+          onPress={() => router.push(`/group/${groupId}/invite`)}
+          testID="group-members-invite-button"
+          variant="primary"
+        />
+      ) : null}
       {feedback ? <GroupWriteNotice message={feedback.message} testID="group-members-action-feedback" tone={feedback.tone} /> : null}
       {group.offline ? <GroupOfflineBanner lastUpdatedAtMs={group.lastUpdatedAtMs} /> : null}
       {inlineError ? <GroupInlineError error={inlineError} onRetry={onRefresh} testID="group-members-inline-error" /> : null}
@@ -201,20 +185,6 @@ function GroupMembersContent({ userId, groupId }: { userId: string; groupId: str
           />
         ))}
       </Card>
-      {canLeaveGroup(summary.my_role) ? (
-        <ActionButton
-          disabled={leave.pending}
-          label={leave.pending ? 'Leaving…' : 'Leave group'}
-          onPress={confirmLeave}
-          testID="group-members-leave-button"
-          tone="danger"
-          variant="outline"
-        />
-      ) : (
-        <Text allowFontScaling={false} style={[text.body, tone.muted]} testID="group-members-owner-leave-notice">
-          {`${OWNER_LEAVE_NOTICE}. Open a member to make them the owner.`}
-        </Text>
-      )}
       <GroupMemberActionSheet
         actions={sheetActions}
         member={sheetMember}

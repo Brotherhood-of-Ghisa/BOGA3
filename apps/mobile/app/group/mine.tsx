@@ -20,9 +20,9 @@ import { useAuth } from '@/src/auth';
 import { groupCacheKeys, listMyGroups, useGroupResource, type GroupListMineResult } from '@/src/groups';
 
 /**
- * My groups (groups contract): every active membership, sorted by name,
- * as one `Card` of rows, under Join (outline) and Create (the one `accent`). A
- * row opens the group's management page.
+ * Manage groups (groups contract): every active membership, sorted by name,
+ * as one `Card` of rows, under Join (the tinted secondary) and Create (the one
+ * `accent`). A row opens the group's settings page.
  */
 export default function MyGroupsRoute() {
   const { isConfigured, user } = useAuth();

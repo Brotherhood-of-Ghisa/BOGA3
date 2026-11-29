@@ -2,7 +2,8 @@
 
 /**
  * Group write flows (groups contract): create with the username gate, join (incl. the deep-link code param),
- * invite / share / regenerate, edit, member actions per role, and leave.
+ * invite / share / regenerate, the group page's in-place details and settings,
+ * member actions per role, and leave.
  * Every write's offline attempt is refused with no RPC. The
  * RPCs and the profile API are mocked; the cache is the real `group_cache` on
  * the in-memory SQLite fixture.
@@ -91,7 +92,6 @@ import * as groupsApi from '@/src/groups/api';
 import { uiFonts, uiTypography } from '@/components/ui/tokens';
 
 import GroupsTabRoute from '../app/(tabs)/groups';
-import EditGroupRoute from '../app/group/[groupId]/edit';
 import GroupScreenRoute from '../app/group/[groupId]/index';
 import GroupMembersRoute from '../app/group/[groupId]/members';
 import GroupInviteRoute from '../app/group/[groupId]/invite';
@@ -450,107 +450,269 @@ describe('Invite (flow 2)', () => {
   });
 });
 
-describe('Edit group (flow 5)', () => {
+describe('Group page: details edited in place (flow 5)', () => {
   beforeEach(() => {
     mockParams = { groupId: GROUP_ID };
   });
 
-  it('prefills the shared form and saves (owner or admin)', async () => {
-    api.getGroup.mockResolvedValue(detailFor('admin'));
-    api.updateGroup.mockResolvedValue({ group: summary('admin') });
-    render(<EditGroupRoute />);
-    await screen.findByTestId('group-form');
-    expect(screen.getByTestId('group-form-name-input').props.value).toBe('Garage Gym');
-    expect(screen.getByTestId('group-form-description-input').props.value).toBe('Early crew');
-    fireEvent.changeText(screen.getByTestId('group-form-name-input'), 'Garage Gym 2');
-    await act(async () => {
-      fireEvent.press(screen.getByTestId('group-form-submit'));
-    });
+  const renderAs = async (role: GroupRole) => {
+    api.getGroup.mockResolvedValue(detailFor(role));
+    render(<GroupScreenRoute />);
+    return screen.findByTestId('group-details-name-input');
+  };
+
+  it.each<GroupRole>(['owner', 'admin'])('%s: leaving a changed field saves it with the saved switch, and re-reads the group', async (role) => {
+    api.updateGroup.mockResolvedValue({ group: summary(role) });
+    const name = await renderAs(role);
+    expect(name.props.value).toBe('Garage Gym');
+    expect(screen.getByTestId('group-details-description-input').props.value).toBe('Early crew');
+    const reads = api.getGroup.mock.calls.length;
+    fireEvent.changeText(name, '  Garage Gym 2 ');
+    await act(async () => fireEvent(name, 'blur'));
     expect(api.updateGroup).toHaveBeenCalledWith(GROUP_ID, { name: 'Garage Gym 2', description: 'Early crew', bodyweightCalculationsEnabled: false });
-    expect(mockRouter.back).toHaveBeenCalled();
+    await waitFor(() => expect(api.getGroup.mock.calls.length).toBeGreaterThan(reads));
+    expect(mockRouter.back).not.toHaveBeenCalled();
   });
 
-  it('applies an effective group switch in one press and retains typed input through catalogue retirement',async()=>{
-    writeGroupCache(fixture.database,{ cacheKey: groupCacheKeys.groupExercises(GROUP_ID),userId: USER_ID,fetchedAtMs: 0,
-      payload: { contract_version: 4,exercises: [{ ...competitionExercise,rules: { ...competitionExercise.rules,bodyweight_contribution: 0,bodyweight_calculations_enabled: false } }] } });
-    let resolve!: (value: Parameters<typeof api.listCompetitionExercises.mockResolvedValue>[0])=>void;
-    api.listCompetitionExercises.mockReturnValueOnce(new Promise(res=>{resolve=res;}));
-    render(<EditGroupRoute />);await screen.findByTestId('group-form');
-    fireEvent.changeText(screen.getByTestId('group-form-name-input'),'Typed group name');
-    api.listCompetitionExercises.mockResolvedValue({ contract_version: 4,exercises: [{ ...competitionExercise,published_revision: 3,rules: { ...competitionExercise.rules,rules_revision: 3,bodyweight_calculations_enabled: false } }] });
-    await act(async()=>resolve({ contract_version: 4,exercises: [{ ...competitionExercise,published_revision: 3,rules: { ...competitionExercise.rules,rules_revision: 3,bodyweight_calculations_enabled: false } }] }));
-    await waitFor(()=>expect(screen.getByTestId('group-form-bodyweight-calculations-on')).not.toBeDisabled());
-    expect(screen.getByTestId('group-form-name-input')).toHaveProp('value','Typed group name');
-    fireEvent.press(screen.getByTestId('group-form-bodyweight-calculations-on'));
-    expect(screen.getByTestId('group-form-submit')).toHaveTextContent('Save changes');
-    api.updateGroup.mockRejectedValue(new GroupApiError('FORBIDDEN','forbidden'));
-    await act(async()=>fireEvent.press(screen.getByTestId('group-form-submit')));
-    expect(api.updateGroup).toHaveBeenCalledTimes(1);
-    expect(api.updateGroup).toHaveBeenCalledWith(GROUP_ID,expect.objectContaining({ name: 'Typed group name',bodyweightCalculationsEnabled: true }));
-    expect(screen.getByTestId('group-form-name-input')).toHaveProp('value','Typed group name');
+  it('shows no character counts, and a too-long name or description errs as it is typed', async () => {
+    const name = await renderAs('owner');
+    expect(screen.queryByText(/Up to 50 characters/)).toBeNull();
+    expect(screen.queryByText(/\/280/)).toBeNull();
+    fireEvent.changeText(name, 'x'.repeat(51));
+    expect(screen.getByTestId('group-details-name-error')).toHaveTextContent('Use 50 characters or fewer.');
+    fireEvent.changeText(screen.getByTestId('group-details-description-input'), 'y'.repeat(281));
+    expect(screen.getByTestId('group-details-description-error')).toHaveTextContent('Use 280 characters or fewer.');
+    fireEvent.changeText(name, '');
+    expect(screen.queryByTestId('group-details-name-error')).toBeNull();
   });
-  it('holds the bodyweight switch until the group exercises load',async()=>{
-    api.listCompetitionExercises.mockReturnValueOnce(new Promise(()=>{}));
-    render(<EditGroupRoute />);await screen.findByTestId('group-form');
-    expect(screen.getByTestId('group-form-bodyweight-calculations-on')).toBeDisabled();
-  });
-  it('saves a zero-contribution switch in one press',async()=>{
-    render(<EditGroupRoute />);await screen.findByTestId('group-form');
-    await waitFor(()=>expect(screen.getByTestId('group-form-bodyweight-calculations-on')).not.toBeDisabled());
-    fireEvent.press(screen.getByTestId('group-form-bodyweight-calculations-on'));
-    expect(screen.getByTestId('group-form-submit')).toHaveTextContent('Save changes');
-    api.updateGroup.mockResolvedValue({ group: summary('owner') });
-    await act(async()=>fireEvent.press(screen.getByTestId('group-form-submit')));
-    expect(api.updateGroup).toHaveBeenCalledTimes(1);
-    expect(api.updateGroup).toHaveBeenCalledWith(GROUP_ID,expect.objectContaining({ bodyweightCalculationsEnabled: true }));
-  });
-  it('refuses offline and changes nothing', async () => {
-    render(<EditGroupRoute />);
-    await screen.findByTestId('group-form');
-    emitNetInfo(false);
-    await act(async () => {
-      fireEvent.press(screen.getByTestId('group-form-submit'));
-    });
-    expect(screen.getByTestId('group-form-error')).toHaveTextContent(GROUP_OFFLINE_ACTION_MESSAGE);
+
+  it('writes nothing when a field is left unchanged or invalid', async () => {
+    const name = await renderAs('owner');
+    await act(async () => fireEvent(name, 'blur'));
+    fireEvent.changeText(name, '   ');
+    await act(async () => fireEvent(name, 'blur'));
+    expect(screen.getByTestId('group-details-name-error')).toHaveTextContent('Enter a group name.');
     expect(api.updateGroup).not.toHaveBeenCalled();
   });
 
-  it('does not offer the form to a member', async () => {
+  it('clears the description when it is emptied', async () => {
+    api.updateGroup.mockResolvedValue({ group: summary('owner') });
+    await renderAs('owner');
+    const description = screen.getByTestId('group-details-description-input');
+    fireEvent.changeText(description, ' ');
+    await act(async () => fireEvent(description, 'blur'));
+    expect(api.updateGroup).toHaveBeenCalledWith(GROUP_ID, expect.objectContaining({ name: 'Garage Gym', description: null }));
+  });
+
+  it('refuses offline, keeps the typed text and changes nothing', async () => {
+    const name = await renderAs('owner');
+    emitNetInfo(false);
+    fireEvent.changeText(name, 'Typed while offline');
+    await act(async () => fireEvent(name, 'blur'));
+    expect(screen.getByTestId('group-details-error')).toHaveTextContent(GROUP_OFFLINE_ACTION_MESSAGE);
+    expect(api.updateGroup).not.toHaveBeenCalled();
+    expect(screen.getByTestId('group-details-name-input')).toHaveProp('value', 'Typed while offline');
+  });
+
+  it('shows a refused write under the fields and keeps the text', async () => {
+    api.updateGroup.mockRejectedValue(new GroupApiError('FORBIDDEN', 'forbidden'));
+    const name = await renderAs('admin');
+    fireEvent.changeText(name, 'Renamed');
+    await act(async () => fireEvent(name, 'blur'));
+    expect(screen.getByTestId('group-details-error')).toHaveTextContent(/not allowed to do that any more/);
+    expect(screen.getByTestId('group-details-name-input')).toHaveProp('value', 'Renamed');
+  });
+
+  it('member: reads name and description as text, and gets no owner/admin settings', async () => {
     api.getGroup.mockResolvedValue(detailFor('member'));
-    render(<EditGroupRoute />);
-    expect(await screen.findByTestId('group-edit-forbidden')).toBeTruthy();
-    expect(screen.queryByTestId('group-form')).toBeNull();
+    render(<GroupScreenRoute />);
+    expect(await screen.findByTestId('group-details-name')).toHaveTextContent(/Garage Gym/);
+    expect(screen.getByTestId('group-details-description')).toHaveTextContent(/Early crew/);
+    expect(screen.queryByTestId('group-details-name-input')).toBeNull();
+    expect(screen.queryByTestId('group-settings-bodyweight')).toBeNull();
+    expect(screen.queryByTestId('group-settings-predictions')).toBeNull();
+    expect(screen.queryByTestId('group-settings-predictions-status')).toBeNull();
+  });
+
+  it('follows a newer read until a field is typed in, and never writes the older copy back', async () => {
+    writeGroupCache(fixture.database, { cacheKey: groupCacheKeys.group(GROUP_ID), userId: USER_ID, fetchedAtMs: 0, payload: detailFor('owner') });
+    let finish!: (value: GroupGetResult) => void;
+    api.getGroup.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    api.updateGroup.mockResolvedValue({ group: { ...summary('owner'), name: 'Renamed by Bea', description: 'Early crew, 6am' } });
+    render(<GroupScreenRoute />);
+    const name = await screen.findByTestId('group-details-name-input');
+    expect(name).toHaveProp('value', 'Garage Gym');
+    const renamed = detailFor('owner');
+    renamed.group = { ...renamed.group, name: 'Renamed by Bea' };
+    api.getGroup.mockResolvedValue(renamed);
+    await act(async () => finish(renamed));
+    await waitFor(() => expect(screen.getByTestId('group-details-name-input')).toHaveProp('value', 'Renamed by Bea'));
+    await act(async () => fireEvent(screen.getByTestId('group-details-name-input'), 'blur'));
+    expect(api.updateGroup).not.toHaveBeenCalled();
+    const description = screen.getByTestId('group-details-description-input');
+    fireEvent.changeText(description, 'Early crew, 6am');
+    await act(async () => fireEvent(description, 'blur'));
+    expect(api.updateGroup).toHaveBeenCalledWith(GROUP_ID, { name: 'Renamed by Bea', description: 'Early crew, 6am', bodyweightCalculationsEnabled: false });
+  });
+
+  it('runs a field save and the switch one after the other, each onto the newest group', async () => {
+    let releaseFirst!: () => void;
+    api.updateGroup
+      .mockImplementationOnce((_id, input) => new Promise((resolve) => {
+        releaseFirst = () => resolve({ group: { ...summary('owner'), name: input.name, description: input.description, bodyweight_calculations_enabled: input.bodyweightCalculationsEnabled } });
+      }))
+      .mockImplementation(async (_id, input) => ({ group: { ...summary('owner'), name: input.name, description: input.description, bodyweight_calculations_enabled: input.bodyweightCalculationsEnabled } }));
+    const name = await renderAs('owner');
+    await act(async () => fireEvent.press(screen.getByTestId('group-settings-bodyweight')));
+    fireEvent.changeText(name, 'Garage Gym 2');
+    await act(async () => { fireEvent(name, 'blur'); });
+    expect(api.updateGroup).toHaveBeenCalledTimes(1);
+    await act(async () => releaseFirst());
+    await waitFor(() => expect(api.updateGroup).toHaveBeenCalledTimes(2));
+    expect(api.updateGroup).toHaveBeenNthCalledWith(1, GROUP_ID, { name: 'Garage Gym', description: 'Early crew', bodyweightCalculationsEnabled: true });
+    expect(api.updateGroup).toHaveBeenNthCalledWith(2, GROUP_ID, { name: 'Garage Gym 2', description: 'Early crew', bodyweightCalculationsEnabled: true });
+  });
+
+  it('saves a typed change when the page closes before the field is left', async () => {
+    api.updateGroup.mockResolvedValue({ group: summary('owner') });
+    const name = await renderAs('owner');
+    fireEvent.changeText(name, 'Typed then Back');
+    screen.unmount();
+    await act(async () => {});
+    expect(api.updateGroup).toHaveBeenCalledWith(GROUP_ID, { name: 'Typed then Back', description: 'Early crew', bodyweightCalculationsEnabled: false });
+  });
+
+  it('writes nothing on closing when the typed text is invalid', async () => {
+    const name = await renderAs('owner');
+    fireEvent.changeText(name, '  ');
+    screen.unmount();
+    await act(async () => {});
+    expect(api.updateGroup).not.toHaveBeenCalled();
+  });
+});
+
+describe('Group page: Bodyweight calculations', () => {
+  beforeEach(() => {
+    mockParams = { groupId: GROUP_ID };
+  });
+
+  it('writes the switch in one press with the saved details, without waiting for the exercises', async () => {
+    api.listCompetitionExercises.mockReturnValue(new Promise(() => {}));
+    api.updateGroup.mockResolvedValue({ group: { ...summary('owner'), bodyweight_calculations_enabled: true } });
+    render(<GroupScreenRoute />);
+    const toggle = await screen.findByTestId('group-settings-bodyweight');
+    await act(async () => fireEvent.press(toggle));
+    expect(api.updateGroup).toHaveBeenCalledTimes(1);
+    expect(api.updateGroup).toHaveBeenCalledWith(GROUP_ID, { name: 'Garage Gym', description: 'Early crew', bodyweightCalculationsEnabled: true });
+  });
+
+  it('shows a failed write and leaves the switch where the server has it', async () => {
+    api.updateGroup.mockRejectedValue(new GroupApiError('INTERNAL', 'boom'));
+    render(<GroupScreenRoute />);
+    const toggle = await screen.findByTestId('group-settings-bodyweight');
+    await act(async () => fireEvent.press(toggle));
+    expect(screen.getByTestId('group-settings-bodyweight-error')).toBeTruthy();
+    expect(screen.getByTestId('group-settings-bodyweight')).toHaveProp('accessibilityState', { checked: false });
+  });
+});
+
+describe('Group page: Members, Your membership and Exercise library', () => {
+  beforeEach(() => {
+    mockParams = { groupId: GROUP_ID };
+  });
+
+  const renderAs = async (role: GroupRole) => {
+    api.getGroup.mockResolvedValue(detailFor(role));
+    render(<GroupScreenRoute />);
+    await screen.findByTestId('group-membership-row');
+  };
+
+  it('opens the member list and the exercise library', async () => {
+    await renderAs('member');
+    expect(screen.getByTestId('group-screen-members-link')).toHaveTextContent(/4 members/);
+    fireEvent.press(screen.getByTestId('group-screen-members-link'));
+    expect(mockRouter.push).toHaveBeenLastCalledWith(`/group/${GROUP_ID}/members`);
+    fireEvent.press(screen.getByTestId('group-screen-exercise-library-link'));
+    expect(mockRouter.push).toHaveBeenLastCalledWith(`/group/${GROUP_ID}/exercises`);
+  });
+
+  it.each<[GroupRole, string]>([['owner', 'Owner'], ['admin', 'Admin'], ['member', 'Member']])('%s: shows the role', async (role, label) => {
+    await renderAs(role);
+    expect(screen.getByTestId('group-membership-role')).toHaveTextContent(label);
+  });
+
+  it('owner: Leave shows but is disabled, with the short transfer notice', async () => {
+    const alert = alertSpy();
+    await renderAs('owner');
+    const leave = screen.getByTestId('group-membership-leave-button');
+    expect(leave).toBeDisabled();
+    fireEvent.press(leave);
+    expect(alert).not.toHaveBeenCalled();
+    expect(screen.getByTestId('group-membership-row')).toHaveTextContent(/Transfer ownership before leaving/);
+    expect(screen.queryByText(/Open Members/)).toBeNull();
+  });
+
+  it('draws the role in strong ink', async () => {
+    await renderAs('member');
+    expect(StyleSheet.flatten(screen.getByTestId('group-membership-role').props.style)).toMatchObject({ fontWeight: '600' });
+  });
+
+  it('Leave confirms, evicts the group cache, and returns to the Groups tab', async () => {
+    const alert = alertSpy();
+    api.leaveGroup.mockResolvedValue({ group_id: GROUP_ID });
+    await renderAs('admin');
+    await waitFor(() => expect(readGroupCache(fixture.database, groupCacheKeys.group(GROUP_ID), USER_ID)).not.toBeNull());
+
+    fireEvent.press(screen.getByTestId('group-membership-leave-button'));
+    expect(alert).toHaveBeenLastCalledWith('Leave Garage Gym?', expect.any(String), expect.any(Array));
+    await pressAlertButton(alert, 'Cancel');
+    expect(api.leaveGroup).not.toHaveBeenCalled();
+
+    fireEvent.press(screen.getByTestId('group-membership-leave-button'));
+    api.getGroup.mockRejectedValue(new GroupApiError('NOT_FOUND','group not found'));
+    await pressAlertButton(alert, 'Leave');
+    expect(api.leaveGroup).toHaveBeenCalledWith(GROUP_ID);
+    expect(mockRouter.dismissTo).toHaveBeenCalledWith('/groups');
+    expect(readGroupCache(fixture.database, groupCacheKeys.group(GROUP_ID), USER_ID)).toBeNull();
+  });
+
+  it('refuses to leave offline and stays', async () => {
+    const alert = alertSpy();
+    await renderAs('member');
+    emitNetInfo(false);
+    fireEvent.press(screen.getByTestId('group-membership-leave-button'));
+    await pressAlertButton(alert, 'Leave');
+    expect(api.leaveGroup).not.toHaveBeenCalled();
+    expect(mockRouter.dismissTo).not.toHaveBeenCalled();
+    expect(screen.getByTestId('group-membership-leave-error')).toHaveTextContent(GROUP_OFFLINE_ACTION_MESSAGE);
   });
 });
 
 const metaFor = (role: GroupRole) =>
   role === 'owner' ? "4 members · You're the owner" : role === 'admin' ? "4 members · You're an admin" : "4 members · You're a member";
 
-describe('Group screen: role-gated header actions (flow 4)', () => {
+describe('Members screen: role-gated Invite (flow 4)', () => {
   beforeEach(() => {
     mockParams = { groupId: GROUP_ID };
   });
 
-  it.each<GroupRole>(['owner', 'admin'])('%s: Invite and Edit push their routes', async (role) => {
+  it.each<GroupRole>(['owner', 'admin'])('%s: Invite pushes its route', async (role) => {
     api.getGroup.mockResolvedValue(detailFor(role));
-    render(<GroupScreenRoute />);
+    render(<GroupMembersRoute />);
     await screen.findByText(metaFor(role));
-    fireEvent.press(screen.getByTestId('group-screen-invite-button'));
+    fireEvent.press(screen.getByTestId('group-members-invite-button'));
     expect(mockRouter.push).toHaveBeenLastCalledWith(`/group/${GROUP_ID}/invite`);
-    fireEvent.press(screen.getByTestId('group-screen-edit-button'));
-    expect(mockRouter.push).toHaveBeenLastCalledWith(`/group/${GROUP_ID}/edit`);
   });
 
-  it('member: no Invite or Edit', async () => {
+  it('member: no Invite', async () => {
     api.getGroup.mockResolvedValue(detailFor('member'));
-    render(<GroupScreenRoute />);
+    render(<GroupMembersRoute />);
     await screen.findByText(metaFor('member'));
-    expect(screen.queryByTestId('group-screen-invite-button')).toBeNull();
-    expect(screen.queryByTestId('group-screen-edit-button')).toBeNull();
+    expect(screen.queryByTestId('group-members-invite-button')).toBeNull();
   });
 });
 
-describe('Members screen: role-gated member actions and leave (flows 4–5)', () => {
+describe('Members screen: role-gated member actions (flow 4)', () => {
   beforeEach(() => {
     mockParams = { groupId: GROUP_ID };
   });
@@ -571,10 +733,8 @@ describe('Members screen: role-gated member actions and leave (flows 4–5)', ()
   const dismissSheet = () =>
     fireEvent.press(screen.getByTestId('group-member-actions-sheet-backdrop', { includeHiddenElements: true }));
 
-  it('owner: no Leave but the transfer notice; each other member offers exactly the §4.3 actions', async () => {
+  it('owner: each other member offers exactly the §4.3 actions', async () => {
     await renderAs('owner');
-    expect(screen.queryByTestId('group-members-leave-button')).toBeNull();
-    expect(screen.getByTestId('group-members-owner-leave-notice')).toHaveTextContent(/Transfer ownership before leaving/);
 
     openSheet('u-admin');
     expect(sheetActions()).toEqual(['remove-admin', 'transfer-ownership', 'remove']);
@@ -586,9 +746,8 @@ describe('Members screen: role-gated member actions and leave (flows 4–5)', ()
     expect(screen.queryByTestId('group-member-actions-sheet')).toBeNull();
   });
 
-  it('admin: Leave; can remove members only', async () => {
+  it('admin: can remove members only', async () => {
     await renderAs('admin');
-    expect(screen.getByTestId('group-members-leave-button')).toBeTruthy();
     openSheet('u-member');
     expect(sheetActions()).toEqual(['remove']);
     dismissSheet();
@@ -598,11 +757,9 @@ describe('Members screen: role-gated member actions and leave (flows 4–5)', ()
     }
   });
 
-  it('member: no Invite or Edit, Leave only, and no member actions', async () => {
+  it('member: no member actions, and no Leave here', async () => {
     await renderAs('member');
-    expect(screen.queryByTestId('group-screen-invite-button')).toBeNull();
-    expect(screen.queryByTestId('group-screen-edit-button')).toBeNull();
-    expect(screen.getByTestId('group-members-leave-button')).toBeTruthy();
+    expect(screen.queryByTestId('group-members-leave-button')).toBeNull();
     for (const userId of ['u-owner', 'u-admin', 'u-member']) {
       openSheet(userId);
       expect(screen.queryByTestId('group-member-actions-sheet')).toBeNull();
@@ -669,32 +826,6 @@ describe('Members screen: role-gated member actions and leave (flows 4–5)', ()
     expect(screen.getByTestId('group-members-action-feedback')).toHaveTextContent(GROUP_OFFLINE_ACTION_MESSAGE);
   });
 
-  it('Leave confirms, evicts the group cache, and returns to the Groups tab', async () => {
-    const alert = alertSpy();
-    api.leaveGroup.mockResolvedValue({ group_id: GROUP_ID });
-    await renderAs('member');
-    await waitFor(() => expect(readGroupCache(fixture.database, groupCacheKeys.group(GROUP_ID), USER_ID)).not.toBeNull());
-
-    fireEvent.press(screen.getByTestId('group-members-leave-button'));
-    expect(alert).toHaveBeenLastCalledWith('Leave Garage Gym?', expect.any(String), expect.any(Array));
-    api.getGroup.mockRejectedValue(new GroupApiError('NOT_FOUND','group not found'));
-    await pressAlertButton(alert, 'Leave');
-    expect(api.leaveGroup).toHaveBeenCalledWith(GROUP_ID);
-    expect(mockRouter.dismissTo).toHaveBeenCalledWith('/groups');
-    expect(readGroupCache(fixture.database, groupCacheKeys.group(GROUP_ID), USER_ID)).toBeNull();
-  });
-
-  it('refuses to leave offline and stays', async () => {
-    const alert = alertSpy();
-    await renderAs('member');
-    emitNetInfo(false);
-    fireEvent.press(screen.getByTestId('group-members-leave-button'));
-    api.getGroup.mockRejectedValue(new GroupApiError('NOT_FOUND','group not found'));
-    await pressAlertButton(alert, 'Leave');
-    expect(api.leaveGroup).not.toHaveBeenCalled();
-    expect(mockRouter.dismissTo).not.toHaveBeenCalled();
-    expect(screen.getByTestId('group-members-action-feedback')).toHaveTextContent(GROUP_OFFLINE_ACTION_MESSAGE);
-  });
 });
 
 describe('Members screen: lost access and missing data', () => {

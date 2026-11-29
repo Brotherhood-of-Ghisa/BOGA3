@@ -24,8 +24,6 @@ jest.mock('expo-router', () => ({ useRouter: () => mockRouter, useLocalSearchPar
 jest.mock('@/src/groups/api', () => ({ ...jest.requireActual('@/src/groups/api'), getGroup: jest.fn(), listCompetitionExercises: jest.fn(),
   getCoWSummary: jest.fn(), getPreviousCoWSummary: jest.fn(), getCoWCalendar: jest.fn(), listCoWs: jest.fn(), getCoW: jest.fn(), getCoWResults: jest.fn(),
   createCoW: jest.fn(), updateCoW: jest.fn(), cancelCoW: jest.fn(), setCoWCalendar: jest.fn() }));
-jest.mock('@/components/groups/cow-time-zone', () =>
-  jest.requireActual('./helpers/react-compiler').requireWithReactCompiler('components/groups/cow-time-zone.tsx'));
 import * as groupApi from '@/src/groups/api';
 import { GroupApiError } from '@/src/groups/api';
 import type { CoWDefinitionWire, CoWResultWire } from '@/src/groups/cow-wire';
@@ -36,13 +34,10 @@ import { STEP_ARROW_HEIGHT } from '@/components/today/step-arrows';
 import { useUiText, useUiTextTone } from '@/components/ui/text-roles';
 import { AppThemeProvider } from '@/components/ui/theme-context';
 import { CoWPreview } from '@/components/groups/cow-preview';
-import { CoWGroupPreview } from '@/components/groups/cow-group-preview';
 import { TodayCoWSummaries } from '@/components/today/group-cow-summary';
 import CoWsRoute from '@/app/group/[groupId]/cows';
 import CoWStandingsRoute from '@/app/group/[groupId]/cows/[cowId]';
 import CoWScheduleRoute from '@/app/group/[groupId]/cows/schedule';
-import GroupRoute from '@/app/group/[groupId]';
-import EditGroupRoute from '@/app/group/[groupId]/edit';
 import { waitForGone } from './helpers/wait-for-gone';
 import { DEFAULT_APPEARANCE } from '@/components/ui/theme-presets';
 import { renderWithTheme, rolesFor, switchTheme } from './helpers/theme';
@@ -139,53 +134,6 @@ it.each([false, true])('uses the same compact card typography and right-aligned 
   expect(date).toHaveStyle({ ...uiText.meta, textAlign: 'right', marginLeft: 'auto' });
   expect(screen.getByText('Pull-up')).toHaveStyle(uiText.bodyStrong);
   expect(screen.getByText(previous ? 'Last week · Final' : 'Live')).toHaveStyle(uiText.meta);
-});
-it.each(['pending','unavailable','empty'] as const)('keeps current %s distinct from absence', async state => {
-  const value = summary();
-  value.result.rankings.forEach(row => { row.entries = []; });
-  if (state !== 'empty') { value.result.state = state; if (state === 'pending') value.result.publication_id = null; }
-  api.getCoWSummary.mockResolvedValue(value);
-  renderWithTheme(<CoWGroupPreview groupId="g1" userId="u1" today />);
-  expect(await screen.findByTestId('today-cow')).toBeTruthy(); expect(screen.getByText('Pull-up')).toBeTruthy();
-  expect(screen.getAllByText(state === 'pending' ? 'Updating' : state === 'unavailable' ? 'Group comparisons unavailable' : 'No qualifying results').length).toBeGreaterThan(0);
-});
-it.each([true, false])('hides confirmed absence without a gap (today: %s)', async today => {
-  api.getCoWSummary.mockResolvedValue({ ...summary(), selection: 'none', result: null });
-  const view = renderWithTheme(<CoWGroupPreview groupId="g1" userId="u1" today={today} />);
-  await waitForGone(() => screen.queryByTestId(`${today ? 'today' : 'group'}-cow-section`));
-  expect(view.toJSON()).toBeNull();
-});
-it('labels a stored fallback with its own date and preserves selected metric/group/CoW on open', async () => {
-  const value = summary(); value.selection = 'previous_final' as typeof value.selection;
-  value.result.cow = past(); value.result.publication_id = 'stored';
-  api.getCoWSummary.mockResolvedValue(value);
-  renderWithTheme(<CoWGroupPreview groupId="g1" userId="u1" today />);
-  expect(await screen.findByText('Last week · Final')).toBeTruthy(); expect(screen.getByText('19 – 25 Oct 26')).toBeTruthy();
-  fireEvent.press(screen.getByTestId('today-cow-metric-volume')); fireEvent.press(screen.getByTestId('today-cow-open'));
-  expect(mockRouter.push).toHaveBeenCalledWith('/group/g1/cows?cowId=past&metric=volume');
-});
-it('shows retry on failed reads and offline state without declaring absence', async () => {
-  api.getCoWSummary.mockRejectedValue(new GroupApiError('INTERNAL', 'failed'));
-  renderWithTheme(<CoWGroupPreview groupId="g1" userId="u1" today />);
-  expect(await screen.findByTestId('today-cow-error-state')).toBeTruthy();
-  expect(screen.getByText('Please try again.')).toBeTruthy(); expect(screen.queryByText('failed')).toBeNull();
-  expect(screen.queryByText('No CoW this week')).toBeNull();
-});
-it('opens the group preview without a View CoWs row or scheduling controls', async () => {
-  renderWithTheme(<GroupRoute />);
-  expect(await screen.findByTestId('group-cow-open')).toBeTruthy(); expect(screen.queryByTestId('cows-schedule')).toBeNull();
-  expect(screen.queryByText('View CoWs')).toBeNull();
-  fireEvent.press(await screen.findByTestId('group-cow-metric-improvement')); fireEvent.press(screen.getByTestId('group-cow-open'));
-  expect(mockRouter.push).toHaveBeenCalledWith('/group/g1/cows?cowId=cow1&metric=improvement');
-});
-it('keeps group summary failures retryable without a View CoWs row', async () => {
-  api.getCoWSummary.mockRejectedValue(new GroupApiError('INTERNAL', 'failed'));
-  renderWithTheme(<GroupRoute />);
-  expect(await screen.findByTestId('group-cow-error-state')).toBeTruthy();
-  expect(screen.queryByText('View CoWs')).toBeNull();
-  api.getCoWSummary.mockResolvedValue(summary());
-  fireEvent.press(screen.getByTestId('group-cow-error-state-retry'));
-  expect(await screen.findByTestId('group-cow-open')).toBeTruthy();
 });
 it('browses current, next and past with archived names retained, and management only for admins', async () => {
   api.listCoWs.mockResolvedValue({ cows: [scheduled(), current().cow, { ...past(), group_exercise_id: 'old' }], next_cursor: null });
@@ -434,44 +382,6 @@ it('blocks unset scheduling without zone setup controls and revalidates on focus
   mockFocused = true; view.rerender(<CoWScheduleRoute />); await waitFor(() => expect(screen.getByTestId('cow-form-submit')).toBeEnabled());
   expect(screen.getByLabelText('Exercise: Bench press')).toBeTruthy(); expect(screen.getByTestId('cow-form-metric-volume').props.accessibilityState.checked).toBe(true);
 });
-it('opens compiled time-zone setup while its calendar loads, then saves only after an explicit press', async () => {
-  let resolveCalendar!: (value: ReturnType<typeof calendar>) => void;
-  api.getCoWCalendar.mockImplementationOnce(() => new Promise(resolve => { resolveCalendar = resolve; }));
-  mockParams.focusTimeZone = '1';
-  renderWithTheme(<EditGroupRoute />);
-  expect(await screen.findByTestId('cow-zone-loading')).toBeTruthy();
-  expect(api.setCoWCalendar).not.toHaveBeenCalled();
-  await act(async () => resolveCalendar({ ...calendar(), revision: 7 }));
-  const input = await screen.findByTestId('cow-zone-input');
-  expect(input.props.autoFocus).toBe(true);
-  expect(api.setCoWCalendar).not.toHaveBeenCalled();
-  fireEvent.changeText(input, ' Europe/London ');
-  fireEvent.press(screen.getByTestId('cow-zone-save'));
-  expect(await screen.findByTestId('cow-zone-saved')).toBeTruthy();
-  expect(api.setCoWCalendar).toHaveBeenCalledWith('g1', 7, 'Europe/London');
-});
-it('saves a validated group calendar explicitly from group Edit while retaining invalid text', async () => {
-  api.setCoWCalendar.mockRejectedValueOnce(new GroupApiError('VALIDATION', 'invalid zone'));
-  renderWithTheme(<EditGroupRoute />); const input = await screen.findByTestId('cow-zone-input');
-  fireEvent.changeText(input, 'Not/AZone'); fireEvent.press(screen.getByTestId('cow-zone-save'));
-  expect(await screen.findByText('Check the time zone and try again.')).toBeTruthy(); expect(screen.getByTestId('cow-zone-input').props.value).toBe('Not/AZone');
-  fireEvent.changeText(input, ' Europe/London '); fireEvent.press(screen.getByTestId('cow-zone-save'));
-  expect(await screen.findByTestId('cow-zone-saved')).toBeTruthy(); expect(api.setCoWCalendar).toHaveBeenLastCalledWith('g1', 1, 'Europe/London');
-});
-
-it('drops a delayed summary from the previous group/account and resets in-card metric selection', async () => {
-  let release!: (value: ReturnType<typeof summary>) => void;
-  api.getCoWSummary.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
-  const view = renderWithTheme(<CoWGroupPreview groupId="g1" userId="u1" today />);
-  await waitFor(() => expect(api.getCoWSummary).toHaveBeenCalledWith('g1'));
-  const next = summary(); next.group_id = 'g2'; next.result.cow = { ...next.result.cow, cow_id: 'cow2', group_id: 'g2' };
-  next.result.exercise = { ...next.result.exercise!, name: 'New group exercise' };
-  api.getCoWSummary.mockResolvedValue(next);
-  view.rerender(<CoWGroupPreview groupId="g2" userId="u2" today />);
-  expect(await screen.findByText('New group exercise')).toBeTruthy();
-  await act(async () => release(summary()));
-  expect(screen.getByText('New group exercise')).toBeTruthy(); expect(screen.queryByText('Pull-up')).toBeNull();
-});
 it('returns focus to the Exercise field after the native sheet dismissal event', async () => {
   const focus = jest.spyOn(AccessibilityInfo, 'setAccessibilityFocus').mockImplementation(() => undefined);
   renderWithTheme(<CoWScheduleRoute />); fireEvent.press(await screen.findByTestId('cow-form-exercise'));
@@ -601,126 +511,6 @@ it('keeps the tallest measured podium when switching to a shorter metric', () =>
 });
 
 
-it.each(['owner', 'admin', 'member'] as const)('shows the current calendar to %s with setup only for managers above CoW', async role => {
-  api.getGroup.mockResolvedValue({ ...competitionGroupDetail, group: { ...competitionGroupDetail.group, my_role: role } });
-  const view = renderWithTheme(<GroupRoute />);
-  const zone = await screen.findByTestId('group-screen-time-zone-value');
-  expect(zone).toHaveTextContent('UTC'); // The published preview remains Europe/London.
-  expect(screen.getByText('Group time zone')).toBeTruthy();
-  if (role === 'member') {
-    expect(screen.queryByTestId('group-screen-set-time-zone')).toBeNull();
-  } else {
-    fireEvent.press(screen.getByTestId('group-screen-set-time-zone'));
-    expect(mockRouter.push).toHaveBeenCalledWith('/group/g1/edit?focusTimeZone=1');
-    expect(screen.getByTestId('group-screen-invite-button')).toHaveProp('accessibilityRole', 'button');
-    const tree = JSON.stringify(view.toJSON(), (key, value) => key === 'props' ? { testID: value.testID } : value);
-    expect(tree.indexOf('group-screen-edit-button')).toBeLessThan(tree.indexOf('group-screen-time-zone-value'));
-    expect(tree.indexOf('group-screen-time-zone-value')).toBeLessThan(tree.indexOf('group-screen-set-time-zone'));
-    expect(tree.indexOf('group-screen-set-time-zone')).toBeLessThan(tree.indexOf('group-cow-section'));
-  }
-});
-it('only declares Not set after a successful calendar read confirms it', async () => {
-  let finish!: (value: Awaited<ReturnType<typeof groupApi.getCoWCalendar>>) => void;
-  api.getCoWCalendar.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
-  renderWithTheme(<GroupRoute />);
-  await screen.findByTestId('group-screen-time-zone-loading');
-  expect(screen.queryByText('Not set')).toBeNull();
-  const unset = { time_zone: null, revision: 1, next_week_start: null };
-  api.getCoWCalendar.mockResolvedValue(unset);
-  await act(async () => finish(unset));
-  expect(await screen.findByTestId('group-screen-time-zone-value')).toHaveTextContent('Not set');
-});
-it('offers calendar retry without implying an unset zone after a read failure', async () => {
-  api.getCoWCalendar.mockRejectedValue(new GroupApiError('INTERNAL', 'failed'));
-  renderWithTheme(<GroupRoute />);
-  await screen.findByTestId('group-screen-time-zone-error-state');
-  api.getCoWCalendar.mockResolvedValue(calendar());
-  fireEvent.press(screen.getByTestId('group-screen-time-zone-error-state-retry'));
-  expect(screen.queryByText('Not set')).toBeNull();
-  expect(await screen.findByTestId('group-screen-time-zone-value')).toHaveTextContent('UTC');
-});
-it('keeps an unavailable offline calendar distinct from Not set', async () => {
-  api.getCoWCalendar.mockRejectedValue(new GroupApiError('NETWORK', 'offline'));
-  renderWithTheme(<GroupRoute />);
-  expect(await screen.findByTestId('group-screen-time-zone-offline-empty-state')).toBeTruthy();
-  expect(screen.queryByText('Not set')).toBeNull();
-});
-it('retains the saved zone beside refresh failure and retry, and during offline use', async () => {
-  const view = renderWithTheme(<GroupRoute />);
-  await screen.findByTestId('group-screen-time-zone-value');
-  mockFocused = false; view.rerender(<GroupRoute />);
-  api.getCoWCalendar.mockRejectedValueOnce(new GroupApiError('INTERNAL', 'failed'));
-  mockFocused = true; view.rerender(<GroupRoute />);
-  fireEvent.press(await screen.findByTestId('group-screen-time-zone-error-retry'));
-  await waitForGone(() => screen.queryByTestId('group-screen-time-zone-error'));
-  emitNetwork(false);
-  expect(screen.getByTestId('group-screen-time-zone-value')).toHaveTextContent('UTC');
-  expect(screen.getAllByTestId('groups-offline-banner').length).toBeGreaterThan(0);
-});
-it('refreshes the current group zone on first and subsequent editor returns', async () => {
-  api.getCoWCalendar.mockResolvedValue({ time_zone: null, revision: 1, next_week_start: null });
-  const view = renderWithTheme(<GroupRoute />);
-  expect(await screen.findByTestId('group-screen-time-zone-value')).toHaveTextContent('Not set');
-  for (const [index, time_zone] of ['Europe/London', 'Pacific/Auckland'].entries()) {
-    fireEvent.press(screen.getByTestId('group-screen-set-time-zone'));
-    expect(mockRouter.push).toHaveBeenLastCalledWith('/group/g1/edit?focusTimeZone=1');
-    mockFocused = false; view.rerender(<GroupRoute />);
-    api.getCoWCalendar.mockResolvedValue({ time_zone, revision: index + 2, next_week_start: '2026-11-02' });
-    mockFocused = true; view.rerender(<GroupRoute />);
-    await waitFor(() => expect(screen.getByTestId('group-screen-time-zone-value')).toHaveTextContent(time_zone));
-  }
-});
-it('focuses the existing editor and can save consecutive zone changes', async () => {
-  mockParams = { groupId: 'g1', focusTimeZone: '1' };
-  renderWithTheme(<EditGroupRoute />);
-  const input = await screen.findByTestId('cow-zone-input');
-  expect(input.props.autoFocus).toBe(true);
-  for (const [index, time_zone] of ['Europe/London', 'Pacific/Auckland'].entries()) {
-    fireEvent.changeText(input, time_zone);
-    api.setCoWCalendar.mockImplementationOnce(async () => {
-      const saved = { time_zone, revision: index + 2, next_week_start: '2026-11-02' };
-      api.getCoWCalendar.mockResolvedValue(saved);
-      return saved;
-    });
-    fireEvent.press(screen.getByTestId('cow-zone-save'));
-    await screen.findByTestId('cow-zone-saved');
-    await waitFor(() => expect(api.getCoWCalendar).toHaveBeenCalledTimes(index + 2));
-    expect(api.setCoWCalendar).toHaveBeenLastCalledWith('g1', index + 1, time_zone);
-  }
-});
-it('hides management and cached content after a calendar read loses membership', async () => {
-  api.getCoWCalendar.mockRejectedValue(new GroupApiError('NOT_FOUND', 'Group not found'));
-  renderWithTheme(<GroupRoute />);
-  expect(await screen.findByTestId('group-screen-lost-access')).toBeTruthy();
-  expect(screen.queryByTestId('group-screen-set-time-zone')).toBeNull();
-});
-it('keeps calendar input on conflict, refreshes its revision and saves only online', async () => {
-  api.setCoWCalendar.mockRejectedValueOnce(new GroupApiError('CONFLICT', 'changed'));
-  renderWithTheme(<EditGroupRoute />);
-  fireEvent.changeText(await screen.findByTestId('cow-zone-input'), 'Pacific/Auckland');
-  api.getCoWCalendar.mockResolvedValue({ ...calendar(), revision: 2 });
-  fireEvent.press(screen.getByTestId('cow-zone-save'));
-  await screen.findByText('Check the time zone and try again.');
-  await waitFor(() => expect(api.getCoWCalendar).toHaveBeenCalledTimes(2));
-  expect(screen.getByTestId('cow-zone-input').props.value).toBe('Pacific/Auckland');
-  emitNetwork(false); fireEvent.press(screen.getByTestId('cow-zone-save'));
-  await screen.findByText("You're offline. Connect to save.");
-  expect(api.setCoWCalendar).toHaveBeenCalledTimes(1);
-  emitNetwork(true); fireEvent.press(screen.getByTestId('cow-zone-save'));
-  await screen.findByTestId('cow-zone-saved');
-  expect(api.setCoWCalendar).toHaveBeenLastCalledWith('g1', 2, 'Pacific/Auckland');
-});
-it.each(['FORBIDDEN', 'NOT_FOUND'] as const)('refreshes editor access after %s without another write', async code => {
-  renderWithTheme(<EditGroupRoute />);
-  fireEvent.changeText(await screen.findByTestId('cow-zone-input'), 'Pacific/Auckland');
-  api.setCoWCalendar.mockRejectedValueOnce(new GroupApiError(code, 'access changed'));
-  if (code === 'NOT_FOUND') api.getGroup.mockRejectedValue(new GroupApiError(code, 'Group not found'));
-  else api.getGroup.mockResolvedValue({ ...competitionGroupDetail, group: { ...competitionGroupDetail.group, my_role: 'member' } });
-  fireEvent.press(screen.getByTestId('cow-zone-save'));
-  expect(await screen.findByTestId(code === 'NOT_FOUND' ? 'group-edit-lost-access' : 'group-edit-forbidden')).toBeTruthy();
-  expect(screen.queryByTestId('cow-zone-save')).toBeNull();
-  expect(api.setCoWCalendar).toHaveBeenCalledTimes(1);
-});
 it('has no calendar setup controls in the CoW browser', async () => {
   api.getCoWCalendar.mockResolvedValue({ time_zone: null, revision: 1, next_week_start: null });
   renderWithTheme(<CoWsRoute />); await screen.findByTestId('cows-schedule');

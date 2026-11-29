@@ -155,7 +155,7 @@ it('repaints Today, a group page and the exercise page behind Appearance on one 
     </>,
   );
   await waitForGone(() => screen.queryByTestId('today-progress-loading'));
-  await screen.findByTestId('group-screen-name');
+  await screen.findByTestId('group-details-name-input');
   await screen.findByTestId('exercise-page');
 
   const before = rolesFor(DEFAULT_APPEARANCE);
@@ -188,6 +188,6 @@ it('repaints Today, a group page and the exercise page behind Appearance on one 
   expect(coloursUnder(screen.getByTestId('settings-appearance-screen')).all.has(colourNumber(after.ink))).toBe(true);
   [...SCREENS, 'exercise-set-logger-weight'].forEach((testID, index) => expect(screen.getByTestId(testID)).toBe(mounted[index]));
   expect(screen.getByTestId('exercise-set-logger-weight')).toHaveProp('value', '97.5');
-  expect(within(screen.getByTestId('group-screen')).getByText('Garage Gym')).toBeTruthy();
+  expect(within(screen.getByTestId('group-screen')).getByTestId('group-details-name-input')).toHaveProp('value', 'Garage Gym');
   expect(screen.queryByText(/next launch/i)).toBeNull();
 });
