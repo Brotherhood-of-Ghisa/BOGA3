@@ -100,7 +100,14 @@ Code: `apps/mobile/src/groups/prediction-presentation.ts`.
 
 ### copy.prediction-so-far · presentation · accepted
 
-A figure for a week in play is captioned `so far` (`32 sets so far`, `Best so far 150.0`) and shown only until the week settles.
+A figure for a week in play is captioned `so far` (`32 sets so far`, `Best so far 150.0`) and shown only until the week settles; an e1RM line's caption adds its target (`Best so far 150.0 · Target 168.0`).
 
 Why: a figure in play must not read as the result.
 Code: `apps/mobile/src/groups/prediction-presentation.ts`.
+
+### copy.prediction-blocks · presentation · accepted
+
+A market's money reads under Risks and Wins columns named once in the card header (settled: Risked and Result). A market's bets sit under `Bet` / `Bets` with `12.50 in play`, its open offers under `Offer` / `Offers` with `2.50 open`; an offer shows what is still open and what that would win. The viewer's own AI carries `Own`.
+
+Why: one reading of every bet and offer, with the figures named once, not on each line.
+Code: `apps/mobile/components/groups/prediction-blocks.tsx`.

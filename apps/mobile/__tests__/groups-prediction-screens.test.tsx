@@ -72,11 +72,11 @@ describe('the Predictions page', () => {
     expect(ranking.getByText('+3.00')).toBeTruthy();
     const thisWeek = within(screen.getByTestId('prediction-this-week'));
     expect(thisWeek.getByText('Group sets 3+ records')).toBeTruthy();
-    expect(thisWeek.getByText('Yes 60% Alex · Claude · No 40% Blair · Claude · 6.00 / 4.00')).toBeTruthy();
+    expect(thisWeek.getByText('Yes 60%')).toBeTruthy();
+    expect(thisWeek.getByText('No 40%')).toBeTruthy();
     const nextWeek = within(screen.getByTestId('prediction-next-week'));
     expect(nextWeek.getByText('Alex beats 102.5% of their squat best')).toBeTruthy();
-    expect(nextWeek.getByText('1 offer · 1 bet · Yes 60%')).toBeTruthy();
-    expect(nextWeek.getByText('2 offers · Yes 55% · No 30%')).toBeTruthy();
+    expect(nextWeek.getByText('Offers')).toBeTruthy();
     expect(screen.getByTestId('prediction-next-week-caption')).toHaveTextContent('Closes in 2d 4h');
     expect(screen.getByText('Past weeks')).toBeTruthy();
     expect(screen.queryByTestId('prediction-this-week-empty')).toBeNull();
@@ -110,7 +110,7 @@ describe('the Predictions page', () => {
 
   it('opens the market thread from a bet and from a board market, and past weeks', async () => {
     page();
-    fireEvent.press(await screen.findByTestId('prediction-bet-ma-1'));
+    fireEvent.press(await screen.findByTestId('prediction-market-mk-now'));
     expect(mockRouter.push).toHaveBeenLastCalledWith('/group/g1/predictions/mk-now');
     fireEvent.press(screen.getByTestId('prediction-market-mk-e1rm'));
     expect(mockRouter.push).toHaveBeenLastCalledWith('/group/g1/predictions/mk-e1rm');
@@ -199,6 +199,87 @@ const threadWith = () => threadFixture({
     offerFixture({ offer_id: 'o3', market_id: 'mk-1', bettor: bettorFixture('cleo'), side: 'yes', price: 55, stake: 6, remaining: 0, matched: 0, released: 6, state: 'withdrawn', live: false, note: null, created_at_ms: 3_000, released_at_ms: 4_000 }),
   ],
   matches: [matchFixture({ market_id: 'mk-1', price: 70, via: 'counter', created_at_ms: 2_500, yes_stake: 5, no_stake: 12 })],
+});
+
+describe('the Predictions overview cards', () => {
+  const nextWeekMarket = (id: string, n: number, over: Record<string, unknown> = {}) => ({
+    market: marketFixture({ market_id: id, template: 'sets_line', parameters: { line: 5 * n, member_user_id: 'u-casey' }, member: { user_id: 'u-casey', username: 'Casey' } }),
+    open_offers: 0, best_yes: null, best_no: null, open_stake: 0, matched_bets: 0, last_price: null, offers: [], bets: [], ...over,
+  });
+  const manyOffers = Array.from({ length: 8 }, (_, k) => offerFixture({ offer_id: `of-m${k}`, market_id: 'mk-many', bettor: bettorFixture(k % 2 ? 'blair' : 'cleo', 'Codex'),
+    side: k % 2 ? 'no' : 'yes', price: 40, stake: 2.5, remaining: 2.5, matched: 0, note: null, created_at_ms: 100 + k }));
+
+  it('lists every open offer at its open remainder with no cap, and puts markets with a bet first', async () => {
+    const bet = matchFixture({ match_id: 'ma-late', market_id: 'mk-bet', price: 40, yes_bettor: bettorFixture('blair', 'ChatGPT'), no_bettor: bettorFixture('alex'), yes_stake: 5, no_stake: 7.5 });
+    const board = boardFixture();
+    api.getPredictionBoard.mockResolvedValue({ ...board, next_week: { ...board.next_week!, markets: [
+      nextWeekMarket('mk-many', 9, { open_offers: 8, open_stake: 20, offers: manyOffers }),
+      nextWeekMarket('mk-bet', 8, { open_offers: 1, open_stake: 2.5, matched_bets: 1, last_price: 40, best_no: 40, bets: [bet], offers: [offerFixture({ offer_id: 'of-no', market_id: 'mk-bet', side: 'no', price: 40, stake: 10, remaining: 2.5, matched: 7.5 })] }),
+    ] } });
+    page();
+    await screen.findByTestId('prediction-next-week');
+    const sections = screen.getAllByTestId(/^prediction-market-section-/);
+    expect(sections.map(node => node.props.testID)).toEqual(['prediction-market-section-mk-now', 'prediction-market-section-mk-bet', 'prediction-market-section-mk-many']);
+    const many = within(screen.getByTestId('prediction-offers-mk-many'));
+    expect(screen.getAllByTestId(/^prediction-offer-of-m\d$/)).toHaveLength(8);
+    expect(many.getByText('Offers')).toBeTruthy();
+    expect(many.getByText('20.00 open')).toBeTruthy();
+    const remainder = within(screen.getByTestId('prediction-offer-of-no'));
+    expect(remainder.getByText('No 60%')).toBeTruthy();
+    expect(remainder.getByText('2.50')).toBeTruthy();
+    expect(remainder.getByText('1.66')).toBeTruthy();
+    expect(remainder.getByText('Own')).toBeTruthy();
+    const bets = within(screen.getByTestId('prediction-bets-mk-bet'));
+    expect(bets.getByText('Bet')).toBeTruthy();
+    expect(bets.getByText('12.50 in play')).toBeTruthy();
+    const yes = within(bets.getByTestId('prediction-bet-ma-late-yes'));
+    expect([yes.getByText('Yes 40%'), yes.getByText('Blair · ChatGPT'), yes.getByText('5.00'), yes.getByText('7.50')]).toHaveLength(4);
+    expect(yes.queryByText('Own')).toBeNull();
+    const no = within(bets.getByTestId('prediction-bet-ma-late-no'));
+    expect([no.getByText('No 60%'), no.getByText('7.50'), no.getByText('5.00'), no.getByText('Own')]).toHaveLength(4);
+  });
+
+  it('shows This week markets with their figure so far, target and bets', async () => {
+    const board = boardFixture();
+    api.getPredictionBoard.mockResolvedValue({ ...board, this_week: { ...board.this_week!, markets: [
+      { market: marketFixture({ market_id: 'mk-sets', week_start: '2026-11-23', template: 'sets_line', parameters: { line: 45, member_user_id: 'u-casey' }, member: { user_id: 'u-casey', username: 'Casey' } }),
+        bets: [matchFixture({ match_id: 'ma-s', market_id: 'mk-sets', price: 40, yes_bettor: bettorFixture('blair', 'ChatGPT'), no_bettor: bettorFixture('alex'), yes_stake: 5, no_stake: 7.5 })],
+        figure_so_far: { value: 32, unit: 'sets' } },
+      { market: e1rmMarketFixture({ market_id: 'mk-lift', week_start: '2026-11-23', baseline: { value: 140, unit: 'kg' }, parameters: { group_exercise_id: 'ge1', line: 120, member_user_id: 'u-blair' },
+        member: { user_id: 'u-blair', username: 'Blair' }, exercise_name: 'Deadlift' }),
+        bets: [matchFixture({ match_id: 'ma-l', market_id: 'mk-lift' })], figure_so_far: { value: 150, unit: 'kg' } },
+    ] } });
+    page();
+    const thisWeek = within(await screen.findByTestId('prediction-this-week'));
+    expect(thisWeek.getByText('32 sets so far')).toBeTruthy();
+    expect(thisWeek.getByText('Best so far 150.0 · Target 168.0')).toBeTruthy();
+    expect(thisWeek.getByText('12.50 in play')).toBeTruthy();
+    expect(within(thisWeek.getByTestId('prediction-bet-ma-s-no')).getByText('Own')).toBeTruthy();
+    expect(within(thisWeek.getByTestId('prediction-bet-ma-s-yes')).getByText('7.50')).toBeTruthy();
+    expect(thisWeek.getByText('Casey logs 45+ sets')).toBeTruthy();
+    fireEvent.press(thisWeek.getByTestId('prediction-market-mk-sets'));
+    expect(mockRouter.push).toHaveBeenLastCalledWith('/group/g1/predictions/mk-sets');
+  });
+
+  it('names the figure columns once per card, never decimal odds, `no p%` or a gendered pronoun', async () => {
+    page();
+    await screen.findByTestId('prediction-next-week');
+    for (const id of ['prediction-this-week', 'prediction-next-week']) {
+      const card = within(screen.getByTestId(id));
+      expect(card.getAllByText('Risks')).toHaveLength(1);
+      expect(card.getAllByText('Wins')).toHaveLength(1);
+    }
+    expect(screen.queryAllByText(/\bno \d+%/)).toHaveLength(0);
+    expect(screen.queryAllByText(/\d\.\d+x\b/)).toHaveLength(0);
+    expect(screen.queryAllByText(GENDERED)).toHaveLength(0);
+  });
+
+  it('leaves the columns out of an empty card', async () => {
+    api.getPredictionBoard.mockResolvedValue(boardFixture({ time_zone: null, this_week: null, next_week: null }));
+    page();
+    await screen.findByTestId('prediction-this-week-empty');
+    expect(screen.queryByTestId('prediction-columns')).toBeNull();
+  });
 });
 
 describe('the market thread', () => {
