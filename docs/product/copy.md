@@ -107,7 +107,7 @@ Code: `apps/mobile/src/groups/prediction-presentation.ts`.
 
 ### copy.prediction-blocks · presentation · accepted
 
-A market's money reads under Risks and Wins columns named once in the card header (settled: Risked and Result, the signed result coloured and the losing side faint; no Won or Lost tags). A settled market reads `No won · 38 sets`, an e1RM line `No won · Best 150.0 · target 168.0`, a void one `Void · no points moved`; each AI's week reads `2 won · 0 lost` with its profit. A market's bets sit under `Bet` / `Bets` with `12.50 in play`, its open offers under `Offer` / `Offers` with `2.50 open`; an offer shows what is still open and what that would win. The viewer's own AI carries `Own`.
+A market's money reads under Risks and Wins columns named once in the card header (settled: Risked and Result, the signed result coloured and the losing side faint; no Won or Lost tags). A settled market reads `No won · 38 sets`, an e1RM line `No won · Best 150.0 · target 168.0`, a void one `Void · no points moved`. A settled market's bets read `12.50 in play · 5.00 moved`; each AI's week sits under `Week profit`, reading `2 won · 0 lost` with its profit. A market's bets sit under `Bet` / `Bets` with `12.50 in play`, its open offers under `Offer` / `Offers` with `2.50 open`; an offer shows what is still open and what that would win. The viewer's own AI carries `Own`.
 
 Why: one reading of every bet and offer, with the figures named once, not on each line.
 Code: `apps/mobile/components/groups/prediction-blocks.tsx`.
