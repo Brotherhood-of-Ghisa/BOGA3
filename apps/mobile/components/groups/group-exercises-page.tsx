@@ -192,7 +192,7 @@ function EmptyLibrary({ canManage, hasAny, hiddenArchived }: { canManage: boolea
   }
   return (
     <GroupStateView
-      body={hiddenArchived ? 'Archived exercises are hidden. Show them from the ⋮ menu.' : undefined}
+      body={hiddenArchived ? 'Archived exercises are hidden. Show them from the options menu.' : undefined}
       testID="group-exercises-no-match"
       title="No exercises match"
     />
