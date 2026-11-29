@@ -100,7 +100,7 @@ Code: `apps/mobile/src/groups/prediction-presentation.ts`.
 
 ### copy.prediction-so-far · presentation · accepted
 
-A figure for a week in play is captioned `so far` (`32 sets so far`, `Best so far 150.0`) and shown only until the week settles.
+A figure for a week in play is captioned `so far` (`32 sets so far`, `Best so far 150.0`) and shown only until the week settles; an e1RM line's caption adds its target (`Best so far 150.0 · Target 168.0`).
 
 Why: a figure in play must not read as the result.
 Code: `apps/mobile/src/groups/prediction-presentation.ts`.

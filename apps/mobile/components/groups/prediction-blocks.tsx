@@ -1,6 +1,6 @@
 import { Text, View } from 'react-native';
 import { statsTableColumnWidth } from '@/components/stats/stats-table';
-import { ListCardHeader, Tag, makeStyles, uiSpace, useUiText, useUiTextTone } from '@/components/ui';
+import { ListCardHeader, Tag, makeStyles, uiGeometry, uiSpace, useUiText, useUiTextTone } from '@/components/ui';
 import { predictionSideText } from '@/src/groups/prediction-presentation';
 import {
   formatPredictionProfit, predictionProfitTone, type PredictionBetRow, type PredictionOfferRow, type PredictionSide, type PredictionTone,
@@ -19,7 +19,7 @@ const CHANCE_WIDTH = statsTableColumnWidth('', ['Yes 99%']);
 export type PredictionColumnWidths = { risk: number; win: number };
 
 /** The two figure columns' widths: each holds its widest figure and never less than its header word. */
-export const predictionColumnWidths = (mode: PredictionFigureMode, risks: string[], wins: string[]): PredictionColumnWidths => ({
+const columnWidths = (mode: PredictionFigureMode, risks: string[], wins: string[]): PredictionColumnWidths => ({
   risk: statsTableColumnWidth(COLUMN_LABELS[mode][0], risks),
   win: statsTableColumnWidth(COLUMN_LABELS[mode][1], wins),
 });
@@ -67,11 +67,11 @@ export function PredictionSideLine({ side, price, name, own, risk, win, widths, 
 }
 
 /** A block's heading: its tag (`Bet`, `Offers`) and the figure that sums it (`12.50 in play`, `2.50 open`). */
-function BlockHeading({ tag, caption, testID }: { tag: string; caption: string; testID?: string }) {
+function BlockHeading({ tag, caption }: { tag: string; caption: string }) {
   const styles = useStyles();
   const text = useUiText();
   const tone = useUiTextTone();
-  return <View style={styles.heading} testID={testID}>
+  return <View style={styles.heading}>
     <Tag label={tag} />
     <Text allowFontScaling={false} style={[text.body, tone.muted]}>{caption}</Text>
   </View>;
@@ -84,6 +84,17 @@ const settledFigures = (bet: PredictionBetRow, index: 0 | 1): { win: string; ton
   const lost = bet.winner !== null && bet.winner !== side.side;
   const result = bet.winner === null ? 0 : lost ? -side.risk : bet.moved;
   return { win: formatPredictionProfit(result), tone: predictionProfitTone(result), faint: lost };
+};
+
+/**
+ * The two figure columns' widths for a card drawing these bets and offers in `mode`: each holds its widest figure
+ * (a settled result is the signed label the block draws) and never less than its header word.
+ */
+export const predictionBlockWidths = (mode: PredictionFigureMode, bets: PredictionBetRow[], offers: PredictionOfferRow[] = []): PredictionColumnWidths => {
+  const sides = bets.flatMap(bet => bet.sides);
+  const wins = mode === 'settled' ? bets.flatMap(bet => ([0, 1] as const).map(index => settledFigures(bet, index).win))
+    : [...sides.map(side => side.winLabel), ...offers.map(offer => offer.winLabel)];
+  return columnWidths(mode, [...sides.map(side => side.riskLabel), ...offers.map(offer => offer.riskLabel)], wins);
 };
 
 function BetSides({ bet, mode, widths }: { bet: PredictionBetRow; mode: PredictionFigureMode; widths: PredictionColumnWidths }) {
@@ -107,7 +118,7 @@ export function PredictionBetBlock({ bets, caption, mode = 'open', widths, testI
   if (bets.length === 0) return null;
   return <View style={styles.block} testID={testID}>
     {caption ? <BlockHeading tag={plural(bets.length, 'Bet', 'Bets')} caption={caption} /> : null}
-    {bets.map(bet => <View key={bet.matchId} style={styles.bet}><BetSides bet={bet} mode={mode} widths={widths} /></View>)}
+    {bets.map(bet => <View key={bet.matchId}><BetSides bet={bet} mode={mode} widths={widths} /></View>)}
   </View>;
 }
 
@@ -126,10 +137,9 @@ export function PredictionOfferBlock({ offers, caption, widths, testID }: {
 
 const useStyles = makeStyles(() => ({
   columns: { flexDirection: 'row', alignItems: 'baseline', gap: uiSpace.sm },
-  line: { flexDirection: 'row', alignItems: 'center', gap: uiSpace.sm, minHeight: 28 },
+  line: { flexDirection: 'row', alignItems: 'center', gap: uiSpace.sm, minHeight: uiGeometry.compactControlHeight },
   who: { flex: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: uiSpace.sm },
   name: { flexShrink: 1 },
   heading: { flexDirection: 'row', alignItems: 'center', gap: uiSpace.sm },
   block: { gap: uiSpace.xs },
-  bet: { gap: 0 },
 }));

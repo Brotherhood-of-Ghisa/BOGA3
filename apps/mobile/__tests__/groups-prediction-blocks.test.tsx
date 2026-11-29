@@ -7,13 +7,13 @@ import { StyleSheet } from 'react-native';
 
 import { ListCard } from '@/components/ui';
 import {
-  PredictionBetBlock, PredictionCardHeader, PredictionOfferBlock, PredictionSideLine, predictionColumnWidths,
+  PredictionBetBlock, PredictionCardHeader, PredictionOfferBlock, PredictionSideLine, predictionBlockWidths,
 } from '@/components/groups/prediction-blocks';
 import { buildPredictionBoard, buildPredictionHistoryWeek } from '@/src/groups/prediction-view-model';
 import { renderWithTheme } from './helpers/theme';
 import { bettorFixture, boardFixture, historyFixture, matchFixture } from './helpers/prediction-fixtures';
 
-const widths = predictionColumnWidths('open', ['5.00', '12.50'], ['7.50', '100.00']);
+const widths = { risk: 48, win: 56 };
 const colour = (node: { props: { style?: unknown } }) => StyleSheet.flatten(node.props.style as never)?.color;
 
 describe('PredictionSideLine', () => {
@@ -45,7 +45,7 @@ describe('the bet and offer blocks', () => {
 
   it('settled mode names Risked and Result once, signs the result and draws the losing line faint', () => {
     const bets = settledBet('no');
-    const settledWidths = predictionColumnWidths('settled', ['4.00', '6.00'], ['+4.00', '−4.00']);
+    const settledWidths = predictionBlockWidths('settled', bets);
     renderWithTheme(<ListCard testID="card" header={<PredictionCardHeader label="Past" mode="settled" widths={settledWidths} />}>
       <PredictionBetBlock bets={bets} mode="settled" widths={settledWidths} />
     </ListCard>);
