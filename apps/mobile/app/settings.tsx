@@ -24,7 +24,7 @@ export default function SettingsRoute() {
 }
 
 // One grouped list: Account, Training, App, About. Every row but About's names
-// a destination — an icon, a label, what is set now and a chevron — and every
+// a destination with an icon, a label, an optional status and a chevron — and every
 // setting lives on its page.
 function SettingsScreen() {
   const { user } = useAuth();
@@ -74,6 +74,7 @@ function SettingsScreen() {
           divider icon="refresh" label="Data & sync" route={SETTINGS_SUB_PAGES.dataSync} testID="settings-data-sync-row"
           value={syncStatus(syncSnapshot, { isSignedIn: Boolean(user), preferenceError: preferences.error })}
         />
+        <DestinationRow divider icon="drill" label="Tools" route="/tools" testID="settings-tools-row" />
         <DestinationRow
           divider icon="settings" label="Everything else" route={SETTINGS_SUB_PAGES.everythingElse}
           testID="settings-everything-else-row" value={values.dateFormat}
@@ -84,14 +85,14 @@ function SettingsScreen() {
   );
 }
 
-// One destination: an icon, a label, what is set now and a chevron.
+// The status accompanies settings whose current value is useful here.
 function DestinationRow({ divider = false, icon, label, route, testID, value }: {
   divider?: boolean;
   icon: IconName;
   label: string;
   route: Href;
   testID: string;
-  value: string | undefined;
+  value?: string;
 }) {
   const router = useRouter();
   return (

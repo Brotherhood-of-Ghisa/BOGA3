@@ -3,6 +3,8 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 
 const KEEP_AWAKE_TAG = 'boga-repeating-timer';
 let players: { short: AudioPlayer; long: AudioPlayer } | null = null;
+const WORKOUT_CUE_OWNER = Symbol('workout timer');
+let cueOwner: symbol | undefined;
 let generation = 0;
 let releaseTimeout: ReturnType<typeof setTimeout> | null = null;
 let audioOperations = Promise.resolve();
@@ -24,7 +26,9 @@ export function prepareRepeatingTimerAudio(): void {
   }
 }
 
-export function stopRepeatingTimerAudio(): void {
+export function stopRepeatingTimerAudio(owner = WORKOUT_CUE_OWNER): void {
+  if (cueOwner !== owner) return;
+  cueOwner = undefined;
   generation += 1;
   if (releaseTimeout !== null) clearTimeout(releaseTimeout);
   releaseTimeout = null;
@@ -35,10 +39,11 @@ export function stopRepeatingTimerAudio(): void {
   audioOperations = audioOperations.then(() => setIsAudioActiveAsync(false)).catch(() => {});
 }
 
-export function playRepeatingTimerCue(kind: 'short' | 'long', targetMs: number): void {
+export function playRepeatingTimerCue(kind: 'short' | 'long', targetMs: number, owner = WORKOUT_CUE_OWNER): void {
   prepareRepeatingTimerAudio();
   const player = players?.[kind];
   if (!player) return;
+  cueOwner = owner;
   const token = ++generation;
   if (releaseTimeout !== null) clearTimeout(releaseTimeout);
   audioOperations = audioOperations.then(async () => {
@@ -52,13 +57,13 @@ export function playRepeatingTimerCue(kind: 'short' | 'long', targetMs: number):
       if (token !== generation) return;
       // A stalled native call must not play an obsolete warning or round-start sound.
       if (Date.now() - targetMs > 250) {
-        stopRepeatingTimerAudio();
+        stopRepeatingTimerAudio(owner);
         return;
       }
       player.play();
-      releaseTimeout = setTimeout(stopRepeatingTimerAudio, kind === 'long' ? 650 : 1_250);
+      releaseTimeout = setTimeout(() => stopRepeatingTimerAudio(owner), kind === 'long' ? 650 : 1_250);
     } catch {
-      if (token === generation) stopRepeatingTimerAudio();
+      if (token === generation) stopRepeatingTimerAudio(owner);
     }
   });
 }

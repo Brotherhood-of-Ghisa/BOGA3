@@ -38,8 +38,8 @@ the tab bar (`TabOwnedPage`), owned by More.
 | `/stats-history` | Compatibility path for `/progress` — a re-export, not a second implementation. `period=7`, `breakdown=exercise` | `(tabs)/stats-history.tsx` |
 | `/exercise-catalog` | Catalogue create/edit/delete/restore; ⋮ `Merge into…` above Delete: picker → native confirmation → refreshed catalogue; failures retain Retry. Gym-scoped stats; linked rows marked; shared browser ([[muscle.no-breakdown]]) | `exercise-catalog.tsx` |
 | `/notes` | Training notes ([[notes.definition]]): add form over the list; Remove confirms. `?exerciseId=`: one exercise's, no tab bar | `notes.tsx` |
-| `/settings` | One grouped list: Account; Training (Rest timer, Bodyweight, Muscles, Effort, Progress, Recovery); App (Appearance, Notifications, Data & sync, Everything else); About, last, read-only. Each row shows its current setting and opens a page | `settings.tsx`, `components/settings/` |
-| `/tools` | More’s iOS tools list | `tools.tsx` |
+| `/settings` | One grouped list: Account; Training (Rest timer, Bodyweight, Muscles, Effort, Progress, Recovery); App (Appearance, Notifications, Data & sync, Tools, Everything else); About, last, read-only. Destination rows show relevant status | `settings.tsx`, `components/settings/` |
+| `/tools` | Tools from Settings or the iOS More shortcut. Repeat timer and Countdown timer open fullscreen ([[timer.standalone]]). Bench angle is iOS-only | `tools.tsx` |
 | `/bench-angle` | Offline back-pad angle with an automatic hold and optional seat-pad reference. Back returns to Tools | `bench-angle.tsx`, `components/bench-angle/` |
 
 ## Sessions
@@ -158,3 +158,6 @@ accessibility escape return to the strip with the current timer. The same
 countdown ring and adjustment row serve both modes. Rest offers Restart and
 ends at `0:00`. Repeating shows phase, interval, Pause/Resume and
 Reset. Both presentations share the timer store and cues.
+
+Tools reuses the same modal presentation. Close, system Back and accessibility
+escape return to Tools and stop its timer ([[timer.standalone]]).
