@@ -1,14 +1,8 @@
 import { Text } from 'react-native';
 import { ListCard, makeStyles, uiSpace, useUiText, useUiTextTone } from '@/components/ui';
-import { predictionClosesIn, predictionFigure, predictionFigureSoFar } from '@/src/groups/prediction-presentation';
+import { predictionClosesIn, predictionInPlayCaption } from '@/src/groups/prediction-presentation';
 import type { PredictionBoardMarketRow, PredictionMarketFacts, PredictionThisWeekMarketRow } from '@/src/groups/prediction-view-model';
 import { PredictionBetBlock, PredictionCardHeader, PredictionMarketSection, PredictionOfferBlock, predictionBlockWidths } from './prediction-blocks';
-
-/** The figure so far (`32 sets so far`), with an e1RM line's target (`Best so far 150.0 · Target 168.0`). */
-const inPlayCaption = (facts: PredictionMarketFacts): string | null => {
-  const soFar = predictionFigureSoFar(facts);
-  return soFar === null ? null : [soFar, predictionFigure(facts)].filter(Boolean).join(' · ');
-};
 
 /** `This week`: each in-play market's statement, its figure so far and its bets, each opening its market's thread. */
 export function PredictionThisWeekCard({ groupId, markets }: { groupId: string; markets: PredictionThisWeekMarketRow[] }) {
@@ -17,7 +11,7 @@ export function PredictionThisWeekCard({ groupId, markets }: { groupId: string; 
   const tone = useUiTextTone();
   const widths = predictionBlockWidths('open', markets.flatMap(market => market.bets));
   return <ListCard testID="prediction-this-week" header={<PredictionCardHeader label="This week" mode="open" widths={widths} columns={markets.length > 0} />}>
-    {markets.map(market => <PredictionMarketSection key={market.facts.marketId} groupId={groupId} facts={market.facts} caption={inPlayCaption(market.facts)}>
+    {markets.map(market => <PredictionMarketSection key={market.facts.marketId} groupId={groupId} facts={market.facts} caption={predictionInPlayCaption(market.facts)}>
       <PredictionBetBlock bets={market.bets} caption={`${market.inPlayLabel} in play`} widths={widths} testID={`prediction-bets-${market.facts.marketId}`} />
     </PredictionMarketSection>)}
     {markets.length === 0 ? <Text allowFontScaling={false} style={[text.body, tone.muted, styles.empty]} testID="prediction-this-week-empty">No matched bets</Text> : null}

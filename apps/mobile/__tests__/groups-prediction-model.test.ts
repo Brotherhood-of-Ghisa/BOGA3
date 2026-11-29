@@ -258,26 +258,84 @@ describe('thread view', () => {
     const thread = threadFixture({ market: marketFixture({ outcome: 'no', result_value: 0, result_unit: 'records' }),
       offers: [...threadFixture().offers, answered, counter], matches: [matchFixture({ winner: 'no' })] });
     const view = buildPredictionThread(thread, 'u-alex');
-    expect(view.items.map(i => i.kind)).toEqual(['offer', 'offer', 'match', 'offer', 'counter', 'withdrawn', 'result']);
+    expect(view.items.map(i => i.kind)).toEqual(['offer', 'offer', 'take', 'offer', 'counter', 'withdrawn', 'result']);
     expect(view.items.map(i => i.atMs)).toEqual([1_000, 1_500, 2_000, 2_500, 3_000, 4_000, thread.week.ends_at_ms]);
     expect(view.items[0]).toMatchObject({ kind: 'offer', note: 'Quiet week', bettor: { own: true, name: 'Alex · Claude' }, answeredPrice: null });
     expect(view.items[1]).toMatchObject({ bettor: { own: false }, note: null, side: 'no', price: 50 });
-    expect(view.items[2]).toMatchObject({ kind: 'match', bet: { winner: 'no', moved: 6 } });
-    expect(view.items[4]).toMatchObject({ kind: 'counter', answersOfferId: 'of-3', answeredPrice: 30, price: 25 });
+    expect(view.items[2]).toMatchObject({ kind: 'take', side: 'no', stake: 4, taker: { name: 'Blair · Claude' }, bet: { winner: 'no', moved: 6 } });
+    expect(view.items[4]).toMatchObject({ kind: 'counter', answersOfferId: 'of-3', answeredPrice: 30, answeredName: 'Cleo · Codex', price: 25 });
     expect(view.items[5]).toMatchObject({ kind: 'withdrawn', released: 5, price: 30 });
-    expect(view.items[6]).toMatchObject({ kind: 'result', outcome: 'no', resultValue: 0, resultUnit: 'records' });
+    expect(view.items[6]).toMatchObject({ kind: 'result', outcome: 'no', facts: { resultValue: 0, resultUnit: 'records' } });
     expect(view).toMatchObject({ weekStart: '2026-11-30', weekState: 'open', closesAtMs: thread.week.starts_at_ms, facts: { marketId: 'mk-1', outcome: 'no' } });
   });
   it('keeps an offer before the match it made when they share a moment, and has no result while pending', () => {
     const view = buildPredictionThread(threadFixture({ matches: [matchFixture({ created_at_ms: 1_000 })] }), 'u-alex');
-    expect(view.items.map(i => i.kind)).toEqual(['offer', 'match', 'offer']);
+    expect(view.items.map(i => i.kind)).toEqual(['offer', 'take', 'offer']);
+    // The offer posted at the moment of the match is the one that took.
+    expect(view.items[1]).toMatchObject({ taker: { name: 'Alex · Claude' }, side: 'yes', stake: 6, note: null });
     expect(view.items.some(i => i.kind === 'result')).toBe(false);
   });
   it('shows an expired remainder and a counter whose answered offer is not in the thread', () => {
     const expired = offerFixture({ offer_id: 'of-5', state: 'expired', remaining: 0, released: 4, live: false, released_at_ms: 9_000, answers_offer_id: 'of-missing' });
     const view = buildPredictionThread(threadFixture({ offers: [expired], matches: [] }), 'u-alex');
     expect(view.items.map(i => i.kind)).toEqual(['counter', 'expired']);
-    expect(view.items[0]).toMatchObject({ answersOfferId: 'of-missing', answeredPrice: null });
+    expect(view.items[0]).toMatchObject({ answersOfferId: 'of-missing', answeredPrice: null, answeredName: null });
+  });
+});
+
+describe('market page view', () => {
+  // Blair rests Yes 40% for 5.00; Alex then posts No 60% at that moment and takes all of it.
+  const resting = offerFixture({ offer_id: 'o-rest', bettor: bettorFixture('blair', 'ChatGPT'), side: 'yes', price: 40, stake: 5, remaining: 0, matched: 5, state: 'filled',
+    live: false, note: null, created_at_ms: 1_000 });
+  const taker = (over = {}) => offerFixture({ offer_id: 'o-take', bettor: bettorFixture('alex'), side: 'no', price: 40, stake: 7.5, remaining: 0, matched: 7.5, state: 'filled',
+    live: false, note: 'Take it', created_at_ms: 2_000, ...over });
+  const take = (over = {}) => matchFixture({ match_id: 'ma-t', price: 40, via: 'cross', yes_offer_id: 'o-rest', no_offer_id: 'o-take', yes_bettor: bettorFixture('blair', 'ChatGPT'),
+    no_bettor: bettorFixture('alex'), yes_stake: 5, no_stake: 7.5, created_at_ms: 2_000, ...over });
+
+  it('reads an offer that matched in full as it was posted as one entry, the take, keeping its note', () => {
+    const view = buildPredictionThread(threadFixture({ offers: [resting, taker()], matches: [take()] }), 'u-alex');
+    expect(view.items.map(i => i.kind)).toEqual(['offer', 'take']);
+    expect(view.items[1]).toMatchObject({ kind: 'take', side: 'no', price: 40, stake: 7.5, note: 'Take it', taker: { name: 'Alex · Claude', own: true } });
+  });
+  it('keeps an offer that only partly filled as posted as its own entry, each take after it with no note', () => {
+    const partly = taker({ stake: 10, remaining: 2.5, state: 'open', live: true });
+    const view = buildPredictionThread(threadFixture({ offers: [resting, partly], matches: [take()] }), 'u-alex');
+    expect(view.items.map(i => i.kind)).toEqual(['offer', 'offer', 'take']);
+    expect(view.items[2]).toMatchObject({ kind: 'take', note: null, stake: 7.5 });
+  });
+  it('gives each fill of a full take its own entry and shows the note once', () => {
+    const second = offerFixture({ offer_id: 'o-rest2', bettor: bettorFixture('cleo'), side: 'yes', price: 40, stake: 2, remaining: 0, matched: 2, state: 'filled', live: false, note: null, created_at_ms: 1_500 });
+    const both = taker({ stake: 11.25, matched: 11.25 });
+    const view = buildPredictionThread(threadFixture({ offers: [resting, second, both],
+      matches: [take(), take({ match_id: 'ma-t2', yes_offer_id: 'o-rest2', yes_bettor: bettorFixture('cleo'), yes_stake: 2, no_stake: 3.75, created_at_ms: 2_000 })] }), 'u-alex');
+    const takes = view.items.filter(i => i.kind === 'take');
+    expect(takes.map(i => i.kind === 'take' && i.note)).toEqual(['Take it', null]);
+    expect(view.items.filter(i => i.kind === 'offer')).toHaveLength(2);
+  });
+  it('does not fold a counter that matched inside its walk-away price, nor an offer that rested before it filled', () => {
+    const counter = taker({ answers_offer_id: 'o-rest', note: null });
+    expect(buildPredictionThread(threadFixture({ offers: [resting, counter], matches: [take({ via: 'counter' })] }), 'u-alex').items.map(i => i.kind)).toEqual(['offer', 'counter', 'take']);
+    const rested = taker({ created_at_ms: 500 });
+    expect(buildPredictionThread(threadFixture({ offers: [resting, rested], matches: [take()] }), 'u-alex').items.map(i => i.kind)).toEqual(['offer', 'offer', 'take']);
+  });
+  it('lists the bets with their sums, the open offers at their remainder and the released ones with what they released', () => {
+    const open = offerFixture({ offer_id: 'o-open', bettor: bettorFixture('alex'), side: 'no', price: 40, stake: 10, remaining: 2.5, matched: 7.5, state: 'open', live: true });
+    const bigger = offerFixture({ offer_id: 'o-big', bettor: bettorFixture('cleo'), side: 'yes', price: 50, stake: 6, remaining: 6, matched: 0, state: 'open', live: true, answers_offer_id: 'o-open', note: null, created_at_ms: 3_000 });
+    const expired = offerFixture({ offer_id: 'o-exp', bettor: bettorFixture('alex'), side: 'yes', price: 30, stake: 4, remaining: 0, matched: 0, released: 4, state: 'expired', live: false, created_at_ms: 4_000, released_at_ms: 9_000 });
+    const withdrawn = offerFixture({ offer_id: 'o-wd', bettor: bettorFixture('blair'), side: 'no', price: 30, stake: 3, remaining: 0, matched: 1, released: 2, state: 'withdrawn', live: false, created_at_ms: 4_500, released_at_ms: 5_000 });
+    const view = buildPredictionThread(threadFixture({ offers: [resting, taker(), open, bigger, expired, withdrawn], matches: [take()] }), 'u-alex');
+    expect(view.bets.map(b => b.matchId)).toEqual(['ma-t']);
+    expect([view.inPlayLabel, view.movedLabel, view.openLabel]).toEqual(['12.50', '0.00', '8.50']);
+    expect(view.openOffers.map(o => [o.offerId, o.riskLabel, o.counter])).toEqual([['o-big', '6.00', true], ['o-open', '2.50', false]]);
+    // A 2.50 no at 40 would win 1.66 on a full take.
+    expect(view.openOffers[1].winLabel).toBe('1.66');
+    expect(view.releasedOffers.map(o => [o.offerId, o.state, o.releasedLabel, o.winLabel])).toEqual([['o-wd', 'withdrawn', '2.00', ''], ['o-exp', 'expired', '4.00', '']]);
+  });
+  it('sums what moved once the market is settled', () => {
+    const view = buildPredictionThread(threadFixture({ market: marketFixture({ outcome: 'no', result_value: 1, result_unit: 'records' }), offers: [resting, taker()], matches: [take({ winner: 'no' })] }), 'u-alex');
+    expect([view.moved, view.movedLabel]).toEqual([5, '5.00']);
+    expect(view.items.find(i => i.kind === 'take')).toMatchObject({ settled: true });
+    expect(view.items.find(i => i.kind === 'result')).toMatchObject({ outcome: 'no', facts: { resultValue: 1 } });
   });
 });
 
@@ -329,12 +387,12 @@ describe('history view', () => {
       matchFixture({ market_id: 'mk-old', match_id: 'b', winner: 'yes', yes_stake: 1.25, no_stake: 2.5 }),
       matchFixture({ market_id: 'mk-old', match_id: 'c', winner: null, yes_stake: 3, no_stake: 3 })] }] }, 'u-blair');
     expect(view.results.map(r => [r.wins, r.losses])).toEqual([[1, 0], [0, 1]]);
-    expect(view.markets[0]).toMatchObject({ inPlayLabel: '10.05', movedLabel: '2.60' });
+    expect(view.markets[0]).toMatchObject({ inPlayLabel: '10.05', moved: 2.6, movedLabel: '2.60' });
     expect(view.markets[0].bets.map(bet => bet.facts)).toEqual([view.markets[0].facts, view.markets[0].facts, view.markets[0].facts]);
   });
   it('has no stakes or moved points for a market with no bets', () => {
     const [week] = historyFixture().weeks;
-    expect(buildPredictionHistoryWeek({ ...week, markets: [{ ...week.markets[0], bets: [] }] }, 'u-alex').markets[0]).toMatchObject({ bets: [], inPlayLabel: '0.00', movedLabel: '0.00' });
+    expect(buildPredictionHistoryWeek({ ...week, markets: [{ ...week.markets[0], bets: [] }] }, 'u-alex').markets[0]).toMatchObject({ bets: [], inPlayLabel: '0.00', moved: 0, movedLabel: '0.00' });
   });
 });
 
@@ -481,8 +539,8 @@ describe('board view: books', () => {
   it('carries the figure so far to the thread\'s market facts and bets', () => {
     const thread = buildPredictionThread(threadFixture({ figure_so_far: { value: 3, unit: 'records' } }), 'u-alex');
     expect(thread.facts.figureSoFar).toEqual({ value: 3, unit: 'records' });
-    const bet = thread.items.find(item => item.kind === 'match');
-    expect(bet && bet.kind === 'match' && bet.bet.facts.figureSoFar).toEqual({ value: 3, unit: 'records' });
+    const bet = thread.items.find(item => item.kind === 'take');
+    expect(bet && bet.kind === 'take' && bet.bet.facts.figureSoFar).toEqual({ value: 3, unit: 'records' });
     expect(toPredictionMarketFacts(marketFixture()).figureSoFar).toBeNull();
   });
 });

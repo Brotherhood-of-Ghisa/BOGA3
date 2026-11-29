@@ -5,7 +5,7 @@ import { statsTableColumnWidth } from '@/components/stats/stats-table';
 import { Icon, ListCardHeader, ListRow, Tag, makeStyles, uiGeometry, uiSpace, useUiText, useUiTextTone } from '@/components/ui';
 import { predictionMarketHref, predictionSideText, predictionStatement } from '@/src/groups/prediction-presentation';
 import {
-  formatPredictionProfit, predictionProfitTone, type PredictionBetRow, type PredictionMarketFacts, type PredictionOfferRow, type PredictionSide, type PredictionTone,
+  formatPredictionProfit, predictionProfitTone, type PredictionBetRow, type PredictionMarketFacts, type PredictionOfferRow, type PredictionReleasedOfferRow, type PredictionSide, type PredictionTone,
 } from '@/src/groups/prediction-view-model';
 import { ProfitFigure } from './prediction-profit';
 import { PredictionRowText } from './prediction-row-text';
@@ -42,7 +42,8 @@ export function PredictionCardHeader({ label, caption, captionTestID, captionAcc
 }
 
 type SideLineProps = {
-  side: PredictionSide; price: number; name: string; own: boolean; risk: string; win: string; widths: PredictionColumnWidths;
+  side: PredictionSide; price: number; name: string; own: boolean; risk: string;
+  /** What it wins; null for a released offer, which has nothing open to win. */ win: string | null; widths: PredictionColumnWidths;
   /** A settled bet's signed result: its tone colours the figure. Absent while the figure is a plain win. */
   resultTone?: PredictionTone;
   /** The losing side of a settled bet. */
@@ -57,14 +58,15 @@ export function PredictionSideLine({ side, price, name, own, risk, win, widths, 
   const chance = predictionSideText(side, price);
   const ink = faint ? tone.faint : tone.ink;
   return <View style={styles.line} testID={testID} accessible
-    accessibilityLabel={[chance, name, own ? 'Own' : null, `${resultTone ? 'risked' : 'risks'} ${risk}`, `${resultTone ? 'result' : 'wins'} ${win}`].filter(Boolean).join(', ')}>
+    accessibilityLabel={[chance, name, own ? 'Own' : null, win === null ? `released ${risk}` : `${resultTone ? 'risked' : 'risks'} ${risk}`,
+      win === null ? null : `${resultTone ? 'result' : 'wins'} ${win}`].filter(Boolean).join(', ')}>
     <Text allowFontScaling={false} style={[text.bodyStrong, ink, { width: CHANCE_WIDTH }]}>{chance}</Text>
     <View style={styles.who}>
       <Text allowFontScaling={false} style={[text.body, faint ? tone.faint : tone.muted, styles.name]}>{name}</Text>
       {own ? <Tag label="Own" tone={faint ? 'faint' : 'neutral'} testID={testID ? `${testID}-own` : undefined} /> : null}
     </View>
     <Text allowFontScaling={false} style={[text.figure, tone.muted, { width: widths.risk, textAlign: 'right' }]}>{risk}</Text>
-    {resultTone ? <ProfitFigure label={win} tone={resultTone} width={widths.win} />
+    {win === null ? <View style={{ width: widths.win }} /> : resultTone ? <ProfitFigure label={win} tone={resultTone} width={widths.win} />
       : <Text allowFontScaling={false} style={[text.figure, ink, { width: widths.win, textAlign: 'right' }]}>{win}</Text>}
   </View>;
 }
@@ -94,7 +96,7 @@ const settledFigures = (bet: PredictionBetRow, index: 0 | 1): { win: string; ton
  * (a settled result is the signed label the block draws; `extraWins` are other figures sharing the column, such as a
  * week's profit) and never less than its header word.
  */
-export const predictionBlockWidths = (mode: PredictionFigureMode, bets: PredictionBetRow[], offers: PredictionOfferRow[] = [], extraWins: string[] = []): PredictionColumnWidths => {
+export const predictionBlockWidths = (mode: PredictionFigureMode, bets: PredictionBetRow[], offers: Pick<PredictionOfferRow, 'riskLabel' | 'winLabel'>[] = [], extraWins: string[] = []): PredictionColumnWidths => {
   const sides = bets.flatMap(bet => bet.sides);
   const wins = [...(mode === 'settled' ? bets.flatMap(bet => ([0, 1] as const).map(index => settledFigures(bet, index).win))
     : [...sides.map(side => side.winLabel), ...offers.map(offer => offer.winLabel)]), ...extraWins];
@@ -126,14 +128,17 @@ export function PredictionBetBlock({ bets, caption, mode = 'open', widths, testI
   </View>;
 }
 
-/** A market's open offers under one `Offer` / `Offers` heading with `caption` (what is still open): one line each, at its open remainder. */
-export function PredictionOfferBlock({ offers, caption, widths, testID }: {
-  offers: PredictionOfferRow[]; caption: string; widths: PredictionColumnWidths; testID?: string;
+/**
+ * A market's open offers under one `Offer` / `Offers` heading (`tag` names them otherwise, as a `Counter`) with `caption`
+ * (what is still open): one line each, at its open remainder.
+ */
+export function PredictionOfferBlock({ offers, caption, tag, widths, testID }: {
+  offers: PredictionOfferRow[]; caption: string; tag?: string; widths: PredictionColumnWidths; testID?: string;
 }) {
   const styles = useStyles();
   if (offers.length === 0) return null;
   return <View style={styles.block} testID={testID}>
-    <BlockHeading tag={plural(offers.length, 'Offer', 'Offers')} caption={caption} />
+    <BlockHeading tag={tag ?? plural(offers.length, 'Offer', 'Offers')} caption={caption} />
     {offers.map(offer => <PredictionSideLine key={offer.offerId} side={offer.side} price={offer.price} name={offer.bettor.name} own={offer.bettor.own}
       risk={offer.riskLabel} win={offer.winLabel} widths={widths} testID={`prediction-offer-${offer.offerId}`} />)}
   </View>;
@@ -151,6 +156,16 @@ export function PredictionMarketSection({ groupId, facts, caption, children }: {
       accessibilityLabel={caption ? `${statement}, ${caption}` : statement} accessibilityHint="Opens the market thread"
       onPress={() => router.push(predictionMarketHref(groupId, facts.marketId))}><PredictionRowText title={statement} detail={caption} /></ListRow>
     <View style={styles.blocks}>{children}</View>
+  </View>;
+}
+
+/** A withdrawn or expired offer: its `Withdrawn` / `Expired` tag with what it released, its line drawn faint with no win. */
+export function PredictionReleasedOfferBlock({ offer, widths, testID }: { offer: PredictionReleasedOfferRow; widths: PredictionColumnWidths; testID?: string }) {
+  const styles = useStyles();
+  return <View style={styles.block} testID={testID}>
+    <BlockHeading tag={offer.state === 'withdrawn' ? 'Withdrawn' : 'Expired'} caption={`${offer.releasedLabel} released`} />
+    <PredictionSideLine side={offer.side} price={offer.price} name={offer.bettor.name} own={offer.bettor.own} risk={offer.riskLabel} win={null}
+      widths={widths} faint testID={`prediction-offer-${offer.offerId}`} />
   </View>;
 }
 

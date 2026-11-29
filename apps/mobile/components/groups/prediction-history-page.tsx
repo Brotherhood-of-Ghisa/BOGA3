@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { Text, View } from 'react-native';
 import { ActionButton, ListCard, ListRow, ScreenScroll, makeStyles, uiSpace, useUiText, useUiTextTone } from '@/components/ui';
 import { PageRefreshControl } from '@/components/ui/page-refresh-control';
-import { predictionSettledCaption, predictionWeekLabel, predictionWeekSpoken } from '@/src/groups/prediction-presentation';
+import { predictionBetsCaption, predictionSettledText, predictionWeekLabel, predictionWeekSpoken } from '@/src/groups/prediction-presentation';
 import { buildPredictionHistoryWeek, type PredictionHistoryWeekRow } from '@/src/groups/prediction-view-model';
 import { usePredictionHistory } from '@/src/groups/use-predictions';
 import { useDateFormat } from '@/src/preferences/hooks';
@@ -45,9 +45,8 @@ function HistoryWeek({ groupId, week }: { groupId: string; week: PredictionHisto
   return <ListCard testID={`prediction-week-${week.weekStart}`}
     header={<PredictionCardHeader label="Week" caption={predictionWeekLabel(week.weekStart, format)} captionTestID={`prediction-week-${week.weekStart}-heading`}
       captionAccessibilityLabel={predictionWeekSpoken(week.weekStart, format)} mode="settled" widths={widths} columns={week.markets.some(market => market.bets.length > 0)} />}>
-    {week.markets.map(({ facts, bets, inPlayLabel, movedLabel }) => <PredictionMarketSection key={facts.marketId} groupId={groupId} facts={facts}
-      caption={predictionSettledCaption(facts)}>
-      <PredictionBetBlock bets={bets} mode="settled" caption={`${inPlayLabel} in play · ${movedLabel} moved`} widths={widths} testID={`prediction-history-bets-${facts.marketId}`} />
+    {week.markets.map(market => <PredictionMarketSection key={market.facts.marketId} groupId={groupId} facts={market.facts} caption={predictionSettledText(market.facts)}>
+      <PredictionBetBlock bets={market.bets} mode="settled" caption={predictionBetsCaption(market, true)} widths={widths} testID={`prediction-history-bets-${market.facts.marketId}`} />
     </PredictionMarketSection>)}
     {week.results.length > 0 ? <Text allowFontScaling={false} style={[text.label, tone.muted, styles.profitHeading]}>Week profit</Text> : null}
     {week.results.map(result => <ListRow key={result.bettor.bettorId} density="compact" own={result.bettor.own} label={result.bettor.name}
