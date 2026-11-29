@@ -1,5 +1,5 @@
 import {
-  PREDICTION_OUTCOME_LABELS, predictionBetDetail, predictionBetResult, predictionBoardDetail, predictionClosesIn, predictionFigure,
+  PREDICTION_OUTCOME_LABELS, predictionBetDetail, predictionSettledCaption, predictionBoardDetail, predictionClosesIn, predictionFigure,
   predictionFigureSoFar, predictionHistoryHref, predictionMarketHref, predictionSideText, predictionStatement, predictionThreadLine,
   predictionWeekLabel, predictionWeekSpoken,
 } from '@/src/groups/prediction-presentation';
@@ -92,12 +92,30 @@ describe('board and bet lines', () => {
     expect(predictionBoardDetail({ openOffers: 1, matchedBets: 2, bestYes: null, bestNo: null })).toBe('1 offer · 2 bets');
     expect(predictionBoardDetail({ openOffers: 0, matchedBets: 0, bestYes: null, bestNo: null })).toBe('');
   });
-  it('describes a matched bet and who won what once settled', () => {
+  it('describes a matched bet', () => {
     const [bet] = buildPredictionBoard(boardFixture(), 'u-alex', 0).thisWeek!.bets;
     expect(predictionBetDetail(bet)).toBe('Yes 60% Alex · Claude · No 40% Blair · Claude · 6.00 / 4.00');
-    expect(predictionBetResult(bet)).toBeNull();
-    expect(predictionBetResult({ ...bet, winner: 'yes', moved: 4 })).toBe('Alex · Claude won 4.00 from Blair · Claude');
-    expect(predictionBetResult({ ...bet, winner: 'no', moved: 6 })).toBe('Blair · Claude won 6.00 from Alex · Claude');
+  });
+});
+
+describe('settled caption', () => {
+  const settled = (over: Parameters<typeof marketFixture>[0]) => facts({ outcome: 'no', ...over });
+  it('names the outcome and the figure that settled each market type', () => {
+    expect(predictionSettledCaption(settled({ template: 'sets_line', parameters: { line: 45, member_user_id: 'u-alex' }, member: alex, result_value: 38, result_unit: 'sets' }))).toBe('No won · 38 sets');
+    expect(predictionSettledCaption(settled({ outcome: 'yes', result_value: 4, result_unit: 'records' }))).toBe('Yes won · 4 records');
+    expect(predictionSettledCaption(settled({ template: 'lead_change', parameters: { group_exercise_id: 'ge1', metric: 'e1rm' }, result_value: 2, result_unit: 'lead_changes' }))).toBe('No won · 2 lead changes');
+    expect(predictionSettledCaption(settled({ template: 'cow_top', parameters: { member_user_id: 'u-alex', metric: 'e1rm' }, result_value: 2, result_unit: 'place' }))).toBe('No won · Place 2');
+  });
+  it('adds an e1RM line\'s target, the baseline times the line, in the baseline\'s unit', () => {
+    const e1rm = e1rmMarketFixture({ outcome: 'no', result_value: 150, result_unit: 'kg', parameters: { group_exercise_id: 'ge1', line: 120, member_user_id: 'u-alex' }, baseline: { value: 140, unit: 'kg' } });
+    expect(predictionSettledCaption(toPredictionMarketFacts(e1rm))).toBe('No won · Best 150.0 · target 168.0');
+    const bodyweight = e1rmMarketFixture({ outcome: 'yes', result_value: 130, result_unit: '%BW', parameters: { group_exercise_id: 'ge1', line: 100, member_user_id: 'u-alex' }, baseline: { value: 120, unit: '%BW' } });
+    expect(predictionSettledCaption(toPredictionMarketFacts(bodyweight))).toBe('Yes won · Best 130.0 %BW · target 120.0 %BW');
+  });
+  it('keeps the outcome when the figure or baseline is unknown, and says a void market moved no points', () => {
+    expect(predictionSettledCaption(settled({ result_value: null, result_unit: null }))).toBe('No won');
+    expect(predictionSettledCaption(settled({ outcome: 'void' }))).toBe('Void · no points moved');
+    expect(predictionSettledCaption(facts({ outcome: null }))).toBe('Not settled');
   });
 });
 

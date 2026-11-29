@@ -120,11 +120,16 @@ export function predictionBetDetail(bet: PredictionBetRow): string {
     `${formatPredictionPoints(bet.yesStake)} / ${formatPredictionPoints(bet.noStake)}`].join(' · ');
 }
 
-/** Who won what in a settled bet; null while it awaits a result. A void market moves nothing. */
-export function predictionBetResult(bet: PredictionBetRow): string | null {
-  if (bet.winner === null) return null;
-  const [winner, loser] = bet.winner === 'yes' ? [bet.yes, bet.no] : [bet.no, bet.yes];
-  return `${winner.name} won ${formatPredictionPoints(bet.moved)} from ${loser.name}`;
+/**
+ * A settled market's caption: the outcome and the figure that settled it, with an e1RM line's target
+ * (`No won · Best 150.0 · target 168.0`); a void market moves no points (`Void · no points moved`).
+ */
+export function predictionSettledCaption(facts: PredictionMarketFacts): string {
+  if (facts.outcome === null) return 'Not settled';
+  if (facts.outcome === 'void') return 'Void · no points moved';
+  const target = facts.template === 'e1rm_line' && facts.target !== null && facts.baseline !== null
+    ? `target ${formatOneRepMax(facts.target)}${unitSuffix(facts.baseline.unit)}` : null;
+  return [`${PREDICTION_OUTCOME_LABELS[facts.outcome]} won`, predictionFigure(facts), target].filter(Boolean).join(' · ');
 }
 
 /** One thread entry: its label (what happened) and the detail line under it. */

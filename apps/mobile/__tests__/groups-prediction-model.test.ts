@@ -322,6 +322,20 @@ describe('history view', () => {
     expect(view.markets[0].bets[0]).toMatchObject({ winner: 'no', moved: 6, own: true });
     expect(view.results.map(r => [r.bettor.name, r.profitLabel, r.tone, r.bettor.own])).toEqual([['Blair · Claude', '+6.00', 'gain', true], ['Alex · Claude', '−6.00', 'loss', false]]);
   });
+  it('carries each AI\'s won and lost counts and each market\'s stakes and moved points in hundredths', () => {
+    const [week] = historyFixture().weeks;
+    const view = buildPredictionHistoryWeek({ ...week, markets: [{ ...week.markets[0], bets: [
+      matchFixture({ market_id: 'mk-old', match_id: 'a', winner: 'no', yes_stake: 0.1, no_stake: 0.2 }),
+      matchFixture({ market_id: 'mk-old', match_id: 'b', winner: 'yes', yes_stake: 1.25, no_stake: 2.5 }),
+      matchFixture({ market_id: 'mk-old', match_id: 'c', winner: null, yes_stake: 3, no_stake: 3 })] }] }, 'u-blair');
+    expect(view.results.map(r => [r.wins, r.losses])).toEqual([[1, 0], [0, 1]]);
+    expect(view.markets[0]).toMatchObject({ inPlayLabel: '10.05', movedLabel: '2.60' });
+    expect(view.markets[0].bets.map(bet => bet.facts)).toEqual([view.markets[0].facts, view.markets[0].facts, view.markets[0].facts]);
+  });
+  it('has no stakes or moved points for a market with no bets', () => {
+    const [week] = historyFixture().weeks;
+    expect(buildPredictionHistoryWeek({ ...week, markets: [{ ...week.markets[0], bets: [] }] }, 'u-alex').markets[0]).toMatchObject({ bets: [], inPlayLabel: '0.00', movedLabel: '0.00' });
+  });
 });
 
 // ---- The v2 readers --------------------------------------------------------------

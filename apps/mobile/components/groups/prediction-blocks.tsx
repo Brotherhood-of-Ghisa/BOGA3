@@ -1,11 +1,14 @@
+import { useRouter } from 'expo-router';
+import type { ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import { statsTableColumnWidth } from '@/components/stats/stats-table';
-import { ListCardHeader, Tag, makeStyles, uiGeometry, uiSpace, useUiText, useUiTextTone } from '@/components/ui';
-import { predictionSideText } from '@/src/groups/prediction-presentation';
+import { Icon, ListCardHeader, ListRow, Tag, makeStyles, uiGeometry, uiSpace, useUiText, useUiTextTone } from '@/components/ui';
+import { predictionMarketHref, predictionSideText, predictionStatement } from '@/src/groups/prediction-presentation';
 import {
-  formatPredictionProfit, predictionProfitTone, type PredictionBetRow, type PredictionOfferRow, type PredictionSide, type PredictionTone,
+  formatPredictionProfit, predictionProfitTone, type PredictionBetRow, type PredictionMarketFacts, type PredictionOfferRow, type PredictionSide, type PredictionTone,
 } from '@/src/groups/prediction-view-model';
 import { ProfitFigure } from './prediction-profit';
+import { PredictionRowText } from './prediction-row-text';
 
 // The blocks every Predictions screen draws a market's money with: a side line, a bet block, an offer block and the
 // card header that names the figure columns once. `open` figures are Risks / Wins; `settled` ones Risked / Result
@@ -25,14 +28,14 @@ const columnWidths = (mode: PredictionFigureMode, risks: string[], wins: string[
 });
 
 /** A card's header: its label and caption, with the figure columns named once on the right. */
-export function PredictionCardHeader({ label, caption, captionTestID, mode, widths, columns = true }: {
-  label: string; caption?: string; captionTestID?: string; mode: PredictionFigureMode; widths: PredictionColumnWidths; columns?: boolean;
+export function PredictionCardHeader({ label, caption, captionTestID, captionAccessibilityLabel, mode, widths, columns = true }: {
+  label: string; caption?: string; captionTestID?: string; captionAccessibilityLabel?: string; mode: PredictionFigureMode; widths: PredictionColumnWidths; columns?: boolean;
 }) {
   const styles = useStyles();
   const text = useUiText();
   const tone = useUiTextTone();
   const [risk, win] = COLUMN_LABELS[mode];
-  return <ListCardHeader label={label} metadata={caption} metadataTestID={captionTestID} trailing={columns ? <View style={styles.columns} testID="prediction-columns">
+  return <ListCardHeader label={label} metadata={caption} metadataAccessibilityLabel={captionAccessibilityLabel} metadataTestID={captionTestID} trailing={columns ? <View style={styles.columns} testID="prediction-columns">
     <Text allowFontScaling={false} style={[text.label, tone.faint, { width: widths.risk, textAlign: 'right' }]}>{risk}</Text>
     <Text allowFontScaling={false} style={[text.label, tone.faint, { width: widths.win, textAlign: 'right' }]}>{win}</Text>
   </View> : null} />;
@@ -88,12 +91,13 @@ const settledFigures = (bet: PredictionBetRow, index: 0 | 1): { win: string; ton
 
 /**
  * The two figure columns' widths for a card drawing these bets and offers in `mode`: each holds its widest figure
- * (a settled result is the signed label the block draws) and never less than its header word.
+ * (a settled result is the signed label the block draws; `extraWins` are other figures sharing the column, such as a
+ * week's profit) and never less than its header word.
  */
-export const predictionBlockWidths = (mode: PredictionFigureMode, bets: PredictionBetRow[], offers: PredictionOfferRow[] = []): PredictionColumnWidths => {
+export const predictionBlockWidths = (mode: PredictionFigureMode, bets: PredictionBetRow[], offers: PredictionOfferRow[] = [], extraWins: string[] = []): PredictionColumnWidths => {
   const sides = bets.flatMap(bet => bet.sides);
-  const wins = mode === 'settled' ? bets.flatMap(bet => ([0, 1] as const).map(index => settledFigures(bet, index).win))
-    : [...sides.map(side => side.winLabel), ...offers.map(offer => offer.winLabel)];
+  const wins = [...(mode === 'settled' ? bets.flatMap(bet => ([0, 1] as const).map(index => settledFigures(bet, index).win))
+    : [...sides.map(side => side.winLabel), ...offers.map(offer => offer.winLabel)]), ...extraWins];
   return columnWidths(mode, [...sides.map(side => side.riskLabel), ...offers.map(offer => offer.riskLabel)], wins);
 };
 
@@ -135,7 +139,23 @@ export function PredictionOfferBlock({ offers, caption, widths, testID }: {
   </View>;
 }
 
+const chevron = <Icon name="chevron-right" colorRole="inkMuted" size="sm" />;
+
+/** A market's statement with its figure so far and target, the chevron beside it opening the thread; its blocks follow. */
+export function PredictionMarketSection({ groupId, facts, caption, children }: { groupId: string; facts: PredictionMarketFacts; caption: string | null; children: ReactNode }) {
+  const router = useRouter();
+  const styles = useStyles();
+  const statement = predictionStatement(facts);
+  return <View testID={`prediction-market-section-${facts.marketId}`}>
+    <ListRow density="list" trailing={chevron} testID={`prediction-market-${facts.marketId}`}
+      accessibilityLabel={caption ? `${statement}, ${caption}` : statement} accessibilityHint="Opens the market thread"
+      onPress={() => router.push(predictionMarketHref(groupId, facts.marketId))}><PredictionRowText title={statement} detail={caption} /></ListRow>
+    <View style={styles.blocks}>{children}</View>
+  </View>;
+}
+
 const useStyles = makeStyles(() => ({
+  blocks: { paddingHorizontal: uiSpace.md, paddingBottom: uiSpace.md, gap: uiSpace.sm },
   columns: { flexDirection: 'row', alignItems: 'baseline', gap: uiSpace.sm },
   line: { flexDirection: 'row', alignItems: 'center', gap: uiSpace.sm, minHeight: uiGeometry.compactControlHeight },
   who: { flex: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: uiSpace.sm },
