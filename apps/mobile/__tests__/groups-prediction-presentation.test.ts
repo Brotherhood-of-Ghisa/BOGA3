@@ -59,7 +59,8 @@ describe('the current figure', () => {
     expect(predictionFigure(facts())).toBeNull();
   });
   it.each<[string, number, string, string]>([
-    ['sets', 42, 'sets', '42 sets'], ['records', 3, 'records', '3 records'], ['lead_changes', 1, 'lead_changes', '1 lead changes'],
+    ['sets', 42, 'sets', '42 sets'], ['records', 3, 'records', '3 records'], ['lead_changes', 1, 'lead_changes', '1 lead change'], ['one set', 1, 'sets', '1 set'], ['one record', 1, 'records', '1 record'],
+    ['two lead changes', 2, 'lead_changes', '2 lead changes'],
     ['place', 1, 'place', 'Place 1'], ['an e1RM best', 104.25, 'kg', 'Best 104.3'], ['a bodyweight best', 140.5, '%BW', 'Best 140.5 %BW'],
   ])('is the settled figure for %s', (_label, value, unit, expected) => {
     expect(predictionFigure(facts({ outcome: 'yes', result_value: value, result_unit: unit }))).toBe(expected);

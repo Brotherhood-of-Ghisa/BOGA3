@@ -38,7 +38,7 @@ export function predictionStatement(facts: PredictionMarketFacts): string {
   }
 }
 
-const countText = (value: number): string => String(Math.round(value));
+const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
 // Weight units stay unspoken while kg is the only unit (`copy.no-weight-unit`); a bodyweight unit stays.
 const unitSuffix = (unit: string): string => (unit === '%BW' || unit === 'percent_bw' ? ' %BW' : '');
 
@@ -46,11 +46,11 @@ const unitSuffix = (unit: string): string => (unit === '%BW' || unit === 'percen
 export function predictionFigure(facts: PredictionMarketFacts): string | null {
   if (facts.outcome !== null) {
     if (facts.resultValue === null || facts.resultUnit === null) return null;
-    const count = countText(facts.resultValue);
+    const count = Math.round(facts.resultValue);
     switch (facts.resultUnit) {
-      case 'sets': return `${count} sets`;
-      case 'records': return `${count} records`;
-      case 'lead_changes': return `${count} lead changes`;
+      case 'sets': return plural(count, 'set', 'sets');
+      case 'records': return plural(count, 'record', 'records');
+      case 'lead_changes': return plural(count, 'lead change', 'lead changes');
       case 'place': return `Place ${count}`;
       default: return `Best ${formatOneRepMax(facts.resultValue)}${unitSuffix(facts.resultUnit)}`;
     }
@@ -60,8 +60,6 @@ export function predictionFigure(facts: PredictionMarketFacts): string | null {
   }
   return null;
 }
-
-const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
 
 /**
  * A market's figure so far, while its week is in play: `32 sets so far`, `Best so far 150.0`; null when the week is

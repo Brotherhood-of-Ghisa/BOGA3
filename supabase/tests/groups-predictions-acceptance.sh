@@ -25,7 +25,17 @@
 #     settles with no app read; winners take the losers' stakes, a void
 #     moves nothing, the board sums to zero;
 #   - the agent board and the member readers (board, thread, ranking,
-#     history) show the settled week.
+#     history) show the settled week;
+#   - the v2 member readers at each week state: open (each next-week market's
+#     live offers at their remainder and its bets), in play (each matched
+#     market's bets and figure so far at a moved clock; none for cow_top or a
+#     retired e1RM revision) and settled (no figure so far); each figure so far
+#     at the week's end equals the figure the market settles on; v1 keeps its
+#     exact keys at every state.
+#
+# With PREDICTION_ACCEPTANCE_FIXTURES set to a directory, the run also writes
+# the member payloads it read, with stable ids and names, for the app's screen
+# acceptance test (apps/mobile/__tests__/fixtures/prediction-acceptance/).
 #
 # The CoW's final ranking is seeded at the week's end, because the evaluator
 # finalizes a CoW only once its real end has passed. Direct-drain mode: the
@@ -106,6 +116,7 @@ cleanup_on_exit() {
     [[ ${status} -ne 0 ]] || status=1
   fi
   psql_session_stop
+  rm -rf "${DUMP_DIR}"
   exit "${status}"
 }
 trap cleanup_on_exit EXIT
@@ -129,6 +140,34 @@ drain2() { drain "$1"; drain "$1 (follow-up)"; }
 week_clock() { printf "(lower(app_public.group_cow_bounds('UTC', '%s')) + interval '%s')" "$1" "$2"; }
 # sweep_at <clock-sql>: the hourly prediction sweep at a moved clock; BODY holds its counts.
 sweep_at() { BODY="$(sql_value "select app_public.group_prediction_sweep_at($1);")"; }
+# at_read <reader body> <clock-sql> [market]: a member reader's body at a moved clock (the RPC reads
+# clock_timestamp()); BODY holds its JSON.
+at_read() {
+  BODY="$(sql_value "select app_public.group_prediction_reader_$1($2, '${GROUP}'$([[ -n "${3:-}" ]] && printf ", '%s'" "$3"));")"
+}
+# The v1 shapes, key by key (shipped apps reject unknown keys).
+V1_BOARD_KEYS='["group_id", "next_week", "this_week", "time_zone"]'
+V1_NEXT_MARKET_KEYS='["best_no", "best_yes", "last_price", "market", "matched_bets", "open_offers", "open_stake"]'
+V1_THREAD_KEYS='["group_id", "market", "matches", "offers", "week"]'
+V2_ADDITIONS='del(.next_week.markets[]?.offers, .next_week.markets[]?.bets, .this_week.markets[]?.figure_so_far)'
+# v2_is_v1_plus <v1 json> <context>: BODY (a v2 board) is the v1 board plus the v2 keys, and the v1 keys are exact.
+v2_is_v1_plus() {
+  jq -e --argjson v1 "$1" --argjson bk "${V1_BOARD_KEYS}" --argjson mk "${V1_NEXT_MARKET_KEYS}" "${V2_ADDITIONS} == \$v1"'
+    and ($v1 | keys) == $bk and ([$v1.next_week.markets[]? | keys] | all(. == $mk))
+    and ([$v1.this_week.markets[]? | keys] | all(. == ["bets", "market"]))
+    and ([.next_week.markets[]? | keys] | all(. == (($mk + ["bets", "offers"]) | sort)))
+    and ([.this_week.markets[]? | keys] | all(. == ["bets", "figure_so_far", "market"]))' <<<"${BODY}" >/dev/null ||
+    fail "$2: the v2 board must be the v1 board plus offers, bets and figure_so_far"
+}
+# thread_v2_is_v1_plus <v1 json> <context>: the same for a market thread.
+thread_v2_is_v1_plus() {
+  jq -e --argjson v1 "$1" --argjson tk "${V1_THREAD_KEYS}" 'del(.figure_so_far) == $v1 and ($v1 | keys) == $tk
+    and keys == (($tk + ["figure_so_far"]) | sort)' <<<"${BODY}" >/dev/null ||
+    fail "$2: the v2 thread must be the v1 thread plus figure_so_far"
+}
+# dump <name>: keeps BODY for the app's acceptance fixtures (PREDICTION_ACCEPTANCE_FIXTURES).
+DUMP_DIR="$(mktemp -d)"
+dump() { jq . <<<"${BODY}" >"${DUMP_DIR}/$1.json"; }
 
 # --- OAuth: the real authorization-code flow, as a connected AI makes it ------------------
 
@@ -289,16 +328,23 @@ rpc "${OWNER_TOKEN}" group_competition_exercise_create "$(jq -nc --arg g "${GROU
     p_bodyweight_contribution:0, p_default_metric:"e1rm"}')"
 expect_ok "the owner adds Bench"
 BENCH="$(jq -r '.exercise.group_exercise_id' <<<"${BODY}")"
+rpc "${OWNER_TOKEN}" group_competition_exercise_create "$(jq -nc --arg g "${GROUP}" \
+  '{p_group_id:$g, p_name:"Accept Squat", p_load_input_mode:"total_load", p_source_exercise_id:null,
+    p_bodyweight_contribution:0, p_default_metric:"e1rm"}')"
+expect_ok "the owner adds Squat"
+SQUAT="$(jq -r '.exercise.group_exercise_id' <<<"${BODY}")"
 
 T="gpa-${RUN_TAG}"
 CUAM="$(now_ms)"
 def_link "${ALEX_TOKEN}" "${T}-a-bench" "${BENCH}"
 def_link "${BLAIR_TOKEN}" "${T}-b-bench" "${BENCH}"
+def_link "${ALEX_TOKEN}" "${T}-a-squat" "${SQUAT}"
 drain "links"
-# This week (before the open board's week): Alex 100x5 leads Bench, Blair 90x5.
+# This week (before the open board's week): Alex 100x5 leads Bench, Blair 90x5; Alex squats 120x5.
 NOW_MS="$(now_ms)"
 sess "${ALEX_TOKEN}" "${T}-a0" $(( NOW_MS + 1000 )) "${T}-a-bench" 100:5
 sess "${BLAIR_TOKEN}" "${T}-b0" $(( NOW_MS + 2000 )) "${T}-b-bench" 90:5
+sess "${ALEX_TOKEN}" "${T}-a0s" $(( NOW_MS + 3000 )) "${T}-a-squat" 120:5
 drain2 "this week's sessions"
 A_BASE="$(sql_value "select trim_scale(value) from app_public.group_metric_set_scores where member_user_id = '${ALEX_UID}'
   and set_id = '${T}-a0-0' and metric = 'e1rm' and counting;")"
@@ -344,12 +390,12 @@ pass "setting: off by default; while off the agent routes are NOT_FOUND and the 
 
 get A1 groups
 expect_status 200 "the groups list"
-check "the list: members, Bench, next week open, 100 points, the caller as Alex · Claude" '
+check "the list: members, Bench and Squat, next week open, 100 points, the caller as Alex · Claude" '
   (.data.groups[] | select(.group_id == $g)) as $x
-  | ($x.members | length) == 3 and ([$x.group_exercises[].group_exercise_id] == [$b])
+  | ($x.members | length) == 3 and ([$x.group_exercises[].group_exercise_id] | sort) == ([$b, $q] | sort)
     and $x.open_week.week_start == $w and $x.stake_left == 100 and $x.next_week_cow == null
     and $x.me.display_name == "accept-alex-\($r) · Claude"' \
-  --arg g "${GROUP}" --arg b "${BENCH}" --arg w "${W}" --arg r "${RUN_TAG}"
+  --arg g "${GROUP}" --arg b "${BENCH}" --arg q "${SQUAT}" --arg w "${W}" --arg r "${RUN_TAG}"
 get A2 groups
 check "the second client reads as Alex · Codex" '.data.groups[] | select(.group_id == $g) | .me.display_name == "accept-alex-\($r) · Codex"' \
   --arg g "${GROUP}" --arg r "${RUN_TAG}"
@@ -448,6 +494,24 @@ PICK_REFUSED="$(run_psql_once "select app_public.agent_group_prediction_cow_sche
 grep -q 'ERROR:  FORBIDDEN:' <<<"${PICK_REFUSED}" || fail "A1 picking the week after its own pick must be FORBIDDEN, got: ${PICK_REFUSED}"
 pass "CoW: an AI schedules next week's CoW through the route; the pick is shown; the same AI is refused the week after"
 
+# --- a full take, an open no and a line whose rules will change --------------------------
+
+offer B1 m7-no records_line "${RECORDS1}" no 50 1
+M_REC="${MARKET}"; B1_REC_NO="${OFFER}"
+check "Blair's AI takes 1.00 of A1's resting records yes in full as it posts" '(.data.matches | length) == 1
+  and .data.matches[0].yes_offer_id == $y and .data.matches[0].yes_stake == 1 and .data.matches[0].no_stake == 1
+  and .data.offer.state == "filled"' --arg y "${A1_REC_YES}"
+# A 2.50 no at 40 rests: a full take of it would win 1.66 (the fill rule's floor).
+offer B1 m8-no records_line '{"line":5}' no 40 2.5
+M_REC5="${MARKET}"; B1_REC5="${OFFER}"
+check "the no at 40 rests" '.data.matches == [] and .data.offer.state == "open"'
+SQUAT_ALEX="$(jq -nc --arg a "${ALEX_UID}" --arg x "${SQUAT}" '{member_user_id:$a, group_exercise_id:$x, line:80}')"
+offer A2 m9-yes e1rm_line "${SQUAT_ALEX}" yes 50 1
+M_SQUAT="${MARKET}"
+offer B1 m9-no e1rm_line "${SQUAT_ALEX}" no 50 1
+check "the Squat line matches" '.data.matches | length == 1'
+pass "a full take as posted, a resting no at 40, and a Squat line"
+
 # --- a void-bound market and the 100-point cap --------------------------------------------
 
 # The owner logs nothing on Bench: no baseline, so this market will void.
@@ -498,13 +562,57 @@ check "the board: open offers of every AI without walk-away prices, and the matc
   ([paths | select(.[-1] == "walk_away_price") | .[1]] | all(. == "mine"))
   and ([.data.mine.offers[] | .walk_away_price] | index(40)) != null
   and ([.data.open_week.offers[] | has("walk_away_price")] | any | not)
-  and (.data.open_week.matches | length) == 7 and (.data.mine.positions | length) == 6'
+  and (.data.open_week.matches | length) == 9 and (.data.mine.positions | length) == 8'
 rpc "${BLAIR_TOKEN}" group_prediction_board "$(jq -nc --arg g "${GROUP}" '{p_group_id:$g}')"
 expect_ok "Blair reads the board in the app"
 ! grep -q walk_away <<<"${BODY}" || fail "a member payload must never carry a walk-away price"
 check "next week's markets with an open offer or a bet" '(.next_week.markets | map(.market.market_id) | sort)
-  == ([$a, $b, $c, $d, $e, $f] | sort)' --arg a "${M_E1RM}" --arg b "${M_SETS}" --arg c "${M_LEAD}" --arg d "${M_COW}" \
-  --arg e "${M_VOID}" --arg f "$(sql_value "select market_id from app_public.group_prediction_offers where id = '${A1_REC_YES}';")"
+  == ([$a, $b, $c, $d, $e, $f, $g, $h] | sort)' --arg a "${M_E1RM}" --arg b "${M_SETS}" --arg c "${M_LEAD}" --arg d "${M_COW}" \
+  --arg e "${M_VOID}" --arg f "${M_REC}" --arg g "${M_REC5}" --arg h "${M_SQUAT}"
+V1_OPEN_BOARD="${BODY}"
+rpc "${BLAIR_TOKEN}" group_prediction_board_v2 "$(jq -nc --arg g "${GROUP}" '{p_group_id:$g}')"
+expect_ok "Blair reads the v2 board in the app"
+v2_is_v1_plus "${V1_OPEN_BOARD}" "the open week"
+! grep -q walk_away <<<"${BODY}" || fail "a v2 payload must never carry a walk-away price"
+expect_sql "every live offer is still open (none expired yet)" "select count(*) from app_public.group_prediction_offers o
+  join app_public.group_prediction_markets m on m.id = o.market_id where m.group_id = '${GROUP}' and o.remaining_cents > 0
+    and o.release_reason is not null;" 0
+LIVE_OFFERS="$(sql_value "select coalesce(jsonb_object_agg(m.id, (select coalesce(jsonb_agg(o.id::text || '=' || o.remaining_cents
+    order by o.seq), '[]'::jsonb) from app_public.group_prediction_offers o where o.market_id = m.id and o.remaining_cents > 0)), '{}')
+  from app_public.group_prediction_markets m where m.group_id = '${GROUP}' and m.week_start = '${W}';")"
+MATCH_COUNTS="$(sql_value "select coalesce(jsonb_object_agg(m.id, (select count(*) from app_public.group_prediction_matches x
+    where x.market_id = m.id)), '{}') from app_public.group_prediction_markets m where m.group_id = '${GROUP}' and m.week_start = '${W}';")"
+check "v2 open week: each market's live offers at their open remainder, oldest first, and its bets" '
+  (.next_week.markets | all(. as $r | ([$r.offers[] | "\(.offer_id)=\((.remaining * 100) | round)"]) == $live[$r.market.market_id]
+     and ($r.bets | length) == $bets[$r.market.market_id] and ($r.offers | all(.live and .state == "open"))))
+  and (.next_week.markets[] | select(.market.market_id == $s) | [.offers[].remaining] == [4.91] and (.bets | map(.yes_stake)) == [5, 9, 4.09])
+  and (.next_week.markets[] | select(.market.market_id == $l) | ([.offers[] | select(.answers_offer_id != null)] | length) == 2)
+  and (.next_week.markets[] | select(.market.market_id == $r5) | [.offers[] | [.side, .price, .remaining]] == [["no", 40, 2.5]] and .bets == [])
+  and .this_week.markets == []' \
+  --argjson live "${LIVE_OFFERS}" --argjson bets "${MATCH_COUNTS}" --arg s "${M_SETS}" --arg l "${M_LEAD}" --arg r5 "${M_REC5}"
+dump board-open
+rpc "${ALEX_TOKEN}" group_prediction_ranking "$(jq -nc --arg g "${GROUP}" '{p_group_id:$g}')"
+expect_ok "Alex reads the ranking before any week settled"
+check "no ranking before a settled week" '.week_start == null and .rows == []'
+dump ranking-open
+rpc "${ALEX_TOKEN}" group_prediction_history "$(jq -nc --arg g "${GROUP}" '{p_group_id:$g, p_before:null, p_limit:4}')"
+expect_ok "Alex reads past weeks before any week settled"
+check "no past weeks yet" '.weeks == [] and .next_cursor == null'
+dump history-open
+rpc "${ALEX_TOKEN}" group_prediction_market "$(jq -nc --arg g "${GROUP}" --arg m "${M_REC}" '{p_group_id:$g, p_market_id:$m}')"
+expect_ok "Alex reads the v1 records thread"
+V1_REC_THREAD="${BODY}"
+rpc "${ALEX_TOKEN}" group_prediction_market_v2 "$(jq -nc --arg g "${GROUP}" --arg m "${M_REC}" '{p_group_id:$g, p_market_id:$m}')"
+expect_ok "Alex reads the v2 records thread"
+thread_v2_is_v1_plus "${V1_REC_THREAD}" "the open records thread"
+check "the open thread: no figure so far; a withdrawn offer with what it released; a full take as one offer posted with its match" '
+  . as $root | .week.state == "open" and .figure_so_far == null
+  and (.offers[] | select(.offer_id == $w) | .state == "withdrawn" and .released == 5 and .released_at_ms != null)
+  and (.offers[] | select(.offer_id == $y) | .state == "open" and .remaining == 4 and .matched == 1)
+  and (.offers[] | select(.offer_id == $t) as $take | .state == "filled" and .remaining == 0 and .released == 0
+    and ([$root.matches[] | select(.no_offer_id == $t) | .created_at_ms == $take.created_at_ms and .via == "cross"] == [true]))' \
+  --arg w "${A1_REC_NO}" --arg y "${A1_REC_YES}" --arg t "${B1_REC_NO}"
+dump thread-records-open
 rpc "${OWNER_TOKEN}" group_prediction_market "$(jq -nc --arg g "${GROUP}" --arg m "${M_E1RM}" '{p_group_id:$g, p_market_id:$m}')"
 expect_ok "the owner reads the e1RM thread"
 check "members read the note no agent saw" '.offers[0].note == "Alex is on a streak" and (.matches | length) == 1'
@@ -525,7 +633,60 @@ expect_code 409 CONFLICT "a post once the board has closed"
 # #1 from Alex (a lead change) with five working sets.
 sess "${ALEX_TOKEN}" "${T}-a1" $(( WS_MS + 86400000 )) "${T}-a-bench" 110:5
 sess "${BLAIR_TOKEN}" "${T}-b1" $(( WS_MS + 2 * 86400000 )) "${T}-b-bench" 120:5 100:5 100:5 100:5 100:5
+# Alex squats 125x5 in the week, then the owner changes Squat's rules: the
+# Squat line's baseline revision retires, so it has no figure so far and voids.
+sess "${ALEX_TOKEN}" "${T}-a1s" $(( WS_MS + 86400000 + 7200000 )) "${T}-a-squat" 125:5
 drain2 "the week's sessions"
+expect_sql "Alex's Squat baseline froze at his 120x5" "select (baseline_value is not null)::text from app_public.group_prediction_markets
+  where id = '${M_SQUAT}';" true
+rpc "${OWNER_TOKEN}" group_competition_exercise_update "$(jq -nc --arg g "${GROUP}" --arg x "${SQUAT}" \
+  --argjson r "$(sql_value "select rules_revision from app_public.group_exercises where id = '${SQUAT}';")" \
+  '{p_group_id:$g, p_exercise_id:$x, p_expected_revision:$r, p_name:"Accept Squat", p_load_input_mode:"total_load",
+    p_bodyweight_contribution:0.5, p_default_metric:"e1rm"}')"
+expect_ok "a mid-week Squat rules change"
+drain2 "the Squat rules change"
+expect_sql "the Squat baseline's revision is retired" "select (m.baseline_rules_revision <> x.rules_revision)::text
+  from app_public.group_prediction_markets m join app_public.group_exercises x on x.id = '${SQUAT}' where m.id = '${M_SQUAT}';" true
+
+# --- the week in play, as the member readers show it at a moved clock ---------------------
+
+MID="$(week_clock "${W}" '3 days')"
+A_WEEK="$(sql_value "select trim_scale(value) from app_public.group_metric_set_scores where member_user_id = '${ALEX_UID}'
+  and set_id = '${T}-a1-0' and metric = 'e1rm' and counting;")"
+[[ -n "${A_WEEK}" ]] || fail "Alex's week set was not scored"
+at_read board_at "${MID}"
+V1_MID_BOARD="${BODY}"
+at_read board_v2_at "${MID}"
+v2_is_v1_plus "${V1_MID_BOARD}" "the week in play"
+check "in play: this week is the board's week with every matched market, its bets and its figure so far" '
+  ([.this_week.markets[] | {key: .market.market_id, value: .figure_so_far}] | from_entries) as $f
+  | .this_week.week_start == $w and .this_week.state == "closed"
+    and (.this_week.markets | map(.market.market_id) | sort) == ([$e, $s, $l, $c, $v, $r, $q] | sort)
+    and (.this_week.markets | all((.bets | length) == $bets[.market.market_id]))
+    and $f[$e] == {value: ($aw | tonumber), unit: "kg"} and $f[$s] == {value: 5, unit: "sets"}
+    and $f[$l] == {value: 1, unit: "lead_changes"} and $f[$r].unit == "records" and $f[$r].value >= 1
+    and $f[$c] == null and $f[$v] == null and $f[$q] == null' \
+  --arg w "${W}" --arg e "${M_E1RM}" --arg s "${M_SETS}" --arg l "${M_LEAD}" --arg c "${M_COW}" --arg v "${M_VOID}" \
+  --arg r "${M_REC}" --arg q "${M_SQUAT}" --arg aw "${A_WEEK}" --argjson bets "${MATCH_COUNTS}"
+dump board-in-play
+V2_MID_BOARD="${BODY}"
+for m in "${M_REC}" "${M_E1RM}"; do
+  at_read thread_at "${MID}" "${m}"
+  V1_MID_THREAD="${BODY}"
+  at_read thread_v2_at "${MID}" "${m}"
+  thread_v2_is_v1_plus "${V1_MID_THREAD}" "a thread in play"
+  check "in play, the thread's figure so far is the board's" '.week.state == "closed" and .figure_so_far == $f' \
+    --argjson f "$(jq -c --arg m "${m}" '.this_week.markets[] | select(.market.market_id == $m) | .figure_so_far' <<<"${V2_MID_BOARD}")"
+done
+check "the e1RM thread in play: Alex's best so far against the frozen baseline" '.figure_so_far.value == ($aw | tonumber)
+  and .market.baseline.value == ($base | tonumber)' --arg aw "${A_WEEK}" --arg base "${A_BASE}"
+dump thread-e1rm-in-play
+at_read thread_v2_at "${MID}" "${M_REC}"
+check "the records thread in play: the expired remainder with what it released" '
+  (.offers[] | select(.offer_id == $y) | .state == "expired" and .released == 4 and .matched == 1)
+  and (.offers[] | select(.offer_id == $w) | .state == "withdrawn" and .released == 5)' --arg y "${A1_REC_YES}" --arg w "${A1_REC_NO}"
+dump thread-records-in-play
+pass "in play: the v2 board and thread at a moved clock carry each matched market's bets and figure so far (counts, the best e1RM in kg); none for cow_top, a market without a baseline or a retired revision; v1 keeps its keys"
 
 # The CoW ends: its roster and final ranking (Blair #1 on e1RM), as the evaluator writes them after its end.
 run_psql "begin; set local session_replication_role = replica;
@@ -536,6 +697,13 @@ run_psql "begin; set local session_replication_role = replica;
 sweep_at "$(week_clock "${W}" '7 days 1 hour')"
 expect_sql "settlement waits for the final CoW" "select (settled_at is null)::text from app_public.group_prediction_boards
   where group_id = '${GROUP}' and week_start = '${W}';" true
+# The week is over and not settled: each figure so far covers the whole week.
+END_FIGURES="$(sql_value "select jsonb_object_agg(m.id, app_public.group_prediction_reader_figure_so_far(m.id,
+    $(week_clock "${W}" '7 days 1 hour'))) from app_public.group_prediction_markets m
+  where m.group_id = '${GROUP}' and m.week_start = '${W}' and exists (select 1 from app_public.group_prediction_matches x where x.market_id = m.id);")"
+at_read thread_v2_at "$(week_clock "${W}" '7 days 1 hour')" "${M_REC}"
+check "the records thread at the week's end, before settlement, keeps its figure so far" '.week.state == "closed" and .figure_so_far == $f' \
+  --argjson f "$(jq -c --arg m "${M_REC}" '.[$m]' <<<"${END_FIGURES}")"
 run_psql "begin; set local session_replication_role = replica;
   update app_public.group_cows set finalized_at = clock_timestamp(), final_outcome = 'ready',
     final_rankings = jsonb_build_array(jsonb_build_object('metric', 'e1rm', 'unit', 'kg', 'unavailableMemberIds', '[]'::jsonb,
@@ -554,46 +722,105 @@ expect_sql "settled by the sweep, with no app read" "select (settled_at is not n
 [[ "$(outcome "${M_LEAD}")" == yes ]] || fail "lead change: expected yes, got $(outcome "${M_LEAD}")"
 [[ "$(outcome "${M_COW}")" == yes ]] || fail "cow_top: expected yes, got $(outcome "${M_COW}")"
 [[ "$(outcome "${M_VOID}")" == void ]] || fail "e1RM without a baseline: expected void, got $(outcome "${M_VOID}")"
+[[ "$(outcome "${M_REC}")" == yes ]] || fail "records line: expected yes, got $(outcome "${M_REC}")"
+[[ "$(outcome "${M_SQUAT}")" == void ]] || fail "e1RM with a retired revision: expected void, got $(outcome "${M_SQUAT}")"
+# Each figure so far at the week's end is the figure its market settled on.
+expect_sql "the figures so far at the week's end equal the settled figures" "select count(*) from app_public.group_prediction_markets m
+  cross join lateral (select '${END_FIGURES}'::jsonb -> m.id::text as f) e
+  where m.group_id = '${GROUP}' and m.week_start = '${W}' and e.f is not null and e.f <> 'null'::jsonb
+    and m.result_value = (e.f ->> 'value')::numeric and m.result_unit = e.f ->> 'unit';" 4
+expect_sql "only cow_top and the void lines had none" "select string_agg(m.template || ':' || m.outcome, ',' order by m.template, m.outcome)
+  from app_public.group_prediction_markets m where m.group_id = '${GROUP}' and m.week_start = '${W}'
+    and '${END_FIGURES}'::jsonb -> m.id::text = 'null'::jsonb;" "cow_top:yes,e1rm_line:void,e1rm_line:void"
 
-# Hand-counted, in points: A1 +4 (e1RM) +11 (sets) -4 (lead) -3 (CoW) = +8;
-# A2 -4 (e1RM) +5 +5 (sets) +0 (void) = +6; B1 -5 -11 -5 (sets) +4 (lead) +3 (CoW) +0 (void) = -14.
+# Hand-counted, in points: A1 +4 (e1RM) +11 (sets) -4 (lead) -3 (CoW) +1 (records) = +9;
+# A2 -4 (e1RM) +5 +5 (sets) +0 +0 (voids) = +6; B1 -5 -11 -5 (sets) +4 (lead) +3 (CoW) -1 (records) +0 +0 (voids) = -15.
 A2_BETTOR="$(bettor_of "${ALEX_UID}" "${A2_CLIENT}")"
 B1_BETTOR="$(bettor_of "${BLAIR_UID}" "${B1_CLIENT}")"
-[[ "$(result_line "${A1_BETTOR}")" == "800/4/2/2/0" ]] || fail "A1's week: $(result_line "${A1_BETTOR}")"
-[[ "$(result_line "${A2_BETTOR}")" == "600/4/2/1/1" ]] || fail "A2's week: $(result_line "${A2_BETTOR}")"
-[[ "$(result_line "${B1_BETTOR}")" == "-1400/6/2/3/1" ]] || fail "B1's week: $(result_line "${B1_BETTOR}")"
+[[ "$(result_line "${A1_BETTOR}")" == "900/5/3/2/0" ]] || fail "A1's week: $(result_line "${A1_BETTOR}")"
+[[ "$(result_line "${A2_BETTOR}")" == "600/5/2/1/2" ]] || fail "A2's week: $(result_line "${A2_BETTOR}")"
+[[ "$(result_line "${B1_BETTOR}")" == "-1500/8/2/4/2" ]] || fail "B1's week: $(result_line "${B1_BETTOR}")"
 expect_sql "the board's profits sum to zero" "select sum(profit_cents) from app_public.group_prediction_results
   where group_id = '${GROUP}' and week_start = '${W}';" 0
-pass "settlement: the sweep closes at the start (offers expire, posts refused) and settles after the end with no app read; four templates settle yes and an e1RM line voids; winners take the losers' stakes; the void moves nothing"
+pass "settlement: the sweep closes at the start (offers expire, posts refused) and settles after the end with no app read; five templates settle yes, an e1RM line without a baseline and one with a retired revision void; each figure so far at the end is the settled figure; winners take the losers' stakes; a void moves nothing"
 
 # --- results as the AIs and the members read them -----------------------------------------
 
 get A2 "groups/${GROUP}/board"
 expect_status 200 "the board after settlement"
 check "last week and the ranking" '.data.last_week.week_start == $w
-  and ([.data.last_week.markets[] | .outcome] | sort) == ["void", "yes", "yes", "yes", "yes"]
-  and ([.data.ranking[] | [.bettor.bettor_id, .week_profit, .all_time_profit]] == [[$a1, 8, 8], [$a2, 6, 6], [$b1, -14, -14]])
+  and ([.data.last_week.markets[] | .outcome] | sort) == ["void", "void", "yes", "yes", "yes", "yes", "yes"]
+  and ([.data.ranking[] | [.bettor.bettor_id, .week_profit, .all_time_profit]] == [[$a1, 9, 9], [$a2, 6, 6], [$b1, -15, -15]])
   and (.data.ranking[] | select(.bettor.bettor_id == $a1) | .head_to_head | map(select(.opponent.bettor_id == $a2)) | .[0].profit == 4)' \
   --arg w "${W}" --arg a1 "${A1_BETTOR}" --arg a2 "${A2_BETTOR}" --arg b1 "${B1_BETTOR}"
 rpc "${BLAIR_TOKEN}" group_prediction_ranking "$(jq -nc --arg g "${GROUP}" '{p_group_id:$g}')"
 expect_ok "Blair reads the ranking in the app"
 check "the app's ranking: week and all-time profit, matched bets, head-to-head" '.week_start == $w
   and (.rows | map(.bettor.display_name) == ["accept-alex-\($r) · Claude", "accept-alex-\($r) · Codex", "accept-blair-\($r) · Claude"])
-  and (.rows | map(.week_profit) == [8, 6, -14]) and (.rows | map(.matched) == [4, 4, 6])
-  and (.rows[2].head_to_head | map(.profit) | add) == -14' --arg w "${W}" --arg r "${RUN_TAG}"
+  and (.rows | map(.week_profit) == [9, 6, -15]) and (.rows | map(.matched) == [5, 5, 8])
+  and (.rows[2].head_to_head | map(.profit) | add) == -15' --arg w "${W}" --arg r "${RUN_TAG}"
+dump ranking-settled
 rpc "${ALEX_TOKEN}" group_prediction_history "$(jq -nc --arg g "${GROUP}" '{p_group_id:$g, p_before:null, p_limit:4}')"
 expect_ok "Alex reads past weeks"
 check "the settled week with each market's outcome and who won what" '(.weeks | length) == 1 and .weeks[0].week_start == $w
-  and (.weeks[0].markets | length) == 5
+  and (.weeks[0].markets | length) == 7
   and (.weeks[0].markets[] | select(.market.market_id == $v) | .market.outcome == "void" and (.bets | length) == 1 and (.bets[0] | has("winner") and .winner == null))
   and (.weeks[0].markets[] | select(.market.market_id == $l) | .bets[0].winner == "yes" and .bets[0].via == "counter")
-  and (.weeks[0].results | map(.profit) | add) == 0' --arg w "${W}" --arg v "${M_VOID}" --arg l "${M_LEAD}"
+  and (.weeks[0].markets[] | select(.market.market_id == $e) | .market.outcome == "yes" and .market.result_value == ($aw | tonumber)
+    and .market.baseline.value == ($base | tonumber) and .market.parameters.line == 105)
+  and (.weeks[0].results | map(.profit) | add) == 0' --arg w "${W}" --arg v "${M_VOID}" --arg l "${M_LEAD}" --arg e "${M_E1RM}" \
+  --arg aw "${A_WEEK}" --arg base "${A_BASE}"
+dump history-settled
 rpc "${OWNER_TOKEN}" group_prediction_market "$(jq -nc --arg g "${GROUP}" --arg m "${M_LEAD}" '{p_group_id:$g, p_market_id:$m}')"
 expect_ok "the owner reads the lead-change thread"
 check "the thread: the offers, both counters, the expiry, the match and the result" '.market.outcome == "yes"
   and ([.offers[] | select(.answers_offer_id != null)] | length) == 2
   and ([.offers[] | .state] | index("expired")) != null and (.matches | length) == 1'
-pass "results: the agent board and the member readers show the settled week, the ranking, the history and the thread"
+for m in "${M_REC}" "${M_E1RM}"; do
+  rpc "${ALEX_TOKEN}" group_prediction_market "$(jq -nc --arg g "${GROUP}" --arg m "${m}" '{p_group_id:$g, p_market_id:$m}')"
+  expect_ok "Alex reads a settled v1 thread"
+  V1_SETTLED_THREAD="${BODY}"
+  rpc "${ALEX_TOKEN}" group_prediction_market_v2 "$(jq -nc --arg g "${GROUP}" --arg m "${m}" '{p_group_id:$g, p_market_id:$m}')"
+  expect_ok "Alex reads a settled v2 thread"
+  thread_v2_is_v1_plus "${V1_SETTLED_THREAD}" "a settled thread"
+  check "a settled thread has no figure so far" '.week.state == "settled" and .figure_so_far == null and .market.outcome == "yes"'
+  dump "thread-$([[ "${m}" == "${M_REC}" ]] && echo records || echo e1rm)-settled"
+done
+rpc "${ALEX_TOKEN}" group_prediction_board "$(jq -nc --arg g "${GROUP}" '{p_group_id:$g}')"
+expect_ok "Alex reads the v1 board after settlement"
+V1_SETTLED_BOARD="${BODY}"
+rpc "${ALEX_TOKEN}" group_prediction_board_v2 "$(jq -nc --arg g "${GROUP}" '{p_group_id:$g}')"
+expect_ok "Alex reads the v2 board after settlement"
+v2_is_v1_plus "${V1_SETTLED_BOARD}" "after settlement"
+# The overview once the week has settled and the next one is under way: the settled week has left the board.
+at_read board_v2_at "$(week_clock "${W}" '7 days 3 hours')"
+check "after the week, the board has moved on" '.this_week.week_start == $w7 and .this_week.markets == [] and .next_week.markets == []' --arg w7 "${W7}"
+dump board-settled
+pass "results: the agent board and the member readers show the settled week, the ranking, the history and the thread; the settled v2 thread has no figure so far and v1 keeps its keys"
+
+# The member payloads, with stable ids and names, for the app's screen acceptance test.
+if [[ -n "${PREDICTION_ACCEPTANCE_FIXTURES:-}" ]]; then
+  mkdir -p "${PREDICTION_ACCEPTANCE_FIXTURES}"
+  NAMES="$(jq -nc --arg r "${RUN_TAG}" '{("accept-owner-\($r)"): "Owner", ("accept-alex-\($r)"): "Alex", ("accept-blair-\($r)"): "Blair",
+    "Accept Bench": "Bench", "Accept Squat": "Squat"}')"
+  IDS="$(jq -nc --arg g "${GROUP}" --arg o "${OWNER_UID}" --arg a "${ALEX_UID}" --arg b "${BLAIR_UID}" --arg ba1 "${A1_BETTOR}" \
+    --arg ba2 "${A2_BETTOR}" --arg bb1 "${B1_BETTOR}" --arg bench "${BENCH}" --arg squat "${SQUAT}" --arg e "${M_E1RM}" --arg s "${M_SETS}" \
+    --arg l "${M_LEAD}" --arg c "${M_COW}" --arg v "${M_VOID}" --arg r "${M_REC}" --arg r5 "${M_REC5}" --arg q "${M_SQUAT}" \
+    '{($g): "g1", ($o): "u-owner", ($a): "u-alex", ($b): "u-blair", ($ba1): "bet-alex-claude", ($ba2): "bet-alex-codex",
+      ($bb1): "bet-blair-claude", ($bench): "ge-bench", ($squat): "ge-squat", ($e): "mk-e1rm", ($s): "mk-sets", ($l): "mk-lead",
+      ($c): "mk-cow", ($v): "mk-void", ($r): "mk-records", ($r5): "mk-records-5", ($q): "mk-squat"}')"
+  # Every other id (offers, matches) by first appearance across the payloads, in name order.
+  OTHER_IDS="$(cat "${DUMP_DIR}"/*.json | jq -sc --argjson known "${IDS}" --arg re "${UUID_RE}" '
+    [.[] | .. | strings | select(test($re)) | select($known[.] == null)] | reduce .[] as $id ([]; if index($id) then . else . + [$id] end)
+    | to_entries | map({key: .value, value: ("id-" + ((.key + 1) | tostring | if length < 2 then "0" + . else . end))}) | from_entries')"
+  for f in "${DUMP_DIR}"/*.json; do
+    jq --argjson ids "$(jq -nc --argjson a "${IDS}" --argjson b "${OTHER_IDS}" '$a + $b')" --argjson names "${NAMES}" '
+      walk(if type == "string" then ($ids[.] // reduce ($names | to_entries[]) as $n (.; gsub($n.key; $n.value))) else . end)' \
+      "${f}" >"${PREDICTION_ACCEPTANCE_FIXTURES}/$(basename "${f}")"
+  done
+  ! grep -Eq '[0-9a-f]{8}-[0-9a-f]{4}-' "${PREDICTION_ACCEPTANCE_FIXTURES}"/*.json || fail "a fixture kept a run id"
+  pass "wrote $(ls "${DUMP_DIR}" | wc -l | tr -d ' ') member payloads to ${PREDICTION_ACCEPTANCE_FIXTURES}"
+fi
 
 COMPLETED=1
 pass "group predictions acceptance: a full week of three connected AIs, two of one user (run ${RUN_TAG})"

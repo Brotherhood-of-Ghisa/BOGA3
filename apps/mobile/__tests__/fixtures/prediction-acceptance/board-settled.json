@@ -1,0 +1,18 @@
+{
+  "group_id": "g1",
+  "next_week": {
+    "state": "open",
+    "markets": [],
+    "ends_at_ms": 1797811200000,
+    "week_start": "2026-12-14",
+    "starts_at_ms": 1797206400000
+  },
+  "this_week": {
+    "state": "closed",
+    "markets": [],
+    "ends_at_ms": 1797206400000,
+    "week_start": "2026-12-07",
+    "starts_at_ms": 1796601600000
+  },
+  "time_zone": "UTC"
+}
