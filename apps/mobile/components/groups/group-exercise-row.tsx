@@ -1,119 +1,110 @@
 import type { Ref } from 'react';
-import { Text, View, type ViewInstance } from 'react-native';
+import { Pressable, Text, View, type ViewInstance } from 'react-native';
 
-import { ActionButton, Icon, ListRow, Tag, makeStyles, uiBorder, uiSpace, useUiText, useUiTextTone } from '@/components/ui';
+import { ActionButton, IconButton, makeStyles, uiBorder, uiGeometry, uiSpace, useUiText, useUiTextTone } from '@/components/ui';
 import type { GroupExerciseRowViewModel } from '@/src/groups';
 
 type GroupExerciseRowProps = {
   row: GroupExerciseRowViewModel;
-  /** Set only for the owner and admins: the row then opens the exercise action sheet. */
-  onPress?: () => void;
-  /**
-   * Set when the row offers "Link your exercise" (E0.4). It is its own button
-   * beside the press target: iOS folds an accessible row's children into one
-   * element, so a button inside it could not be reached on its own.
-   */
+  /** Opens the exercise page. */
+  onOpen: () => void;
+  /** Set when one of my active exercises can be linked to it. */
   onLink?: () => void;
+  /** Set when one or more of mine are linked to it. */
   onUnlink?: () => void;
   unlinkPending?: boolean;
+  /** Set for the owner and admins: Archive, or Unarchive on an archived row. */
+  onArchive?: () => void;
+  archivePending?: boolean;
+  /** The Unlink control, where VoiceOver returns after an unlink. */
   focusRef?: Ref<ViewInstance>;
   /** A `rule-soft` hairline above the item (every item but the card's first). */
   divider?: boolean;
 };
 
 /**
- * One Exercises row, a slice of the section's `Card`: the name, weight entry and
- * my link status in words, an `Archived` `Tag`, a chevron when it opens the
- * exercise actions, then `Unlink…` (danger text) or `Link your exercise`
- * (outline) under it.
+ * One Exercise library row, a slice of the list's `Card`, on one line: the
+ * name, large, and my link state (`Linked` / `Not linked`, `Archived ·` first
+ * when archived) as one press target opening the exercise page, then compact
+ * `Link` or `Unlink` and, for the owner and admins, a square Archive /
+ * Unarchive. Which of mine is linked, and the weight entry, show on the
+ * exercise page, not here. Each control is its own accessible element: iOS
+ * folds an accessible row's children into one.
  */
-export function GroupExerciseRow({ row, onPress, onLink, onUnlink, unlinkPending, focusRef, divider = false }: GroupExerciseRowProps) {
+export function GroupExerciseRow({
+  row, onOpen, onLink, onUnlink, unlinkPending = false, onArchive, archivePending = false, focusRef, divider = false,
+}: GroupExerciseRowProps) {
   const styles = useStyles();
   const text = useUiText();
   const tone = useUiTextTone();
   const id = row.groupExerciseId;
-  const label = [row.name, row.loadInputModeLabel, row.archived ? 'archived' : null, row.linkStatus]
-    .filter(Boolean)
-    .join(', ');
+  const linked = row.personalLinks.length > 0;
+  const state = row.linkStatus === null ? null : linked ? 'Linked' : 'Not linked';
+  const status = row.archived ? [ 'Archived', state ].filter(Boolean).join(' · ') : state;
+  const label = [row.name, row.archived ? 'archived' : null, state?.toLowerCase()].filter(Boolean).join(', ');
   return (
-    <View style={divider ? styles.divider : null} testID={`group-exercise-item-${id}`}>
-      <ListRow
-        accessibilityHint={onPress ? 'Opens exercise actions' : undefined}
+    <View style={[styles.row, divider ? styles.divider : null]} testID={`group-exercise-item-${id}`}>
+      <Pressable
+        accessibilityHint="Opens the exercise"
         accessibilityLabel={label}
-        accessible
-        density="list"
-        divider={false}
-        meta={
-          row.archived ? (
-            // `Tag` hugs the top of its row; this box centres it on the text.
-            <View>
-              <Tag label="Archived" testID={`group-exercise-archived-${id}`} />
-            </View>
-          ) : undefined
-        }
-        onPress={onPress}
-        ref={focusRef}
-        testID={`group-exercise-row-${id}`}
-        trailing={onPress ? <Icon colorRole="inkMuted" name="chevron-right" /> : undefined}>
-        <View style={styles.text}>
-          <Text allowFontScaling={false} style={text.bodyStrong} testID={`group-exercise-name-${id}`}>
-            {row.name}
+        accessibilityRole="button"
+        onPress={onOpen}
+        style={({ pressed }) => [styles.open, pressed ? styles.pressed : null]}
+        testID={`group-exercise-row-${id}`}>
+        <Text allowFontScaling={false} numberOfLines={2} style={[text.option, row.archived ? tone.muted : null]}
+          testID={`group-exercise-name-${id}`}>
+          {row.name}
+        </Text>
+        {status ? (
+          <Text allowFontScaling={false} numberOfLines={1} style={[text.meta, linked && !row.archived ? tone.ink : tone.muted]}
+            testID={`group-exercise-link-status-${id}`}>
+            {status}
           </Text>
-          <Text allowFontScaling={false} style={[text.body, tone.muted]} testID={`group-exercise-load-mode-${id}`}>
-            {row.loadInputModeLabel}
-          </Text>
-          {row.linkStatus ? (
-            <Text allowFontScaling={false} style={[text.body, tone.muted]} testID={`group-exercise-link-status-${id}`}>
-              {row.linkStatus}
-            </Text>
-          ) : null}
-        </View>
-      </ListRow>
+        ) : null}
+      </Pressable>
       {onUnlink ? (
-        // A text button's label carries its own inset, so it lines up with the name.
-        <View style={styles.textAction}>
-          <ActionButton
-            accessibilityLabel={`Unlink ${row.personalLinks.length === 1 ? row.personalLinks[0].label : 'one of your exercises'} from ${row.name}`}
-            disabled={unlinkPending}
-            label={unlinkPending ? 'Unlinking…' : 'Unlink…'}
-            onPress={onUnlink}
-            testID={`group-exercise-unlink-button-${id}`}
-            tone="danger"
-            variant="text"
-          />
+        <View ref={focusRef}>
+          <ActionButton accessibilityLabel={`Unlink your exercise from ${row.name}`} disabled={unlinkPending}
+            label="Unlink" onPress={onUnlink} size="compact" testID={`group-exercise-unlink-button-${id}`} tone="danger" variant="outline" />
         </View>
+      ) : onLink ? (
+        <ActionButton accessibilityHint="Choose which of your exercises this is" accessibilityLabel={`Link your exercise to ${row.name}`}
+          label="Link" onPress={onLink} size="compact" testID={`group-exercise-link-button-${id}`} variant="outline" />
       ) : null}
-      {onLink ? (
-        <View style={styles.outlineAction}>
-          <ActionButton
-            accessibilityHint="Choose which of your exercises this is"
-            accessibilityLabel={`Link your exercise to ${row.name}`}
-            label="Link your exercise"
-            onPress={onLink}
-            testID={`group-exercise-link-button-${id}`}
-            variant="outline"
-          />
-        </View>
+      {onArchive ? (
+        <IconButton
+          accessibilityLabel={`${row.archived ? 'Unarchive' : 'Archive'} ${row.name}`}
+          disabled={archivePending}
+          framed
+          name={row.archived ? 'unarchive' : 'archive'}
+          onPress={onArchive}
+          testID={`group-exercise-archive-button-${id}`}
+          tone={row.archived ? 'default' : 'danger'}
+        />
       ) : null}
     </View>
   );
 }
 
 const useStyles = makeStyles((roles) => ({
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: uiSpace.sm,
+    paddingRight: uiSpace.md,
+    minHeight: uiGeometry.tapTarget + uiSpace.sm,
+  },
   divider: {
     borderTopWidth: uiBorder.width,
     borderTopColor: roles.ruleSoft,
   },
-  text: {
+  open: {
+    flex: 1,
     paddingVertical: uiSpace.sm,
+    paddingLeft: uiSpace.lg,
+    gap: uiSpace.xs,
   },
-  textAction: {
-    alignItems: 'flex-start',
-    paddingBottom: uiSpace.xs,
-  },
-  outlineAction: {
-    alignItems: 'flex-start',
-    paddingHorizontal: uiSpace.md,
-    paddingBottom: uiSpace.md,
+  pressed: {
+    backgroundColor: roles.inset,
   },
 }));

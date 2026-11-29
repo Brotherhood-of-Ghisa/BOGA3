@@ -1,7 +1,7 @@
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 
 import { ExerciseNameField, ExerciseWeightSection } from '@/components/exercise-core/exercise-core-fields';
-import { ActionButton, FigureText, FormSection, ListRow, SegmentedControl, uiSpace, useUiText, useUiTextTone } from '@/components/ui';
+import { ActionButton, FormSection, ListRow, SegmentedControl, uiSpace } from '@/components/ui';
 import { deriveComparisonFormStatus, validateCompetitionFormRules } from '@/src/groups/comparison-form-model';
 import { GROUP_COMPETITION_METRICS as GROUP_METRICS, type CompetitionRules as GroupExerciseRules, type CompetitionMetric as GroupMetric } from '@/src/groups/competition-contract';
 import type { CompetitionExerciseWire as GroupMetricExerciseWire } from '@/src/groups/competition-wire';
@@ -19,6 +19,8 @@ type Props = {
   pending: boolean;
   errorMessage: string | null;
   onSubmit: (rules: GroupExerciseRules, expectedRevision: number | null) => void;
+  /** Shows the rules without editing them: no submit (a member, or an archived exercise). */
+  readOnly?: boolean;
 };
 export const emptyComparisonRules: GroupExerciseRules = { name: '', loadInputMode: 'total_load', bodyweightCalculationsEnabled: false,
   bodyweightContribution: 0,
@@ -45,10 +47,8 @@ export function GroupComparisonForm({ bodyweightCalculationsEnabled, initialRule
     submitLabel={submitLabel} pendingLabel={pendingLabel} pending={pending} errorMessage={errorMessage} onSubmit={onSubmit} draft={draft} />;
 }
 
-export function GroupComparisonFormFields({ bodyweightCalculationsEnabled,existing,submitLabel,pendingLabel,pending,errorMessage,onSubmit,draft }:
+export function GroupComparisonFormFields({ bodyweightCalculationsEnabled,existing,submitLabel,pendingLabel,pending,errorMessage,onSubmit,draft,readOnly = false }:
   Props & { draft: ReturnType<typeof useComparisonDraft> }) {
-  const text = useUiText();
-  const tone = useUiTextTone();
   const validation = validateCompetitionFormRules({ name: draft.name, loadInputMode: draft.loadInputMode,
     bodyweightCalculationsEnabled, bodyweightContribution: draft.contribution,
     defaultMetric: draft.defaultMetric });
@@ -61,10 +61,9 @@ export function GroupComparisonFormFields({ bodyweightCalculationsEnabled,existi
   };
   return (
     <View style={{ gap: uiSpace.lg }} testID="group-exercise-form">
-      {draft.baseline.revision !== null ? <Text allowFontScaling={false} style={[text.body, tone.muted]} testID="group-rules-revision">Rules revision <FigureText>{String(draft.baseline.revision)}</FigureText></Text> : null}
-      <ExerciseNameField editable={!pending} name={draft.name} nameError={status.nameError}
+      <ExerciseNameField editable={!pending && !readOnly} name={draft.name} nameError={status.nameError}
         onChangeName={draft.changeName} testIDPrefix="group-exercise-form" />
-      <ExerciseWeightSection editable={!pending} loadInputMode={draft.loadInputMode}
+      <ExerciseWeightSection editable={!pending && !readOnly} loadInputMode={draft.loadInputMode}
         onChangeLoadInputMode={draft.changeLoadInputMode}
         testIDPrefix="group-exercise-form"
         bodyweightContribution={bodyweightCalculationsEnabled ? {
@@ -74,14 +73,16 @@ export function GroupComparisonFormFields({ bodyweightCalculationsEnabled,existi
         } : undefined} />
       <FormSection title="Leaderboards">
         <ListRow density="list" divider={false} label="Default ranking" meta={
-          <SegmentedControl accessibilityLabel="Default ranking" disabled={pending} value={draft.defaultMetric} layout="fit"
+          <SegmentedControl accessibilityLabel="Default ranking" disabled={pending || readOnly} value={draft.defaultMetric} layout="fit"
             options={METRIC_OPTIONS} onChange={draft.changeDefaultMetric} testIDPrefix="group-exercise-default-metric" />} />
       </FormSection>
+      {readOnly ? null : <>
       {status.stale ? <StaleRulesNotice onReload={draft.reload} pending={pending} /> : null}
       {errorMessage ? <GroupWriteNotice message={errorMessage} testID="group-exercise-form-error" tone="error" /> : null}
       <ActionButton variant="primary" disabled={pending || status.stale}
         label={pending ? pendingLabel : submitLabel}
         onPress={submit} testID="group-exercise-form-submit" />
+      </>}
     </View>
   );
 }

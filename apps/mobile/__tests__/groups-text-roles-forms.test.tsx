@@ -43,13 +43,14 @@ describe('Groups: names and titles', () => {
     expect(style(screen.getByText('Garage Gym'))).toMatchObject(BODY_STRONG);
   });
 
-  it('names a group exercise row in bodyStrong', () => {
+  it('names a group exercise row large, in the option role', () => {
     renderWithTheme(
       <GroupExerciseRow
+        onOpen={jest.fn()}
         row={{ groupExerciseId: 'ge1', name: 'Bench Press', loadInputModeLabel: 'Total', archived: false, linkStatus: 'Not linked', linkable: false, personalLinks: [] }}
       />,
     );
-    expect(style(screen.getByTestId('group-exercise-name-ge1'))).toMatchObject(BODY_STRONG);
+    expect(style(screen.getByTestId('group-exercise-name-ge1'))).toMatchObject({ fontFamily: uiFonts.display.family, fontWeight: '600', fontSize: uiTypography.size.lg });
   });
 
   it('names a picker group row in bodyStrong, its group and status quieter in full roles of their own', () => {

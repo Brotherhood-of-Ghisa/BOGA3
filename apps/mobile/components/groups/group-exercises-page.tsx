@@ -1,59 +1,45 @@
-import { useRouter } from 'expo-router';
-import { useRef, useState } from 'react';
-import { AccessibilityInfo, Alert, StyleSheet, Text, View, findNodeHandle, type ViewInstance } from 'react-native';
+import { Stack, useRouter } from 'expo-router';
+import { useState } from 'react';
+import { Alert, StyleSheet, View } from 'react-native';
 
-import { useOpenExerciseEditor, type ExerciseEditorSaveInput } from '@/components/exercise-catalog/exercise-editor-request';
 import {
   ActionButton,
   Card,
+  Icon,
+  IconButton,
+  ListRow,
   Notice,
-  uiGeometry,
+  SearchField,
+  Sheet,
   uiSpace,
-  useUiText,
-  useUiTextTone,
 } from '@/components/ui';
-import type { ExerciseCatalogExercise } from '@/src/data/exercise-catalog';
-import { createExerciseWithGroupLink, linkExercise } from '@/src/data/exercise-group-links';
-import { LOAD_INPUT_MODE_LABELS } from '@/src/exercise-core';
 import {
-  GROUP_EXERCISE_ACTION_LABELS,
   buildGroupExerciseRows,
   canManageGroup,
   describeGroupExerciseWriteError,
   groupExerciseActionSuccessMessage,
-  groupExerciseActionsFor,
   groupExerciseArchiveConfirmation,
-  groupExerciseLinkedMessage,
   useGroupAction,
-  useMyGroupExerciseLinks,
   type GroupApiError,
   type GroupExercise,
-  type GroupExerciseAction,
   type GroupResourceState,
   type GroupRole,
-  type LinkableExercise,
 } from '@/src/groups';
-import { buildAddAsNewPrefill } from '@/src/groups/add-as-new';
 import { archiveCompetitionExercise } from '@/src/groups/api';
 import { competitionLinkExercise } from '@/src/groups/competition-view-model';
+import { visibleExerciseRows } from '@/src/groups/exercise-view-model';
 import type { CompetitionExerciseListWire } from '@/src/groups/competition-wire';
-import type { PersonalExerciseLinkChoice } from '@/src/groups/exercise-view-model';
-import { useExerciseUnlink, type ExerciseUnlinkTarget } from '@/src/groups/use-exercise-unlink';
 
-import { GroupActionSheet } from './group-action-sheet';
-import { GroupExercisePickSheet, type GroupExercisePickTarget } from './group-exercise-pick-sheet';
 import { GroupExerciseRow } from './group-exercise-row';
-import { GroupExerciseUnlinkSheet } from './group-exercise-unlink-sheet';
 import { GroupMissingDataState, GroupStateView } from './group-state-view';
+import { useGroupExerciseLinkFlow } from './use-group-exercise-link-flow';
 import { GroupWriteNotice } from './write-notice';
-
-type Feedback = { tone: 'error' | 'success'; message: string };
 
 type GroupExercisesPageProps = {
   groupId: string;
   groupName: string;
   myRole: GroupRole;
-  /** The group exercise list through its versioned cache resource, owned by the group screen. */
+  /** The group exercise list through its versioned cache resource, owned by the page. */
   exercises: GroupResourceState<CompetitionExerciseListWire>;
   offline: boolean;
   error: GroupApiError | null;
@@ -63,166 +49,83 @@ type GroupExercisesPageProps = {
 };
 
 const runArchiveWrite = (groupId: string, action: 'archive' | 'unarchive', groupExerciseId: string) =>
-  archiveCompetitionExercise(groupId,groupExerciseId,action === 'archive');
+  archiveCompetitionExercise(groupId, groupExerciseId, action === 'archive');
 
 /**
- * The group management page's Exercises list (E0.4; contract): the
- * group's exercises with my local link status and, on an active row none of
- * mine is linked to, "Link your exercise" for every member — the pick
- * sheet in link-only mode (a local write, so it works offline; nothing is
- * added to a session). The owner and admins also get Add exercise and a
- * per-row sheet (Rename, Archive / Unarchive): online-only writes (08
- * pattern 9); Archive confirms first. `Add exercise` is an outline beside the
- * section's micro-label: `Invite` is the group screen's one `accent`.
- * Unlink… is its own accessible target, separate from the admin row action;
- * after the unlink confirmation (or the chooser's dismissal) VoiceOver focus
- * returns to the row that launched it.
+ * The Exercise library (E0.4; contract): a name filter, owner/admin `Add
+ * exercise`, and the group's exercises as one `Card` of one-line rows. A row
+ * opens the exercise page; `Link` / `Unlink` act on my links (local, so they
+ * work offline); the owner and admins archive (confirmed first) or unarchive
+ * in place, online only. Archived exercises are hidden until `Show archived`
+ * in the header's ⋮ menu.
  */
-export function GroupExercisesPage({
-  groupId,
-  groupName,
-  myRole,
-  exercises,
-  offline,
-  error,
-  onRetry,
-  refreshGroup,
-}: GroupExercisesPageProps) {
-  const text = useUiText();
-  const tone = useUiTextTone();
+export function GroupExercisesPage({ groupId, groupName, myRole, exercises, offline, error, onRetry, refreshGroup }: GroupExercisesPageProps) {
   const router = useRouter();
-  const links = useMyGroupExerciseLinks(groupId);
-  const [sheetExercise, setSheetExercise] = useState<GroupExercise | null>(null);
-  const [pickTarget, setPickTarget] = useState<GroupExercisePickTarget | null>(null);
-  const openExerciseEditor = useOpenExerciseEditor();
-  const [feedback, setFeedback] = useState<Feedback | null>(null);
-  const unlink = useExerciseUnlink({ offline, reloadLinks: links.reload, onNotice: setFeedback });
-  const [unlinkExercise, setUnlinkExercise] = useState<GroupExercise | null>(null);
-  const [chooserVisible, setChooserVisible] = useState(false);
-  const selectedUnlink = useRef<ExerciseUnlinkTarget | null>(null);
-  const focusGroupExerciseId = useRef<string | null>(null);
-  const rowRefs = useRef(new Map<string, ViewInstance>());
-  const restoreRowFocus = () => {
-    const row = rowRefs.current.get(focusGroupExerciseId.current ?? '');
-    const handle = row ? findNodeHandle(row) : null;
-    if (typeof handle === 'number') AccessibilityInfo.setAccessibilityFocus(handle);
-  };
-  const unlinkTarget = (exercise: GroupExercise, choice: PersonalExerciseLinkChoice): ExerciseUnlinkTarget => ({
-    personalExerciseId: choice.exerciseDefinitionId, personalExerciseName: choice.label,
-    groupId, groupName, groupExerciseId: exercise.group_exercise_id, groupExerciseName: exercise.name,
-    archived: exercise.archived_at_ms !== null, inactive: false,
-  });
-  const openUnlink = (exercise: GroupExercise, choices: PersonalExerciseLinkChoice[]) => {
-    if (unlink.pending || links.links === null) return;
-    focusGroupExerciseId.current = exercise.group_exercise_id;
-    if (choices.length === 1) {
-      unlink.confirmUnlink(unlinkTarget(exercise, choices[0]), restoreRowFocus);
-    } else if (choices.length > 1) {
-      selectedUnlink.current = null;
-      setUnlinkExercise(exercise);
-      setChooserVisible(true);
-    }
-  };
-  const finishChooser = () => {
-    const target = selectedUnlink.current;
-    selectedUnlink.current = null;
-    setUnlinkExercise(null);
-    if (target) unlink.confirmUnlink(target, restoreRowFocus);
-    else restoreRowFocus();
-  };
+  const [query, setQuery] = useState('');
+  const [showArchived, setShowArchived] = useState(false);
+  const [menuVisible, setMenuVisible] = useState(false);
+  const flow = useGroupExerciseLinkFlow({ groupId, groupName, offline });
   const archiveWrite = useGroupAction(runArchiveWrite);
   const canManage = canManageGroup(myRole);
 
   const performArchiveWrite = async (action: 'archive' | 'unarchive', exercise: GroupExercise) => {
-    setFeedback(null);
+    flow.setFeedback(null);
     const result = await archiveWrite.run(groupId, action, exercise.group_exercise_id);
     if (result.ok) {
-      setFeedback({ tone: 'success', message: groupExerciseActionSuccessMessage(action, exercise.name) });
+      flow.setFeedback({ tone: 'success', message: groupExerciseActionSuccessMessage(action, exercise.name) });
       void exercises.refresh();
       return;
     }
-    setFeedback({ tone: 'error', message: describeGroupExerciseWriteError(result.error) });
+    flow.setFeedback({ tone: 'error', message: describeGroupExerciseWriteError(result.error) });
     if (result.error.code === 'FORBIDDEN' || result.error.code === 'NOT_FOUND' || result.error.code === 'VALIDATION') {
       void exercises.refresh();
       void refreshGroup();
     }
   };
-
-  const onSelectAction = (action: GroupExerciseAction) => {
-    const exercise = sheetExercise;
-    setSheetExercise(null);
-    if (!exercise) return;
-    if (action === 'rename') {
-      router.push(`/group/${groupId}/exercises/${exercise.group_exercise_id}/edit`);
+  const archiveOrRestore = (exercise: GroupExercise) => {
+    if (exercise.archived_at_ms !== null) {
+      void performArchiveWrite('unarchive', exercise);
       return;
     }
-    if (action === 'archive') {
-      const confirmation = groupExerciseArchiveConfirmation(exercise.name);
-      Alert.alert(confirmation.title, confirmation.message, [
-        { text: 'Cancel', style: 'cancel' },
-        { text: confirmation.confirmLabel, style: 'destructive', onPress: () => void performArchiveWrite('archive', exercise) },
-      ]);
-      return;
-    }
-    void performArchiveWrite('unarchive', exercise);
-  };
-
-  const openLink = (exercise: GroupExercise) => {
-    setFeedback(null);
-    setPickTarget({ groupId, groupName, groupExercise: exercise, mode: 'link', linkedExercises: [] });
-  };
-
-  // A local write, so it works offline; a failure rejects into the sheet's inline error.
-  const linkFromSheet = async (exercise: LinkableExercise) => {
-    const target = pickTarget;
-    if (!target) return;
-    await linkExercise(exercise.id, groupId, target.groupExercise.group_exercise_id);
-    setPickTarget(null);
-    await links.reload();
-    setFeedback({ tone: 'success', message: groupExerciseLinkedMessage(exercise.name, target.groupExercise.name) });
-  };
-
-  // "Add as new": my exercise and its link commit in one local transaction,
-  // from the editor page opened over this one.
-  const openAddAsNew = () => {
-    const target = pickTarget?.groupExercise ?? null;
-    setPickTarget(null);
-    if (!target) return;
-    openExerciseEditor({
-      prefill: buildAddAsNewPrefill(target),
-      title: 'Add as new exercise',
-      onSave: async (input: ExerciseEditorSaveInput): Promise<ExerciseCatalogExercise> =>
-        (await createExerciseWithGroupLink(input, { groupId, groupExerciseId: target.group_exercise_id })).exercise,
-      onSaved: (exercise) => {
-        void links.reload();
-        setFeedback({ tone: 'success', message: groupExerciseLinkedMessage(exercise.name, target.name) });
-      },
-    });
+    const confirmation = groupExerciseArchiveConfirmation(exercise.name);
+    Alert.alert(confirmation.title, confirmation.message, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: confirmation.confirmLabel, style: 'destructive', onPress: () => void performArchiveWrite('archive', exercise) },
+    ]);
   };
 
   const header = (
-    <View style={styles.headerBlock}>
-      <View style={styles.header}>
-        <Text allowFontScaling={false} accessibilityRole="header" style={[text.label, tone.pageMuted, styles.microLabel]} testID="group-screen-exercises-title">
-          Exercises
-        </Text>
-        {canManage ? (
-          <ActionButton
-            accessibilityLabel="Add exercise"
-            label="Add exercise"
-            onPress={() => router.push(`/group/${groupId}/exercises/new`)}
-            testID="group-exercises-add-button"
-            variant="outline"
-          />
-        ) : null}
-      </View>
+    <View style={styles.header}>
+      <Stack.Screen options={{
+        headerRight: () => <IconButton accessibilityLabel="Exercise library options" name="more-vertical" nativeHeader
+          onPress={() => setMenuVisible(true)} testID="group-exercises-options-button" />,
+      }} />
+      <SearchField accessibilityLabel="Filter exercises by name" autoCapitalize="none" autoCorrect={false}
+        onChangeText={setQuery} placeholder="Filter by name" testID="group-exercises-filter" value={query} />
+      {canManage ? (
+        <ActionButton label="Add exercise" onPress={() => router.push(`/group/${groupId}/exercises/new`)}
+          testID="group-exercises-add-button" variant="outline" />
+      ) : null}
     </View>
+  );
+  const menu = (
+    <Sheet dismissLabel="Dismiss exercise library options" onDismiss={() => setMenuVisible(false)}
+      testID="group-exercises-options-sheet" title="Exercise library" visible={menuVisible}>
+      <ListRow
+        checked={showArchived}
+        label={showArchived ? 'Hide archived' : 'Show archived'}
+        leading={<Icon colorRole="inkMuted" name="archive" size="md" />}
+        onPress={() => { setShowArchived((value) => !value); setMenuVisible(false); }}
+        testID="group-exercises-toggle-archived"
+      />
+    </Sheet>
   );
 
   if (!exercises.data) {
     return (
       <View style={styles.page}>
         {header}
+        {menu}
         <GroupMissingDataState error={error} offline={offline} onRetry={onRetry} testIDPrefix="group-screen-exercises" />
       </View>
     );
@@ -230,24 +133,18 @@ export function GroupExercisesPage({
 
   const presented = exercises.data.exercises.map(competitionLinkExercise);
   const byId = new Map(presented.map((exercise) => [exercise.group_exercise_id, exercise]));
-  const rows = buildGroupExerciseRows(presented, links.links);
-  const sheetActions = sheetExercise ? groupExerciseActionsFor(myRole, sheetExercise) : [];
+  const allRows = buildGroupExerciseRows(presented, flow.links.links);
+  const rows = visibleExerciseRows(allRows, query, showArchived);
 
   return (
     <View style={styles.page} testID="group-screen-exercises">
       {header}
-      {feedback ? <GroupWriteNotice message={feedback.message} testID="group-exercises-action-feedback" tone={feedback.tone} /> : null}
-      {links.failed ? (
+      {menu}
+      {flow.feedback ? <GroupWriteNotice message={flow.feedback.message} testID="group-exercises-action-feedback" tone={flow.feedback.tone} /> : null}
+      {flow.links.failed ? (
         <Notice
-          action={
-            <ActionButton
-              accessibilityLabel="Retry reading links"
-              label="Retry"
-              onPress={() => void links.reload()}
-              testID="group-exercises-links-retry"
-              variant="outline"
-            />
-          }
+          action={<ActionButton accessibilityLabel="Retry reading links" label="Retry" onPress={() => void flow.links.reload()}
+            testID="group-exercises-links-retry" variant="outline" />}
           live
           message="Couldn't read your links on this device, so link status isn't shown."
           testID="group-exercises-links-error"
@@ -255,92 +152,54 @@ export function GroupExercisesPage({
         />
       ) : null}
       {rows.length === 0 ? (
-        <GroupStateView
-          body={canManage ? 'Add an exercise so members can link theirs and compare.' : 'Admins add exercises here.'}
-          testID="group-exercises-empty"
-          title="No group exercises yet"
-        />
+        <EmptyLibrary canManage={canManage} hasAny={allRows.length > 0} hiddenArchived={!showArchived && allRows.some((row) => row.archived)} />
       ) : (
         <Card testID="group-exercises-list">
           {rows.map((row, index) => {
             const exercise = byId.get(row.groupExerciseId) ?? null;
+            if (!exercise) return null;
             return (
               <GroupExerciseRow
+                archivePending={archiveWrite.pending}
                 divider={index > 0}
+                focusRef={flow.focusRef(row.groupExerciseId)}
                 key={row.groupExerciseId}
-                focusRef={(node) => { if (node) rowRefs.current.set(row.groupExerciseId, node); else rowRefs.current.delete(row.groupExerciseId); }}
-                onUnlink={row.personalLinks.length > 0 && exercise ? () => openUnlink(exercise, row.personalLinks) : undefined}
-                unlinkPending={unlink.pending}
-                onLink={row.linkable && exercise && !unlink.pending ? () => openLink(exercise) : undefined}
-                onPress={canManage && !archiveWrite.pending ? () => setSheetExercise(exercise) : undefined}
+                onArchive={canManage ? () => archiveOrRestore(exercise) : undefined}
+                onLink={row.linkable && !flow.unlinkPending ? () => flow.openLink(exercise) : undefined}
+                onOpen={() => router.push(`/group/${groupId}/exercises/${row.groupExerciseId}/edit`)}
+                onUnlink={row.personalLinks.length > 0 ? () => flow.openUnlink(exercise, row.personalLinks) : undefined}
                 row={row}
+                unlinkPending={flow.unlinkPending}
               />
             );
           })}
         </Card>
       )}
-      <GroupExerciseUnlinkSheet
-        choices={rows.find((row) => row.groupExerciseId === unlinkExercise?.group_exercise_id)?.personalLinks ?? []}
-        groupExerciseName={unlinkExercise?.name ?? ''}
-        groupName={groupName}
-        onClose={() => { selectedUnlink.current = null; setChooserVisible(false); }}
-        onDismissed={finishChooser}
-        onSelect={(choice) => {
-          if (!unlinkExercise) return;
-          selectedUnlink.current = unlinkTarget(unlinkExercise, choice);
-          setChooserVisible(false);
-        }}
-        visible={chooserVisible}
-      />
-      <GroupActionSheet
-        actionTestIDPrefix="group-exercise-action"
-        actions={sheetActions.map((action) => ({
-          key: action,
-          label: action === 'rename' ? 'Edit comparison' : GROUP_EXERCISE_ACTION_LABELS[action],
-          destructive: action === 'archive',
-        }))}
-        dismissLabel="Dismiss exercise actions"
-        onClose={() => setSheetExercise(null)}
-        onSelect={onSelectAction}
-        subtitle={
-          sheetExercise
-            ? sheetExercise.archived_at_ms !== null
-              ? 'Archived'
-              : LOAD_INPUT_MODE_LABELS[sheetExercise.load_input_mode]
-            : undefined
-        }
-        testIDPrefix="group-exercise-actions"
-        title={sheetExercise?.name ?? ''}
-        visible={sheetExercise !== null}
-      />
-      <GroupExercisePickSheet
-        exercises={links.exercises}
-        links={links.allLinks}
-        onAddAsNew={openAddAsNew}
-        onLinkAndAdd={linkFromSheet}
-        onRequestClose={() => setPickTarget(null)}
-        purpose="link-only"
-        target={pickTarget}
-      />
+      {flow.sheets}
     </View>
   );
 }
 
+function EmptyLibrary({ canManage, hasAny, hiddenArchived }: { canManage: boolean; hasAny: boolean; hiddenArchived: boolean }) {
+  if (!hasAny) {
+    return (
+      <GroupStateView
+        body={canManage ? 'Add an exercise so members can link theirs and compare.' : 'Admins add exercises here.'}
+        testID="group-exercises-empty"
+        title="No group exercises yet"
+      />
+    );
+  }
+  return (
+    <GroupStateView
+      body={hiddenArchived ? 'Archived exercises are hidden. Show them from the ⋮ menu.' : undefined}
+      testID="group-exercises-no-match"
+      title="No exercises match"
+    />
+  );
+}
+
 const styles = StyleSheet.create({
-  page: {
-    gap: uiSpace.md,
-  },
-  headerBlock: {
-    gap: uiSpace.sm,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: uiSpace.sm,
-    minHeight: uiGeometry.tapTarget,
-  },
-  microLabel: {
-    flex: 1,
-  },
+  page: { gap: uiSpace.md },
+  header: { gap: uiSpace.sm },
 });

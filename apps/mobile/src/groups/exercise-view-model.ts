@@ -112,32 +112,19 @@ export const buildGroupExerciseRows = (
   return [...rows.filter((row) => !row.archived), ...rows.filter((row) => row.archived)];
 };
 
+/** The Exercise library's rows: active ones (archived too when shown) whose name holds the filter, case-insensitive. */
+export const visibleExerciseRows = (rows: GroupExerciseRowViewModel[], query: string, showArchived: boolean): GroupExerciseRowViewModel[] => {
+  const needle = query.trim().toLowerCase();
+  return rows.filter((row) => (showArchived || !row.archived) && (needle === '' || row.name.toLowerCase().includes(needle)));
+};
+
 /** The notice after "Link your exercise" links one of mine (a local write). */
 export const groupExerciseLinkedMessage = (exerciseName: string, groupExerciseName: string): string =>
   `Linked ${exerciseName} to ${groupExerciseName}.`;
 
 // ---- Actions (contract: owner, admin) --------------------------------------
 
-export type GroupExerciseAction = 'rename' | 'archive' | 'unarchive';
-
-export const GROUP_EXERCISE_ACTION_LABELS: Record<GroupExerciseAction, string> = {
-  rename: 'Rename',
-  archive: 'Archive',
-  unarchive: 'Unarchive',
-};
-
-/** Owner and admins: Rename + Archive on an active exercise, Unarchive only on an archived one. Members: nothing. */
-export const groupExerciseActionsFor = (
-  myRole: GroupRole,
-  exercise: Pick<GroupExercise, 'archived_at_ms'>,
-): GroupExerciseAction[] => {
-  if (!canManageGroup(myRole)) {
-    return [];
-  }
-  return exercise.archived_at_ms === null ? ['rename', 'archive'] : ['unarchive'];
-};
-
-/** Archive confirms first (08 destructive action safety pattern); rename and unarchive do not. */
+/** Archive confirms first (08 destructive action safety pattern); unarchive does not. */
 export const groupExerciseArchiveConfirmation = (name: string): { title: string; message: string; confirmLabel: string } => ({
   title: `Archive ${name}?`,
   message:

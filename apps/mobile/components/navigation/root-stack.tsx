@@ -129,7 +129,7 @@ export function RootStack() {
         />
         <Stack.Screen
           name="group/[groupId]/exercises/[exerciseId]/edit"
-          options={{ title: 'Edit exercise' }}
+          options={{ title: 'Exercise' }}
         />
         {/* The board replaces this title with the group exercise's name once loaded. */}
         <Stack.Screen
