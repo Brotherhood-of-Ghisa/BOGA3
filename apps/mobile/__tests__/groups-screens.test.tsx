@@ -927,8 +927,8 @@ describe('My groups', () => {
   it('lists my groups with count and role, and opens one', async () => {
     render(<MyGroupsRoute />);
     const row = await screen.findByTestId('group-summary-row-group-a');
-    expect(within(row).getByText("3 members · You're the owner")).toBeTruthy();
-    expect(screen.getByText("2 members · You're a member")).toBeTruthy();
+    expect(within(row).getByText('3 members · Owner')).toBeTruthy();
+    expect(screen.getByText('2 members · Member')).toBeTruthy();
     fireEvent.press(row);
     expect(mockPush).toHaveBeenCalledWith('/group/group-a');
   });
@@ -960,8 +960,10 @@ describe('Group screen', () => {
     expect(screen.getByTestId('group-screen-members-link')).toHaveTextContent(/3 members/);
     expect(screen.getByTestId('group-membership-role')).toHaveTextContent('Owner');
     expect(screen.getByTestId('group-screen-exercise-library-link')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('group-screen-shared-library-link'));
+    expect(mockPush).toHaveBeenCalledWith('/group/group-a/shared');
     const tree = JSON.stringify(view.toJSON(), (key, value) => key === 'props' ? { testID: value.testID } : value);
-    const order = ['group-details', 'group-screen-members-link', 'group-membership-row', 'group-screen-settings', 'group-screen-exercise-library-link'];
+    const order = ['group-details', 'group-screen-members-link', 'group-membership-row', 'group-screen-settings', 'group-screen-exercise-library-link', 'group-screen-shared-library-link'];
     expect(order.map((id) => tree.indexOf(`"${id}"`))).toEqual([...order.map((id) => tree.indexOf(`"${id}"`))].sort((a, b) => a - b));
     expect(api.getCompetitionStream).not.toHaveBeenCalled();
     expect(api.listCompetitionExercises).not.toHaveBeenCalled();

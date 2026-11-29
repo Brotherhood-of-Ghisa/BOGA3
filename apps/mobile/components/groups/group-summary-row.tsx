@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Icon, ListRow, uiSpace, useUiText, useUiTextTone } from '@/components/ui';
-import { formatMemberCount, formatMyRole, type GroupSummary } from '@/src/groups';
+import { GROUP_ROLE_LABELS, formatMemberCount, type GroupSummary } from '@/src/groups';
 
 type GroupSummaryRowProps = {
   group: GroupSummary;
@@ -18,7 +18,7 @@ type GroupSummaryRowProps = {
 export function GroupSummaryRow({ group, onPress, divider }: GroupSummaryRowProps) {
   const text = useUiText();
   const tone = useUiTextTone();
-  const meta = `${formatMemberCount(group.member_count)} · ${formatMyRole(group.my_role)}`;
+  const meta = `${formatMemberCount(group.member_count)} · ${GROUP_ROLE_LABELS[group.my_role]}`;
   return (
     <ListRow
       accessibilityLabel={`${group.name}, ${meta}`}

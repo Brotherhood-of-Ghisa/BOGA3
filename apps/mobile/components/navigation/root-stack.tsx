@@ -122,6 +122,7 @@ export function RootStack() {
         <Stack.Screen name="group/[groupId]/cows/schedule" options={{ title: 'Schedule CoW' }} />
         <Stack.Screen name="group/[groupId]/members" options={{ title: 'Members' }} />
         <Stack.Screen name="group/[groupId]/exercises/index" options={{ title: 'Exercise library' }} />
+        <Stack.Screen name="group/[groupId]/shared" options={{ title: 'Shared library' }} />
         <Stack.Screen
           name="group/[groupId]/exercises/new"
           options={{ title: 'Add exercise' }}

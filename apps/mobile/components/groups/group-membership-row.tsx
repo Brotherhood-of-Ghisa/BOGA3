@@ -16,10 +16,10 @@ import {
 import { SettingRowError } from './group-setting-rows';
 
 /**
- * `Your membership`: my role on the row and, for anyone but the owner, a small
- * square Leave (danger) at its end. Leave confirms first; on success the group
- * leaves this device and the app returns to the Groups tab. The owner gets the
- * transfer notice instead of the button.
+ * `Your membership`: my role, in strong ink, and a small square Leave (danger)
+ * at the row's end. Leave confirms first; on success the group leaves this
+ * device and the app returns to the Groups tab. The owner sees Leave disabled,
+ * with the transfer notice under the label.
  */
 export function GroupMembershipRow({ summary, divider = false }: { summary: GroupSummary; divider?: boolean }) {
   const router = useRouter();
@@ -46,27 +46,27 @@ export function GroupMembershipRow({ summary, divider = false }: { summary: Grou
     <>
       <ListRow
         density="list"
-        description={canLeave ? undefined : `${OWNER_LEAVE_NOTICE}. Open Members to make someone else the owner.`}
+        description={canLeave ? undefined : OWNER_LEAVE_NOTICE}
         divider={divider}
         label="Your membership"
         meta={
-          <Text allowFontScaling={false} style={[text.body, tone.muted]} testID="group-membership-role">
+          <Text allowFontScaling={false} style={[text.bodyStrong, tone.ink]} testID="group-membership-role">
             {GROUP_ROLE_LABELS[summary.my_role]}
           </Text>
         }
         testID="group-membership-row"
-        trailing={canLeave ? (
+        trailing={
           <IconButton
-            accessibilityHint="Asks before you leave"
+            accessibilityHint={canLeave ? 'Asks before you leave' : OWNER_LEAVE_NOTICE}
             accessibilityLabel={`Leave ${summary.name}`}
-            disabled={leave.pending}
+            disabled={!canLeave || leave.pending}
             framed
             name="leave"
             onPress={confirmLeave}
             testID="group-membership-leave-button"
             tone="danger"
           />
-        ) : undefined}
+        }
       />
       <SettingRowError message={leave.error ? describeGroupWriteError(leave.error) : null} testID="group-membership-leave-error" />
     </>

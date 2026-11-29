@@ -175,7 +175,7 @@ const openGroupAs = async (role: GroupRole) => {
   renderWithTheme(<WithExerciseEditorPage><GroupExerciseLibraryRoute /></WithExerciseEditorPage>);
   // Without a jest cache, CI runs this file first, so its first render also
   // pays the process's cold start; the 1 s default can expire before it lands.
-  await screen.findByTestId('group-exercises-tab-row', {}, { timeout: 10_000 });
+  await screen.findByTestId('group-screen-exercises-title', {}, { timeout: 10_000 });
 };
 
 const openExercisesAs = async (role: GroupRole) => {
@@ -227,6 +227,8 @@ describe('Exercise library page (D10)', () => {
     expect(await screen.findByTestId('group-exercises-list')).toBeTruthy();
     expect(api.getCompetitionStream).not.toHaveBeenCalled();
     expect(api.getCompetitionPodiums).not.toHaveBeenCalled();
+    // The Shared library is its own page now.
+    expect(screen.queryByText('Shared library')).toBeNull();
   });
 
   // G6: Add exercise, in the list or the empty state, is a secondary: the page has no accent.

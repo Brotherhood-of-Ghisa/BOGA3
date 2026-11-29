@@ -3,7 +3,6 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { FormField, FormSection, ListRow, uiSpace, useUiText, useUiTextTone } from '@/components/ui';
 import {
-  GROUP_DESCRIPTION_MAX_LENGTH,
   GROUP_NAME_MAX_LENGTH,
   describeGroupWriteError,
   validateGroupDetails,
@@ -36,7 +35,9 @@ function pendingChange(summary: GroupSummary, field: Field, draft: string | null
  * alone onto the newest group (`group_update`, online only, through the page's
  * one writer). Until a field is typed in it shows the group as last read, so a
  * rename elsewhere shows up and is never written back over. Nothing writes when
- * the trimmed text is unchanged or invalid; a failed write keeps the typed text
+ * the trimmed text is unchanged or invalid. No character counts: a name or
+ * description over its limit shows its error as it is typed, an empty name on
+ * leaving the field. A failed write keeps the typed text
  * with the reason under the fields. A member reads the two values as text.
  */
 export function GroupDetailsInline({ summary, canEdit, writer }: {
@@ -73,10 +74,9 @@ export function GroupDetailsInline({ summary, canEdit, writer }: {
     <View style={styles.fields} testID="group-details">
       <FormField
         accessibilityLabel="Group name"
-        error={touched.name ? validation.errors.name : undefined}
+        error={touched.name || name.trim().length > GROUP_NAME_MAX_LENGTH ? validation.errors.name : undefined}
         errorTestID="group-details-name-error"
         face="text"
-        hint={`Up to ${GROUP_NAME_MAX_LENGTH} characters`}
         label="Name"
         onBlur={() => void save('name')}
         onChangeText={(text) => setDrafts((previous) => ({ ...previous, name: text }))}
@@ -87,10 +87,9 @@ export function GroupDetailsInline({ summary, canEdit, writer }: {
       />
       <FormField
         accessibilityLabel="Group description"
-        error={touched.description ? validation.errors.description : undefined}
+        error={validation.errors.description}
         errorTestID="group-details-description-error"
         face="text"
-        hint={`${description.trim().length}/${GROUP_DESCRIPTION_MAX_LENGTH}`}
         label="Description"
         multiline
         onBlur={() => void save('description')}

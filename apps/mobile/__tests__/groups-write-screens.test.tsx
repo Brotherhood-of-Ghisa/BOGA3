@@ -474,6 +474,18 @@ describe('Group page: details edited in place (flow 5)', () => {
     expect(mockRouter.back).not.toHaveBeenCalled();
   });
 
+  it('shows no character counts, and a too-long name or description errs as it is typed', async () => {
+    const name = await renderAs('owner');
+    expect(screen.queryByText(/Up to 50 characters/)).toBeNull();
+    expect(screen.queryByText(/\/280/)).toBeNull();
+    fireEvent.changeText(name, 'x'.repeat(51));
+    expect(screen.getByTestId('group-details-name-error')).toHaveTextContent('Use 50 characters or fewer.');
+    fireEvent.changeText(screen.getByTestId('group-details-description-input'), 'y'.repeat(281));
+    expect(screen.getByTestId('group-details-description-error')).toHaveTextContent('Use 280 characters or fewer.');
+    fireEvent.changeText(name, '');
+    expect(screen.queryByTestId('group-details-name-error')).toBeNull();
+  });
+
   it('writes nothing when a field is left unchanged or invalid', async () => {
     const name = await renderAs('owner');
     await act(async () => fireEvent(name, 'blur'));
@@ -629,10 +641,20 @@ describe('Group page: Members, Your membership and Exercise library', () => {
     expect(screen.getByTestId('group-membership-role')).toHaveTextContent(label);
   });
 
-  it('owner: no Leave, the transfer notice instead', async () => {
+  it('owner: Leave shows but is disabled, with the short transfer notice', async () => {
+    const alert = alertSpy();
     await renderAs('owner');
-    expect(screen.queryByTestId('group-membership-leave-button')).toBeNull();
+    const leave = screen.getByTestId('group-membership-leave-button');
+    expect(leave).toBeDisabled();
+    fireEvent.press(leave);
+    expect(alert).not.toHaveBeenCalled();
     expect(screen.getByTestId('group-membership-row')).toHaveTextContent(/Transfer ownership before leaving/);
+    expect(screen.queryByText(/Open Members/)).toBeNull();
+  });
+
+  it('draws the role in strong ink', async () => {
+    await renderAs('member');
+    expect(StyleSheet.flatten(screen.getByTestId('group-membership-role').props.style)).toMatchObject({ fontWeight: '600' });
   });
 
   it('Leave confirms, evicts the group cache, and returns to the Groups tab', async () => {

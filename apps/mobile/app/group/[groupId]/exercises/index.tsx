@@ -30,7 +30,7 @@ const firstParam = (value: string | string[] | undefined): string | null =>
 /**
  * The group's Exercise library, opened from the group page: the group's
  * exercises with my link status, link / unlink for every member, owner/admin
- * Add exercise and the per-row actions, and the Shared library tab.
+ * Add exercise and the per-row actions. The Shared library is its own page.
  */
 export default function GroupExerciseLibraryRoute() {
   const { isConfigured, user } = useAuth();
@@ -88,7 +88,6 @@ function GroupExerciseLibraryContent({ userId, groupId }: { userId: string; grou
           offline={offline}
           onRetry={onRefresh}
           refreshGroup={refreshGroup}
-          userId={userId}
         />
       ) : (
         <GroupMissingDataState error={inlineError} offline={offline} onRetry={onRefresh} testIDPrefix="group-library" />

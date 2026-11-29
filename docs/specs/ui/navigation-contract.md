@@ -181,7 +181,7 @@ Only the transitions below navigate; other routes never navigate on their own.
 | `/group/mine` | `/group/<groupId>` | a row tap — the only way to the group page (stream membership items do not navigate) |
 | `/groups`, `/group/mine` | `/group/new`, `/group/join` | `Join group` / `Create group` and the empty-state actions (`push`) |
 | `/group/new`, `/group/join` | `/group/<groupId>` | after create, join, or `Open group` when already a member (`replace`, so Back returns to where the flow started) |
-| `/group/<groupId>` | `/group/<groupId>/members`, `/exercises` | the `Members` and `Exercise library` rows (`push`) |
+| `/group/<groupId>` | `/group/<groupId>/members`, `/exercises`, `/shared` | the `Members`, `Exercise library` and `Shared library` rows (`push`) |
 | `/group/<groupId>/members` | `/group/<groupId>/invite` | owner/admin `Invite` (`push`) |
 | `/group/<groupId>/exercises` | `/exercises/new`, `/exercises/<exerciseId>/edit` | owner/admin `Add exercise` / `Edit comparison` (`push`); each `back()` after saving |
 | `/group/<groupId>` | `/groups` | after a successful leave from `Your membership` (`dismissTo('/groups')`); the tab's focus refresh drops the group from the chips |
