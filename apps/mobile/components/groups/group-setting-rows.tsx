@@ -25,7 +25,7 @@ export function SettingPendingRow({ label, offline, error, onRetry, divider = fa
       divider={divider}
       label={label}
       testID={testID}
-      trailing={!offline && error ? (
+      meta={!offline && error ? (
         <ActionButton label="Retry" onPress={onRetry} size="compact" testID={`${testID}-retry`} variant="outline" />
       ) : undefined}
     />

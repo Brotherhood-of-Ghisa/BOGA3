@@ -9,6 +9,8 @@ import type { MyGroupExerciseLink } from '@/src/groups/exercise-view-model';
 import { formatMemberName } from '@/src/groups/stream-view-model';
 import type { ExerciseDateFormat } from '@/src/preferences/model';
 
+type SharedSecondary = 'customize' | 'add-new';
+
 export type SharedExerciseActions = {
   onDelete: (item: GroupSharedExerciseItemWire) => void;
   onLinkExisting: (item: GroupSharedExerciseItemWire, personalExerciseId: string) => void;
@@ -39,10 +41,11 @@ export function sharedExerciseState(
   const unlinkedInGroup = Boolean(matching && links !== null && !links.some((link) => link.exerciseDefinitionId === matching.id));
   const canLink = Boolean(matching && target && unlinkedInGroup);
   const status: 'linked' | 'exists' | null = isAuthor ? null : linked ? 'linked' : matching && !canLink ? 'exists' : null;
-  if (isAuthor || linked) return { isAuthor, matching, status, primary: null, secondary: [] as const };
-  if (canLink) return { isAuthor, matching, status, primary: 'link' as const, secondary: ['add-new'] as const };
-  if (matching) return { isAuthor, matching, status, primary: null, secondary: target ? ['add-new'] as const : [] as const };
-  return { isAuthor, matching, status, primary: 'add' as const, secondary: ['customize'] as const };
+  const none: readonly SharedSecondary[] = [];
+  if (isAuthor || linked) return { isAuthor, matching, status, primary: null, secondary: none };
+  if (canLink) return { isAuthor, matching, status, primary: 'link' as const, secondary: ['add-new'] as readonly SharedSecondary[] };
+  if (matching) return { isAuthor, matching, status, primary: null, secondary: target ? ['add-new'] as readonly SharedSecondary[] : none };
+  return { isAuthor, matching, status, primary: 'add' as const, secondary: ['customize'] as readonly SharedSecondary[] };
 }
 
 const STATUS_LABELS = { linked: 'In your exercises · Linked', exists: 'In your exercises' } as const;
@@ -107,7 +110,7 @@ type SheetProps = SharedExerciseActions & {
   onClose: () => void;
 };
 
-/** A shared exercise's details — weight entry and leaderboard — with every action it offers me. */
+/** A shared exercise's details — weight entry and leaderboard — with every add or link action it offers me (Remove stays on the row). */
 export function GroupSharedExerciseSheet({ item, userId, catalog, links, isPending, onClose, ...actions }: SheetProps) {
   const state = item ? sharedExerciseState(item, userId, catalog, links) : null;
   const run = (action: () => void) => { onClose(); action(); };
@@ -126,11 +129,11 @@ export function GroupSharedExerciseSheet({ item, userId, catalog, links, isPendi
             <ListRow divider label="Link to leaderboard" onPress={() => run(() => void actions.onLinkExisting(item, state.matching!.id))}
               disabled={isPending} testID={`${itemTestID}-sheet-link`} />
           ) : null}
-          {state.secondary.includes('customize' as never) ? (
+          {state.secondary.includes('customize') ? (
             <ListRow divider label="Customize…" onPress={() => run(() => actions.onCustomize(item))}
               disabled={isPending} testID={`${itemTestID}-customize-btn`} />
           ) : null}
-          {state.secondary.includes('add-new' as never) ? (
+          {state.secondary.includes('add-new') ? (
             <ListRow divider label="Add as new exercise" onPress={() => run(() => void actions.onDirectAdd(item))}
               disabled={isPending} testID={`${itemTestID}-add-new-btn`} />
           ) : null}

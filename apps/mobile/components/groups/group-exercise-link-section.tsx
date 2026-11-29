@@ -6,6 +6,9 @@ import type { GroupExerciseLinkFlow } from './use-group-exercise-link-flow';
 import { GroupWriteNotice } from './write-notice';
 
 /**
+ * Buttons sit in the row's `meta`, which sizes to them; `trailing` is a fixed
+ * tap-target-wide column a compact label would wrap in.
+ *
  * The exercise page's `Your link`: each of my exercises linked to this group
  * exercise, by name with its weight entry (`Deleted` when I deleted it), with
  * its own `Unlink`; or `Not linked` with `Link` (an active exercise only).
@@ -22,12 +25,12 @@ export function GroupExerciseLinkSection({ exercise, flow }: { exercise: GroupEx
         {links.links === null ? (
           <ListRow density="list" description={links.failed ? "Couldn't read your links on this device." : 'Loading…'}
             label="Your link" testID="group-exercise-link-pending"
-            trailing={links.failed ? <ActionButton label="Retry" onPress={() => void links.reload()} size="compact"
+            meta={links.failed ? <ActionButton label="Retry" onPress={() => void links.reload()} size="compact"
               testID="group-exercise-link-retry" variant="outline" /> : undefined} />
         ) : choices.length === 0 ? (
           <ListRow density="list" description={archived ? 'Archived exercises take no new links.' : undefined}
             label="Not linked" testID="group-exercise-link-none"
-            trailing={archived ? undefined : <ActionButton accessibilityHint="Choose which of your exercises this is"
+            meta={archived ? undefined : <ActionButton accessibilityHint="Choose which of your exercises this is"
               accessibilityLabel={`Link your exercise to ${exercise.name}`} label="Link" onPress={() => flow.openLink(exercise)}
               size="compact" testID="group-exercise-link-button" variant="outline" />} />
         ) : choices.map((choice, index) => {
@@ -36,7 +39,7 @@ export function GroupExerciseLinkSection({ exercise, flow }: { exercise: GroupEx
           return (
             <ListRow density="list" description={detail} divider={index > 0} key={choice.exerciseDefinitionId}
               label={choice.label} testID={`group-exercise-linked-${choice.exerciseDefinitionId}`}
-              trailing={<ActionButton accessibilityLabel={`Unlink ${choice.label} from ${exercise.name}`} disabled={flow.unlinkPending}
+              meta={<ActionButton accessibilityLabel={`Unlink ${choice.label} from ${exercise.name}`} disabled={flow.unlinkPending}
                 label="Unlink" onPress={() => flow.openUnlink(exercise, [choice])} size="compact"
                 testID={`group-exercise-unlink-${choice.exerciseDefinitionId}`} tone="danger" variant="outline" />} />
           );
