@@ -42,7 +42,7 @@ export function GroupPredictionsPage({ groupId, userId, embedded = false, onUnav
     {error && (board.data || ranking.data) ? <GroupInlineError testID="predictions-inline-error" error={error} onRetry={retry} /> : null}
     {!view || !ranking.data ? <GroupMissingDataState error={error} offline={offline} onRetry={retry} testIDPrefix="predictions" /> : <>
       <PredictionRankingCard ranking={ranking.data} viewerUserId={userId} />
-      <PredictionThisWeekCard groupId={groupId} bets={view.thisWeek?.bets ?? []} />
+      <PredictionThisWeekCard groupId={groupId} markets={view.thisWeek?.markets ?? []} />
       <PredictionNextWeekCard groupId={groupId} markets={view.nextWeek?.markets ?? []} closesAtMs={view.nextWeek?.closesAtMs ?? null}
         nowMs={nowMs} state={view.nextWeek?.state ?? 'closed'} />
       <Card>
