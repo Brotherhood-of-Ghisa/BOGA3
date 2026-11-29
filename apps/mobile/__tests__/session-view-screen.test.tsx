@@ -945,6 +945,11 @@ describe('Session view', () => {
     fireEvent.press(screen.getByTestId('rest-timer-minus-15'));
     expect(screen.getByTestId('rest-timer-countdown')).toHaveTextContent('1:30');
 
+    if (mode === 'rest') {
+      fireEvent.press(screen.getByLabelText('Expand rest timer'));
+      expect(screen.getByTestId('rest-timer-focus-countdown')).toHaveTextContent('1:30');
+      fireEvent.press(screen.getByTestId('rest-timer-focus-close'));
+    }
     if (mode === 'repeating') {
       fireEvent.press(screen.getByTestId('timer-mode-selector-repeating'));
       expect(screen.getByTestId('repeating-timer-round')).toHaveTextContent('Get ready');
@@ -964,6 +969,13 @@ describe('Session view', () => {
     renderWithTheme(<ExercisePageScreen sessionExerciseId={BENCH} sessionId={SESSION} />);
     expect(await screen.findByTestId('rest-timer-bar')).toBeTruthy();
     expect(screen.getByTestId(countdownId)).toHaveTextContent(countdown);
+    if (mode === 'rest') {
+      fireEvent.press(screen.getByLabelText('Expand rest timer'));
+      fireEvent.press(screen.getByTestId('rest-timer-focus-minus'));
+      expect(screen.getByTestId('rest-timer-focus-countdown')).toHaveTextContent('1:15');
+      fireEvent.press(screen.getByTestId('rest-timer-focus-close'));
+      expect(screen.getByTestId(countdownId)).toHaveTextContent('1:15');
+    }
     if (mode === 'repeating') {
       fireEvent.press(screen.getByTestId('repeating-timer-expand'));
       expect(screen.getByTestId('repeating-timer-focus-toggle')).toHaveTextContent('Resume');
