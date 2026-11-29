@@ -7,7 +7,7 @@ import { StyleSheet } from 'react-native';
 
 import { ListCard } from '@/components/ui';
 import {
-  PredictionBetBlock, PredictionCardHeader, PredictionOfferBlock, PredictionSideLine, predictionBlockWidths,
+  PredictionBetBlock, PredictionCardHeader, PredictionOfferBlock, PredictionReleasedOfferBlock, PredictionSideLine, predictionBlockWidths,
 } from '@/components/groups/prediction-blocks';
 import { buildPredictionBoard, buildPredictionHistoryWeek } from '@/src/groups/prediction-view-model';
 import { statsTableColumnWidth } from '@/components/stats/stats-table';
@@ -33,6 +33,29 @@ describe('PredictionSideLine', () => {
     renderWithTheme(<PredictionSideLine side="yes" price={40} name="Blair · ChatGPT" own={false} risk="5.00" win="+7.50" resultTone="gain" widths={widths} testID="line" />);
     expect(screen.queryByText('Own')).toBeNull();
     expect(screen.getByTestId('line').props.accessibilityLabel).toBe('Yes 40%, Blair · ChatGPT, risked 5.00, result +7.50');
+  });
+});
+
+describe('a line with nothing to win', () => {
+  it('draws a released offer faint, with no win figure, and speaks what it released', () => {
+    renderWithTheme(<PredictionSideLine side="no" price={40} name="Alex · Claude" own risk="2.50" win={null} widths={widths} faint testID="line" />);
+    const line = within(screen.getByTestId('line'));
+    expect(line.getByText('2.50')).toBeTruthy();
+    expect(screen.getByTestId('line').props.accessibilityLabel).toBe('No 60%, Alex · Claude, Own, released 2.50');
+  });
+  it('names an offer block by a tag and draws a released offer under its Withdrawn or Expired tag', () => {
+    const offer = buildPredictionBoard(boardFixture(), 'u-alex', 0).nextWeek!.markets[0].offers[0];
+    const released = { offerId: 'o-r', bettor: offer.bettor, side: 'no' as const, price: 40, state: 'expired' as const, counter: false, released: 2.5, riskLabel: '2.50', winLabel: '', releasedLabel: '2.50' };
+    renderWithTheme(<>
+      <PredictionOfferBlock offers={[offer]} caption="4.00 open of 10.00" tag="Counter" widths={widths} testID="offers" />
+      <PredictionReleasedOfferBlock offer={released} widths={widths} testID="released" />
+      <PredictionReleasedOfferBlock offer={{ ...released, offerId: 'o-w', state: 'withdrawn' }} widths={widths} testID="withdrawn" />
+    </>);
+    expect(within(screen.getByTestId('offers')).getByText('Counter')).toBeTruthy();
+    expect(within(screen.getByTestId('offers')).getByText('4.00 open of 10.00')).toBeTruthy();
+    expect(within(screen.getByTestId('released')).getByText('Expired')).toBeTruthy();
+    expect(within(screen.getByTestId('released')).getByText('2.50 released')).toBeTruthy();
+    expect(within(screen.getByTestId('withdrawn')).getByText('Withdrawn')).toBeTruthy();
   });
 });
 

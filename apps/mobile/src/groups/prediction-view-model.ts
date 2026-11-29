@@ -185,42 +185,111 @@ export const buildPredictionBoard = (board: PredictionBoardWire, viewerUserId: s
 // ---- Thread --------------------------------------------------------------------
 
 export type PredictionThreadItem =
-  | { kind: 'offer' | 'counter'; key: string; atMs: number; bettor: PredictionBettor; side: 'yes' | 'no'; price: number; stake: number; note: string | null;
-      /** A counter's answered offer: its id and posted price (null when it is not in this thread). */
-      answersOfferId: string | null; answeredPrice: number | null }
-  | { kind: 'match'; key: string; atMs: number; bet: PredictionBetRow }
-  | { kind: 'withdrawn' | 'expired'; key: string; atMs: number; bettor: PredictionBettor; side: 'yes' | 'no'; price: number; released: number }
-  | { kind: 'result'; key: string; atMs: number; outcome: PredictionOutcome; resultValue: number | null; resultUnit: string | null };
+  | { kind: 'offer' | 'counter'; key: string; atMs: number; bettor: PredictionBettor; side: PredictionSide; price: number; stake: number; note: string | null;
+      /** A counter's answered offer: its id, posted price and AI name (null when it is not in this thread). */
+      answersOfferId: string | null; answeredPrice: number | null; answeredName: string | null }
+  /** A bet as its taker made it (the later-posted side), with the note of an offer that matched in full as it was posted. */
+  | { kind: 'take'; key: string; atMs: number; taker: PredictionBettor; side: PredictionSide; price: number; stake: number; note: string | null; bet: PredictionBetRow; settled: boolean }
+  | { kind: 'withdrawn' | 'expired'; key: string; atMs: number; bettor: PredictionBettor; side: PredictionSide; price: number; released: number }
+  | { kind: 'result'; key: string; atMs: number; outcome: PredictionOutcome; facts: PredictionMarketFacts };
+/** A withdrawn or expired offer: what it released (the unmatched remainder). */
+export type PredictionReleasedOfferRow = {
+  offerId: string; bettor: PredictionBettor; side: PredictionSide; price: number; state: 'withdrawn' | 'expired'; counter: boolean;
+  released: number; /** Drawn in the Risks column. */ riskLabel: string; /** No win: nothing is open. */ winLabel: string; releasedLabel: string;
+};
 export type PredictionThreadView = {
-  facts: PredictionMarketFacts; weekStart: string; weekState: PredictionWeekState; closesAtMs: number; items: PredictionThreadItem[];
+  facts: PredictionMarketFacts; weekStart: string; weekState: PredictionWeekState; endsAtMs: number; closesAtMs: number;
+  /** Every matched bet, in the order matched, with the points in play (both sides) and, once settled, the points moved. */
+  bets: PredictionBetRow[]; inPlay: number; inPlayLabel: string; moved: number; movedLabel: string;
+  /** Open offers at their open remainder, largest first, with the points still open. */
+  openOffers: PredictionOfferRow[]; open: number; openLabel: string;
+  /** Withdrawn and expired offers, in the order they were released. */
+  releasedOffers: PredictionReleasedOfferRow[];
+  items: PredictionThreadItem[];
 };
 
-const KIND_ORDER: Record<PredictionThreadItem['kind'], number> = { offer: 0, counter: 0, match: 1, withdrawn: 2, expired: 2, result: 3 };
+const KIND_ORDER: Record<PredictionThreadItem['kind'], number> = { offer: 0, counter: 0, take: 1, withdrawn: 2, expired: 2, result: 3 };
 
-const offerItems = (offers: PredictionOfferWire[], viewerUserId: string): PredictionThreadItem[] => {
-  const priceById = new Map(offers.map(offer => [offer.offer_id, offer.price]));
-  return offers.flatMap<PredictionThreadItem>(offer => {
-    const bettor = toPredictionBettor(offer.bettor, viewerUserId);
-    const shared = { bettor, side: offer.side, price: offer.price };
-    const posted: PredictionThreadItem = { ...shared, kind: offer.answers_offer_id === null ? 'offer' : 'counter', key: `offer:${offer.offer_id}`,
-      atMs: offer.created_at_ms, stake: offer.stake, note: offer.note, answersOfferId: offer.answers_offer_id,
-      answeredPrice: offer.answers_offer_id === null ? null : priceById.get(offer.answers_offer_id) ?? null };
-    const released: PredictionThreadItem[] = offer.released_at_ms !== null && (offer.state === 'withdrawn' || offer.state === 'expired')
-      ? [{ ...shared, kind: offer.state, key: `release:${offer.offer_id}`, atMs: offer.released_at_ms, released: offer.released }] : [];
-    return [posted, ...released];
+/**
+ * The side that took: the one whose offer was posted at the moment of the match (a bet is made by the offer being
+ * posted, against one resting). With no way to tell, the no side.
+ */
+const takerSide = (match: PredictionMatchWire, offers: Map<string, PredictionOfferWire>): PredictionSide => {
+  const yesNow = offers.get(match.yes_offer_id)?.created_at_ms === match.created_at_ms;
+  const noNow = offers.get(match.no_offer_id)?.created_at_ms === match.created_at_ms;
+  return yesNow && !noNow ? 'yes' : 'no';
+};
+
+/** An offer that matched in full as it was posted, against resting offers at their prices: it reads as one entry, the take. */
+const takenInFull = (offer: PredictionOfferWire, matches: PredictionMatchWire[], offers: Map<string, PredictionOfferWire>): boolean => {
+  const mine = matches.filter(match => match.yes_offer_id === offer.offer_id || match.no_offer_id === offer.offer_id);
+  return offer.remaining === 0 && offer.released === 0 && mine.length > 0 &&
+    mine.every(match => match.via === 'cross' && match.created_at_ms === offer.created_at_ms && takerSide(match, offers) === offer.side);
+};
+
+const postedItem = (offer: PredictionOfferWire, offers: Map<string, PredictionOfferWire>, viewerUserId: string): PredictionThreadItem => {
+  const answered = offer.answers_offer_id === null ? undefined : offers.get(offer.answers_offer_id);
+  return { kind: offer.answers_offer_id === null ? 'offer' : 'counter', key: `offer:${offer.offer_id}`, atMs: offer.created_at_ms,
+    bettor: toPredictionBettor(offer.bettor, viewerUserId), side: offer.side, price: offer.price, stake: offer.stake, note: offer.note,
+    answersOfferId: offer.answers_offer_id, answeredPrice: answered?.price ?? null, answeredName: answered?.bettor.display_name ?? null };
+};
+
+const releasedItem = (offer: PredictionOfferWire, viewerUserId: string): PredictionThreadItem[] =>
+  offer.released_at_ms !== null && (offer.state === 'withdrawn' || offer.state === 'expired')
+    ? [{ kind: offer.state, key: `release:${offer.offer_id}`, atMs: offer.released_at_ms, bettor: toPredictionBettor(offer.bettor, viewerUserId),
+      side: offer.side, price: offer.price, released: offer.released }] : [];
+
+const releasedRow = (offer: PredictionOfferWire, viewerUserId: string): PredictionReleasedOfferRow => ({
+  offerId: offer.offer_id, bettor: toPredictionBettor(offer.bettor, viewerUserId), side: offer.side, price: offer.price,
+  state: offer.state as 'withdrawn' | 'expired', counter: offer.answers_offer_id !== null, released: offer.released,
+  riskLabel: formatPredictionPoints(offer.released), winLabel: '', releasedLabel: formatPredictionPoints(offer.released),
+});
+
+const takeItems = (matches: PredictionMatchWire[], offers: Map<string, PredictionOfferWire>, bets: Map<string, PredictionBetRow>, folded: Set<string>): PredictionThreadItem[] => {
+  const noted = new Set<string>();
+  return matches.map<PredictionThreadItem>(match => {
+    const bet = bets.get(match.match_id) as PredictionBetRow;
+    const side = takerSide(match, offers);
+    const offerId = side === 'yes' ? match.yes_offer_id : match.no_offer_id;
+    // The note of a folded offer shows once, on its first take.
+    const note = folded.has(offerId) && !noted.has(offerId) ? offers.get(offerId)?.note ?? null : null;
+    noted.add(offerId);
+    return { kind: 'take', key: `match:${match.match_id}`, atMs: match.created_at_ms, taker: side === 'yes' ? bet.yes : bet.no, side, price: match.price,
+      stake: side === 'yes' ? match.yes_stake : match.no_stake, note, bet, settled: bet.facts.outcome !== null };
   });
 };
 
-/** The thread oldest first: offers and counters, matches, withdrawals and expiries, then the result. */
+const byReleased = (a: PredictionOfferWire, b: PredictionOfferWire): number =>
+  (a.released_at_ms ?? 0) - (b.released_at_ms ?? 0) || a.offer_id.localeCompare(b.offer_id);
+
+/**
+ * The market page: its bets, its open offers, the released ones and the thread oldest first (offers and counters, takes,
+ * withdrawals and expiries, then the result). A partly filled offer keeps its own entry and each take after it its
+ * own; one that matched in full as it was posted reads as the take alone.
+ */
 export const buildPredictionThread = (thread: PredictionThreadWire, viewerUserId: string): PredictionThreadView => {
   const facts = toPredictionMarketFacts(thread.market, thread.figure_so_far);
-  const matches = thread.matches.map<PredictionThreadItem>(match => ({ kind: 'match', key: `match:${match.match_id}`, atMs: match.created_at_ms,
-    bet: betRow(thread.market, match, viewerUserId, facts) }));
+  const offers = new Map(thread.offers.map(offer => [offer.offer_id, offer]));
+  const betRows = thread.matches.map(match => betRow(thread.market, match, viewerUserId, facts));
+  const bets = new Map(betRows.map(bet => [bet.matchId, bet]));
+  const folded = new Set(thread.offers.filter(offer => takenInFull(offer, thread.matches, offers)).map(offer => offer.offer_id));
   const result: PredictionThreadItem[] = thread.market.outcome === null ? [] : [{ kind: 'result', key: 'result', atMs: thread.week.ends_at_ms,
-    outcome: thread.market.outcome, resultValue: thread.market.result_value, resultUnit: thread.market.result_unit }];
-  const items = [...offerItems(thread.offers, viewerUserId), ...matches, ...result]
+    outcome: thread.market.outcome, facts }];
+  const posted = thread.offers.filter(offer => !folded.has(offer.offer_id)).flatMap(offer => [postedItem(offer, offers, viewerUserId), ...releasedItem(offer, viewerUserId)]);
+  const items = [...posted, ...takeItems(thread.matches, offers, bets, folded), ...result]
     .sort((a, b) => a.atMs - b.atMs || KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.key.localeCompare(b.key));
-  return { facts, weekStart: thread.week.week_start, weekState: thread.week.state, closesAtMs: thread.week.starts_at_ms, items };
+  const open = thread.offers.filter(offer => offer.state === 'open' && offer.live);
+  const moved = sumPoints(betRows.map(bet => bet.moved));
+  const inPlay = sumPoints(betRows.map(bet => bet.yesStake + bet.noStake));
+  const openPoints = sumPoints(open.map(offer => offer.remaining));
+  return {
+    facts, weekStart: thread.week.week_start, weekState: thread.week.state, endsAtMs: thread.week.ends_at_ms,
+    closesAtMs: thread.week.starts_at_ms, bets: betRows, inPlay, inPlayLabel: formatPredictionPoints(inPlay), moved, movedLabel: formatPredictionPoints(moved),
+    openOffers: [...open].sort(byLargestOpen).map(offer => offerRow(offer, viewerUserId)), open: openPoints, openLabel: formatPredictionPoints(openPoints),
+    releasedOffers: thread.offers.filter(offer => (offer.state === 'withdrawn' || offer.state === 'expired') && offer.released > 0).sort(byReleased)
+      .map(offer => releasedRow(offer, viewerUserId)),
+    items,
+  };
 };
 
 // ---- Ranking -------------------------------------------------------------------

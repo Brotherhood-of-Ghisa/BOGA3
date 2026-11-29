@@ -2,7 +2,7 @@ import type { Href } from 'expo-router';
 import type { ExerciseDateFormat } from '../preferences/model';
 import { formatOneRepMax } from '../exercise-calculations/format';
 import { formatCalendarWeek, formatCalendarWeekHeading } from '../utils/local-time';
-import type { PredictionBetRow, PredictionMarketFacts, PredictionThreadItem } from './prediction-view-model';
+import type { PredictionBetRow, PredictionMarketFacts, PredictionOfferRow, PredictionThreadItem, PredictionThreadView } from './prediction-view-model';
 import { formatPredictionPoints, predictionSideChance, type PredictionSide } from './prediction-view-model';
 import type { PredictionOutcome } from './prediction-wire';
 
@@ -81,6 +81,26 @@ export function predictionFigureSoFar(facts: Pick<PredictionMarketFacts, 'figure
 
 export const PREDICTION_OUTCOME_LABELS: Record<PredictionOutcome, string> = { yes: 'Yes', no: 'No', void: 'Void' };
 
+/** The figure so far (`32 sets so far`), with an e1RM line's target (`Best so far 150.0 · Target 168.0`); null when none is known. */
+export const predictionInPlayCaption = (facts: PredictionMarketFacts): string | null => {
+  const soFar = predictionFigureSoFar(facts);
+  return soFar === null ? null : [soFar, predictionFigure(facts)].filter(Boolean).join(' · ');
+};
+
+/** A settled market's result: who won and the figure that settled it (`No won · 38 sets`, an e1RM line with its target). */
+export function predictionSettledText(facts: PredictionMarketFacts): string | null {
+  if (facts.outcome === null) return null;
+  const word = facts.outcome === 'void' ? 'Void' : `${PREDICTION_OUTCOME_LABELS[facts.outcome]} won`;
+  const figure = predictionFigure(facts);
+  const target = facts.template === 'e1rm_line' && facts.target !== null && facts.baseline !== null && figure !== null
+    ? `Target ${formatOneRepMax(facts.target)}${unitSuffix(facts.baseline.unit)}` : null;
+  return [word, figure, target].filter(Boolean).join(' · ');
+}
+
+/** The market page's figure line: the result once settled, the figure so far while in play, else an e1RM line's target. */
+export const predictionMarketFigure = (facts: PredictionMarketFacts): string | null =>
+  predictionSettledText(facts) ?? predictionInPlayCaption(facts) ?? predictionFigure(facts);
+
 /** `Closes in 2d 4h`, `Closes in 3h 20m`, `Closes in 12m`; `Closing` inside the last minute. */
 export function predictionClosesIn(closesAtMs: number, nowMs: number): string {
   const minutes = Math.max(0, Math.floor((closesAtMs - nowMs) / 60_000));
@@ -127,31 +147,44 @@ export function predictionBetResult(bet: PredictionBetRow): string | null {
   return `${winner.name} won ${formatPredictionPoints(bet.moved)} from ${loser.name}`;
 }
 
+/** A week's state as a tag: `Open`, `In play` (started, not yet over), `Closed` (over, awaiting its result) or `Settled`. */
+export const predictionWeekStateLabel = (state: 'open' | 'closed' | 'settled', endsAtMs: number, nowMs: number): string =>
+  state === 'open' ? 'Open' : state === 'settled' ? 'Settled' : nowMs < endsAtMs ? 'In play' : 'Closed';
+
+/** The caption of an offer's block: what is still open, and of what it was posted with once part of it matched. */
+export const predictionOfferOpenCaption = (offer: Pick<PredictionOfferRow, 'remaining' | 'stake'>): string =>
+  offer.remaining < offer.stake ? `${formatPredictionPoints(offer.remaining)} open of ${formatPredictionPoints(offer.stake)}` : `${formatPredictionPoints(offer.remaining)} open`;
+
+/** The caption of the Bets block: the points in play; once settled, the points staked and, when any, the points that moved. */
+export const predictionBetsCaption = (view: Pick<PredictionThreadView, 'inPlayLabel' | 'movedLabel' | 'moved'>, settled: boolean): string =>
+  !settled ? `${view.inPlayLabel} in play` : view.moved > 0 ? `${view.inPlayLabel} · ${view.movedLabel} moved` : view.inPlayLabel;
+
 /** One thread entry: its label (what happened) and the detail line under it. */
 export function predictionThreadLine(item: PredictionThreadItem): { label: string; detail: string | null; spoken: string } {
   switch (item.kind) {
     case 'offer': {
-      const label = `${item.bettor.name} offered ${predictionSideText(item.side, item.price)}`;
-      return { label, detail: `Stake ${formatPredictionPoints(item.stake)}`, spoken: label };
+      const label = `${item.bettor.name} offered ${predictionSideText(item.side, item.price)} · ${formatPredictionPoints(item.stake)}`;
+      return { label, detail: null, spoken: label };
     }
     case 'counter': {
-      const label = `${item.bettor.name} countered ${predictionSideText(item.side, item.price)}`;
+      const label = `${item.bettor.name} countered with ${predictionSideText(item.side, item.price)} · ${formatPredictionPoints(item.stake)}`;
       // A counter takes the other side of the offer it answers.
-      const answered = item.answeredPrice === null ? '' : ` · answers ${predictionSideText(item.side === 'yes' ? 'no' : 'yes', item.answeredPrice)}`;
-      return { label, detail: `Stake ${formatPredictionPoints(item.stake)}${answered}`, spoken: label };
+      const answered = item.answeredPrice === null || item.answeredName === null ? null
+        : `Answers ${predictionSideText(item.side === 'yes' ? 'no' : 'yes', item.answeredPrice)} from ${item.answeredName}`;
+      return { label, detail: answered, spoken: label };
     }
-    case 'match': {
-      const { price, yes, no, yesStake, noStake } = item.bet;
-      const label = `Matched at ${predictionSideText('yes', price)} · ${predictionSideText('no', price)}`;
-      return { label, detail: `${yes.name} Yes ${formatPredictionPoints(yesStake)} · ${no.name} No ${formatPredictionPoints(noStake)}`, spoken: label };
+    case 'take': {
+      const label = `${item.taker.name} took ${predictionSideText(item.side, item.price)} · ${formatPredictionPoints(item.stake)}`;
+      const total = formatPredictionPoints(item.bet.yesStake + item.bet.noStake);
+      return { label, detail: item.settled ? `Bet: ${total}` : `Bet: ${total} in play`, spoken: label };
     }
     case 'withdrawn':
     case 'expired': {
-      const label = item.kind === 'withdrawn' ? `${item.bettor.name} withdrew` : `${item.bettor.name}'s offer expired`;
-      return { label, detail: `${predictionSideText(item.side, item.price)} · ${formatPredictionPoints(item.released)} released`, spoken: label };
+      const label = `${item.kind === 'withdrawn' ? 'Withdrawn' : 'Expired'}: ${formatPredictionPoints(item.released)} of ${item.bettor.name}'s ${predictionSideText(item.side, item.price)}`;
+      return { label, detail: null, spoken: label };
     }
     case 'result': {
-      const label = `Result: ${PREDICTION_OUTCOME_LABELS[item.outcome]}`;
+      const label = `Result: ${predictionSettledText(item.facts)}`;
       return { label, detail: null, spoken: label };
     }
   }

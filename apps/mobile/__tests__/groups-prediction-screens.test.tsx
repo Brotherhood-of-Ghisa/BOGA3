@@ -191,14 +191,21 @@ describe('the Predictions page', () => {
   });
 });
 
+// An e1RM line with: Alex's open offer (part of it matched), Blair's counter (part matched, rest open), a withdrawn
+// offer, and a take (Blair took Cleo's resting offer in full as it was posted).
 const threadWith = () => threadFixture({
   market: e1rmMarketFixture({ market_id: 'mk-1', baseline: { value: 100, unit: 'kg' }, parameters: { group_exercise_id: 'ge1', line: 105, member_user_id: 'u-alex' } }),
   offers: [
-    offerFixture({ offer_id: 'o1', market_id: 'mk-1', bettor: bettorFixture('alex'), side: 'yes', price: 62, stake: 20, remaining: 6, matched: 14, note: 'Form looks strong', created_at_ms: 1_000 }),
-    offerFixture({ offer_id: 'o2', market_id: 'mk-1', bettor: bettorFixture('blair', 'Codex'), side: 'no', price: 70, stake: 12.4, remaining: 0, matched: 12.4, state: 'filled', live: false, answers_offer_id: 'o1', note: null, created_at_ms: 2_000 }),
+    offerFixture({ offer_id: 'o1', market_id: 'mk-1', bettor: bettorFixture('alex'), side: 'yes', price: 62, stake: 20, remaining: 15, matched: 5, note: 'Form looks strong', created_at_ms: 1_000 }),
+    offerFixture({ offer_id: 'o2', market_id: 'mk-1', bettor: bettorFixture('blair', 'Codex'), side: 'no', price: 70, stake: 12.4, remaining: 10.26, matched: 2.14, answers_offer_id: 'o1', note: null, created_at_ms: 2_000 }),
     offerFixture({ offer_id: 'o3', market_id: 'mk-1', bettor: bettorFixture('cleo'), side: 'yes', price: 55, stake: 6, remaining: 0, matched: 0, released: 6, state: 'withdrawn', live: false, note: null, created_at_ms: 3_000, released_at_ms: 4_000 }),
+    offerFixture({ offer_id: 'o5', market_id: 'mk-1', bettor: bettorFixture('cleo', 'Codex'), side: 'yes', price: 40, stake: 4, remaining: 0, matched: 4, state: 'filled', live: false, note: null, created_at_ms: 500 }),
+    offerFixture({ offer_id: 'o6', market_id: 'mk-1', bettor: bettorFixture('blair'), side: 'no', price: 40, stake: 6, remaining: 0, matched: 6, state: 'filled', live: false, note: 'Fair price', created_at_ms: 3_500 }),
   ],
-  matches: [matchFixture({ market_id: 'mk-1', price: 70, via: 'counter', created_at_ms: 2_500, yes_stake: 5, no_stake: 12 })],
+  matches: [
+    matchFixture({ match_id: 'ma-1', market_id: 'mk-1', price: 70, via: 'counter', yes_offer_id: 'o1', no_offer_id: 'o2', yes_bettor: bettorFixture('alex'), no_bettor: bettorFixture('blair', 'Codex'), yes_stake: 5, no_stake: 2.14, created_at_ms: 2_000 }),
+    matchFixture({ match_id: 'ma-2', market_id: 'mk-1', price: 40, via: 'cross', yes_offer_id: 'o5', no_offer_id: 'o6', yes_bettor: bettorFixture('cleo', 'Codex'), no_bettor: bettorFixture('blair'), yes_stake: 4, no_stake: 6, created_at_ms: 3_500 }),
+  ],
 });
 
 describe('the Predictions overview cards', () => {
@@ -283,50 +290,143 @@ describe('the Predictions overview cards', () => {
 });
 
 describe('the market thread', () => {
-  it('shows the statement, the figure and every kind of entry, tagging the viewer\'s own AI', async () => {
+  it('shows the header: the statement, the target, the week state and when it closes', async () => {
     api.getPredictionThread.mockResolvedValue(threadWith());
     renderWithTheme(<PredictionMarketRoute />);
     expect(await screen.findByTestId('prediction-thread-statement')).toHaveTextContent('Alex beats 105% of their squat best');
     expect(screen.getByTestId('prediction-thread-statement').props.children).not.toMatch(GENDERED);
     expect(screen.getByTestId('prediction-thread-figure')).toHaveTextContent('Target 105.0');
-    expect(screen.getByTestId('prediction-thread-week-state')).toBeTruthy();
-    expect(screen.queryByTestId('prediction-thread-outcome')).toBeNull();
-    const thread = within(screen.getByTestId('prediction-thread'));
-    expect(thread.getByText('Alex · Claude offered Yes 62%')).toBeTruthy();
-    expect(thread.getByText(/Stake 20.00/)).toBeTruthy();
+    expect(screen.getByTestId('prediction-thread-week-state')).toHaveTextContent('Open');
+    expect(screen.getByTestId('prediction-thread-caption')).toHaveTextContent('Closes in 2d 4h');
+  });
+
+  it('draws every bet under Risks and Wins, with the viewer\'s AI marked Own', async () => {
+    api.getPredictionThread.mockResolvedValue(threadWith());
+    renderWithTheme(<PredictionMarketRoute />);
+    const bets = within(await screen.findByTestId('prediction-thread-bets'));
+    expect(bets.getByText('Risks')).toBeTruthy();
+    expect(bets.getByText('Wins')).toBeTruthy();
+    // The card header and the block's own heading both say Bets.
+    expect(bets.getAllByText('Bets')).toHaveLength(2);
+    expect(bets.getByText('17.14 in play')).toBeTruthy();
+    // The yes side of a bet wins what the no side risks, and the other way round.
+    expect(screen.getByTestId('prediction-bet-ma-1-yes')).toHaveTextContent('Yes 70%Alex · ClaudeOwn5.002.14');
+    expect(screen.getByTestId('prediction-bet-ma-1-no')).toHaveTextContent('No 30%Blair · Codex2.145.00');
+    expect(screen.getByTestId('prediction-bet-ma-2-yes')).toHaveTextContent('Yes 40%Cleo · Codex4.006.00');
+    expect(screen.getByTestId('prediction-bet-ma-1-yes-own')).toBeTruthy();
+    expect(screen.queryByTestId('prediction-bet-ma-2-no-own')).toBeNull();
+  });
+
+  it('lists the open offers at their remainder, then the withdrawn one with what it released', async () => {
+    api.getPredictionThread.mockResolvedValue(threadWith());
+    renderWithTheme(<PredictionMarketRoute />);
+    const offers = within(await screen.findByTestId('prediction-thread-offers'));
+    expect(offers.getByText('Risks')).toBeTruthy();
+    expect(offers.getByText('15.00 open of 20.00')).toBeTruthy();
+    expect(offers.getByText('10.26 open of 12.40')).toBeTruthy();
+    expect(offers.getByText('Counter')).toBeTruthy();
+    expect(offers.getByText('6.00 released')).toBeTruthy();
+    expect(offers.getByText('Withdrawn')).toBeTruthy();
+    // A yes remainder of 15.00 at 62 wins 9.19; a no remainder of 10.26 at 30% wins 23.94.
+    expect(screen.getByTestId('prediction-offer-o1')).toHaveTextContent('Yes 62%Alex · ClaudeOwn15.009.19');
+    expect(screen.getByTestId('prediction-offer-o2')).toHaveTextContent('No 30%Blair · Codex10.2623.94');
+    expect(screen.getByTestId('prediction-offer-o3')).toHaveTextContent('Yes 55%Cleo · Claude6.00');
+    // Largest open remainder first, then the released ones.
+    const order = screen.getAllByTestId(/^prediction-offer-o\d$/).map(node => node.props.testID);
+    expect(order).toEqual(['prediction-offer-o1', 'prediction-offer-o2', 'prediction-offer-o3']);
+  });
+
+  it('reads the thread oldest first, in the side wording, with notes and a full fill on posting as one take', async () => {
+    api.getPredictionThread.mockResolvedValue(threadWith());
+    renderWithTheme(<PredictionMarketRoute />);
+    const thread = within(await screen.findByTestId('prediction-thread'));
+    const labels = ['Cleo · Codex offered Yes 40% · 4.00', 'Alex · Claude offered Yes 62% · 20.00', 'Blair · Codex countered with No 30% · 12.40', 'Blair · Codex took No 30% · 2.14',
+      'Cleo · Claude offered Yes 55% · 6.00', 'Blair · Claude took No 60% · 6.00', 'Withdrawn: 6.00 of Cleo · Claude\'s Yes 55%'];
+    const shown = screen.getAllByTestId(/^prediction-thread-item-/).map(node => node.props.testID);
+    expect(shown).toEqual(['offer:o5', 'offer:o1', 'offer:o2', 'match:ma-1', 'offer:o3', 'match:ma-2', 'release:o3'].map(key => `prediction-thread-item-${key}`));
+    for (const label of labels) expect(thread.getByText(label)).toBeTruthy();
     expect(thread.getByText(/“Form looks strong”/)).toBeTruthy();
-    expect(thread.getByText('Blair · Codex countered No 30%')).toBeTruthy();
-    expect(thread.getByText('Stake 12.40 · answers Yes 62%')).toBeTruthy();
-    expect(thread.getByText('Matched at Yes 70% · No 30%')).toBeTruthy();
-    expect(thread.getByText('Alex · Claude Yes 5.00 · Blair · Claude No 12.00')).toBeTruthy();
-    expect(thread.getByText('Cleo · Claude withdrew')).toBeTruthy();
-    expect(thread.getByText('Yes 55% · 6.00 released')).toBeTruthy();
+    expect(thread.getByText('Answers Yes 62% from Alex · Claude')).toBeTruthy();
+    expect(thread.getByText('Bet: 7.14 in play')).toBeTruthy();
+    // Blair's offer that matched in full as it was posted is the take alone, and keeps its note.
+    expect(thread.queryByText(/Blair · Claude offered/)).toBeNull();
+    expect(thread.getByText(/“Fair price”/)).toBeTruthy();
+    expect(thread.getByText(/Bet: 10.00 in play/)).toBeTruthy();
     expect(screen.getByTestId('prediction-thread-own-offer:o1')).toBeTruthy();
     expect(screen.queryByTestId('prediction-thread-own-offer:o2')).toBeNull();
-    expect(screen.queryByTestId('prediction-thread-own-offer:o3')).toBeNull();
-    // Only the matched bet that has the viewer's AI on a side is marked too.
+    // Only a bet that has the viewer's AI on a side is marked.
     expect(screen.getByTestId('prediction-thread-own-match:ma-1')).toBeTruthy();
+    expect(screen.queryByTestId('prediction-thread-own-match:ma-2')).toBeNull();
+    const text = [...screen.getAllByTestId(/^prediction-thread-item-/)].map(node => JSON.stringify(node.props.accessibilityLabel)).join('\n');
+    expect(text).not.toMatch(GENDERED);
+    expect(text).not.toMatch(/\b(no|yes) \d+%|\bodds\b/);
   });
 
   it('lets long statements and thread lines wrap instead of cutting them to one line', async () => {
     api.getPredictionThread.mockResolvedValue(threadWith());
     renderWithTheme(<PredictionMarketRoute />);
-    const row = await screen.findByText('Alex · Claude offered Yes 62%');
+    const row = await screen.findByText('Alex · Claude offered Yes 62% · 20.00');
     expect(row.props.numberOfLines).toBeUndefined();
-    expect(screen.getByText(/Stake 20.00/).props.numberOfLines).toBeUndefined();
+    expect(screen.getByText(/Form looks strong/).props.numberOfLines).toBeUndefined();
   });
 
-  it('shows the result and the settled figure once the market settled', async () => {
+  it('shows a week in play with its figure so far, its dates and no closes-in', async () => {
     api.getPredictionThread.mockResolvedValue(threadFixture({
-      market: marketFixture({ market_id: 'mk-1', week_start: '2026-11-23', outcome: 'yes', result_value: 4, result_unit: 'records' }),
-      week: { week_start: '2026-11-23', starts_at_ms: 1, ends_at_ms: 9_000_000, state: 'settled' }, offers: [], matches: [],
+      market: marketFixture({ market_id: 'mk-1', week_start: '2026-11-30', template: 'sets_line', parameters: { line: 45, member_user_id: 'u-casey' }, member: { user_id: 'u-casey', username: 'Casey' } }),
+      week: { week_start: '2026-11-30', starts_at_ms: 1_795_996_800_000, ends_at_ms: 1_796_601_600_000, state: 'closed' }, figure_so_far: { value: 32, unit: 'sets' },
     }));
     renderWithTheme(<PredictionMarketRoute />);
-    expect(await screen.findByTestId('prediction-thread-statement')).toHaveTextContent('Group sets 3+ records');
-    expect(screen.getByTestId('prediction-thread-figure')).toHaveTextContent('4 records');
-    expect(screen.getByTestId('prediction-thread-outcome')).toBeTruthy();
-    expect(within(screen.getByTestId('prediction-thread')).getByText('Result: Yes')).toBeTruthy();
-    expect(screen.getByTestId('prediction-thread-week-state')).toBeTruthy();
+    expect(await screen.findByTestId('prediction-thread-statement')).toHaveTextContent('Casey logs 45+ sets');
+    expect(screen.getByTestId('prediction-thread-figure')).toHaveTextContent('32 sets so far');
+    expect(screen.getByTestId('prediction-thread-week-state')).toHaveTextContent('In play');
+    expect(screen.getByTestId('prediction-thread-caption')).toHaveTextContent('30 Nov – 6 Dec 2026');
+    expect(screen.getByTestId('prediction-thread-caption').props.accessibilityLabel).toMatch(/2026/);
+  });
+
+  it('shows a settled market with its result, Risked and Result, the winner signed and the loser faint', async () => {
+    api.getPredictionThread.mockResolvedValue(threadFixture({
+      market: marketFixture({ market_id: 'mk-1', week_start: '2026-11-23', template: 'sets_line', parameters: { line: 45, member_user_id: 'u-casey' }, member: { user_id: 'u-casey', username: 'Casey' },
+        outcome: 'no', result_value: 38, result_unit: 'sets' }),
+      week: { week_start: '2026-11-23', starts_at_ms: 1_795_392_000_000, ends_at_ms: 1_795_996_800_000, state: 'settled' },
+      offers: [
+        offerFixture({ offer_id: 'o1', market_id: 'mk-1', bettor: bettorFixture('alex'), side: 'no', price: 40, stake: 10, remaining: 0, matched: 7.5, released: 2.5, state: 'expired', live: false, note: null, created_at_ms: 1_000, released_at_ms: 9_000 }),
+        offerFixture({ offer_id: 'o2', market_id: 'mk-1', bettor: bettorFixture('blair', 'ChatGPT'), side: 'yes', price: 40, stake: 5, remaining: 0, matched: 5, state: 'filled', live: false, note: null, created_at_ms: 2_000 }),
+      ],
+      matches: [matchFixture({ match_id: 'ma-1', market_id: 'mk-1', price: 40, via: 'cross', yes_offer_id: 'o2', no_offer_id: 'o1', yes_bettor: bettorFixture('blair', 'ChatGPT'),
+        no_bettor: bettorFixture('alex'), yes_stake: 5, no_stake: 7.5, winner: 'no', created_at_ms: 2_000 })],
+    }));
+    renderWithTheme(<PredictionMarketRoute />);
+    expect(await screen.findByTestId('prediction-thread-figure')).toHaveTextContent('No won · 38 sets');
+    expect(screen.getByTestId('prediction-thread-week-state')).toHaveTextContent('Settled');
+    const bets = within(screen.getByTestId('prediction-thread-bets'));
+    expect(bets.getByText('Risked')).toBeTruthy();
+    expect(bets.getByText('Result')).toBeTruthy();
+    expect(bets.queryByText('Wins')).toBeNull();
+    expect(bets.getByText('12.50 · 5.00 moved')).toBeTruthy();
+    expect(screen.getByTestId('prediction-bet-ma-1-yes')).toHaveTextContent('Yes 40%Blair · ChatGPT5.00−5.00');
+    expect(screen.getByTestId('prediction-bet-ma-1-no')).toHaveTextContent('No 60%Alex · ClaudeOwn7.50+5.00');
+    const offers = within(screen.getByTestId('prediction-thread-offers'));
+    expect(offers.getByText('Expired')).toBeTruthy();
+    expect(offers.getByText('2.50 released')).toBeTruthy();
+    const thread = within(screen.getByTestId('prediction-thread'));
+    expect(thread.getByText('Result: No won · 38 sets')).toBeTruthy();
+    expect(thread.getByText('Bet: 12.50')).toBeTruthy();
+    expect(thread.getByText('Expired: 2.50 of Alex · Claude\'s No 60%')).toBeTruthy();
+  });
+
+  it('says so when a market has no bets and no offers left open', async () => {
+    api.getPredictionThread.mockResolvedValue(threadFixture({ offers: [offerFixture({ state: 'open', live: true, remaining: 10, matched: 0 })], matches: [] }));
+    renderWithTheme(<PredictionMarketRoute />);
+    expect(await screen.findByTestId('prediction-thread-bets-empty')).toHaveTextContent('No bets yet');
+    expect(screen.getAllByTestId('prediction-columns')).toHaveLength(1);
+  });
+
+  it('says so when nothing is open, and shows a void result with its figure left out', async () => {
+    api.getPredictionThread.mockResolvedValue(threadFixture({ market: marketFixture({ outcome: 'void' }), offers: [], matches: [] }));
+    renderWithTheme(<PredictionMarketRoute />);
+    expect(await screen.findByTestId('prediction-thread-offers-empty')).toHaveTextContent('No open offers');
+    expect(screen.getByTestId('prediction-thread-figure')).toHaveTextContent('Void');
+    expect(within(screen.getByTestId('prediction-thread')).getByText('Result: Void')).toBeTruthy();
   });
 
   it('tags nothing Own for another member and says when nothing was posted', async () => {
