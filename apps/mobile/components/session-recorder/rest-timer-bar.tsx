@@ -16,7 +16,7 @@ import {
   type TimerMode,
 } from '@/src/session-recorder/rest-timer';
 
-import { RepeatingTimerFocus } from './repeating-timer-focus';
+import { TimerFocus } from './timer-focus';
 
 export type RestTimerBarProps = {
   view: RestTimerView;
@@ -39,8 +39,7 @@ const MODE_OPTIONS: readonly SegmentedControlOption<TimerMode>[] = [
  * The active-session timer strip rendered directly below `ExerciseTopBar` and
  * `SessionTopBar`. Supports both Rest timer (fixed countdown per set) and
  * Repeating timer (generalised EMOM interval with drift-free round tracking).
- * Preparation precedes round 1; tapping the repeating readout expands the same
- * timer fullscreen in either host. Collapsing never dismisses or pauses it.
+ * The expand action opens the current timer in either host.
  */
 export function RestTimerBar({
   view,
@@ -75,6 +74,13 @@ export function RestTimerBar({
             value={isRepeating ? 'repeating' : 'rest'}
           />
           <View style={styles.headerActions}>
+            <TimerFocus
+              key={`${view.sessionId}:${view.mode}`}
+              onAdjust={onAdjust}
+              onPrimary={isRepeating ? onToggleRepeating ?? onRestart : onRestart}
+              onReset={onResetRepeating ?? onRestart}
+              view={view}
+            />
             {onCollapse ? (
               <IconButton
                 accessibilityLabel="Hide timer controls"
@@ -95,34 +101,29 @@ export function RestTimerBar({
             />
           </View>
         </View>
-        <View style={[styles.actionRow, isRepeating ? styles.repeatingActionRow : null]}>
-          {isRepeating ? (
-            <RepeatingTimerFocus
-              key={view.sessionId}
-              onAdjust={onAdjust}
-              onReset={onResetRepeating ?? onRestart}
-              onToggle={onToggleRepeating ?? onRestart}
-              view={view}>
-              <TimerReadout view={view} />
-            </RepeatingTimerFocus>
-          ) : <TimerReadout view={view} />}
+        <View style={styles.actionRow}>
+          <View style={styles.adjustmentRow}>
+            <TimerReadout view={view} />
+            <View style={styles.controls}>
+              <ActionButton
+                accessibilityLabel={`Subtract ${stepSec} seconds`}
+                label={`-${stepSec}s`}
+                onPress={() => onAdjust(-stepSec)}
+                size="compact"
+                testID={isRepeating ? 'repeating-timer-minus-15' : 'rest-timer-minus-15'}
+                variant="outline"
+              />
+              <ActionButton
+                accessibilityLabel={`Add ${stepSec} seconds`}
+                label={`+${stepSec}s`}
+                onPress={() => onAdjust(stepSec)}
+                size="compact"
+                testID={isRepeating ? 'repeating-timer-plus-15' : 'rest-timer-plus-15'}
+                variant="outline"
+              />
+            </View>
+          </View>
           <View style={styles.controls}>
-            <ActionButton
-              accessibilityLabel={`Subtract ${stepSec} seconds`}
-              label={`-${stepSec}s`}
-              onPress={() => onAdjust(-stepSec)}
-              size="compact"
-              testID={isRepeating ? 'repeating-timer-minus-15' : 'rest-timer-minus-15'}
-              variant="outline"
-            />
-            <ActionButton
-              accessibilityLabel={`Add ${stepSec} seconds`}
-              label={`+${stepSec}s`}
-              onPress={() => onAdjust(stepSec)}
-              size="compact"
-              testID={isRepeating ? 'repeating-timer-plus-15' : 'rest-timer-plus-15'}
-              variant="outline"
-            />
             {isRepeating ? (
               <>
                 <ActionButton
@@ -189,7 +190,10 @@ function TimerReadout({ view }: { view: Exclude<RestTimerView, { status: 'idle' 
       />
       <Text
         allowFontScaling={false}
-        style={[text.label, isCompleted ? tone.ink : null]}
+        adjustsFontSizeToFit
+        minimumFontScale={0.75}
+        numberOfLines={1}
+        style={[text.label, styles.phase, isCompleted ? tone.ink : null]}
         testID={isRepeating ? 'repeating-timer-round' : 'rest-timer-status'}>
         <FigureText>{statusLabel}</FigureText>
       </Text>
@@ -226,9 +230,18 @@ const useStyles = makeStyles((roles) => ({
   },
   actionRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: uiSpace.xs,
+  },
+  adjustmentRow: {
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: uiSpace.sm,
+    flexGrow: 1,
+    flexShrink: 1,
+    gap: uiSpace.xs,
   },
   readout: {
     flexDirection: 'row',
@@ -236,13 +249,11 @@ const useStyles = makeStyles((roles) => ({
     gap: uiSpace.sm,
     flexShrink: 1,
   },
-  repeatingActionRow: {
-    flexDirection: 'column',
-    alignItems: 'stretch',
+  phase: {
+    flexShrink: 1,
   },
   controls: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'center',
     gap: uiSpace.xs,
   },

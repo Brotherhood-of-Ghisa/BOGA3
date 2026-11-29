@@ -6,7 +6,7 @@ import { RestTimerBar } from '@/components/session-recorder/rest-timer-bar';
 import { uiTypography } from '@/components/ui/tokens';
 import { setRepeatingTimerAwake } from '@/src/session-recorder/repeating-timer-native';
 import {
-  __resetRestTimerForTests, adjustRepeatingTimer, getRestTimerEntry, startRepeatingTimer,
+  __resetRestTimerForTests, adjustRepeatingTimer, getRestTimerEntry, startRepeatingTimer, startRestTimer,
   stopRepeatingTimer, useSessionRestTimer,
 } from '@/src/session-recorder/rest-timer';
 
@@ -166,6 +166,55 @@ it.each(['requestClose', 'accessibilityEscape'] as const)('%s collapses without 
   advance(20_000);
   expand();
   expect(screen.getByTestId('repeating-timer-focus-countdown')).toHaveTextContent('0:55');
+});
+
+it('shares live rest adjustments and restart across the compact and fullscreen views', () => {
+  startRestTimer('session-1', 90);
+  renderWithTheme(<TimerHost />);
+  advance(5_000);
+  fireEvent.press(screen.getByTestId('rest-timer-minus-15'));
+  fireEvent.press(screen.getByLabelText('Expand rest timer'));
+  expect(screen.getByTestId('rest-timer-focus-countdown')).toHaveTextContent('1:10');
+  fireEvent.press(screen.getByTestId('rest-timer-focus-plus'));
+  expect(screen.getByTestId('rest-timer-focus-countdown')).toHaveTextContent('1:25');
+  const ring = screen.UNSAFE_getAllByType(Circle).find(circle => circle.props.testID === 'rest-timer-focus-progress')!;
+  expect(ring.props.strokeDashoffset).toBeCloseTo(ring.props.strokeDasharray[0] * (1 - 85 / 90));
+  fireEvent.press(screen.getByTestId('rest-timer-focus-plus'));
+  expect(screen.getByTestId('rest-timer-focus-countdown')).toHaveTextContent('1:40');
+  expect(ring.props.strokeDashoffset).toBe(0);
+
+  const entry = getRestTimerEntry();
+  fireEvent.press(screen.getByTestId('rest-timer-focus-close'));
+  expect(screen.queryByTestId('rest-timer-focus')).toBeNull();
+  expect(getRestTimerEntry()).toBe(entry);
+  expect(screen.getByTestId('rest-timer-countdown')).toHaveTextContent('1:40');
+  fireEvent.press(screen.getByTestId('rest-timer-expand'));
+  fireEvent.press(screen.getByTestId('rest-timer-focus-restart'));
+  fireEvent(screen.getByTestId('rest-timer-focus-modal'), 'requestClose');
+  expect(screen.queryByTestId('rest-timer-focus')).toBeNull();
+  expect(screen.getByTestId('rest-timer-countdown')).toHaveTextContent('1:30');
+});
+
+it('shows a completed rest as 0:00 with adjustments and Restart available', () => {
+  startRestTimer('session-1', 15);
+  renderWithTheme(<TimerHost />);
+  fireEvent.press(screen.getByTestId('rest-timer-expand'));
+  advance(15_000);
+  expect(within(screen.getByTestId('rest-timer-focus')).queryByText('Rest complete')).toBeNull();
+  expect(screen.getByTestId('rest-timer-focus-countdown')).toHaveTextContent('0:00');
+  expect(screen.getByLabelText('Rest complete, 0:00')).toBeTruthy();
+  expect(screen.queryByTestId('rest-timer-focus-progress')).toBeNull();
+  expect(screen.getByTestId('rest-timer-focus-restart')).toBeEnabled();
+  fireEvent.press(screen.getByTestId('rest-timer-focus-minus'));
+  expect(screen.getByTestId('rest-timer-focus-countdown')).toHaveTextContent('0:00');
+  fireEvent.press(screen.getByTestId('rest-timer-focus-restart'));
+  expect(screen.getByTestId('rest-timer-focus-countdown')).toHaveTextContent('1:30');
+  advance(90_000);
+  fireEvent.press(screen.getByTestId('rest-timer-focus-plus'));
+  expect(screen.getByTestId('rest-timer-focus-countdown')).toHaveTextContent('0:15');
+  fireEvent(screen.getByTestId('rest-timer-focus'), 'accessibilityEscape');
+  expect(screen.queryByTestId('rest-timer-focus')).toBeNull();
+  expect(screen.getByTestId('rest-timer-countdown')).toHaveTextContent('0:15');
 });
 
 it.each([false, true])('collapsing or reopening fullscreen neither releases nor reacquires keep-awake (paused=%s)', (paused) => {

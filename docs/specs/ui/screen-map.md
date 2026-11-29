@@ -152,9 +152,9 @@ repurposing one. The `/groups` tab is above.
   [bodyweight-load-contract.md](../tech/bodyweight-load-contract.md) §6 and §7;
   load it when changing them.
 
-The session and exercise timer strips expand their repeating readout fullscreen
-(`components/session-recorder/repeating-timer-focus.tsx`). Close, Back and
-accessibility escape collapse without changing the timer; the dismiss control
-stays separate. The focus view shows phase above the countdown-only ring, then
-interval controls, Pause/Resume and Reset. Both share the store, cues and
-keep-awake. It is in-route state, not a new route.
+The session and exercise timer strips expand Rest or Repeating from their
+header (`components/session-recorder/timer-focus.tsx`). Close, Back and
+accessibility escape return to the strip with the current timer. The same
+countdown ring and adjustment row serve both modes. Rest offers Restart and
+ends at `0:00`. Repeating shows phase, interval, Pause/Resume and
+Reset. Both presentations share the timer store and cues.

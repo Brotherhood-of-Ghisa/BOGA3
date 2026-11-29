@@ -20,7 +20,8 @@ appId: com.dinoderek.mobile
 #   7. completed detail's native options modal → Resume returns the just-finished
 #      workout to Train with its saved cards, then Finish works again.
 #   8. the AI robot opens the existing native Session modal, its Abandon stays
-#      locked, and the timer remains usable across tab navigation.
+#      locked, both timer modes expand and collapse, and the timer remains
+#      usable across tab navigation.
 # Why device:
 #   1., 2. and 6. root-stack and tab navigation (Jest mocks the tab
 #      navigator, so only the device shows the workout kept on Train);
@@ -30,14 +31,15 @@ appId: com.dinoderek.mobile
 #   5. the summary pushed over the tabs after Finish, and a native alert.
 #   7. the modal-to-tab handoff and deferred Train focus after Finish need the
 #      native navigator; Jest replaces it and proves the persistence/timer rules.
-#   8. native modal presentation, dismissal and timer/tab wiring are not
-#      exercised by Jest's router/modal stand-ins; ownership rules stay in Jest/SQL.
+#   8. the native modal must present above Train and return to the visible strip.
+#      Jest's modal stand-in cannot exercise the native presentation or dismissal.
 # Jest counterpart: __tests__/session-view-screen.test.tsx (summary and
 #   cards, record band, live comparison, ⋮ sheet, gym picking and
 #   suggestions, the Gyms round trip, the picker add, cleanup prompts, abandon
 #   confirmation), __tests__/session-view-model.test.ts,
 #   __tests__/exercise-picker.test.tsx, __tests__/gyms-screen.test.tsx,
-#   __tests__/train-screen.test.tsx, __tests__/train-tab-entry.test.tsx.
+#   __tests__/train-screen.test.tsx, __tests__/train-tab-entry.test.tsx,
+#   __tests__/timer-focus.test.tsx (live timer state and controls).
 #
 # Hermetic: starts from `reset=data` and ends with a data reset. Infra-free
 # (no sign-in).
@@ -300,6 +302,37 @@ appId: com.dinoderek.mobile
       id: "rest-timer-bar"
     timeout: 10000
 - takeScreenshot: "05-ai-controlled-timer"
+- tapOn:
+    id: "rest-timer-expand"
+- extendedWaitUntil:
+    visible:
+      id: "rest-timer-focus"
+    timeout: 5000
+- takeScreenshot: "05-rest-timer-fullscreen"
+- tapOn:
+    id: "rest-timer-focus-close"
+- extendedWaitUntil:
+    visible:
+      id: "rest-timer-expand"
+    timeout: 5000
+- tapOn:
+    id: "timer-mode-selector-repeating"
+- takeScreenshot: "05-repeating-timer-compact"
+- tapOn:
+    id: "repeating-timer-expand"
+- extendedWaitUntil:
+    visible:
+      id: "repeating-timer-focus"
+    timeout: 5000
+- takeScreenshot: "05-repeating-timer-fullscreen"
+- tapOn:
+    id: "repeating-timer-focus-close"
+- extendedWaitUntil:
+    visible:
+      id: "repeating-timer-expand"
+    timeout: 5000
+- tapOn:
+    id: "timer-mode-selector-rest"
 - tapOn:
     id: "top-level-tab-progress"
 - extendedWaitUntil:
