@@ -11,7 +11,7 @@ import { GroupWriteNotice } from './write-notice';
  *
  * The exercise page's `Your link`: each of my exercises linked to this group
  * exercise, by name with its weight entry (`Deleted` when I deleted it), with
- * its own `Unlink`; or `Not linked` with `Link` (an active exercise only).
+ * its own `Unlink`; or `Not linked`, with `Link` on an active exercise only.
  */
 export function GroupExerciseLinkSection({ exercise, flow }: { exercise: GroupExercise; flow: GroupExerciseLinkFlow }) {
   const { links } = flow;
@@ -28,7 +28,7 @@ export function GroupExerciseLinkSection({ exercise, flow }: { exercise: GroupEx
             meta={links.failed ? <ActionButton label="Retry" onPress={() => void links.reload()} size="compact"
               testID="group-exercise-link-retry" variant="outline" /> : undefined} />
         ) : choices.length === 0 ? (
-          <ListRow density="list" description={archived ? 'Archived exercises take no new links.' : undefined}
+          <ListRow density="list"
             label="Not linked" testID="group-exercise-link-none"
             meta={archived ? undefined : <ActionButton accessibilityHint="Choose which of your exercises this is"
               accessibilityLabel={`Link your exercise to ${exercise.name}`} label="Link" onPress={() => flow.openLink(exercise)}

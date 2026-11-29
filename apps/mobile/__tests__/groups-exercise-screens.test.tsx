@@ -700,10 +700,10 @@ describe('Edit exercise route', () => {
 
   it('shows an archived exercise read only, with no save', async () => {
     renderEdit('ge-old');
-    expect(await screen.findByTestId('group-exercise-edit-archived')).toHaveTextContent(/Unarchive it in the Exercise library/);
+    expect(await screen.findByTestId('group-exercise-edit-archived')).toHaveTextContent('Archived · read only');
     expect(screen.getByTestId('group-exercise-form')).toBeTruthy();
     expect(screen.queryByTestId('group-exercise-form-submit')).toBeNull();
-    expect(screen.getByTestId('group-exercise-link-none')).toHaveTextContent(/Archived exercises take no new links/);
+    expect(screen.getByTestId('group-exercise-link-none')).toHaveTextContent('Not linked');
     expect(screen.queryByTestId('group-exercise-link-button')).toBeNull();
   });
 

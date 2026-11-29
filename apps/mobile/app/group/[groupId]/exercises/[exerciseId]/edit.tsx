@@ -118,8 +118,7 @@ function EditGroupExerciseContent({ userId, groupId, exerciseId }: { userId: str
       <>
         <Stack.Screen options={{ title: exercise.name }} />
         <GroupExerciseLinkSection exercise={competitionLinkExercise(exercise)} flow={flow} />
-        {archived ? <GroupStateView body={canManageGroup(group.data.group.my_role) ? 'Unarchive it in the Exercise library to edit its rules.' : "Archived exercises can't be changed."}
-          testID="group-exercise-edit-archived" title="Archived · read only" /> : null}
+        {archived ? <GroupStateView testID="group-exercise-edit-archived" title="Archived · read only" /> : null}
         <GroupComparisonFormFields
           draft={draft}
           bodyweightCalculationsEnabled={group.data.group.bodyweight_calculations_enabled}
