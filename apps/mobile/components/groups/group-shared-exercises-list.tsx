@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ComponentProps } from 'react';
 import { Alert, ScrollView, Text, View } from 'react-native';
 
 import {
@@ -327,32 +327,9 @@ export function GroupSharedExercisesList({ groupId, groupName, myRole, userId, o
           onRetry={resource.refresh}
           testIDPrefix="group-shared-exercises"
         />
-      ) : all.length === 0 ? (
-        <GroupStateView
-          body="Share exercises from your personal catalog with the group so members can add or link them."
-          testID="group-shared-exercises-empty"
-          title="No shared exercises yet"
-        />
-      ) : items.length === 0 ? (
-        <GroupStateView testID="group-shared-exercises-no-match" title="No shared exercises match" />
       ) : (
-        <Card testID="group-shared-exercises-list">
-          {items.map((item, index) => (
-            <GroupSharedExerciseRow
-              {...actions}
-              canDelete={canDelete(item)}
-              catalog={catalog}
-              dateFormat={dateFormat}
-              divider={index > 0}
-              isPending={pendingId === item.id}
-              item={item}
-              key={item.id}
-              links={links.links}
-              onOpen={setOpenItem}
-              userId={userId}
-            />
-          ))}
-        </Card>
+        <SharedExerciseRows all={all} items={items} onOpen={setOpenItem} rowProps={{ ...actions, catalog, dateFormat, links: links.links, userId }}
+          canDelete={canDelete} pendingId={pendingId} />
       )}
 
       <GroupSharedExerciseSheet
@@ -388,3 +365,41 @@ const useStyles = makeStyles((roles) => ({
   sheetList: { maxHeight: 320 },
   emptySearchText: { padding: uiSpace.md, textAlign: 'center', color: roles.inkMuted },
 }));
+
+type SharedRowsProps = {
+  all: readonly GroupSharedExerciseItemWire[];
+  items: readonly GroupSharedExerciseItemWire[];
+  onOpen: (item: GroupSharedExerciseItemWire) => void;
+  canDelete: (item: GroupSharedExerciseItemWire) => boolean;
+  pendingId: string | null;
+  rowProps: Omit<ComponentProps<typeof GroupSharedExerciseRow>, 'item' | 'canDelete' | 'isPending' | 'onOpen' | 'divider'>;
+};
+
+/** The list's body: the empty state, no match for the filter, or one `Card` of rows. */
+function SharedExerciseRows({ all, items, onOpen, canDelete, pendingId, rowProps }: SharedRowsProps) {
+  if (all.length === 0) {
+    return (
+      <GroupStateView
+        body="Share exercises from your personal catalog with the group so members can add or link them."
+        testID="group-shared-exercises-empty"
+        title="No shared exercises yet"
+      />
+    );
+  }
+  if (items.length === 0) return <GroupStateView testID="group-shared-exercises-no-match" title="No shared exercises match" />;
+  return (
+    <Card testID="group-shared-exercises-list">
+      {items.map((item, index) => (
+        <GroupSharedExerciseRow
+          {...rowProps}
+          canDelete={canDelete(item)}
+          divider={index > 0}
+          isPending={pendingId === item.id}
+          item={item}
+          key={item.id}
+          onOpen={onOpen}
+        />
+      ))}
+    </Card>
+  );
+}
