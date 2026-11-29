@@ -3,7 +3,7 @@ import type {
   PredictionRankingWire, PredictionThreadWire,
 } from '@/src/groups/prediction-wire';
 
-// Payloads as the member prediction readers return them.
+// Payloads as the member prediction readers return them: the `_v2` board and market readers, the ranking and history.
 
 export const bettorFixture = (n: 'alex' | 'blair' | 'cleo', client = 'Claude', current = true): PredictionBettorWire => ({
   bettor_id: `bet-${n}-${client}`, member: { user_id: `u-${n}`, username: n[0].toUpperCase() + n.slice(1) }, client_name: client,
@@ -34,10 +34,12 @@ const nextWeek = { week_start: '2026-11-30', starts_at_ms: 1_795_996_800_000, en
 export const boardFixture = (over: Partial<PredictionBoardWire> = {}): PredictionBoardWire => ({
   group_id: 'g1', time_zone: 'UTC',
   this_week: { ...week, state: 'closed', markets: [{ market: marketFixture({ market_id: 'mk-now', week_start: '2026-11-23' }),
-    bets: [matchFixture({ market_id: 'mk-now' })] }] },
+    bets: [matchFixture({ market_id: 'mk-now' })], figure_so_far: null }] },
   next_week: { ...nextWeek, state: 'open', markets: [
-    { market: marketFixture(), open_offers: 1, best_yes: 60, best_no: null, open_stake: 4, matched_bets: 1, last_price: 60 },
-    { market: e1rmMarketFixture(), open_offers: 2, best_yes: 55, best_no: 70, open_stake: 9.5, matched_bets: 0, last_price: null }] },
+    { market: marketFixture(), open_offers: 1, best_yes: 60, best_no: null, open_stake: 4, matched_bets: 1, last_price: 60, offers: [offerFixture()], bets: [matchFixture()] },
+    { market: e1rmMarketFixture(), open_offers: 2, best_yes: 55, best_no: 70, open_stake: 9.5, matched_bets: 0, last_price: null, bets: [],
+      offers: [offerFixture({ offer_id: 'of-e1', market_id: 'mk-e1rm', price: 55, stake: 5.5, remaining: 5.5, matched: 0, note: null }),
+        offerFixture({ offer_id: 'of-e2', market_id: 'mk-e1rm', bettor: bettorFixture('blair'), side: 'no', price: 70, stake: 4, remaining: 4, matched: 0, note: null, created_at_ms: 1_200 })] }] },
   ...over,
 });
 
@@ -45,7 +47,7 @@ export const threadFixture = (over: Partial<PredictionThreadWire> = {}): Predict
   group_id: 'g1', market: marketFixture(), week: { ...nextWeek, state: 'open' },
   offers: [offerFixture(), offerFixture({ offer_id: 'of-2', bettor: bettorFixture('blair'), side: 'no', price: 50, stake: 4, remaining: 0, matched: 4,
     state: 'filled', live: false, note: null, created_at_ms: 1_500 })],
-  matches: [matchFixture()], ...over,
+  matches: [matchFixture()], figure_so_far: null, ...over,
 });
 
 const row = (n: 'alex' | 'blair' | 'cleo', client: string, week_profit: number, all: number, matched: number): PredictionRankingWire['rows'][number] => ({

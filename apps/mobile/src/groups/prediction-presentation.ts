@@ -3,7 +3,7 @@ import type { ExerciseDateFormat } from '../preferences/model';
 import { formatOneRepMax } from '../exercise-calculations/format';
 import { formatCalendarWeek, formatCalendarWeekHeading } from '../utils/local-time';
 import type { PredictionBetRow, PredictionMarketFacts, PredictionThreadItem } from './prediction-view-model';
-import { formatPredictionPoints } from './prediction-view-model';
+import { formatPredictionPoints, predictionSideChance, type PredictionSide } from './prediction-view-model';
 import type { PredictionOutcome } from './prediction-wire';
 
 // Words the Predictions screens draw (`docs/specs/tech/group-predictions-contract.md`, "Member screens"):
@@ -61,6 +61,24 @@ export function predictionFigure(facts: PredictionMarketFacts): string | null {
   return null;
 }
 
+const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
+
+/**
+ * A market's figure so far, while its week is in play: `32 sets so far`, `Best so far 150.0`; null when the week is
+ * not in play or the figure is unknown ([[copy.prediction-so-far]]).
+ */
+export function predictionFigureSoFar(facts: Pick<PredictionMarketFacts, 'figureSoFar'>): string | null {
+  const figure = facts.figureSoFar;
+  if (figure === null) return null;
+  const count = Math.round(figure.value);
+  switch (figure.unit) {
+    case 'sets': return `${plural(count, 'set', 'sets')} so far`;
+    case 'records': return `${plural(count, 'record', 'records')} so far`;
+    case 'lead_changes': return `${plural(count, 'lead change', 'lead changes')} so far`;
+    default: return `Best so far ${formatOneRepMax(figure.value)}${unitSuffix(figure.unit)}`;
+  }
+}
+
 export const PREDICTION_OUTCOME_LABELS: Record<PredictionOutcome, string> = { yes: 'Yes', no: 'No', void: 'Void' };
 
 /** `Closes in 2d 4h`, `Closes in 3h 20m`, `Closes in 12m`; `Closing` inside the last minute. */
@@ -80,21 +98,25 @@ export const predictionWeekLabel = (weekStart: string, format: ExerciseDateForma
 /** The same week for speech: full numeric dates. */
 export const predictionWeekSpoken = (weekStart: string, format: ExerciseDateFormat): string => formatCalendarWeek(weekStart, format);
 
-export const predictionPriceText = (price: number): string => `${price}%`;
+/**
+ * A side named by its own chance ([[copy.prediction-sides]]): a price of 60 is `Yes 60%` and `No 40%`.
+ */
+export const predictionSideText = (side: PredictionSide, price: number): string =>
+  `${side === 'yes' ? 'Yes' : 'No'} ${predictionSideChance(side, price)}%`;
 
-/** The board row's market line: `3 offers · 1 bet · yes 60% · no 55%`. */
+/** The board row's market line: `3 offers · 1 bet · Yes 60% · No 45%` (the best resting yes and no offers). */
 export function predictionBoardDetail(row: { openOffers: number; matchedBets: number; bestYes: number | null; bestNo: number | null }): string {
   const parts: string[] = [];
-  if (row.openOffers > 0) parts.push(`${row.openOffers} ${row.openOffers === 1 ? 'offer' : 'offers'}`);
-  if (row.matchedBets > 0) parts.push(`${row.matchedBets} ${row.matchedBets === 1 ? 'bet' : 'bets'}`);
-  if (row.bestYes !== null) parts.push(`yes ${predictionPriceText(row.bestYes)}`);
-  if (row.bestNo !== null) parts.push(`no ${predictionPriceText(row.bestNo)}`);
+  if (row.openOffers > 0) parts.push(plural(row.openOffers, 'offer', 'offers'));
+  if (row.matchedBets > 0) parts.push(plural(row.matchedBets, 'bet', 'bets'));
+  if (row.bestYes !== null) parts.push(predictionSideText('yes', row.bestYes));
+  if (row.bestNo !== null) parts.push(predictionSideText('no', row.bestNo));
   return parts.join(' · ');
 }
 
-/** A matched bet awaiting or holding its result: `Alex · Claude yes · Blair · Codex no · 60% · 6.00 / 4.00`. */
+/** A matched bet awaiting or holding its result: `Yes 60% Alex · Claude · No 40% Blair · Codex · 6.00 / 4.00`. */
 export function predictionBetDetail(bet: PredictionBetRow): string {
-  return [`${bet.yes.name} yes`, `${bet.no.name} no`, predictionPriceText(bet.price),
+  return [`${predictionSideText('yes', bet.price)} ${bet.yes.name}`, `${predictionSideText('no', bet.price)} ${bet.no.name}`,
     `${formatPredictionPoints(bet.yesStake)} / ${formatPredictionPoints(bet.noStake)}`].join(' · ');
 }
 
@@ -109,22 +131,24 @@ export function predictionBetResult(bet: PredictionBetRow): string | null {
 export function predictionThreadLine(item: PredictionThreadItem): { label: string; detail: string | null; spoken: string } {
   switch (item.kind) {
     case 'offer': {
-      const label = `${item.bettor.name} offered ${item.side} at ${predictionPriceText(item.price)}`;
+      const label = `${item.bettor.name} offered ${predictionSideText(item.side, item.price)}`;
       return { label, detail: `Stake ${formatPredictionPoints(item.stake)}`, spoken: label };
     }
     case 'counter': {
-      const label = `${item.bettor.name} countered ${predictionPriceText(item.price)}`;
-      const answered = item.answeredPrice === null ? '' : ` · answers ${predictionPriceText(item.answeredPrice)}`;
-      return { label, detail: `${item.side === 'yes' ? 'Yes' : 'No'} · stake ${formatPredictionPoints(item.stake)}${answered}`, spoken: label };
+      const label = `${item.bettor.name} countered ${predictionSideText(item.side, item.price)}`;
+      // A counter takes the other side of the offer it answers.
+      const answered = item.answeredPrice === null ? '' : ` · answers ${predictionSideText(item.side === 'yes' ? 'no' : 'yes', item.answeredPrice)}`;
+      return { label, detail: `Stake ${formatPredictionPoints(item.stake)}${answered}`, spoken: label };
     }
     case 'match': {
-      const label = `Matched at ${predictionPriceText(item.bet.price)}`;
-      return { label, detail: `${item.bet.yes.name} yes ${formatPredictionPoints(item.bet.yesStake)} · ${item.bet.no.name} no ${formatPredictionPoints(item.bet.noStake)}`, spoken: label };
+      const { price, yes, no, yesStake, noStake } = item.bet;
+      const label = `Matched at ${predictionSideText('yes', price)} · ${predictionSideText('no', price)}`;
+      return { label, detail: `${yes.name} Yes ${formatPredictionPoints(yesStake)} · ${no.name} No ${formatPredictionPoints(noStake)}`, spoken: label };
     }
     case 'withdrawn':
     case 'expired': {
       const label = item.kind === 'withdrawn' ? `${item.bettor.name} withdrew` : `${item.bettor.name}'s offer expired`;
-      return { label, detail: `${item.side === 'yes' ? 'Yes' : 'No'} at ${predictionPriceText(item.price)} · ${formatPredictionPoints(item.released)} released`, spoken: label };
+      return { label, detail: `${predictionSideText(item.side, item.price)} · ${formatPredictionPoints(item.released)} released`, spoken: label };
     }
     case 'result': {
       const label = `Result: ${PREDICTION_OUTCOME_LABELS[item.outcome]}`;

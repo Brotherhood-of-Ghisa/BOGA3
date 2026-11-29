@@ -1,7 +1,7 @@
 import type {
-  PredictionBettorWire, PredictionBoardMarketWire, PredictionBoardWire, PredictionHistoryWeekWire, PredictionMarketBetsWire,
-  PredictionMarketWire, PredictionMatchWire, PredictionOfferWire, PredictionOutcome, PredictionRankingRowWire, PredictionRankingWire,
-  PredictionTemplate, PredictionThreadWire, PredictionWeekState,
+  PredictionBettorWire, PredictionBoardMarketWire, PredictionBoardWire, PredictionFigureSoFarWire, PredictionHistoryWeekWire,
+  PredictionMarketBetsWire, PredictionMarketWire, PredictionMatchWire, PredictionOfferWire, PredictionOutcome, PredictionRankingRowWire,
+  PredictionRankingWire, PredictionTemplate, PredictionThisWeekMarketWire, PredictionThreadWire, PredictionWeekState,
 } from './prediction-wire.ts';
 
 // View models of the member prediction reads
@@ -28,6 +28,23 @@ export const formatPredictionProfit = (profit: number): string => {
 
 export const predictionProfitTone = (profit: number): PredictionTone => (cents(profit) > 0 ? 'gain' : cents(profit) < 0 ? 'loss' : 'even');
 
+// ---- Sides and sums ------------------------------------------------------------
+
+export type PredictionSide = 'yes' | 'no';
+
+/** A side's own chance: the yes side's is the price, the no side's is what is left of 100. */
+export const predictionSideChance = (side: PredictionSide, price: number): number => (side === 'yes' ? price : 100 - price);
+
+/**
+ * What a full take of an open remainder would match, in hundredths, under the contract's fill rule ("Offers, matching
+ * and counters"): a yes remainder `y` at price `p` wins `y × (100 − p) / p` rounded half up; a no remainder `n` wins
+ * `floor(n × p / (100 − p))`. Whole-number arithmetic, so no rounding drifts in floating point.
+ */
+export const openOfferWinCents = (side: PredictionSide, remainingCents: number, price: number): number =>
+  side === 'yes'
+    ? Math.floor((2 * remainingCents * (100 - price) + price) / (2 * price))
+    : Math.floor((remainingCents * price) / (100 - price));
+
 export type PredictionBettor = { bettorId: string; userId: string; name: string; own: boolean; former: boolean };
 export const toPredictionBettor = (bettor: PredictionBettorWire, viewerUserId: string): PredictionBettor => ({
   bettorId: bettor.bettor_id, userId: bettor.member.user_id, name: bettor.display_name,
@@ -43,64 +60,127 @@ export type PredictionMarketFacts = {
   /** An e1RM line's target (the baseline times the line), once the baseline is known. */
   target: number | null;
   outcome: PredictionOutcome | null; resultValue: number | null; resultUnit: string | null;
+  /** The figure so far, with its unit, while the week is in play; null before, once settled and for `cow_top`. */
+  figureSoFar: PredictionFigureSoFarWire | null;
 };
 
-export const toPredictionMarketFacts = (market: PredictionMarketWire): PredictionMarketFacts => {
+export const toPredictionMarketFacts = (market: PredictionMarketWire, figureSoFar: PredictionFigureSoFarWire | null = null): PredictionMarketFacts => {
   const { parameters: p, baseline } = market;
   return {
     marketId: market.market_id, template: market.template, weekStart: market.week_start,
     memberUserId: p.member_user_id ?? null, memberName: market.member?.username ?? null,
     exerciseName: market.exercise_name, metric: p.metric ?? null, line: p.line ?? null,
     baseline, target: baseline !== null && p.line !== undefined ? (baseline.value * p.line) / 100 : null,
-    outcome: market.outcome, resultValue: market.result_value, resultUnit: market.result_unit,
+    outcome: market.outcome, resultValue: market.result_value, resultUnit: market.result_unit, figureSoFar,
   };
 };
 
 // ---- Board ---------------------------------------------------------------------
 
-export type PredictionBoardMarketRow = {
-  facts: PredictionMarketFacts; openOffers: number; bestYes: number | null; bestNo: number | null; openStake: number;
-  matchedBets: number; lastPrice: number | null;
+/** One side of a bet: its AI, its own chance, what it risks and what it wins (the other side's stake). */
+export type PredictionBetSide = {
+  side: PredictionSide; chance: number; bettor: PredictionBettor; risk: number; riskLabel: string; win: number; winLabel: string;
 };
 export type PredictionBetRow = {
   matchId: string; facts: PredictionMarketFacts; price: number; via: 'cross' | 'counter'; yes: PredictionBettor; no: PredictionBettor;
   yesStake: number; noStake: number; /** The viewer's user has an AI on either side. */ own: boolean;
   winner: 'yes' | 'no' | null; /** Points the winner takes: the loser's stake; 0 while pending and for a void market. */ moved: number;
+  /** Both sides, yes first, as a bet block draws them. */ sides: [PredictionBetSide, PredictionBetSide];
 };
+/** An open offer at its open remainder: what it risks and what a full take of the remainder would win. */
+export type PredictionOfferRow = {
+  offerId: string; marketId: string; bettor: PredictionBettor; side: PredictionSide; price: number; chance: number;
+  /** The stake the offer was posted with. */ stake: number; /** What is still open. */ remaining: number;
+  risk: number; riskLabel: string; win: number; winLabel: string; counter: boolean; note: string | null;
+};
+/** A market's book: bets in the order matched, open offers largest remainder first (then oldest). */
+export type PredictionMarketBook = {
+  bets: PredictionBetRow[]; offers: PredictionOfferRow[];
+  /** Points at stake in the market's bets (both sides). */ inPlay: number; inPlayLabel: string;
+  /** Points still open across its offers. */ open: number; openLabel: string;
+};
+export type PredictionBoardMarketRow = PredictionMarketBook & {
+  facts: PredictionMarketFacts; openOffers: number; bestYes: number | null; bestNo: number | null; openStake: number;
+  matchedBets: number; lastPrice: number | null;
+};
+export type PredictionThisWeekMarketRow = { facts: PredictionMarketFacts; bets: PredictionBetRow[]; inPlay: number; inPlayLabel: string };
 export type PredictionBoardView = {
   timeZone: string | null;
+  /** Markets with a bet first, then the rest, each group in the order the board lists them. */
   nextWeek: { weekStart: string; state: PredictionWeekState; closesAtMs: number; closesInMs: number; markets: PredictionBoardMarketRow[] } | null;
-  thisWeek: { weekStart: string; state: PredictionWeekState; endsAtMs: number; bets: PredictionBetRow[] } | null;
+  thisWeek: { weekStart: string; state: PredictionWeekState; endsAtMs: number; bets: PredictionBetRow[]; markets: PredictionThisWeekMarketRow[] } | null;
 };
 
-const betRow = (market: PredictionMarketWire, bet: PredictionMatchWire, viewerUserId: string): PredictionBetRow => {
+const fromCents = (total: number): number => total / 100;
+
+const betSide = (side: PredictionSide, price: number, bettor: PredictionBettor, riskPoints: number, winPoints: number): PredictionBetSide => ({
+  side, chance: predictionSideChance(side, price), bettor, risk: riskPoints, riskLabel: formatPredictionPoints(riskPoints),
+  win: winPoints, winLabel: formatPredictionPoints(winPoints),
+});
+
+const betRow = (market: PredictionMarketWire, bet: PredictionMatchWire, viewerUserId: string, facts = toPredictionMarketFacts(market)): PredictionBetRow => {
   const yes = toPredictionBettor(bet.yes_bettor, viewerUserId);
   const no = toPredictionBettor(bet.no_bettor, viewerUserId);
   const moved = bet.winner === 'yes' ? bet.no_stake : bet.winner === 'no' ? bet.yes_stake : 0;
-  return { matchId: bet.match_id, facts: toPredictionMarketFacts(market), price: bet.price, via: bet.via, yes, no,
-    yesStake: bet.yes_stake, noStake: bet.no_stake, own: yes.own || no.own, winner: bet.winner, moved };
+  // A bet's win is the other side's stake (the contract, "Settlement and ranking").
+  return { matchId: bet.match_id, facts, price: bet.price, via: bet.via, yes, no,
+    yesStake: bet.yes_stake, noStake: bet.no_stake, own: yes.own || no.own, winner: bet.winner, moved,
+    sides: [betSide('yes', bet.price, yes, bet.yes_stake, bet.no_stake), betSide('no', bet.price, no, bet.no_stake, bet.yes_stake)] };
 };
 
 /** Matched bets, oldest market first, each market's bets oldest first. */
 export const predictionBetRows = (markets: PredictionMarketBetsWire[], viewerUserId: string): PredictionBetRow[] =>
   markets.flatMap(({ market, bets }) => bets.map(bet => betRow(market, bet, viewerUserId)));
 
-const boardMarketRow = (row: PredictionBoardMarketWire): PredictionBoardMarketRow => ({
-  facts: toPredictionMarketFacts(row.market), openOffers: row.open_offers, bestYes: row.best_yes, bestNo: row.best_no,
-  openStake: row.open_stake, matchedBets: row.matched_bets, lastPrice: row.last_price,
-});
+const offerRow = (offer: PredictionOfferWire, viewerUserId: string): PredictionOfferRow => {
+  const win = fromCents(openOfferWinCents(offer.side, cents(offer.remaining), offer.price));
+  return { offerId: offer.offer_id, marketId: offer.market_id, bettor: toPredictionBettor(offer.bettor, viewerUserId), side: offer.side, price: offer.price,
+    chance: predictionSideChance(offer.side, offer.price), stake: offer.stake, remaining: offer.remaining, risk: offer.remaining,
+    riskLabel: formatPredictionPoints(offer.remaining), win, winLabel: formatPredictionPoints(win), counter: offer.answers_offer_id !== null, note: offer.note };
+};
 
-export const buildPredictionBoard = (board: PredictionBoardWire, viewerUserId: string, nowMs: number): PredictionBoardView => ({
-  timeZone: board.time_zone,
-  nextWeek: board.next_week && {
-    weekStart: board.next_week.week_start, state: board.next_week.state, closesAtMs: board.next_week.starts_at_ms,
-    closesInMs: Math.max(0, board.next_week.starts_at_ms - nowMs), markets: board.next_week.markets.map(boardMarketRow),
-  },
-  thisWeek: board.this_week && {
-    weekStart: board.this_week.week_start, state: board.this_week.state, endsAtMs: board.this_week.ends_at_ms,
-    bets: predictionBetRows(board.this_week.markets, viewerUserId),
-  },
-});
+const sumPoints = (values: number[]): number => fromCents(values.reduce((total, value) => total + cents(value), 0));
+
+const byLargestOpen = (a: PredictionOfferWire, b: PredictionOfferWire): number =>
+  cents(b.remaining) - cents(a.remaining) || a.created_at_ms - b.created_at_ms || a.offer_id.localeCompare(b.offer_id);
+
+const marketBook = (market: PredictionMarketWire, facts: PredictionMarketFacts, offers: PredictionOfferWire[], bets: PredictionMatchWire[], viewerUserId: string): PredictionMarketBook => {
+  const inPlay = sumPoints(bets.map(bet => bet.yes_stake + bet.no_stake));
+  const open = sumPoints(offers.map(offer => offer.remaining));
+  return { bets: bets.map(bet => betRow(market, bet, viewerUserId, facts)), offers: [...offers].sort(byLargestOpen).map(offer => offerRow(offer, viewerUserId)),
+    inPlay, inPlayLabel: formatPredictionPoints(inPlay), open, openLabel: formatPredictionPoints(open) };
+};
+
+const boardMarketRow = (row: PredictionBoardMarketWire, viewerUserId: string): PredictionBoardMarketRow => {
+  const facts = toPredictionMarketFacts(row.market);
+  return { ...marketBook(row.market, facts, row.offers, row.bets, viewerUserId), facts, openOffers: row.open_offers, bestYes: row.best_yes, bestNo: row.best_no,
+    openStake: row.open_stake, matchedBets: row.matched_bets, lastPrice: row.last_price };
+};
+
+const thisWeekMarketRow = (row: PredictionThisWeekMarketWire, viewerUserId: string): PredictionThisWeekMarketRow => {
+  const facts = toPredictionMarketFacts(row.market, row.figure_so_far);
+  const inPlay = sumPoints(row.bets.map(bet => bet.yes_stake + bet.no_stake));
+  return { facts, bets: row.bets.map(bet => betRow(row.market, bet, viewerUserId, facts)), inPlay, inPlayLabel: formatPredictionPoints(inPlay) };
+};
+
+/** Markets with a bet first, then the rest, each group in the board's order (the contract, "Member screens"). */
+const betsFirst = (rows: PredictionBoardMarketRow[]): PredictionBoardMarketRow[] =>
+  [...rows.filter(row => row.bets.length > 0), ...rows.filter(row => row.bets.length === 0)];
+
+export const buildPredictionBoard = (board: PredictionBoardWire, viewerUserId: string, nowMs: number): PredictionBoardView => {
+  const thisWeekMarkets = board.this_week?.markets.map(row => thisWeekMarketRow(row, viewerUserId)) ?? [];
+  return {
+    timeZone: board.time_zone,
+    nextWeek: board.next_week && {
+      weekStart: board.next_week.week_start, state: board.next_week.state, closesAtMs: board.next_week.starts_at_ms,
+      closesInMs: Math.max(0, board.next_week.starts_at_ms - nowMs), markets: betsFirst(board.next_week.markets.map(row => boardMarketRow(row, viewerUserId))),
+    },
+    thisWeek: board.this_week && {
+      weekStart: board.this_week.week_start, state: board.this_week.state, endsAtMs: board.this_week.ends_at_ms,
+      bets: thisWeekMarkets.flatMap(market => market.bets), markets: thisWeekMarkets,
+    },
+  };
+};
 
 // ---- Thread --------------------------------------------------------------------
 
@@ -133,9 +213,9 @@ const offerItems = (offers: PredictionOfferWire[], viewerUserId: string): Predic
 
 /** The thread oldest first: offers and counters, matches, withdrawals and expiries, then the result. */
 export const buildPredictionThread = (thread: PredictionThreadWire, viewerUserId: string): PredictionThreadView => {
-  const facts = toPredictionMarketFacts(thread.market);
+  const facts = toPredictionMarketFacts(thread.market, thread.figure_so_far);
   const matches = thread.matches.map<PredictionThreadItem>(match => ({ kind: 'match', key: `match:${match.match_id}`, atMs: match.created_at_ms,
-    bet: betRow(thread.market, match, viewerUserId) }));
+    bet: betRow(thread.market, match, viewerUserId, facts) }));
   const result: PredictionThreadItem[] = thread.market.outcome === null ? [] : [{ kind: 'result', key: 'result', atMs: thread.week.ends_at_ms,
     outcome: thread.market.outcome, resultValue: thread.market.result_value, resultUnit: thread.market.result_unit }];
   const items = [...offerItems(thread.offers, viewerUserId), ...matches, ...result]

@@ -56,6 +56,19 @@ describe('cache-first reads', () => {
   });
 });
 
+describe('versioned keys', () => {
+  it('reads the board and the thread under their v2 keys, and the setting and ranking under v1', () => {
+    expect([groupCacheKeys.predictionBoard(GROUP), groupCacheKeys.predictionThread(GROUP, 'mk-1')]).toEqual([`prediction-board:v10:${GROUP}:v2`, `prediction-thread:v10:${GROUP}:mk-1:v2`]);
+    expect([groupCacheKeys.predictionSetting(GROUP), groupCacheKeys.predictionRanking(GROUP)]).toEqual([`prediction-setting:v10:${GROUP}:v1`, `prediction-ranking:v10:${GROUP}:v1`]);
+  });
+  it('refuses to cache a board or thread under an old v1 key', () => {
+    const write = (cacheKey: string, payload: unknown) => () => writeGroupCache(mockFixture.database, { cacheKey, userId: USER, payload, fetchedAtMs: 1 });
+    expect(write(`prediction-board:v10:${GROUP}:v1`, boardFixture())).toThrow();
+    expect(write(`prediction-thread:v10:${GROUP}:mk-1:v1`, threadFixture())).toThrow();
+    expect(write(`prediction-board:v10:${GROUP}:v2`, boardFixture())).not.toThrow();
+  });
+});
+
 describe('NOT_FOUND', () => {
   it.each([
     ['the board', () => usePredictionBoard(GROUP, USER), api.getPredictionBoard, groupCacheKeys.predictionBoard(GROUP), boardFixture()],

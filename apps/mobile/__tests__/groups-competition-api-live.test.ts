@@ -347,9 +347,11 @@ it('decodes the real prediction readers through the typed client: setting, board
   expect(await as(member, () => getPredictionRanking(groupId))).toEqual({ group_id: groupId, week_start: null, rows: [] });
   expect(await as(member, () => listPredictionHistory(groupId))).toEqual({ group_id: groupId, weeks: [], next_cursor: null });
   const week = psql("select (app_public.group_cow_week('UTC', clock_timestamp()) + 7)::text;");
-  const post = (user: string, client: string, side: string, price: number, stake: number, extra: string, line = 3) => `select app_public.agent_group_prediction_post_at(
-    clock_timestamp(), '${user}', '${client}', '${groupId}', '${week}', 'records_line', '{"line":${line}}', '${side}', ${price}, ${stake}, ${extra});`;
-  psql(`update app_public.group_memberships set joined_at = joined_at - interval '1 day' where group_id = '${groupId}';
+  const postAt = (clock: string, forWeek: string, user: string, client: string, side: string, price: number, stake: number, extra: string, line = 3) =>
+    `select app_public.agent_group_prediction_post_at(${clock}, '${user}', '${client}', '${groupId}', '${forWeek}', 'records_line', '{"line":${line}}', '${side}', ${price}, ${stake}, ${extra});`;
+  const post = (user: string, client: string, side: string, price: number, stake: number, extra: string, line = 3) =>
+    postAt('clock_timestamp()', week, user, client, side, price, stake, extra, line);
+  psql(`update app_public.group_memberships set joined_at = joined_at - interval '9 days' where group_id = '${groupId}';
     ${post(owner.userId, 'live-a', 'yes', 60, 10, "70, 'Quiet week', null")}
     ${post(member.userId, 'live-b', 'no', 50, 4, "null, 'Busy week', null")}`);
   const board = await as(member, () => getPredictionBoard(groupId));
@@ -361,18 +363,20 @@ it('decodes the real prediction readers through the typed client: setting, board
   expect(thread.offers.map(o => o.note)).toEqual(['Quiet week', 'Busy week']);
   expect(thread.matches).toMatchObject([{ price: 60, yes_stake: 6, no_stake: 4, via: 'cross', winner: null }]);
   expect(JSON.stringify([board, thread])).not.toContain('walk_away');
-  // The v2 readers are client-executable for an app user: v1 plus the book and the figure so far.
-  // The real client's builder carries the app's group contract header, as src/groups/api.ts sends it.
-  type HeaderedRpc = PromiseLike<{ data: unknown; error: unknown }> & { setHeader: (name: string, value: string) => HeaderedRpc };
-  const readV2 = async (name: string, args: Record<string, unknown>): Promise<unknown> => {
-    const call = member.client.schema('app_public').rpc(name, args) as unknown as HeaderedRpc;
-    const { data, error } = await call.setHeader('x-boga-group-contract', '4');
-    expect(error).toBeNull();
-    return data;
-  };
-  expect(await readV2('group_prediction_board_v2', { p_group_id: groupId })).toMatchObject({ next_week: { markets: [{ ...row,
-    offers: [{ side: 'yes', price: 60, stake: 10, remaining: 4, answers_offer_id: null }], bets: [{ price: 60, yes_stake: 6, no_stake: 4 }] }] } });
-  expect(await readV2('group_prediction_market_v2', { p_group_id: groupId, p_market_id: row.market.market_id })).toEqual({ ...thread, figure_so_far: null });
+  // The typed client reads the v2 readers (client-executable for an app user) through its closed guards: the book is
+  // the live offers at their open remainder and the bets, and nothing is in play yet, so no figure so far.
+  expect(row.offers).toMatchObject([{ side: 'yes', price: 60, stake: 10, remaining: 4, live: true, answers_offer_id: null, note: 'Quiet week' }]);
+  expect(row.bets).toMatchObject([{ price: 60, yes_stake: 6, no_stake: 4, via: 'cross' }]);
+  expect(thread.figure_so_far).toBeNull();
+  expect(board.this_week!.markets).toEqual([]);
+  // A bet posted while this week was still next week is in play now: the board carries its figure so far through the guard.
+  const thisWeek = psql("select app_public.group_cow_week('UTC', clock_timestamp())::text;");
+  psql(`${postAt("clock_timestamp() - interval '7 days'", thisWeek, owner.userId, 'live-a', 'yes', 50, 5, 'null, null, null')}
+    ${postAt("clock_timestamp() - interval '7 days'", thisWeek, member.userId, 'live-b', 'no', 50, 5, 'null, null, null')}`);
+  const inPlay = await as(member, () => getPredictionBoard(groupId));
+  expect(inPlay.this_week!.markets).toMatchObject([{ market: { template: 'records_line', week_start: thisWeek }, bets: [{ price: 50, yes_stake: 5, no_stake: 5 }],
+    figure_so_far: { value: 0, unit: 'records' } }]);
+  expect((await as(member, () => getPredictionThread(groupId, inPlay.this_week!.markets[0].market.market_id))).figure_so_far).toEqual({ value: 0, unit: 'records' });
   // A resting offer that expires at the close and one that is withdrawn: the guards see both states on real payloads.
   psql(post(member.userId, 'live-b', 'yes', 40, 2, 'null, null, null', 7));
   const withdrawnOffer = psql(`select (${post(owner.userId, 'live-a', 'no', 80, 3, "null, 'Changed my mind', null", 9).replace(/;$/, '')})->'offer'->>'offer_id';`);

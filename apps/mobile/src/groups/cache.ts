@@ -22,11 +22,11 @@ export const groupCacheKeys = {
   meets: (groupId: string) => `meets:v10:${groupId}:v1`,
   meet: (groupId: string, meetId: string) => `meet:v10:${groupId}:${meetId}:v1`,
   meetLeaderboard: (groupId: string) => `meet-leaderboard:v10:${groupId}:v1`,
-  /** Group predictions (members read only): the setting, the board, the ranking and one market's thread. History is never cached. */
+  /** Group predictions (members read only): the setting, the board, the ranking and one market's thread. History is never cached. The board and thread keys are `v2`: the `_v2` readers' payloads. */
   predictionSetting: (groupId: string) => `prediction-setting:v10:${groupId}:v1`,
-  predictionBoard: (groupId: string) => `prediction-board:v10:${groupId}:v1`,
+  predictionBoard: (groupId: string) => `prediction-board:v10:${groupId}:v2`,
   predictionRanking: (groupId: string) => `prediction-ranking:v10:${groupId}:v1`,
-  predictionThread: (groupId: string, marketId: string) => `prediction-thread:v10:${groupId}:${marketId}:v1`,
+  predictionThread: (groupId: string, marketId: string) => `prediction-thread:v10:${groupId}:${marketId}:v2`,
   group: (groupId: string) => `group:v10:${groupId}`,
   stream: (groupId: string) => `stream:v10:${groupId}:meets-v1`,
   session: (groupId: string, memberUserId: string, sessionId: string) => `session:v10:${groupId}:${memberUserId}:${sessionId}`,

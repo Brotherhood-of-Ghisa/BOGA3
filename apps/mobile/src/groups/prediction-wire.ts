@@ -1,7 +1,8 @@
 import type { GroupMemberRef } from './types.ts';
 
 // Closed wire shapes of the member prediction reads
-// (`docs/specs/tech/group-predictions-contract.md`, "Member screens"). Every
+// (`docs/specs/tech/group-predictions-contract.md`, "Member screens"): the `_v2` board and market readers, the
+// ranking and history. Every
 // guard rejects an unknown key, a wrong type and a field that contradicts
 // another, so a server shape drift drops the whole read. Walk-away prices are
 // not part of any shape: a payload carrying one fails its guard.
@@ -28,16 +29,24 @@ export type PredictionMatchWire = {
 export type PredictionWeekState = 'open' | 'closed' | 'settled';
 export type PredictionWeekWire = { week_start: string; starts_at_ms: number; ends_at_ms: number; state: PredictionWeekState };
 export type PredictionMarketBetsWire = { market: PredictionMarketWire; bets: PredictionMatchWire[] };
+/** A week-in-play figure: a count (`sets`, `records`, `lead_changes`) or an e1RM line's best in the baseline's unit. */
+export type PredictionFigureSoFarWire = { value: number; unit: string };
+export type PredictionThisWeekMarketWire = PredictionMarketBetsWire & { figure_so_far: PredictionFigureSoFarWire | null };
+/** A next-week market: its counts and best prices, its live offers (at their open remainder) and its bets, oldest first. */
 export type PredictionBoardMarketWire = {
   market: PredictionMarketWire; open_offers: number; best_yes: number | null; best_no: number | null; open_stake: number;
-  matched_bets: number; last_price: number | null;
+  matched_bets: number; last_price: number | null; offers: PredictionOfferWire[]; bets: PredictionMatchWire[];
 };
+// The board and market readers are the `_v2` ones: the v1 payload plus keys (the contract, "Member screens").
 export type PredictionBoardWire = {
   group_id: string; time_zone: string | null;
-  this_week: (PredictionWeekWire & { markets: PredictionMarketBetsWire[] }) | null;
+  this_week: (PredictionWeekWire & { markets: PredictionThisWeekMarketWire[] }) | null;
   next_week: (PredictionWeekWire & { markets: PredictionBoardMarketWire[] }) | null;
 };
-export type PredictionThreadWire = { group_id: string; market: PredictionMarketWire; week: PredictionWeekWire; offers: PredictionOfferWire[]; matches: PredictionMatchWire[] };
+export type PredictionThreadWire = {
+  group_id: string; market: PredictionMarketWire; week: PredictionWeekWire; offers: PredictionOfferWire[]; matches: PredictionMatchWire[];
+  figure_so_far: PredictionFigureSoFarWire | null;
+};
 export type PredictionResultWire = { week_start: string; profit: number; matched: number; wins: number; losses: number; voids: number };
 export type PredictionHeadToHeadWire = { opponent: PredictionBettorWire; matched: number; wins: number; losses: number; voids: number; profit: number };
 export type PredictionRankingRowWire = {
@@ -121,28 +130,56 @@ const isWeek = (v: unknown, extra: string[]): v is Record<string, unknown> =>
   exact(v, ['week_start', 'starts_at_ms', 'ends_at_ms', 'state', ...extra]) && weekStart(v.week_start) && integer(v.starts_at_ms) && integer(v.ends_at_ms) &&
   (v.ends_at_ms as number) > (v.starts_at_ms as number) && ['open', 'closed', 'settled'].includes(v.state as string);
 
-const isMarketBets = (week: string) => (v: unknown): v is PredictionMarketBetsWire =>
-  exact(v, ['market', 'bets']) && isPredictionMarketWire(v.market) && v.market.week_start === week && Array.isArray(v.bets) && v.bets.length > 0 &&
-  v.bets.every(b => isPredictionMatchWire(b) && b.market_id === (v.market as PredictionMarketWire).market_id);
+const betsOf = (market: PredictionMarketWire, bets: unknown): bets is PredictionMatchWire[] =>
+  Array.isArray(bets) && bets.every(b => isPredictionMatchWire(b) && b.market_id === market.market_id);
 
-const isBoardMarket = (week: string) => (v: unknown): v is PredictionBoardMarketWire =>
-  exact(v, ['market', 'open_offers', 'best_yes', 'best_no', 'open_stake', 'matched_bets', 'last_price']) && isPredictionMarketWire(v.market) &&
-  v.market.week_start === week && integer(v.open_offers) && nullablePrice(v.best_yes) && nullablePrice(v.best_no) && points(v.open_stake) &&
-  integer(v.matched_bets) && nullablePrice(v.last_price) && (v.open_offers > 0 || v.matched_bets > 0) && (v.matched_bets > 0) === (v.last_price !== null);
+const FIGURE_UNITS: Record<string, string> = { sets_line: 'sets', records_line: 'records', lead_change: 'lead_changes' };
+
+/**
+ * A figure so far exists only for a market still awaiting its result, never for `cow_top`; a count is a whole
+ * number, an e1RM line's best is in its baseline's unit.
+ */
+const figureSoFarFits = (market: PredictionMarketWire, figure: unknown): figure is PredictionFigureSoFarWire | null => {
+  if (figure === null) return true;
+  if (market.outcome !== null || market.template === 'cow_top' || !exact(figure, ['value', 'unit']) || !finite(figure.value)) return false;
+  if (market.template === 'e1rm_line') return market.baseline !== null && figure.unit === market.baseline.unit && figure.value > 0;
+  return figure.unit === FIGURE_UNITS[market.template] && integer(figure.value);
+};
+
+const isMarketBets = (week: string) => (v: unknown): v is PredictionMarketBetsWire =>
+  exact(v, ['market', 'bets']) && isPredictionMarketWire(v.market) && v.market.week_start === week && betsOf(v.market, v.bets) && v.bets.length > 0;
+
+const isThisWeekMarket = (week: string) => (v: unknown): v is PredictionThisWeekMarketWire =>
+  exact(v, ['market', 'bets', 'figure_so_far']) && isPredictionMarketWire(v.market) && v.market.week_start === week && betsOf(v.market, v.bets) &&
+  v.bets.length > 0 && figureSoFarFits(v.market, v.figure_so_far);
+
+/** A next-week market's live offers: each open with something left, on this market, and agreeing with the counts and open stake. */
+const liveOffersFit = (market: PredictionMarketWire, offers: unknown): offers is PredictionOfferWire[] =>
+  Array.isArray(offers) && offers.every(o => isPredictionOfferWire(o) && o.market_id === market.market_id && o.live && o.state === 'open' && o.remaining > 0) &&
+  new Set(offers.map(o => (o as PredictionOfferWire).offer_id)).size === offers.length;
+
+const isBoardMarket = (week: string) => (v: unknown): v is PredictionBoardMarketWire => {
+  if (!exact(v, ['market', 'open_offers', 'best_yes', 'best_no', 'open_stake', 'matched_bets', 'last_price', 'offers', 'bets'])) return false;
+  if (!isPredictionMarketWire(v.market) || v.market.week_start !== week || !liveOffersFit(v.market, v.offers) || !betsOf(v.market, v.bets)) return false;
+  const openCents = v.offers.reduce((sum, o) => sum + Math.round(o.remaining * 100), 0);
+  return integer(v.open_offers) && nullablePrice(v.best_yes) && nullablePrice(v.best_no) && points(v.open_stake) && integer(v.matched_bets) && nullablePrice(v.last_price) &&
+    v.open_offers === v.offers.length && v.matched_bets === v.bets.length && (v.open_offers > 0 || v.matched_bets > 0) &&
+    v.last_price === (v.bets.at(-1)?.price ?? null) && Math.round(v.open_stake * 100) === openCents;
+};
 
 export function isPredictionBoardWire(v: unknown): v is PredictionBoardWire {
   if (!exact(v, ['group_id', 'time_zone', 'this_week', 'next_week']) || !id(v.group_id)) return false;
   if (v.this_week === null || v.next_week === null) return v.this_week === null && v.next_week === null && v.time_zone === null;
   const { this_week: now, next_week: next } = v;
   return id(v.time_zone) && isWeek(now, ['markets']) && isWeek(next, ['markets']) && Array.isArray(now.markets) && Array.isArray(next.markets) &&
-    now.markets.every(isMarketBets(now.week_start as string)) && next.markets.every(isBoardMarket(next.week_start as string)) &&
+    now.markets.every(isThisWeekMarket(now.week_start as string)) && next.markets.every(isBoardMarket(next.week_start as string)) &&
     new Set(next.markets.map(m => (m as PredictionBoardMarketWire).market.market_id)).size === next.markets.length;
 }
 
 export const isPredictionThreadWire = (v: unknown): v is PredictionThreadWire =>
-  exact(v, ['group_id', 'market', 'week', 'offers', 'matches']) && id(v.group_id) && isPredictionMarketWire(v.market) && isWeek(v.week, []) &&
+  exact(v, ['group_id', 'market', 'week', 'offers', 'matches', 'figure_so_far']) && id(v.group_id) && isPredictionMarketWire(v.market) && isWeek(v.week, []) &&
   v.week.week_start === v.market.week_start && Array.isArray(v.offers) && v.offers.every(o => isPredictionOfferWire(o) && o.market_id === (v.market as PredictionMarketWire).market_id) &&
-  Array.isArray(v.matches) && v.matches.every(m => isPredictionMatchWire(m) && m.market_id === (v.market as PredictionMarketWire).market_id);
+  betsOf(v.market, v.matches) && figureSoFarFits(v.market, v.figure_so_far) && (v.figure_so_far === null || v.week.state !== 'settled');
 
 const result = (v: unknown, keys: string[]) => exact(v, keys) && finite(v.profit) && integer(v.matched) && integer(v.wins) && integer(v.losses) &&
   integer(v.voids) && v.matched === (v.wins as number) + (v.losses as number) + (v.voids as number);

@@ -72,11 +72,11 @@ describe('the Predictions page', () => {
     expect(ranking.getByText('+3.00')).toBeTruthy();
     const thisWeek = within(screen.getByTestId('prediction-this-week'));
     expect(thisWeek.getByText('Group sets 3+ records')).toBeTruthy();
-    expect(thisWeek.getByText('Alex · Claude yes · Blair · Claude no · 60% · 6.00 / 4.00')).toBeTruthy();
+    expect(thisWeek.getByText('Yes 60% Alex · Claude · No 40% Blair · Claude · 6.00 / 4.00')).toBeTruthy();
     const nextWeek = within(screen.getByTestId('prediction-next-week'));
     expect(nextWeek.getByText('Alex beats 102.5% of their squat best')).toBeTruthy();
-    expect(nextWeek.getByText('1 offer · 1 bet · yes 60%')).toBeTruthy();
-    expect(nextWeek.getByText('2 offers · yes 55% · no 70%')).toBeTruthy();
+    expect(nextWeek.getByText('1 offer · 1 bet · Yes 60%')).toBeTruthy();
+    expect(nextWeek.getByText('2 offers · Yes 55% · No 30%')).toBeTruthy();
     expect(screen.getByTestId('prediction-next-week-caption')).toHaveTextContent('Closes in 2d 4h');
     expect(screen.getByText('Past weeks')).toBeTruthy();
     expect(screen.queryByTestId('prediction-this-week-empty')).toBeNull();
@@ -211,15 +211,15 @@ describe('the market thread', () => {
     expect(screen.getByTestId('prediction-thread-week-state')).toBeTruthy();
     expect(screen.queryByTestId('prediction-thread-outcome')).toBeNull();
     const thread = within(screen.getByTestId('prediction-thread'));
-    expect(thread.getByText('Alex · Claude offered yes at 62%')).toBeTruthy();
+    expect(thread.getByText('Alex · Claude offered Yes 62%')).toBeTruthy();
     expect(thread.getByText(/Stake 20.00/)).toBeTruthy();
     expect(thread.getByText(/“Form looks strong”/)).toBeTruthy();
-    expect(thread.getByText('Blair · Codex countered 70%')).toBeTruthy();
-    expect(thread.getByText('No · stake 12.40 · answers 62%')).toBeTruthy();
-    expect(thread.getByText('Matched at 70%')).toBeTruthy();
-    expect(thread.getByText('Alex · Claude yes 5.00 · Blair · Claude no 12.00')).toBeTruthy();
+    expect(thread.getByText('Blair · Codex countered No 30%')).toBeTruthy();
+    expect(thread.getByText('Stake 12.40 · answers Yes 62%')).toBeTruthy();
+    expect(thread.getByText('Matched at Yes 70% · No 30%')).toBeTruthy();
+    expect(thread.getByText('Alex · Claude Yes 5.00 · Blair · Claude No 12.00')).toBeTruthy();
     expect(thread.getByText('Cleo · Claude withdrew')).toBeTruthy();
-    expect(thread.getByText('Yes at 55% · 6.00 released')).toBeTruthy();
+    expect(thread.getByText('Yes 55% · 6.00 released')).toBeTruthy();
     expect(screen.getByTestId('prediction-thread-own-offer:o1')).toBeTruthy();
     expect(screen.queryByTestId('prediction-thread-own-offer:o2')).toBeNull();
     expect(screen.queryByTestId('prediction-thread-own-offer:o3')).toBeNull();
@@ -230,7 +230,7 @@ describe('the market thread', () => {
   it('lets long statements and thread lines wrap instead of cutting them to one line', async () => {
     api.getPredictionThread.mockResolvedValue(threadWith());
     renderWithTheme(<PredictionMarketRoute />);
-    const row = await screen.findByText('Alex · Claude offered yes at 62%');
+    const row = await screen.findByText('Alex · Claude offered Yes 62%');
     expect(row.props.numberOfLines).toBeUndefined();
     expect(screen.getByText(/Stake 20.00/).props.numberOfLines).toBeUndefined();
   });

@@ -229,7 +229,7 @@ Members read; nothing here writes.
 | Place | What |
 | --- | --- |
 | `/groups` pager | A `Predictions` page, shown only when the group has the setting on |
-| Predictions page | `Ranking` (one row per AI: name, week profit, all-time profit, matched bets; tap for a sheet with head-to-head and recent results); `This week` (matched bets awaiting a result); `Next week` (markets with open offers and matched bets, with a closes-in caption); `Past weeks` |
+| Predictions page | `Ranking` (one row per AI: name, week profit, all-time profit, matched bets; tap for a sheet with head-to-head and recent results); `This week` (matched bets awaiting a result); `Next week` (markets with open offers and matched bets, markets with a bet first, with a closes-in caption); `Past weeks` |
 | Market thread | The statement, the current figure when known, and the thread: offers, counters, matches, withdrawals, notes and the result. An offer on the viewer's own user is tagged `Own` |
 | History | Past weeks: each settled market, its outcome and who won what |
 | Group Edit | `Predictions` Off/On row for owners and admins, in every build |
@@ -251,7 +251,8 @@ Members read; nothing here writes.
 - **v2 readers** (`group_prediction_board_v2`, `_market_v2`) have v1's access
   and return v1's payload plus keys: on the board, each next-week market's live
   offers (at their open remainder) and bets, and each this-week market's
-  figure so far; on the market, its figure so far.
+  figure so far; on the market, its figure so far. The app reads these; v1
+  stays for shipped apps.
 - **Figure so far:** settlement's figure functions over the week's start to
   the earlier of now and its end, only while the week is in play (started,
   not settled): counts for sets, records and lead changes; the best e1RM in

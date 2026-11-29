@@ -7,7 +7,7 @@ import * as api from '@/src/groups/api';
 import { evictGroup, groupCacheKeys, readGroupCache, writeGroupCache } from '@/src/groups/cache';
 import { isCompetitionCachePayload } from '@/src/groups/competition-cache-guards';
 import { buildPredictionBoard, buildPredictionHistoryWeek, buildPredictionRanking, buildPredictionThread, formatPredictionPoints,
-  formatPredictionProfit, predictionProfitTone, toPredictionMarketFacts } from '@/src/groups/prediction-view-model';
+  formatPredictionProfit, openOfferWinCents, predictionProfitTone, predictionSideChance, toPredictionMarketFacts } from '@/src/groups/prediction-view-model';
 import { isPredictionBettorWire, isPredictionBoardWire, isPredictionHistoryWire, isPredictionMarketWire, isPredictionMatchWire, isPredictionOfferWire,
   isPredictionRankingWire, isPredictionSettingWire, isPredictionThreadWire } from '@/src/groups/prediction-wire';
 import { createInMemoryDatabase, type InMemoryDatabaseFixture } from './helpers/in-memory-db';
@@ -119,9 +119,9 @@ describe('api wrappers', () => {
     respond({ group_id: 'g1', enabled: false }); await api.setPredictionSetting('g1', false);
     expect(mockRpc).toHaveBeenLastCalledWith('group_prediction_settings_set', { p_group_id: 'g1', p_enabled: false });
     respond(boardFixture()); await api.getPredictionBoard('g1');
-    expect(mockRpc).toHaveBeenLastCalledWith('group_prediction_board', { p_group_id: 'g1' });
+    expect(mockRpc).toHaveBeenLastCalledWith('group_prediction_board_v2', { p_group_id: 'g1' });
     respond(threadFixture()); await api.getPredictionThread('g1', 'mk-1');
-    expect(mockRpc).toHaveBeenLastCalledWith('group_prediction_market', { p_group_id: 'g1', p_market_id: 'mk-1' });
+    expect(mockRpc).toHaveBeenLastCalledWith('group_prediction_market_v2', { p_group_id: 'g1', p_market_id: 'mk-1' });
     respond(rankingFixture()); await api.getPredictionRanking('g1');
     expect(mockRpc).toHaveBeenLastCalledWith('group_prediction_ranking', { p_group_id: 'g1' });
     respond(historyFixture({ next_cursor: 'opaque' })); await api.listPredictionHistory('g1', 'cur');
@@ -134,7 +134,7 @@ describe('api wrappers', () => {
     respond({ group_id: 'other', enabled: true }); await expect(api.getPredictionSetting('g1')).rejects.toMatchObject(internal);
     respond({ group_id: 'g1', enabled: true }); await expect(api.setPredictionSetting('g1', false)).rejects.toMatchObject(internal);
     respond(boardFixture({ group_id: 'other' })); await expect(api.getPredictionBoard('g1')).rejects.toMatchObject(internal);
-    respond(boardFixture({ this_week: { ...boardFixture().this_week!, markets: [{ market: marketFixture({ group_id: 'other', week_start: '2026-11-23' }), bets: [matchFixture()] }] } }));
+    respond(boardFixture({ this_week: { ...boardFixture().this_week!, markets: [{ market: marketFixture({ group_id: 'other', week_start: '2026-11-23' }), bets: [matchFixture()], figure_so_far: null }] } }));
     await expect(api.getPredictionBoard('g1')).rejects.toMatchObject(internal);
     respond(threadFixture()); await expect(api.getPredictionThread('g1', 'mk-other')).rejects.toMatchObject(internal);
     respond(threadFixture({ market: marketFixture({ group_id: 'other' }) })); await expect(api.getPredictionThread('g1', 'mk-1')).rejects.toMatchObject(internal);
@@ -165,14 +165,15 @@ describe('cache keys', () => {
   afterEach(() => fixture.close());
   it('are versioned per group and read through the closed guards', () => {
     expect(groupCacheKeys.predictionSetting('g1')).toBe('prediction-setting:v10:g1:v1');
-    expect(groupCacheKeys.predictionBoard('g1')).toBe('prediction-board:v10:g1:v1');
+    expect(groupCacheKeys.predictionBoard('g1')).toBe('prediction-board:v10:g1:v2');
     expect(groupCacheKeys.predictionRanking('g1')).toBe('prediction-ranking:v10:g1:v1');
-    expect(groupCacheKeys.predictionThread('g1', 'mk-1')).toBe('prediction-thread:v10:g1:mk-1:v1');
+    expect(groupCacheKeys.predictionThread('g1', 'mk-1')).toBe('prediction-thread:v10:g1:mk-1:v2');
     const ok: [string, unknown][] = [[groupCacheKeys.predictionSetting('g1'), { group_id: 'g1', enabled: true }], [groupCacheKeys.predictionBoard('g1'), boardFixture()],
       [groupCacheKeys.predictionRanking('g1'), rankingFixture()], [groupCacheKeys.predictionThread('g1', 'mk-1'), threadFixture()]];
     for (const [key, payload] of ok) {
       expect(isCompetitionCachePayload(key, payload)).toBe(true);
-      expect(isCompetitionCachePayload(key.replace(':v1', ':v2'), payload)).toBe(false);
+      const [from, to] = key.startsWith('prediction-board') || key.startsWith('prediction-thread') ? [':v2', ':v1'] : [':v1', ':v2'];
+      expect(isCompetitionCachePayload(key.replace(from, to), payload)).toBe(false);
       expect(isCompetitionCachePayload(key.replace('g1', 'g2'), payload)).toBe(false);
       expect(isCompetitionCachePayload(`${key}:extra`, payload)).toBe(false);
       expect(isCompetitionCachePayload(key.replace(':v10:', ':v9:'), payload)).toBe(false);
@@ -243,7 +244,7 @@ describe('board view', () => {
     expect(buildPredictionBoard(boardFixture({ time_zone: null, this_week: null, next_week: null }), 'u-alex', 0)).toEqual({ timeZone: null, nextWeek: null, thisWeek: null }));
   it('moves the loser\'s stake to the winner, and nothing for a void or pending bet', () => {
     const bets = (winner: 'yes' | 'no' | null) => buildPredictionBoard(boardFixture({ this_week: { ...boardFixture().this_week!, markets: [{ market: marketFixture({ week_start: '2026-11-23' }),
-      bets: [matchFixture({ winner })] }] } }), 'u-alex', 0).thisWeek!.bets[0].moved;
+      bets: [matchFixture({ winner })], figure_so_far: null }] } }), 'u-alex', 0).thisWeek!.bets[0].moved;
     expect([bets('yes'), bets('no'), bets(null)]).toEqual([4, 6, 0]);
   });
 });
@@ -320,5 +321,154 @@ describe('history view', () => {
     expect(view.markets[0].facts).toMatchObject({ marketId: 'mk-old', outcome: 'no', resultValue: 0, resultUnit: 'records' });
     expect(view.markets[0].bets[0]).toMatchObject({ winner: 'no', moved: 6, own: true });
     expect(view.results.map(r => [r.bettor.name, r.profitLabel, r.tone, r.bettor.own])).toEqual([['Blair · Claude', '+6.00', 'gain', true], ['Alex · Claude', '−6.00', 'loss', false]]);
+  });
+});
+
+// ---- The v2 readers --------------------------------------------------------------
+
+const setsMarket = marketFixture({ market_id: 'mk-sets', template: 'sets_line', parameters: { line: 45, member_user_id: 'u-casey' },
+  member: { user_id: 'u-casey', username: 'Casey' }, week_start: '2026-11-23' });
+const withThisWeek = (markets: unknown[]) => boardFixture({ this_week: { ...boardFixture().this_week!, markets: markets as never } });
+const withNextWeek = (markets: unknown[]) => boardFixture({ next_week: { ...boardFixture().next_week!, markets: markets as never } });
+const nextRow = () => boardFixture().next_week!.markets[0];
+
+describe('v2 wire guards', () => {
+  it('accept a figure so far for each template and refuse a mismatched one', () => {
+    const inPlay = (market: ReturnType<typeof marketFixture>, figure: unknown) =>
+      isPredictionBoardWire(withThisWeek([{ market: { ...market, week_start: '2026-11-23' }, bets: [matchFixture({ market_id: market.market_id })], figure_so_far: figure }]));
+    expect(inPlay(setsMarket, { value: 32, unit: 'sets' })).toBe(true);
+    expect(inPlay(setsMarket, null)).toBe(true);
+    expect(inPlay(marketFixture({ market_id: 'mk-r' }), { value: 2, unit: 'records' })).toBe(true);
+    const lead = marketFixture({ market_id: 'mk-l', template: 'lead_change', parameters: { group_exercise_id: 'ge1', metric: 'e1rm' }, exercise_name: 'Squat' });
+    expect(inPlay(lead, { value: 1, unit: 'lead_changes' })).toBe(true);
+    const e1rm = e1rmMarketFixture({ baseline: { value: 150, unit: 'kg' } });
+    expect(inPlay(e1rm, { value: 142.5, unit: 'kg' })).toBe(true);
+    expect(inPlay(e1rm, { value: 142.5, unit: 'sets' })).toBe(false);
+    expect(inPlay(e1rmMarketFixture({ baseline: null }), { value: 142.5, unit: 'kg' })).toBe(false);
+    expect(inPlay(setsMarket, { value: 32.5, unit: 'sets' })).toBe(false);
+    expect(inPlay(setsMarket, { value: 32, unit: 'records' })).toBe(false);
+    expect(inPlay(setsMarket, { value: -1, unit: 'sets' })).toBe(false);
+    expect(inPlay(setsMarket, { value: 32, unit: 'sets', rank: 1 })).toBe(false);
+    const cow = marketFixture({ market_id: 'mk-c', template: 'cow_top', parameters: { member_user_id: 'u-alex', metric: 'e1rm' }, member: { user_id: 'u-alex', username: 'Alex' } });
+    expect(inPlay(cow, { value: 1, unit: 'place' })).toBe(false);
+    expect(inPlay(cow, null)).toBe(true);
+    expect(inPlay({ ...setsMarket, outcome: 'yes', result_value: 50, result_unit: 'sets' }, { value: 32, unit: 'sets' })).toBe(false);
+  });
+  it('require the figure key on this week\'s markets, and on the thread', () => {
+    const { figure_so_far: _dropped, ...bare } = boardFixture().this_week!.markets[0];
+    expect(isPredictionBoardWire(withThisWeek([bare]))).toBe(false);
+    const { figure_so_far: _gone, ...thread } = threadFixture();
+    expect(isPredictionThreadWire(thread)).toBe(false);
+    expect(isPredictionThreadWire(threadFixture({ figure_so_far: { value: 3, unit: 'records' } }))).toBe(true);
+    expect(isPredictionThreadWire(threadFixture({ figure_so_far: { value: 3, unit: 'sets' } }))).toBe(false);
+    expect(isPredictionThreadWire(threadFixture({ figure_so_far: { value: 3, unit: 'records' }, week: { ...threadFixture().week, state: 'settled' } }))).toBe(false);
+  });
+  it('require each next-week market\'s book to agree with its counts, prices and open stake', () => {
+    expect(isPredictionBoardWire(withNextWeek([nextRow()]))).toBe(true);
+    const bad: [string, Record<string, unknown>][] = [
+      ['an offer missing', { offers: [] }], ['a bet missing', { bets: [] }], ['a wrong last price', { last_price: 61 }],
+      ['a wrong open stake', { open_stake: 5 }], ['a no-longer-live offer', { offers: [offerFixture({ live: false, state: 'filled', remaining: 0, matched: 10 })], open_offers: 1, open_stake: 0 }],
+      ['an offer of another market', { offers: [offerFixture({ market_id: 'mk-other' })] }],
+      ['a bet of another market', { bets: [matchFixture({ market_id: 'mk-other' })] }],
+      ['a walk-away price on an offer', { offers: [{ ...offerFixture(), walk_away_price: 70 }] }],
+      ['an unknown key', { cheapest: 50 }],
+    ];
+    for (const [, over] of bad) expect(isPredictionBoardWire(withNextWeek([{ ...nextRow(), ...over }]))).toBe(false);
+    const { offers: _o, ...noOffers } = nextRow();
+    expect(isPredictionBoardWire(withNextWeek([noOffers]))).toBe(false);
+    expect(isPredictionBoardWire(withNextWeek([{ ...nextRow(), open_offers: 2, offers: [offerFixture(), offerFixture()], open_stake: 8 }]))).toBe(false);
+  });
+  it('accept an offer with only a bet, and a book with offers and no bet', () => {
+    expect(isPredictionBoardWire(withNextWeek([{ ...nextRow(), open_offers: 0, best_yes: null, offers: [], open_stake: 0 }]))).toBe(true);
+    expect(isPredictionBoardWire(withNextWeek([boardFixture().next_week!.markets[1]]))).toBe(true);
+  });
+});
+
+describe('sums', () => {
+  it('name a side by its own chance', () => {
+    expect([predictionSideChance('yes', 40), predictionSideChance('no', 40), predictionSideChance('yes', 1), predictionSideChance('no', 99)]).toEqual([40, 60, 1, 1]);
+  });
+  it.each([
+    // [side, remainder in hundredths, price, win in hundredths]
+    ['no', 250, 40, 166],   // 2.50 no at 40: floor(250 × 40 / 60) = 166, not the rounded 1.67
+    ['no', 334, 60, 501],   // 3.34 no at 60 wins 5.01
+    ['no', 1000, 65, 1857], // floor, not nearest (18.571…)
+    ['no', 1, 50, 1],
+    ['no', 1, 49, 0],       // too small to match anything
+    ['yes', 1500, 80, 375],
+    ['yes', 1000, 65, 538], // 5.384… down
+    ['yes', 1500, 65, 808], // 8.076… up
+    ['yes', 1, 50, 1],      // exactly half rounds up
+    ['yes', 3, 40, 5],      // 4.5 rounds up
+    ['yes', 1, 99, 0],
+  ] as const)('an open %s remainder of %i at %i wins %i hundredths', (side, remaining, price, win) => {
+    expect(openOfferWinCents(side, remaining, price)).toBe(win);
+  });
+  it('win what the other side stakes on a bet', () => {
+    const [bet] = buildPredictionBoard(boardFixture(), 'u-alex', 0).thisWeek!.bets;
+    expect(bet.sides.map(({ side, chance, risk, win, riskLabel, winLabel, bettor }) => [side, chance, risk, win, riskLabel, winLabel, bettor.name]))
+      .toEqual([['yes', 60, 6, 4, '6.00', '4.00', 'Alex · Claude'], ['no', 40, 4, 6, '4.00', '6.00', 'Blair · Claude']]);
+  });
+});
+
+describe('board view: books', () => {
+  const view = buildPredictionBoard(boardFixture(), 'u-alex', 0);
+  it('lists each market\'s bets and open offers with risk, win, counter flag and Own', () => {
+    const [bet, quiet] = view.nextWeek!.markets;
+    expect(bet.facts.marketId).toBe('mk-1');
+    expect(bet.bets.map(b => [b.matchId, b.price])).toEqual([['ma-1', 60]]);
+    expect(bet.inPlay).toBe(10);
+    expect(bet.inPlayLabel).toBe('10.00');
+    expect(bet.offers).toMatchObject([{ offerId: 'of-1', side: 'yes', price: 60, chance: 60, stake: 10, remaining: 4, risk: 4, riskLabel: '4.00',
+      win: 2.67, winLabel: '2.67', counter: false, note: 'Quiet week', bettor: { name: 'Alex · Claude', own: true } }]);
+    expect(bet.open).toBe(4);
+    expect(quiet.bets).toEqual([]);
+    expect(quiet.inPlay).toBe(0);
+    expect(quiet.openLabel).toBe('9.50');
+  });
+  it('rounds an open offer\'s win by the fill rule: a 2.50 no at 40 wins 1.66, a yes half up', () => {
+    const offers = [offerFixture({ offer_id: 'n', market_id: 'mk-1', side: 'no', price: 40, stake: 2.5, remaining: 2.5, matched: 0 }),
+      offerFixture({ offer_id: 'y', market_id: 'mk-1', side: 'yes', price: 65, stake: 15, remaining: 15, matched: 0, bettor: bettorFixture('blair') })];
+    const board = withNextWeek([{ ...nextRow(), offers, open_offers: 2, open_stake: 17.5 }]);
+    const [row] = buildPredictionBoard(board, 'u-alex', 0).nextWeek!.markets;
+    expect(row.offers.map(o => [o.offerId, o.winLabel, o.riskLabel, o.chance])).toEqual([['y', '8.08', '15.00', 65], ['n', '1.66', '2.50', 60]]);
+  });
+  it('flags a counter and orders offers by the largest open remainder, then the oldest', () => {
+    const offers = [
+      offerFixture({ offer_id: 'a', stake: 3, remaining: 3, matched: 0, created_at_ms: 5 }), offerFixture({ offer_id: 'b', stake: 3, remaining: 3, matched: 0, created_at_ms: 2 }),
+      offerFixture({ offer_id: 'c', stake: 9, remaining: 9, matched: 0, created_at_ms: 9, answers_offer_id: 'a' }), offerFixture({ offer_id: 'd', stake: 3, remaining: 3, matched: 0, created_at_ms: 2 }),
+    ];
+    const [row] = buildPredictionBoard(withNextWeek([{ ...nextRow(), offers, open_offers: 4, open_stake: 18 }]), 'u-alex', 0).nextWeek!.markets;
+    expect(row.offers.map(o => o.offerId)).toEqual(['c', 'b', 'd', 'a']);
+    expect(row.offers[0].counter).toBe(true);
+    expect(row.offers[1].counter).toBe(false);
+  });
+  it('marks Own only on the viewer\'s AIs', () => {
+    const [bet] = buildPredictionBoard(boardFixture(), 'u-blair', 0).nextWeek!.markets;
+    expect(bet.offers[0].bettor.own).toBe(false);
+    expect(bet.bets[0]).toMatchObject({ own: true, no: { own: true }, yes: { own: false } });
+  });
+  it('puts markets with a bet first and keeps the board\'s order inside each group', () => {
+    const quiet = (id: string) => ({ ...boardFixture().next_week!.markets[1], market: e1rmMarketFixture({ market_id: id }),
+      offers: boardFixture().next_week!.markets[1].offers.map(o => ({ ...o, market_id: id })) });
+    const bet = (id: string) => ({ ...nextRow(), market: marketFixture({ market_id: id }), offers: [], open_offers: 0, best_yes: null, open_stake: 0,
+      bets: [matchFixture({ market_id: id })] });
+    const board = buildPredictionBoard(withNextWeek([quiet('q1'), bet('b1'), quiet('q2'), bet('b2')]), 'u-alex', 0);
+    expect(board.nextWeek!.markets.map(m => m.facts.marketId)).toEqual(['b1', 'b2', 'q1', 'q2']);
+  });
+  it('keeps this week\'s bets grouped by market with the figure so far', () => {
+    const board = withThisWeek([{ market: setsMarket, bets: [matchFixture({ market_id: 'mk-sets' }), matchFixture({ match_id: 'ma-2', market_id: 'mk-sets', yes_stake: 3, no_stake: 2.5 })],
+      figure_so_far: { value: 32, unit: 'sets' } }, { market: marketFixture({ market_id: 'mk-r', week_start: '2026-11-23' }), bets: [matchFixture({ match_id: 'ma-3', market_id: 'mk-r' })], figure_so_far: null }]);
+    const { thisWeek } = buildPredictionBoard(board, 'u-alex', 0);
+    expect(thisWeek!.markets.map(m => [m.facts.marketId, m.facts.figureSoFar, m.inPlayLabel])).toEqual([['mk-sets', { value: 32, unit: 'sets' }, '15.50'], ['mk-r', null, '10.00']]);
+    expect(thisWeek!.bets.map(b => b.matchId)).toEqual(['ma-1', 'ma-2', 'ma-3']);
+    expect(thisWeek!.bets[0].facts.figureSoFar).toEqual({ value: 32, unit: 'sets' });
+  });
+  it('carries the figure so far to the thread\'s market facts and bets', () => {
+    const thread = buildPredictionThread(threadFixture({ figure_so_far: { value: 3, unit: 'records' } }), 'u-alex');
+    expect(thread.facts.figureSoFar).toEqual({ value: 3, unit: 'records' });
+    const bet = thread.items.find(item => item.kind === 'match');
+    expect(bet && bet.kind === 'match' && bet.bet.facts.figureSoFar).toEqual({ value: 3, unit: 'records' });
+    expect(toPredictionMarketFacts(marketFixture()).figureSoFar).toBeNull();
   });
 });
