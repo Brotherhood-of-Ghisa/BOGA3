@@ -2,15 +2,14 @@ import { useRef, useState } from 'react';
 import { Keyboard, StyleSheet, View } from 'react-native';
 
 import { ActionButton } from '@/components/ui/action-button';
-import { FormField } from '@/components/ui/form-field';
 import { FormError, FormSection } from '@/components/ui/form-section';
 import { uiSpace } from '@/components/ui/tokens';
 import {
   addTrainingNote,
   toLocalDateKey,
-  TRAINING_NOTE_MAX_LENGTH,
   TrainingNoteInputError,
 } from '@/src/data/training-notes';
+import { NoteBodyField } from './note-body-field';
 import { NoteDateRow } from './note-date-row';
 import { NoteExerciseRow, type NoteExercise } from './note-exercise-row';
 
@@ -20,6 +19,7 @@ type NoteFormProps = {
   // One exercise's page attaches every note to it; absent, the note is general
   // unless an exercise is chosen.
   exerciseId?: string;
+  recentTags: readonly string[];
   onSaved: () => void;
 };
 
@@ -31,7 +31,7 @@ const saveErrorMessage = (error: unknown): string =>
  * all-notes page, the text, Save. The repository's validation message shows
  * under the form; a saved note clears it for the next one.
  */
-export function NoteForm({ exerciseId, onSaved }: NoteFormProps) {
+export function NoteForm({ exerciseId, recentTags, onSaved }: NoteFormProps) {
   const [notedOn, setNotedOn] = useState(() => toLocalDateKey(new Date()));
   const [exercise, setExercise] = useState<NoteExercise | null>(null);
   const [body, setBody] = useState('');
@@ -67,17 +67,7 @@ export function NoteForm({ exerciseId, onSaved }: NoteFormProps) {
           <NoteExerciseRow disabled={saving} onChange={setExercise} value={exercise} />
         ) : null}
       </FormSection>
-      <FormField
-        accessibilityLabel="Note"
-        editable={!saving}
-        face="text"
-        label="Note"
-        maxLength={TRAINING_NOTE_MAX_LENGTH}
-        multiline
-        onChangeText={setBody}
-        testID="note-form-body"
-        value={body}
-      />
+      <NoteBodyField body={body} onChangeBody={setBody} recentTags={recentTags} saving={saving} />
       <FormError message={error} testID="note-form-error" />
       <ActionButton
         disabled={saving}

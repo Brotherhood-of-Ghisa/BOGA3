@@ -1,7 +1,8 @@
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 
 import { listTrainingNotes, type TrainingNoteView } from '@/src/data/training-notes';
+import { recentNoteTags } from './note-tags';
 
 export type TrainingNotesState =
   | { status: 'loading'; notes: readonly TrainingNoteView[] }
@@ -11,9 +12,8 @@ export type TrainingNotesState =
 export const TRAINING_NOTES_LOAD_ERROR = 'Couldn’t load notes.';
 
 /**
- * Live notes, all of them or one exercise's. Read on every focus, so notes
- * sync pulled while the page was covered appear on return; a list already
- * shown stays up while it refreshes. The newest read wins.
+ * Live notes, scoped for display and shared for tag suggestions. Read on every
+ * focus so sync pulls appear on return. Keep the current list during a refresh.
  */
 export function useTrainingNotes(exerciseId?: string) {
   const [state, setState] = useState<TrainingNotesState>({ status: 'loading', notes: [] });
@@ -22,7 +22,7 @@ export function useTrainingNotes(exerciseId?: string) {
   const reload = useCallback(() => {
     const request = ++latest.current;
     setState((current) => (current.status === 'ready' ? current : { status: 'loading', notes: current.notes }));
-    return listTrainingNotes(exerciseId === undefined ? {} : { exerciseId }).then(
+    return listTrainingNotes().then(
       (notes) => {
         if (latest.current === request) setState({ status: 'ready', notes });
       },
@@ -30,11 +30,19 @@ export function useTrainingNotes(exerciseId?: string) {
         if (latest.current === request) setState((current) => ({ status: 'error', notes: current.notes }));
       },
     );
-  }, [exerciseId]);
+  }, []);
 
   useFocusEffect(useCallback(() => {
     void reload();
   }, [reload]));
 
-  return { state, reload };
+  const tags = useMemo(() => recentNoteTags(state.notes), [state.notes]);
+  const scopedState = useMemo(
+    () => exerciseId === undefined
+      ? state
+      : { ...state, notes: state.notes.filter((note) => note.exerciseId === exerciseId) },
+    [exerciseId, state],
+  );
+
+  return { state: scopedState, tags, reload };
 }

@@ -1,6 +1,6 @@
 /* eslint-disable import/first */
 import * as mockReact from 'react';
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
+import { act, fireEvent, fireEventAsync, screen, waitFor, within } from '@testing-library/react-native';
 import { Alert, Modal } from 'react-native';
 import { createInMemoryDatabase, type InMemoryDatabaseFixture } from './helpers/in-memory-db';
 import { competitionGroupDetail, competitionExercise } from './helpers/competition-fixtures';
@@ -87,9 +87,14 @@ it('reads each meet card title first, then its device-time window, then venue, n
 });
 it('joins online and refuses the write when offline', async () => {
   const detail = meetDetailFixture(); detail.viewer.joined = false; api.getMeet.mockResolvedValue(detail);
-  renderWithTheme(<MeetRoute />); fireEvent.press(await screen.findByText('Join meet'));
-  await waitFor(() => expect(api.setMeetJoined).toHaveBeenCalledWith('g1', 'm1', true));
-  online(false); fireEvent.press(screen.getByText('Join meet')); await screen.findByText(/Connect to the internet/);
+  renderWithTheme(<MeetRoute />);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Join meet' })).toBeEnabled());
+  await fireEventAsync.press(screen.getByRole('button', { name: 'Join meet' }));
+  expect(api.setMeetJoined).toHaveBeenCalledWith('g1', 'm1', true);
+
+  online(false);
+  await fireEventAsync.press(screen.getByRole('button', { name: 'Join meet' }));
+  await screen.findByText(/Connect to the internet/);
   expect(api.setMeetJoined).toHaveBeenCalledTimes(1);
 });
 it('keeps conflicting input, requires status review and rebases only explicitly', async () => {
@@ -143,8 +148,13 @@ it('lists every roster row as going: joined, link-only and former members', asyn
 });
 // Leave sits in the ⋮ sheet; its confirmation waits for the sheet to finish dismissing.
 const pressLeave = async () => {
-  fireEvent.press(await screen.findByTestId('meet-options')); fireEvent.press(await screen.findByTestId('meet-leave'));
-  act(() => screen.UNSAFE_getAllByType(Modal).find(modal => modal.props.testID === 'meet-options-sheet-modal')!.props.onDismiss());
+  await screen.findByTestId('meet-options');
+  await fireEventAsync.press(screen.getByTestId('meet-options'));
+  await waitFor(() => expect(screen.getByTestId('meet-leave')).toBeEnabled());
+  await fireEventAsync.press(screen.getByTestId('meet-leave'));
+  await act(async () => {
+    screen.UNSAFE_getAllByType(Modal).find(modal => modal.props.testID === 'meet-options-sheet-modal')!.props.onDismiss();
+  });
 };
 it('confirms Leave and refuses its online RPC when offline', async () => {
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
