@@ -280,9 +280,14 @@ Members read; nothing here writes.
   the agent routes: two AIs of one user plus another member's AI, the setting
   gate, crossing, partial fills, self-match, counters, withdrawal and the
   stake limit, the AI-picked CoW, the moved-clock sweep's close
-  and settlement, and the agent and member reads of the results.
+  and settlement, and the agent and member reads of the results; the v2
+  readers at the open, in-play (moved clock) and settled week, with v1's exact
+  keys, and each figure so far at the week's end equal to its settled figure.
+  With `PREDICTION_ACCEPTANCE_FIXTURES` set it writes the member payloads it read.
 - **Member screens:** the prediction screen and pager tests in
-  `apps/mobile/__tests__/` (`groups-prediction-*`, `groups-screens`); the
+  `apps/mobile/__tests__/` (`groups-prediction-*`, `groups-screens`;
+  `groups-prediction-acceptance` draws the three screens at each week state
+  from those payloads through the app's wire guards); the
   app's typed client against the live readers in the `groups-api-live` lane.
   No Maestro flow: Jest renders every screen state, and the live lane proves
   the wire.

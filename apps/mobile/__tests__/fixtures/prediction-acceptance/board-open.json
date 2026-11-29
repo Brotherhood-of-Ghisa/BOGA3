@@ -1,0 +1,698 @@
+{
+  "group_id": "g1",
+  "next_week": {
+    "state": "open",
+    "markets": [
+      {
+        "bets": [
+          {
+            "via": "cross",
+            "price": 60,
+            "winner": null,
+            "match_id": "id-01",
+            "no_stake": 4.00,
+            "market_id": "mk-e1rm",
+            "no_bettor": {
+              "member": {
+                "user_id": "u-alex",
+                "username": "Alex"
+              },
+              "bettor_id": "bet-alex-codex",
+              "client_name": "Codex",
+              "display_name": "Alex · Codex",
+              "current_member": true
+            },
+            "yes_stake": 6.00,
+            "yes_bettor": {
+              "member": {
+                "user_id": "u-alex",
+                "username": "Alex"
+              },
+              "bettor_id": "bet-alex-claude",
+              "client_name": "Claude",
+              "display_name": "Alex · Claude",
+              "current_member": true
+            },
+            "no_offer_id": "id-02",
+            "yes_offer_id": "id-03",
+            "created_at_ms": 1795974670593
+          }
+        ],
+        "market": {
+          "member": {
+            "user_id": "u-alex",
+            "username": "Alex"
+          },
+          "outcome": null,
+          "baseline": null,
+          "group_id": "g1",
+          "template": "e1rm_line",
+          "market_id": "mk-e1rm",
+          "parameters": {
+            "line": 105,
+            "member_user_id": "u-alex",
+            "group_exercise_id": "ge-bench"
+          },
+          "week_start": "2026-11-30",
+          "result_unit": null,
+          "result_value": null,
+          "exercise_name": "Bench"
+        },
+        "offers": [],
+        "best_no": null,
+        "best_yes": null,
+        "last_price": 60,
+        "open_stake": 0.00,
+        "open_offers": 0,
+        "matched_bets": 1
+      },
+      {
+        "bets": [
+          {
+            "via": "cross",
+            "price": 50,
+            "winner": null,
+            "match_id": "id-04",
+            "no_stake": 1.00,
+            "market_id": "mk-records",
+            "no_bettor": {
+              "member": {
+                "user_id": "u-blair",
+                "username": "Blair"
+              },
+              "bettor_id": "bet-blair-claude",
+              "client_name": "Claude",
+              "display_name": "Blair · Claude",
+              "current_member": true
+            },
+            "yes_stake": 1.00,
+            "yes_bettor": {
+              "member": {
+                "user_id": "u-alex",
+                "username": "Alex"
+              },
+              "bettor_id": "bet-alex-claude",
+              "client_name": "Claude",
+              "display_name": "Alex · Claude",
+              "current_member": true
+            },
+            "no_offer_id": "id-05",
+            "yes_offer_id": "id-06",
+            "created_at_ms": 1795974671605
+          }
+        ],
+        "market": {
+          "member": null,
+          "outcome": null,
+          "baseline": null,
+          "group_id": "g1",
+          "template": "records_line",
+          "market_id": "mk-records",
+          "parameters": {
+            "line": 1
+          },
+          "week_start": "2026-11-30",
+          "result_unit": null,
+          "result_value": null,
+          "exercise_name": null
+        },
+        "offers": [
+          {
+            "live": true,
+            "note": null,
+            "side": "yes",
+            "price": 50,
+            "stake": 5.00,
+            "state": "open",
+            "bettor": {
+              "member": {
+                "user_id": "u-alex",
+                "username": "Alex"
+              },
+              "bettor_id": "bet-alex-claude",
+              "client_name": "Claude",
+              "display_name": "Alex · Claude",
+              "current_member": true
+            },
+            "matched": 1.00,
+            "offer_id": "id-06",
+            "released": 0.00,
+            "market_id": "mk-records",
+            "remaining": 4.00,
+            "created_at_ms": 1795974670663,
+            "released_at_ms": null,
+            "answers_offer_id": null
+          }
+        ],
+        "best_no": null,
+        "best_yes": 50,
+        "last_price": 50,
+        "open_stake": 4.00,
+        "open_offers": 1,
+        "matched_bets": 1
+      },
+      {
+        "bets": [
+          {
+            "via": "cross",
+            "price": 50,
+            "winner": null,
+            "match_id": "id-07",
+            "no_stake": 5.00,
+            "market_id": "mk-sets",
+            "no_bettor": {
+              "member": {
+                "user_id": "u-blair",
+                "username": "Blair"
+              },
+              "bettor_id": "bet-blair-claude",
+              "client_name": "Claude",
+              "display_name": "Blair · Claude",
+              "current_member": true
+            },
+            "yes_stake": 5.00,
+            "yes_bettor": {
+              "member": {
+                "user_id": "u-alex",
+                "username": "Alex"
+              },
+              "bettor_id": "bet-alex-codex",
+              "client_name": "Codex",
+              "display_name": "Alex · Codex",
+              "current_member": true
+            },
+            "no_offer_id": "id-08",
+            "yes_offer_id": "id-09",
+            "created_at_ms": 1795974670947
+          },
+          {
+            "via": "cross",
+            "price": 45,
+            "winner": null,
+            "match_id": "id-10",
+            "no_stake": 11.00,
+            "market_id": "mk-sets",
+            "no_bettor": {
+              "member": {
+                "user_id": "u-blair",
+                "username": "Blair"
+              },
+              "bettor_id": "bet-blair-claude",
+              "client_name": "Claude",
+              "display_name": "Blair · Claude",
+              "current_member": true
+            },
+            "yes_stake": 9.00,
+            "yes_bettor": {
+              "member": {
+                "user_id": "u-alex",
+                "username": "Alex"
+              },
+              "bettor_id": "bet-alex-claude",
+              "client_name": "Claude",
+              "display_name": "Alex · Claude",
+              "current_member": true
+            },
+            "no_offer_id": "id-08",
+            "yes_offer_id": "id-11",
+            "created_at_ms": 1795974670947
+          },
+          {
+            "via": "cross",
+            "price": 45,
+            "winner": null,
+            "match_id": "id-12",
+            "no_stake": 5.00,
+            "market_id": "mk-sets",
+            "no_bettor": {
+              "member": {
+                "user_id": "u-blair",
+                "username": "Blair"
+              },
+              "bettor_id": "bet-blair-claude",
+              "client_name": "Claude",
+              "display_name": "Blair · Claude",
+              "current_member": true
+            },
+            "yes_stake": 4.09,
+            "yes_bettor": {
+              "member": {
+                "user_id": "u-alex",
+                "username": "Alex"
+              },
+              "bettor_id": "bet-alex-codex",
+              "client_name": "Codex",
+              "display_name": "Alex · Codex",
+              "current_member": true
+            },
+            "no_offer_id": "id-08",
+            "yes_offer_id": "id-13",
+            "created_at_ms": 1795974670947
+          }
+        ],
+        "market": {
+          "member": {
+            "user_id": "u-blair",
+            "username": "Blair"
+          },
+          "outcome": null,
+          "baseline": null,
+          "group_id": "g1",
+          "template": "sets_line",
+          "market_id": "mk-sets",
+          "parameters": {
+            "line": 5,
+            "member_user_id": "u-blair"
+          },
+          "week_start": "2026-11-30",
+          "result_unit": null,
+          "result_value": null,
+          "exercise_name": null
+        },
+        "offers": [
+          {
+            "live": true,
+            "note": null,
+            "side": "yes",
+            "price": 45,
+            "stake": 9.00,
+            "state": "open",
+            "bettor": {
+              "member": {
+                "user_id": "u-alex",
+                "username": "Alex"
+              },
+              "bettor_id": "bet-alex-codex",
+              "client_name": "Codex",
+              "display_name": "Alex · Codex",
+              "current_member": true
+            },
+            "matched": 4.09,
+            "offer_id": "id-13",
+            "released": 0.00,
+            "market_id": "mk-sets",
+            "remaining": 4.91,
+            "created_at_ms": 1795974670904,
+            "released_at_ms": null,
+            "answers_offer_id": null
+          }
+        ],
+        "best_no": null,
+        "best_yes": 45,
+        "last_price": 45,
+        "open_stake": 4.91,
+        "open_offers": 1,
+        "matched_bets": 3
+      },
+      {
+        "bets": [
+          {
+            "via": "counter",
+            "price": 50,
+            "winner": null,
+            "match_id": "id-14",
+            "no_stake": 4.00,
+            "market_id": "mk-lead",
+            "no_bettor": {
+              "member": {
+                "user_id": "u-alex",
+                "username": "Alex"
+              },
+              "bettor_id": "bet-alex-claude",
+              "client_name": "Claude",
+              "display_name": "Alex · Claude",
+              "current_member": true
+            },
+            "yes_stake": 4.00,
+            "yes_bettor": {
+              "member": {
+                "user_id": "u-blair",
+                "username": "Blair"
+              },
+              "bettor_id": "bet-blair-claude",
+              "client_name": "Claude",
+              "display_name": "Blair · Claude",
+              "current_member": true
+            },
+            "no_offer_id": "id-15",
+            "yes_offer_id": "id-16",
+            "created_at_ms": 1795974671054
+          }
+        ],
+        "market": {
+          "member": null,
+          "outcome": null,
+          "baseline": null,
+          "group_id": "g1",
+          "template": "lead_change",
+          "market_id": "mk-lead",
+          "parameters": {
+            "metric": "e1rm",
+            "group_exercise_id": "ge-bench"
+          },
+          "week_start": "2026-11-30",
+          "result_unit": null,
+          "result_value": null,
+          "exercise_name": "Bench"
+        },
+        "offers": [
+          {
+            "live": true,
+            "note": null,
+            "side": "no",
+            "price": 50,
+            "stake": 6.00,
+            "state": "open",
+            "bettor": {
+              "member": {
+                "user_id": "u-alex",
+                "username": "Alex"
+              },
+              "bettor_id": "bet-alex-claude",
+              "client_name": "Claude",
+              "display_name": "Alex · Claude",
+              "current_member": true
+            },
+            "matched": 4.00,
+            "offer_id": "id-15",
+            "released": 0.00,
+            "market_id": "mk-lead",
+            "remaining": 2.00,
+            "created_at_ms": 1795974671054,
+            "released_at_ms": null,
+            "answers_offer_id": "id-16"
+          },
+          {
+            "live": true,
+            "note": null,
+            "side": "yes",
+            "price": 30,
+            "stake": 3.00,
+            "state": "open",
+            "bettor": {
+              "member": {
+                "user_id": "u-blair",
+                "username": "Blair"
+              },
+              "bettor_id": "bet-blair-claude",
+              "client_name": "Claude",
+              "display_name": "Blair · Claude",
+              "current_member": true
+            },
+            "matched": 0.00,
+            "offer_id": "id-26",
+            "released": 0.00,
+            "market_id": "mk-lead",
+            "remaining": 3.00,
+            "created_at_ms": 1795974671112,
+            "released_at_ms": null,
+            "answers_offer_id": null
+          },
+          {
+            "live": true,
+            "note": null,
+            "side": "no",
+            "price": 45,
+            "stake": 1.00,
+            "state": "open",
+            "bettor": {
+              "member": {
+                "user_id": "u-alex",
+                "username": "Alex"
+              },
+              "bettor_id": "bet-alex-codex",
+              "client_name": "Codex",
+              "display_name": "Alex · Codex",
+              "current_member": true
+            },
+            "matched": 0.00,
+            "offer_id": "id-27",
+            "released": 0.00,
+            "market_id": "mk-lead",
+            "remaining": 1.00,
+            "created_at_ms": 1795974671164,
+            "released_at_ms": null,
+            "answers_offer_id": "id-26"
+          }
+        ],
+        "best_no": 45,
+        "best_yes": 30,
+        "last_price": 50,
+        "open_stake": 6.00,
+        "open_offers": 3,
+        "matched_bets": 1
+      },
+      {
+        "bets": [
+          {
+            "via": "cross",
+            "price": 50,
+            "winner": null,
+            "match_id": "id-17",
+            "no_stake": 3.00,
+            "market_id": "mk-cow",
+            "no_bettor": {
+              "member": {
+                "user_id": "u-alex",
+                "username": "Alex"
+              },
+              "bettor_id": "bet-alex-claude",
+              "client_name": "Claude",
+              "display_name": "Alex · Claude",
+              "current_member": true
+            },
+            "yes_stake": 3.00,
+            "yes_bettor": {
+              "member": {
+                "user_id": "u-blair",
+                "username": "Blair"
+              },
+              "bettor_id": "bet-blair-claude",
+              "client_name": "Claude",
+              "display_name": "Blair · Claude",
+              "current_member": true
+            },
+            "no_offer_id": "id-18",
+            "yes_offer_id": "id-19",
+            "created_at_ms": 1795974671483
+          }
+        ],
+        "market": {
+          "member": {
+            "user_id": "u-blair",
+            "username": "Blair"
+          },
+          "outcome": null,
+          "baseline": null,
+          "group_id": "g1",
+          "template": "cow_top",
+          "market_id": "mk-cow",
+          "parameters": {
+            "metric": "e1rm",
+            "member_user_id": "u-blair"
+          },
+          "week_start": "2026-11-30",
+          "result_unit": null,
+          "result_value": null,
+          "exercise_name": null
+        },
+        "offers": [],
+        "best_no": null,
+        "best_yes": null,
+        "last_price": 50,
+        "open_stake": 0.00,
+        "open_offers": 0,
+        "matched_bets": 1
+      },
+      {
+        "bets": [],
+        "market": {
+          "member": null,
+          "outcome": null,
+          "baseline": null,
+          "group_id": "g1",
+          "template": "records_line",
+          "market_id": "mk-records-5",
+          "parameters": {
+            "line": 5
+          },
+          "week_start": "2026-11-30",
+          "result_unit": null,
+          "result_value": null,
+          "exercise_name": null
+        },
+        "offers": [
+          {
+            "live": true,
+            "note": null,
+            "side": "no",
+            "price": 40,
+            "stake": 2.50,
+            "state": "open",
+            "bettor": {
+              "member": {
+                "user_id": "u-blair",
+                "username": "Blair"
+              },
+              "bettor_id": "bet-blair-claude",
+              "client_name": "Claude",
+              "display_name": "Blair · Claude",
+              "current_member": true
+            },
+            "matched": 0.00,
+            "offer_id": "id-28",
+            "released": 0.00,
+            "market_id": "mk-records-5",
+            "remaining": 2.50,
+            "created_at_ms": 1795974671670,
+            "released_at_ms": null,
+            "answers_offer_id": null
+          }
+        ],
+        "best_no": 40,
+        "best_yes": null,
+        "last_price": null,
+        "open_stake": 2.50,
+        "open_offers": 1,
+        "matched_bets": 0
+      },
+      {
+        "bets": [
+          {
+            "via": "cross",
+            "price": 50,
+            "winner": null,
+            "match_id": "id-20",
+            "no_stake": 1.00,
+            "market_id": "mk-squat",
+            "no_bettor": {
+              "member": {
+                "user_id": "u-blair",
+                "username": "Blair"
+              },
+              "bettor_id": "bet-blair-claude",
+              "client_name": "Claude",
+              "display_name": "Blair · Claude",
+              "current_member": true
+            },
+            "yes_stake": 1.00,
+            "yes_bettor": {
+              "member": {
+                "user_id": "u-alex",
+                "username": "Alex"
+              },
+              "bettor_id": "bet-alex-codex",
+              "client_name": "Codex",
+              "display_name": "Alex · Codex",
+              "current_member": true
+            },
+            "no_offer_id": "id-21",
+            "yes_offer_id": "id-22",
+            "created_at_ms": 1795974671806
+          }
+        ],
+        "market": {
+          "member": {
+            "user_id": "u-alex",
+            "username": "Alex"
+          },
+          "outcome": null,
+          "baseline": null,
+          "group_id": "g1",
+          "template": "e1rm_line",
+          "market_id": "mk-squat",
+          "parameters": {
+            "line": 80,
+            "member_user_id": "u-alex",
+            "group_exercise_id": "ge-squat"
+          },
+          "week_start": "2026-11-30",
+          "result_unit": null,
+          "result_value": null,
+          "exercise_name": "Squat"
+        },
+        "offers": [],
+        "best_no": null,
+        "best_yes": null,
+        "last_price": 50,
+        "open_stake": 0.00,
+        "open_offers": 0,
+        "matched_bets": 1
+      },
+      {
+        "bets": [
+          {
+            "via": "cross",
+            "price": 50,
+            "winner": null,
+            "match_id": "id-23",
+            "no_stake": 2.00,
+            "market_id": "mk-void",
+            "no_bettor": {
+              "member": {
+                "user_id": "u-blair",
+                "username": "Blair"
+              },
+              "bettor_id": "bet-blair-claude",
+              "client_name": "Claude",
+              "display_name": "Blair · Claude",
+              "current_member": true
+            },
+            "yes_stake": 2.00,
+            "yes_bettor": {
+              "member": {
+                "user_id": "u-alex",
+                "username": "Alex"
+              },
+              "bettor_id": "bet-alex-codex",
+              "client_name": "Codex",
+              "display_name": "Alex · Codex",
+              "current_member": true
+            },
+            "no_offer_id": "id-24",
+            "yes_offer_id": "id-25",
+            "created_at_ms": 1795974671944
+          }
+        ],
+        "market": {
+          "member": {
+            "user_id": "u-owner",
+            "username": "Owner"
+          },
+          "outcome": null,
+          "baseline": null,
+          "group_id": "g1",
+          "template": "e1rm_line",
+          "market_id": "mk-void",
+          "parameters": {
+            "line": 100,
+            "member_user_id": "u-owner",
+            "group_exercise_id": "ge-bench"
+          },
+          "week_start": "2026-11-30",
+          "result_unit": null,
+          "result_value": null,
+          "exercise_name": "Bench"
+        },
+        "offers": [],
+        "best_no": null,
+        "best_yes": null,
+        "last_price": 50,
+        "open_stake": 0.00,
+        "open_offers": 0,
+        "matched_bets": 1
+      }
+    ],
+    "ends_at_ms": 1796601600000,
+    "week_start": "2026-11-30",
+    "starts_at_ms": 1795996800000
+  },
+  "this_week": {
+    "state": "closed",
+    "markets": [],
+    "ends_at_ms": 1795996800000,
+    "week_start": "2026-11-23",
+    "starts_at_ms": 1795392000000
+  },
+  "time_zone": "UTC"
+}

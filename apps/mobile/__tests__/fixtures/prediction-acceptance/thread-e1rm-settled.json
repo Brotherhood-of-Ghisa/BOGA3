@@ -1,0 +1,121 @@
+{
+  "week": {
+    "state": "settled",
+    "ends_at_ms": 1796601600000,
+    "week_start": "2026-11-30",
+    "starts_at_ms": 1795996800000
+  },
+  "market": {
+    "member": {
+      "user_id": "u-alex",
+      "username": "Alex"
+    },
+    "outcome": "yes",
+    "baseline": {
+      "unit": "kg",
+      "value": 116.58250529118924
+    },
+    "group_id": "g1",
+    "template": "e1rm_line",
+    "market_id": "mk-e1rm",
+    "parameters": {
+      "line": 105,
+      "member_user_id": "u-alex",
+      "group_exercise_id": "ge-bench"
+    },
+    "week_start": "2026-11-30",
+    "result_unit": "kg",
+    "result_value": 128.24075582030815,
+    "exercise_name": "Bench"
+  },
+  "offers": [
+    {
+      "live": false,
+      "note": "Alex is on a streak",
+      "side": "yes",
+      "price": 60,
+      "stake": 6.00,
+      "state": "filled",
+      "bettor": {
+        "member": {
+          "user_id": "u-alex",
+          "username": "Alex"
+        },
+        "bettor_id": "bet-alex-claude",
+        "client_name": "Claude",
+        "display_name": "Alex · Claude",
+        "current_member": true
+      },
+      "matched": 6.00,
+      "offer_id": "id-03",
+      "released": 0.00,
+      "market_id": "mk-e1rm",
+      "remaining": 0.00,
+      "created_at_ms": 1795974670533,
+      "released_at_ms": null,
+      "answers_offer_id": null
+    },
+    {
+      "live": false,
+      "note": null,
+      "side": "no",
+      "price": 55,
+      "stake": 4.00,
+      "state": "filled",
+      "bettor": {
+        "member": {
+          "user_id": "u-alex",
+          "username": "Alex"
+        },
+        "bettor_id": "bet-alex-codex",
+        "client_name": "Codex",
+        "display_name": "Alex · Codex",
+        "current_member": true
+      },
+      "matched": 4.00,
+      "offer_id": "id-02",
+      "released": 0.00,
+      "market_id": "mk-e1rm",
+      "remaining": 0.00,
+      "created_at_ms": 1795974670593,
+      "released_at_ms": null,
+      "answers_offer_id": null
+    }
+  ],
+  "matches": [
+    {
+      "via": "cross",
+      "price": 60,
+      "winner": "yes",
+      "match_id": "id-01",
+      "no_stake": 4.00,
+      "market_id": "mk-e1rm",
+      "no_bettor": {
+        "member": {
+          "user_id": "u-alex",
+          "username": "Alex"
+        },
+        "bettor_id": "bet-alex-codex",
+        "client_name": "Codex",
+        "display_name": "Alex · Codex",
+        "current_member": true
+      },
+      "yes_stake": 6.00,
+      "yes_bettor": {
+        "member": {
+          "user_id": "u-alex",
+          "username": "Alex"
+        },
+        "bettor_id": "bet-alex-claude",
+        "client_name": "Claude",
+        "display_name": "Alex · Claude",
+        "current_member": true
+      },
+      "no_offer_id": "id-02",
+      "yes_offer_id": "id-03",
+      "created_at_ms": 1795974670593
+    }
+  ],
+  "group_id": "g1",
+  "figure_so_far": null
+}
