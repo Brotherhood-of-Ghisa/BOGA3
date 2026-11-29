@@ -160,6 +160,7 @@ export default ({ config }: { config: ExpoConfig }) => ({
                 isAndroidForegroundServiceEnabled: false
             }
         ],
+        ["expo-sensors", { motionPermission: false }],
         "expo-background-task",
         // Apple Health: read workouts and optional bodyweight on foreground. No write
         // access and no background delivery (the plugin's default adds it).

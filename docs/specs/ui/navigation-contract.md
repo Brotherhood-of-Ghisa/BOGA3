@@ -11,19 +11,16 @@ Load for routes; update with code. Route owners: `screen-map.md`.
 - Tab roots live in `apps/mobile/app/(tabs)/`; `(tabs)` never appears in URLs.
   Other screens are root-stack routes.
 - **Two kinds of page.** Tabs use `PageHeader` (Groups: a tab header), without Back. Other pages use native headers; Back returns to origin.
-  `/exercise-catalog` and `/settings` also keep the tab bar
+  `/exercise-catalog`, `/settings`, `/tools` and `/bench-angle` also keep the tab bar
   (`apps/mobile/components/navigation/tab-owned-page.tsx`).
 - **Motion** ([ux-rules](ux-rules.md) Pages 2): a tab press on a page over the
   tabs closes it unanimated (`useOpenMainTabFromPage`); the summary fades.
 - The shell is `apps/mobile/src/navigation/main-tabs.ts` — Today / Train /
   Progress / Groups, then More as an in-card ⋮ — drawn by `MainTabBar`
   (`apps/mobile/components/navigation/main-tab-bar.tsx`) on every screen that
-  shows tabs. `/stats-history`,
-  `/exercise-catalog` and `/settings` each map to a canonical owner
-  (`resolveMainTab`), so a recognised root selects one tab, an unrecognised none. A tab root in
-  `apps/mobile/app/(tabs)/_layout.tsx` must appear in `main-tabs.ts` as a
-  destination or as a preserved root with an owner, or it renders with no tab
-  selected.
+  shows tabs. `/stats-history` and
+  More’s tab-owned routes select their owner in `resolveMainTab`. Tab roots in
+  `apps/mobile/app/(tabs)/_layout.tsx` select no tab unless `main-tabs.ts` maps them.
 - Train hosts the workout in progress: the session view replaces its disc, so
   switching tabs mid-workout is a tab switch. Every other way in opens Train
   (`useOpenActiveWorkout`, `dismissTo`); nothing on Today does.
@@ -169,8 +166,9 @@ Only the transitions below navigate; other routes never navigate on their own.
 | `/completed-session/<id>` | `/train` | ⋮ `Resume session` in either section, after reopening the same workout; another active workout blocks it and offers `Open current session`. Deleted/missing targets cannot resume |
 | `/completed-session/<id>?presentation=completion` | `/progress` | Done, Android system back, or an unavailable target (`dismissTo`) |
 | `/completed-session/<id>` | its originating screen | Back pops once, else `replace('/progress')` with no history. `Summary` / `Sets` switch locally, legacy `presentation=summary` included |
-| `/more` | `/planner`, `/exercise-catalog`, `/gyms`, `/notes`, `/connected-agents`, `/settings` | hub rows (`push`); `Connect an AI` only with an agent connected |
-| `/exercise-catalog`, `/settings`, `/notes` (all notes), `/exercise-history`, `/session/<id>` | a tab | `MainTabBar` (unanimated `dismissTo`, reusing the tabs) |
+| `/more` | `/planner`, `/exercise-catalog`, `/gyms`, `/notes`, `/connected-agents`, `/settings`, `/tools` (iOS) | hub rows (`push`); `Connect an AI` only with an agent connected |
+| `/tools` | `/bench-angle` | row (`push`), native Back |
+| `/exercise-catalog`, `/settings`, `/tools`, `/bench-angle`, `/notes` (all notes), `/exercise-history`, `/session/<id>` | a tab | `MainTabBar` (unanimated `dismissTo`, reusing the tabs) |
 | `/more` | the first-party `/connect` page, system browser | `Connect an AI` with no agent connected (or signed out); launch failure stays inline. OAuth begins later, in the user's own MCP client |
 | `/settings`, `/settings-muscles`, `/settings-appearance`, `/settings-data-sync` | `/profile`, `/body-weight`, `/theme-custom`, `/settings-*` | rows (`push`), Back; enablement follows [[muscle.report-groups]]. Bodyweight always shown, never from workouts |
 | `/settings-everything-else` | `/dev-logs` | `View logs` (`push`), only under `isDevMode()` |
