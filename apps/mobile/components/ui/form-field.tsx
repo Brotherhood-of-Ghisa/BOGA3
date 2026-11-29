@@ -1,3 +1,4 @@
+import type { ComponentRef, Ref } from 'react';
 import { Text, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
 
 import { uiEdge } from '@/components/ui/edge';
@@ -24,6 +25,7 @@ export type FormFieldProps = Omit<TextInputProps, 'style' | 'placeholderTextColo
   // A line under the field in `ink-muted`: a format, or a counter (`12/280`).
   hint?: string;
   face?: FormFieldFace;
+  inputRef?: Ref<ComponentRef<typeof TextInput>>;
   // Sizing within the host's layout, e.g. `{ flex: 1 }` in a row of fields.
   containerStyle?: StyleProp<ViewStyle>;
 };
@@ -39,6 +41,7 @@ export function FormField({
   hint,
   showErrorText = true,
   face = 'figure',
+  inputRef,
   containerStyle,
   multiline,
   testID,
@@ -55,6 +58,7 @@ export function FormField({
         <Text allowFontScaling={false} style={styles.label}>{label}</Text>
         <TextInput
           {...inputProps}
+          ref={inputRef}
           allowFontScaling={false}
           multiline={multiline}
           placeholderTextColor={roles.inkFaint}

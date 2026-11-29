@@ -8,14 +8,14 @@
  * or as raw rows for what only sync delivers (an agent's note); every write is
  * read back from `training_notes`.
  *
- * Replaced: the native database open and the router. A pending and a failed
- * read are forced on the real module with `jest.spyOn` (states real data
- * cannot produce); `Alert.alert` is spied so a test presses its buttons.
+ * Replaced: the native database open, the router and the input's imperative
+ * native methods. Pending and failed reads are forced with `jest.spyOn`.
+ * `Alert.alert` is spied so a test presses its buttons.
  */
 
 import * as mockReact from 'react';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
-import { Alert, Platform, type AlertButton } from 'react-native';
+import { Alert, Platform, TextInput, type AlertButton } from 'react-native';
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { eq } from 'drizzle-orm';
 
@@ -103,8 +103,19 @@ const listedIds = () =>
     .filter((id, index, ids) => ids.indexOf(id) === index);
 
 const originalPlatform = Platform.OS;
+const setSelection = jest.fn();
+
+beforeAll(() => {
+  // The React Native Jest preset supplies focus but does not mock setSelection.
+  Object.defineProperty(TextInput.prototype, 'setSelection', { configurable: true, value: setSelection });
+});
+
+afterAll(() => {
+  Reflect.deleteProperty(TextInput.prototype, 'setSelection');
+});
 
 beforeEach(() => {
+  setSelection.mockClear();
   resetLocalData();
   mockSearchParams = {};
   mockScreenOptions.length = 0;
@@ -180,6 +191,25 @@ describe('All notes (More → Notes)', () => {
       body: 'Deload week', notedOn: today(), exerciseDefinitionId: null, source: 'app', deletedAt: null,
     })]);
     expect(screen.getByTestId('note-form-body').props.value).toBe('');
+  });
+
+  it('inserts a starter tag and saves it in the general note text', async () => {
+    await seedExercises();
+    await renderNotes();
+    await screen.findByTestId('notes-empty');
+    expect(screen.getByRole('button', { name: 'Insert #stool' })).toBeVisible();
+
+    const field = screen.getByTestId('note-form-body');
+    fireEvent.changeText(field, 'After #co');
+    fireEvent(field, 'selectionChange', { nativeEvent: { selection: { start: 9, end: 9 } } });
+    expect(screen.queryByRole('button', { name: 'Insert #stool' })).toBeNull();
+    fireEvent.press(screen.getByRole('button', { name: 'Insert #coffee' }));
+    expect(screen.getByTestId('note-form-body')).toHaveProp('value', 'After #coffee ');
+    expect(setSelection).toHaveBeenCalledWith(14, 14);
+    fireEvent.press(screen.getByTestId('note-form-save'));
+
+    expect(await screen.findByText('After #coffee')).toBeVisible();
+    expect(noteRows()[0]).toMatchObject({ body: 'After #coffee', exerciseDefinitionId: null });
   });
 
   it('attaches the note to the exercise chosen in the picker, and can go back to General', async () => {
@@ -336,6 +366,46 @@ describe('All notes (More → Notes)', () => {
 });
 
 describe('One exercise\'s notes (exercise page ⋮ → Notes)', () => {
+  it('reuses tags in both directions while keeping the exercise list scoped', async () => {
+    await seedExercises();
+    await addTrainingNote({ body: 'Drank water #hydration', notedOn: today() });
+    await renderNotes({ exerciseId: 'note-squat' });
+    await screen.findByTestId('notes-empty');
+    expect(screen.queryByText('Drank water #hydration')).toBeNull();
+
+    fireEvent.press(screen.getByRole('button', { name: 'Insert #hydration' }));
+    expect(screen.getByTestId('note-form-body')).toHaveProp('value', '#hydration ');
+    fireEvent.changeText(screen.getByTestId('note-form-body'), '#hydration before #warmup');
+    fireEvent.press(screen.getByTestId('note-form-save'));
+    expect(await screen.findByText('#hydration before #warmup')).toBeVisible();
+    expect(noteRows().find((row) => row.exerciseDefinitionId === 'note-squat')?.body)
+      .toBe('#hydration before #warmup');
+
+    screen.unmount();
+    await renderNotes();
+    expect(await screen.findByRole('button', { name: 'Insert #warmup' })).toBeVisible();
+    expect(screen.getAllByRole('button', { name: 'Insert #hydration' })).toHaveLength(1);
+  });
+
+  it('ranks by when the note was saved and omits removed and out-of-scope notes', async () => {
+    await seedExercises();
+    await addTrainingNote({ body: '(#Backdated) https://example.com/#fragment', notedOn: toLocalDateKey(daysAgo(5)) });
+    await addTrainingNote({
+      body: '#older', notedOn: toLocalDateKey(daysAgo(1)), now: daysAgo(1), exerciseId: 'note-squat',
+    });
+    const deleted = await addTrainingNote({ body: '#removed', notedOn: today() });
+    await trainingNotesData.removeTrainingNote(deleted.id);
+    localDatabase().insert(trainingNotes).values([
+      { id: 'coach-tag', body: '#coach', notedOn: today(), source: 'agent', author: 'agent' },
+      { id: 'set-tag', body: '#rep', notedOn: today(), source: 'agent', author: 'user', setId: 'previous-set' },
+    ]).run();
+
+    await renderNotes({ exerciseId: 'note-squat' });
+    await screen.findByTestId('notes-list');
+    expect(screen.getAllByRole('button', { name: /^Insert #/ }).map((button) => button.props.accessibilityLabel))
+      .toEqual(['Insert #backdated', 'Insert #older', 'Insert #coffee', 'Insert #stool']);
+  });
+
   it('lists only that exercise\'s notes, titled by the exercise, with no exercise choice', async () => {
     const { squat } = await seedNotes();
     await renderNotes({ exerciseId: 'note-squat' });

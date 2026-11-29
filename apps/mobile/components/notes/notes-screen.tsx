@@ -25,7 +25,7 @@ type NotesScreenProps = {
  * adds only its own. Remove asks first, then soft-deletes.
  */
 export function NotesScreen({ exerciseId }: NotesScreenProps) {
-  const { state, reload } = useTrainingNotes(exerciseId);
+  const { state, tags, reload } = useTrainingNotes(exerciseId);
   const dateFormat = useDateFormat();
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [removeError, setRemoveError] = useState<string | null>(null);
@@ -56,7 +56,7 @@ export function NotesScreen({ exerciseId }: NotesScreenProps) {
       contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled"
       testID="notes-screen">
-      <NoteForm exerciseId={exerciseId} onSaved={() => void reload()} />
+      <NoteForm exerciseId={exerciseId} recentTags={tags} onSaved={() => void reload()} />
       {removeError ? <Notice live message={removeError} testID="notes-remove-error" tone="danger" /> : null}
       <NotesList
         dateFormat={dateFormat}
