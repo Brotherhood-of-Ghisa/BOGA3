@@ -26,7 +26,8 @@ export type GroupExerciseLinkFeedback = { tone: 'error' | 'success'; message: st
  * session), with "Add as new" opening the exercise editor over the page;
  * `Unlink` confirms first, through a chooser when several of mine are linked.
  * After the confirmation (or the chooser's dismissal) VoiceOver focus returns
- * to the control that launched it. Render `sheets` once on the page.
+ * to the element registered with `focusRef` for that exercise (the library
+ * row); a page that registers none keeps focus where it is. Render `sheets` once on the page.
  */
 export function useGroupExerciseLinkFlow({ groupId, groupName, offline }: { groupId: string; groupName: string; offline: boolean }) {
   const links = useMyGroupExerciseLinks(groupId);
@@ -74,7 +75,6 @@ export function useGroupExerciseLinkFlow({ groupId, groupName, offline }: { grou
 
   const openLink = (exercise: GroupExercise) => {
     setFeedback(null);
-    focusKey.current = exercise.group_exercise_id;
     setPickTarget({ groupId, groupName, groupExercise: exercise, mode: 'link', linkedExercises: [] });
   };
   // A local write; a failure rejects into the sheet's inline error.

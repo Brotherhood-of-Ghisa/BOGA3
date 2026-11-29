@@ -1,7 +1,7 @@
 import type { Ref } from 'react';
 import { Pressable, Text, View, type ViewInstance } from 'react-native';
 
-import { ActionButton, IconButton, makeStyles, uiBorder, uiGeometry, uiSpace, useUiText, useUiTextTone } from '@/components/ui';
+import { ActionButton, IconButton, Tag, makeStyles, uiBorder, uiGeometry, uiSpace, useUiText, useUiTextTone } from '@/components/ui';
 import type { GroupExerciseRowViewModel } from '@/src/groups';
 
 type GroupExerciseRowProps = {
@@ -16,7 +16,7 @@ type GroupExerciseRowProps = {
   /** Set for the owner and admins: Archive, or Unarchive on an archived row. */
   onArchive?: () => void;
   archivePending?: boolean;
-  /** The Unlink control, where VoiceOver returns after an unlink. */
+  /** The row's open target, where VoiceOver returns after an unlink (it outlives the Unlink control). */
   focusRef?: Ref<ViewInstance>;
   /** A `rule-soft` hairline above the item (every item but the card's first). */
   divider?: boolean;
@@ -24,8 +24,8 @@ type GroupExerciseRowProps = {
 
 /**
  * One Exercise library row, a slice of the list's `Card`, on one line: the
- * name, large, and my link state (`Linked` / `Not linked`, `Archived ·` first
- * when archived) as one press target opening the exercise page, then compact
+ * name, large (faded when archived), over an `Archived` `Tag` when archived and
+ * my link state (`Linked` / `Not linked`), as one press target opening the exercise page, then compact
  * `Link` or `Unlink` and, for the owner and admins, a square Archive /
  * Unarchive. Which of mine is linked, and the weight entry, show on the
  * exercise page, not here. Each control is its own accessible element: iOS
@@ -40,7 +40,6 @@ export function GroupExerciseRow({
   const id = row.groupExerciseId;
   const linked = row.personalLinks.length > 0;
   const state = row.linkStatus === null ? null : linked ? 'Linked' : 'Not linked';
-  const status = row.archived ? [ 'Archived', state ].filter(Boolean).join(' · ') : state;
   const label = [row.name, row.archived ? 'archived' : null, state?.toLowerCase()].filter(Boolean).join(', ');
   return (
     <View style={[styles.row, divider ? styles.divider : null]} testID={`group-exercise-item-${id}`}>
@@ -49,24 +48,28 @@ export function GroupExerciseRow({
         accessibilityLabel={label}
         accessibilityRole="button"
         onPress={onOpen}
+        ref={focusRef}
         style={({ pressed }) => [styles.open, pressed ? styles.pressed : null]}
         testID={`group-exercise-row-${id}`}>
         <Text allowFontScaling={false} numberOfLines={2} style={[text.option, row.archived ? tone.muted : null]}
           testID={`group-exercise-name-${id}`}>
           {row.name}
         </Text>
-        {status ? (
-          <Text allowFontScaling={false} numberOfLines={1} style={[text.meta, linked && !row.archived ? tone.ink : tone.muted]}
-            testID={`group-exercise-link-status-${id}`}>
-            {status}
-          </Text>
+        {row.archived || state ? (
+          <View style={styles.status}>
+            {row.archived ? <Tag label="Archived" testID={`group-exercise-archived-${id}`} /> : null}
+            {state ? (
+              <Text allowFontScaling={false} numberOfLines={1} style={[text.meta, linked && !row.archived ? tone.ink : tone.muted]}
+                testID={`group-exercise-link-status-${id}`}>
+                {state}
+              </Text>
+            ) : null}
+          </View>
         ) : null}
       </Pressable>
       {onUnlink ? (
-        <View ref={focusRef}>
-          <ActionButton accessibilityLabel={`Unlink your exercise from ${row.name}`} disabled={unlinkPending}
-            label="Unlink" onPress={onUnlink} size="compact" testID={`group-exercise-unlink-button-${id}`} tone="danger" variant="outline" />
-        </View>
+        <ActionButton accessibilityLabel={`Unlink your exercise from ${row.name}`} disabled={unlinkPending}
+          label="Unlink" onPress={onUnlink} size="compact" testID={`group-exercise-unlink-button-${id}`} tone="danger" variant="outline" />
       ) : onLink ? (
         <ActionButton accessibilityHint="Choose which of your exercises this is" accessibilityLabel={`Link your exercise to ${row.name}`}
           label="Link" onPress={onLink} size="compact" testID={`group-exercise-link-button-${id}`} variant="outline" />
@@ -103,6 +106,11 @@ const useStyles = makeStyles((roles) => ({
     paddingVertical: uiSpace.sm,
     paddingLeft: uiSpace.lg,
     gap: uiSpace.xs,
+  },
+  status: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: uiSpace.sm,
   },
   pressed: {
     backgroundColor: roles.inset,

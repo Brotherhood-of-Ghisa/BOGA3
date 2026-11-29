@@ -11,7 +11,7 @@
 
 import * as mockReact from 'react';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
-import { Alert, Modal, StyleSheet, type AlertButton, type ViewStyle } from 'react-native';
+import { AccessibilityInfo, Alert, Modal, StyleSheet, type AlertButton, type ViewStyle } from 'react-native';
 
 import { createInMemoryDatabase, type InMemoryDatabaseFixture } from './helpers/in-memory-db';
 
@@ -268,7 +268,8 @@ describe('Exercises page (E0.4)', () => {
 
     showArchived();
     expect(rowIds()).toEqual(['group-exercise-row-ge-bench', 'group-exercise-row-ge-row', 'group-exercise-row-ge-old']);
-    expect(screen.getByTestId('group-exercise-link-status-ge-old')).toHaveTextContent('Archived · Not linked');
+    expect(screen.getByTestId('group-exercise-archived-ge-old')).toHaveTextContent('Archived');
+    expect(screen.getByTestId('group-exercise-link-status-ge-old')).toHaveTextContent('Not linked');
     showArchived();
     expect(rowIds()).toEqual(['group-exercise-row-ge-bench', 'group-exercise-row-ge-row']);
     await waitFor(() => expect(readGroupCache(fixture.database, groupCacheKeys.groupExercises(GROUP_ID), USER_ID)).not.toBeNull());
@@ -1166,6 +1167,21 @@ describe('Unlink from the group exercise list', () => {
     expect((await linksRepo.listLinks()).map((link) => link.exerciseDefinitionId)).toEqual(['def-a']);
   });
 
+  it('returns VoiceOver focus to the row after a confirmed unlink', async () => {
+    // Jest has no native views: a handle for the row the flow registered stands in.
+    const handle = jest.spyOn(jest.requireActual<typeof import('react-native')>('react-native'), 'findNodeHandle').mockReturnValue(101);
+    const focus = jest.spyOn(AccessibilityInfo, 'setAccessibilityFocus').mockImplementation(() => undefined);
+    addMyExercise('def-a', 'My Bench');
+    addLink(GROUP_ID, 'def-a', 'ge-bench');
+    await openExercisesAs('member');
+    const spy = alertSpy();
+    fireEvent.press(await screen.findByTestId('group-exercise-unlink-button-ge-bench'));
+    await pressAlertButton(spy, 'Unlink');
+    await waitFor(() => expect(focus).toHaveBeenCalledWith(101));
+    expect(await screen.findByTestId('group-exercise-link-button-ge-bench')).toBeTruthy();
+    handle.mockRestore();
+  });
+
   it('dismissing the chooser does not open a confirmation or write', async () => {
     prepare();
     addMyExercise('def-b', 'Other');
@@ -1292,7 +1308,7 @@ describe('Design language', () => {
       .filter((node: TestNode) => (StyleSheet.flatten(node.props.style) as ViewStyle | undefined)?.backgroundColor === roles.accent)
       .map((node: TestNode) => String(node.props.testID));
 
-  it('the Exercises section draws no accent: Add exercise is a tinted outline, Archived in the row status', async () => {
+  it('the Exercises section draws no accent: Add exercise is a tinted outline, Archived a Tag', async () => {
     await openExercisesAs('owner');
     const section = screen.getByTestId('group-screen-exercises');
     expect(accentGrounds(section)).toEqual([]);
@@ -1301,7 +1317,7 @@ describe('Design language', () => {
       backgroundColor: roles.accentWash,
     });
     showArchived();
-    expect(screen.getByTestId('group-exercise-link-status-ge-old')).toHaveTextContent(/^Archived/);
+    expect(screen.getByTestId('group-exercise-archived-ge-old')).toHaveTextContent('Archived');
   });
 
   it('the pick sheet has one accent, its confirm, and radio rows with no ground change', async () => {

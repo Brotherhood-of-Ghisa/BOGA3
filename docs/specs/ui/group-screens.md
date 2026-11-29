@@ -15,7 +15,7 @@
 | `/group/join` | Join by code: code field, preview card, `Join group` | `group/join.tsx` |
 | `/group/[groupId]` | The group's settings, edited in place: Name and Description (owner/admin, saved on leaving the field), Members, Your membership (role, Leave), notifications, owner/admin Predictions and Bodyweight calculations, Time zone (owner/admin pick from a list), Exercise library, Shared library. Stream, leaderboards, CoWs and meets live on `/groups` | `group/[groupId]/index.tsx` |
 | `/group/[groupId]/exercises` | Exercise library: name filter, owner/admin Add exercise, one-line rows (name, my link state, Link / Unlink, owner/admin Archive / Unarchive); archived rows hidden until ⋮ `Show archived`. A row opens the exercise page | `group/[groupId]/exercises/index.tsx` |
-| `/group/[groupId]/shared` | Shared library: exercises members shared with the group, to add or link; share one of mine | `group/[groupId]/shared.tsx` |
+| `/group/[groupId]/shared` | Shared library: name filter, `Share exercise`, one-line rows (name; who shared it, when and my state; one quick `Add` or `Link`; Remove for its sharer, owner and admins). A row opens a details sheet: weight entry, leaderboard, every action | `group/[groupId]/shared.tsx` |
 | `/group/[groupId]/meets` | Cached upcoming/past meets, online history paging and admin schedule entry | `group/[groupId]/meets/index.tsx` |
 | `/group/[groupId]/meets/[meetId]` | The meet's title in the native header beside ⋮; swiped pages (UX pattern 15) `Overview` (a details card: device-time window [[meets.local-time]], venue with a Maps square, message; Join until joined, Leave in ⋮; Going), `Challenges` (search by exercise, a pill ordering A–Z or by the latest ranked set; one card per challenge with framed edit/remove and a standings box), `Records`, `Sessions`; admin pre-start cancel | `group/[groupId]/meets/[meetId].tsx` |
 | `/group/[groupId]/meets/schedule` | Admin schedule/edit grouped as the meet page (When: one date, start–end in the named group zone [[meets.single-day]]; Where with a Maps square once the address resolves; Message; one Challenges card), permission-free address check and retained-input conflict recovery; ended metadata locked | `group/[groupId]/meets/schedule.tsx` |
@@ -42,6 +42,9 @@
   marker, never showing an earlier week as if it were this one.
 - One personal exercise links to **at most one exercise per group**, and
   archived group exercises are never offered as link targets.
+- Exercise library and Shared library rows carry their actions inline (Link /
+  Unlink or Add, Archive or Remove) at the operator's request: an exception to
+  `ux-rules.md` "Lists and rows" rule 1 for these two lists only.
 - Group exercise add / rename / archive is owner/admin only, and a member sees
   an explicit refusal ("You can't add exercises") rather than a missing screen.
   Losing access (`NOT_FOUND`) replaces the screen with "no longer a member" and
