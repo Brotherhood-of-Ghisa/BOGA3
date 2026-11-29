@@ -14,8 +14,9 @@ appId: com.dinoderek.mobile
 # Proves:
 #   1. a cold, wiped launch reaches sign-in, user_c signs in, and the username
 #      prompt takes a typed username;
-#   2. creating a group through the keyboard form opens its page
-#      (`1 member · You're the owner`), and its invite code is read off screen;
+#   2. creating a group through the keyboard form opens its settings page
+#      (`1 member`, role `Owner`), and its invite code is read off the Members
+#      screen;
 #   3. the counterparty joins with that code, and the device shows `joined` and
 #      two members after a refresh on focus;
 #   4. a custom group exercise is added through the form (keyboard dismissed
@@ -29,7 +30,7 @@ appId: com.dinoderek.mobile
 #   7. CoW browser/form entry, native exercise-sheet search/selection, a real
 #      next-week publish and native Back preserve the originating group;
 #   8. scheduling a meet through the native keyboard, Join, Back to the
-#      challenge Modal, group preview, and fifth Meets tab open the same meet;
+#      challenge Modal, and the fifth Meets tab open the same meet;
 #   8b. an edit saved after the device's own user changed the meet from a
 #      second device is refused with the typed note kept; Check status
 #      rebases it and the reviewed draft saves, venue included;
@@ -182,22 +183,27 @@ appId: com.dinoderek.mobile
 - inputText: "Maestro Groups E2E"
 - tapOn:
     id: "group-form-submit"
+# The Members row is one press target, read by its accessibility label.
 - extendedWaitUntil:
     visible:
-      id: "group-screen-name"
-      text: "Maestro Groups E2E"
+      id: "group-screen-members-link"
+      text: "Members, 1 member"
     timeout: 15000
-# The member count is a press target; iOS exposes it as one
-# element whose label joins its texts.
 - assertVisible:
-    id: "group-screen-members-link"
-    text: "Members, 1 member · You're the owner"
+    id: "group-membership-role"
+    text: "Owner"
 - waitForAnimationToEnd
 - takeScreenshot: "groups-02-group-created"
 
-# --- 2b. Read the invite code off the screen -------------------------------------
+# --- 2b. Read the invite code off the Members screen ----------------------------
 - tapOn:
-    id: "group-screen-invite-button"
+    id: "group-screen-members-link"
+- extendedWaitUntil:
+    visible:
+      id: "group-members-invite-button"
+    timeout: 15000
+- tapOn:
+    id: "group-members-invite-button"
 - extendedWaitUntil:
     visible:
       id: "group-invite-code"
@@ -247,10 +253,12 @@ appId: com.dinoderek.mobile
 - extendedWaitUntil:
     visible:
       id: "group-screen-members-link"
-      text: "Members, 2 members · You're the owner"
+      text: "Members, 2 members"
     timeout: 15000
 
 # --- 4. A custom group exercise through the form -----------------------------
+# The group's exercises live on the Exercise library page.
+- openLink: "boga3://group/${output.groupsGroupId}/exercises"
 # An owner's row is one pressable element, found by its joined accessibility
 # label ("<name>, <weight entry>, <link status>").
 - extendedWaitUntil:
@@ -514,16 +522,11 @@ appId: com.dinoderek.mobile
 - assertNotVisible: { id: "group-metric-record-sheet" }
 
 # --- 8. Meet: native keyboard, replacement/Back, and the fifth pager tab -------
-- openLink: "boga3://group/${output.groupsGroupId}"
+- openLink: "boga3://groups?groupId=${output.groupsGroupId}&section=meets"
 - extendedWaitUntil:
-    visible: { id: "group-meets-preview" }
+    visible: { id: "meets-schedule" }
     timeout: 15000
-- scrollUntilVisible:
-    element: { id: "group-meets-schedule" }
-    direction: DOWN
-    centerElement: true
-    timeout: 15000
-- tapOn: { id: "group-meets-schedule" }
+- tapOn: { id: "meets-schedule" }
 - extendedWaitUntil:
     visible: { id: "meet-form-title" }
     timeout: 15000
@@ -586,7 +589,7 @@ appId: com.dinoderek.mobile
 - takeScreenshot: "meet-challenge-added"
 - tapOn: { id: "BackButton" }
 - extendedWaitUntil:
-    visible: { id: "group-meets-preview" }
+    visible: { id: "groups-tab-meets", selected: true }
     timeout: 15000
 - openLink: "boga3://groups?groupId=${output.groupsGroupId}&section=meets"
 - extendedWaitUntil:
@@ -733,7 +736,7 @@ appId: com.dinoderek.mobile
 
 # --- 9. The device removes the counterparty -> "was removed" -------------------
 - openLink: "boga3://group/${output.groupsGroupId}"
-# Members live behind the header's member count.
+# Members live behind the group page's Members row.
 - extendedWaitUntil:
     visible:
       id: "group-screen-members-link"

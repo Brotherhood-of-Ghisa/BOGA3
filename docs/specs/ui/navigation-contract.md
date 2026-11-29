@@ -114,7 +114,6 @@ one access level. Screens never redirect to gate themselves:
 
 | `/group/[groupId]/cows`, `…/cows/[cowId]` | `cowId`, `metric=e1rm\|improvement\|volume` | public identity and opening metric; an invalid/disabled one uses the first enabled. Changing it replaces result pages, never pushing |
 | `/group/[groupId]/cows/schedule` | `cowId` | absent creates next week; present edits that definition before start only. The static schedule segment wins over cowId |
-| `/group/[groupId]/edit` | `focusTimeZone=1` | focuses calendar; Back refreshes management ([[groups.cow-calendar]]) |
 
 ### List gallery selection
 
@@ -182,15 +181,16 @@ Only the transitions below navigate; other routes never navigate on their own.
 | `/group/mine` | `/group/<groupId>` | a row tap — the only way to the group page (stream membership items do not navigate) |
 | `/groups`, `/group/mine` | `/group/new`, `/group/join` | `Join group` / `Create group` and the empty-state actions (`push`) |
 | `/group/new`, `/group/join` | `/group/<groupId>` | after create, join, or `Open group` when already a member (`replace`, so Back returns to where the flow started) |
-| `/group/<groupId>` | `/group/<groupId>/invite`, `/edit`, `/members`, `/exercises/new`, `/exercises/<exerciseId>/edit` | role-gated `Invite` / `Edit`, the member-count line, owner/admin `Add exercise` / `Rename` (`push`); each `back()` after saving |
-| `/group/<groupId>/members` | `/groups` | after a successful leave (`dismissTo('/groups')`); the screen's focus refresh drops the group from the chips |
+| `/group/<groupId>` | `/group/<groupId>/members`, `/exercises` | the `Members` and `Exercise library` rows (`push`) |
+| `/group/<groupId>/members` | `/group/<groupId>/invite` | owner/admin `Invite` (`push`) |
+| `/group/<groupId>/exercises` | `/exercises/new`, `/exercises/<exerciseId>/edit` | owner/admin `Add exercise` / `Edit comparison` (`push`); each `back()` after saving |
+| `/group/<groupId>` | `/groups` | after a successful leave from `Your membership` (`dismissTo('/groups')`); the tab's focus refresh drops the group from the chips |
 | `/groups` | `/group/<groupId>/leaderboards/<exerciseId>` | a podium card on the Leaderboards page (`push`, no query: opens on All) |
 | `…/leaderboards/<exerciseId>` | `…/history?metric=&scope=` | the header `History`, passing the current toggles and rules revision |
 | `/groups`, `/today`, a board | `/group-session/<memberId>/<sessionId>?groupId=<groupId>` | a stream session card, a Today session row, a latest-sessions/GRs row, the row sheet's `View full session` (`push`). Every full-session exit carries `groupId` |
 | `/today` | `/groups?groupId=<groupId>`, `/group/mine` | The board card's group name, the week board and the `<n> training now` row, carrying Today's selected group; `Find a group` when there is none. Picking a chip changes the selection Today shares with `/groups`; it does not navigate |
-| `/today`, `/group/<groupId>` | `/group/<groupId>/cows?cowId=…&metric=…` | preview header pushes the browser carrying the displayed CoW/metric; in-card switching never navigates |
+| `/today` | `/group/<groupId>/cows?cowId=…&metric=…` | preview header pushes the browser carrying the displayed CoW/metric; in-card switching never navigates |
 | CoWs tab/browser or Stream lifecycle card | CoW standings or schedule | Stream opens its exact challenge; admins schedule/edit next week. Save/cancel returns `back()` |
-| Group management | group Edit | Set time zone pushes `edit?focusTimeZone=1` ([[groups.cow-calendar]]) |
 | CoW schedule | new exercise | Add exercise opens its form; Back retains and revalidates choices. Dismissal refocuses Exercise |
 | `boga3://group/join?code=XXXXXXXX` | `/group/join?code=…` | invite link; static `group/join` wins over `[groupId]`. A changed code remounts the form. Signed-out links lose the code through sign-in; reopening works (`__tests__/groups-join-deep-link.test.tsx`) |
 

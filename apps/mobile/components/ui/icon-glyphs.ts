@@ -187,6 +187,12 @@ export const ICON_GLYPHS = {
     path('M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71'),
   ],
   user: [path('M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2'), circle(12, 7, 4)],
+  // Lucide `log-out`: leave a group.
+  leave: [
+    path('m16 17 5-5-5-5'),
+    path('M21 12H9'),
+    path('M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4'),
+  ],
   users: [
     path('M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2'),
     path('M16 3.128a4 4 0 0 1 0 7.744'),

@@ -12,6 +12,7 @@ import {
 
 import { MainTabs } from '@/components/navigation/main-tabs';
 import { ActionButton, Card, ChipGroup, Icon, FormField, FormSection, IconButton, InputRow, ListRow, Notice, PageHeader, ScreenScroll, SearchField, SectionHeader, SegmentedControl, Sheet, SliderRow, Stat, StatePanel, SwitchRow, Tag, ToggleChip, uiCardSlice, uiCorner, uiEdge, uiMark, uiGeometry, uiHairline, uiSpace, uiTypography, uiWell } from '@/components/ui';
+import { OUTLINE_EDGE_ALPHA } from '@/components/ui/action-button';
 import { withAlpha } from '@/components/ui/lch';
 import { uiTextFor } from '@/components/ui/text-roles';
 import { generateRoles, defaultThemeSeeds } from '@/components/ui/theme';
@@ -614,18 +615,23 @@ describe('ActionButton', () => {
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 
-  it('draws a secondary action inside the edge with an ink label, and a danger one in danger', () => {
+  it('draws a secondary action as a faint accent tint under an accent hairline, and a danger one on the card ground', () => {
     render(
       <>
         <ActionButton label="+ Add exercise" onPress={jest.fn()} testID="outline" variant="outline" />
         <ActionButton label="Archive" onPress={jest.fn()} testID="danger" tone="danger" variant="outline" />
+        <ActionButton disabled label="Saving" onPress={jest.fn()} testID="disabled" variant="outline" />
       </>,
     );
 
-    expectEdge(screen.getByTestId('outline'));
-    expect(flatStyle(screen.getByTestId('outline')).backgroundColor).toBe(roles.surface);
-    expect(flatStyle(screen.getByTestId('danger'))).toMatchObject({ borderColor: roles.danger, boxShadow: LIFT });
+    expect(flatStyle(screen.getByTestId('outline'))).toMatchObject({
+      backgroundColor: roles.accentWash, borderColor: withAlpha(roles.accent, OUTLINE_EDGE_ALPHA), boxShadow: LIFT,
+    });
+    expect(flatStyle(screen.getByText('+ Add exercise')).color).toBe(roles.accent);
+    expect(flatStyle(screen.getByTestId('danger'))).toMatchObject({ borderColor: roles.danger, backgroundColor: roles.surface, boxShadow: LIFT });
     expect(flatStyle(screen.getByText('Archive')).color).toBe(roles.danger);
+    expect(flatStyle(screen.getByTestId('disabled'))).toMatchObject({ borderColor: roles.ruleSoft, backgroundColor: roles.surface });
+    expect(flatStyle(screen.getByText('Saving')).color).toBe(roles.inkFaint);
   });
 
   it('draws a compact row action 28 tall, with hit slop keeping its 44 tap target', () => {
@@ -737,7 +743,7 @@ describe('StatePanel', () => {
     expect(flatStyle(screen.getByText("Couldn't load this"))).toMatchObject({ fontFamily: 'Archivo', color: roles.ink });
     expect(flatStyle(screen.getByText('Check your connection.')).color).toBe(roles.inkMuted);
     // An outline, never the screen's primary.
-    expect(flatStyle(screen.getByTestId('retry')).borderColor).toBe(roles.rule);
+    expect(flatStyle(screen.getByTestId('retry')).backgroundColor).toBe(roles.accentWash);
     fireEvent.press(screen.getByTestId('retry'));
     expect(onRetry).toHaveBeenCalledTimes(1);
   });

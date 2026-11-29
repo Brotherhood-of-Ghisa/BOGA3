@@ -268,10 +268,10 @@ Controls governing multiple cards stay outside the tile.
 
 ## 5. Emphasis
 
-**One primary action per screen**, in `accent`. Everything else is a `rule`
-outline or a plain text button. Two saturated buttons on one screen is a bug.
-A row-level action inside a list row (a group record's Certify / Withdraw) is a
-compact outline (`compactControlHeight` 28), its tap target kept at 44 by hit
+**One primary action per screen**, in `accent`. Everything else is an
+outline (`accent-wash` fill, 35% `accent` hairline, `accent` label) or a plain
+text button. Two saturated buttons is a bug. A list row's own action (a
+record's Certify / Withdraw) is a compact outline (`compactControlHeight` 28), its tap target kept at 44 by hit
 slop.
 
 **One superlative: `record`.** A figure that beats the lifter's all-time best is

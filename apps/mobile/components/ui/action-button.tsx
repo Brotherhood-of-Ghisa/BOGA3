@@ -1,6 +1,7 @@
 import { Pressable, Text } from 'react-native';
 
 import { uiEdge } from '@/components/ui/edge';
+import { withAlpha } from '@/components/ui/lch';
 import { useUiGround } from '@/components/ui/ground';
 import { Icon } from '@/components/ui/icon';
 import { useUiText, useUiTextTone } from '@/components/ui/text-roles';
@@ -18,7 +19,7 @@ export type ActionButtonProps = {
   label: string;
   onPress: () => void;
   // `primary`: the screen's one `accent` action (Finish, Edit, Save). `outline`:
-  // a secondary action (`+ Add exercise`, Retry). `text`: a plain caps label
+  // a secondary action (`+ Add exercise`, Retry), a faint `accent` tint. `text`: a plain caps label
   // (Cancel, Archive, Show archived). `link`: a heading's way into a fuller
   // screen (a card's `Sessions`), drawn as its heading's micro-label, muted,
   // with a chevron, so it never outweighs the title beside it.
@@ -36,7 +37,7 @@ export type ActionButtonProps = {
 };
 
 // A design-language button (`design-language.md` §5): one `accent` primary per
-// screen, outlines and caps text for everything else. Control radius, 44pt
+// screen, tinted outlines and caps text for everything else. Control radius, 44pt
 // tall, Archivo caps label.
 export function ActionButton({
   label,
@@ -88,6 +89,7 @@ export function ActionButton({
           inks.button,
           size === 'large' ? styles.labelLarge : null,
           variant === 'primary' ? styles.labelPrimary : null,
+          variant === 'outline' && !danger ? styles.labelOutline : null,
           danger ? styles.labelDanger : null,
           disabled && variant !== 'primary' ? inks.disabled : null,
         ]}>
@@ -97,6 +99,9 @@ export function ActionButton({
     </Pressable>
   );
 }
+
+/** The tinted outline's hairline: `accent` at this opacity over the wash. */
+export const OUTLINE_EDGE_ALPHA = 0.35;
 
 const COMPACT_HIT_SLOP = (uiGeometry.tapTarget - uiGeometry.compactControlHeight) / 2;
 
@@ -150,18 +155,23 @@ const useStyles = makeStyles((roles, mode) => ({
   primaryPressed: {
     opacity: 0.85,
   },
-  // A card's edge: the ink label carries the action, so the outline never
-  // outweighs the text it frames.
+  // The secondary action: an `accent-wash` fill under an `accent` hairline at
+  // 35% and an `accent` label (4.5:1 on the wash, `ui-action-button-outline.test.tsx`),
+  // so it reads as a button on the page or a card yet never as a second primary.
   outline: {
     ...uiEdge(roles, mode),
-    backgroundColor: roles.surface,
+    borderColor: withAlpha(roles.accent, OUTLINE_EDGE_ALPHA),
+    backgroundColor: roles.accentWash,
   },
+  // A danger outline keeps the plain card ground: red on an accent tint would clash.
   outlineDanger: {
     borderColor: roles.danger,
+    backgroundColor: roles.surface,
   },
-  // Fainter than an enabled outline, so a disabled one never reads stronger.
+  // Untinted and fainter than an enabled outline, so a disabled one never reads stronger.
   outlineDisabled: {
     borderColor: roles.ruleSoft,
+    backgroundColor: roles.surface,
   },
   // Pressed sinks to the inset: a step below the card, inside it.
   pressed: {
@@ -177,6 +187,9 @@ const useStyles = makeStyles((roles, mode) => ({
   labelLarge: { fontSize: uiTypography.size.xxl, lineHeight: uiTypography.lineHeight.xxl },
   labelPrimary: {
     color: roles.onAccent,
+  },
+  labelOutline: {
+    color: roles.accent,
   },
   labelDanger: {
     color: roles.danger,

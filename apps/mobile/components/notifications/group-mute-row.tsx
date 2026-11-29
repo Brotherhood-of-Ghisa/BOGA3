@@ -13,7 +13,7 @@ const WRITERS: Record<Setting, (groupId: string, value: boolean) => Promise<Noti
   muted: setGroupNotificationMuted, meets: setGroupNotificationMeets,
 };
 
-export function GroupNotificationMuteRow({ groupId, offline }: { groupId: string; offline: boolean }) {
+export function GroupNotificationMuteRow({ groupId, offline, divider = true }: { groupId: string; offline: boolean; divider?: boolean }) {
   const styles = useStyles();
   const [preferences, setPreferences] = useState<NotificationPreferences | null>(null);
   const [busy, setBusy] = useState(false);
@@ -63,7 +63,7 @@ export function GroupNotificationMuteRow({ groupId, offline }: { groupId: string
   };
 
   return (
-    <View style={styles.row} testID="group-notifications">
+    <View style={divider ? styles.row : null} testID="group-notifications">
       {preferences && !unavailable ? (
         <>
           <SwitchRow disabled={busy || offline} label="Mute notifications" onValueChange={value => { void write('muted', value); }}
