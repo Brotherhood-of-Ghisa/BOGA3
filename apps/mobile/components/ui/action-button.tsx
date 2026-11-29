@@ -156,7 +156,7 @@ const useStyles = makeStyles((roles, mode) => ({
     opacity: 0.85,
   },
   // The secondary action: an `accent-wash` fill under an `accent` hairline at
-  // 35% and an `accent` label (4.5:1 on the wash, `ui-action-button-outline.test.tsx`),
+  // 35% and an `accent` label (4.5:1 on the wash, `ui-action-button-outline.test.ts`),
   // so it reads as a button on the page or a card yet never as a second primary.
   outline: {
     ...uiEdge(roles, mode),

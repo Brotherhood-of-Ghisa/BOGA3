@@ -65,7 +65,7 @@ export function GroupDetailsInline({ summary, canEdit, writer }: {
     if (result.ok) setDrafts((previous) => (previous[field] === typed ? { ...previous, [field]: null } : previous));
   };
 
-  useFlushOnLeave(summary, drafts, writer);
+  useFlushOnLeave(summary, canEdit ? drafts : { name: null, description: null }, writer);
 
   if (!canEdit) return <ReadOnlyDetails summary={summary} />;
   const error = writer.errorFor('details');
