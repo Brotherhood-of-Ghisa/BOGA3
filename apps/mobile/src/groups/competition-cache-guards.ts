@@ -49,7 +49,7 @@ export function isCompetitionCachePayload(key: string, value: unknown): boolean 
   return false;
 }
 
-/** Kinds whose key scope is `<groupId>:…:v1`: meets and group predictions. */
+/** Kinds whose key scope is `<groupId>:…:v1` (the prediction board and thread: `v2`): meets and group predictions. */
 const SCOPED_PAYLOADS: Record<string, (kind: string, scope: string[], value: unknown) => boolean> = {
   meets: meetCachePayload, meet: meetCachePayload, 'meet-leaderboard': meetCachePayload,
   'prediction-setting': predictionCachePayload, 'prediction-board': predictionCachePayload,
@@ -58,10 +58,10 @@ const SCOPED_PAYLOADS: Record<string, (kind: string, scope: string[], value: unk
 
 function predictionCachePayload(kind: string, scope: string[], value: unknown): boolean {
   const groupId = scope[0];
-  if (kind === 'prediction-thread') return scope.length === 3 && scope[2] === 'v1' && isPredictionThreadWire(value) && value.group_id === groupId && value.market.market_id === scope[1];
+  if (kind === 'prediction-thread') return scope.length === 3 && scope[2] === 'v2' && isPredictionThreadWire(value) && value.group_id === groupId && value.market.market_id === scope[1];
+  if (kind === 'prediction-board') return scope.length === 2 && scope[1] === 'v2' && isPredictionBoardWire(value) && value.group_id === groupId;
   if (scope.length !== 2 || scope[1] !== 'v1') return false;
   if (kind === 'prediction-setting') return isPredictionSettingWire(value) && value.group_id === groupId;
-  if (kind === 'prediction-board') return isPredictionBoardWire(value) && value.group_id === groupId;
   return kind === 'prediction-ranking' && isPredictionRankingWire(value) && value.group_id === groupId;
 }
 

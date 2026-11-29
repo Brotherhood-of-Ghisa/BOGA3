@@ -251,7 +251,8 @@ Members read; nothing here writes.
 - **v2 readers** (`group_prediction_board_v2`, `_market_v2`) have v1's access
   and return v1's payload plus keys: on the board, each next-week market's live
   offers (at their open remainder) and bets, and each this-week market's
-  figure so far; on the market, its figure so far.
+  figure so far; on the market, its figure so far. The app reads these; v1
+  stays for shipped apps.
 - **Figure so far:** settlement's figure functions over the week's start to
   the earlier of now and its end, only while the week is in play (started,
   not settled): counts for sets, records and lead changes; the best e1RM in

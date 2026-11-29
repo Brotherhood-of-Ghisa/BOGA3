@@ -148,7 +148,7 @@ export type GroupRpcName =
   | 'group_competition_stream_v7' | 'group_meet_get' | 'group_meet_list' | 'group_meet_create' | 'group_meet_update'
   | 'group_meet_cancel' | 'group_meet_join' | 'group_meet_leave' | 'group_meet_challenge_add' | 'group_meet_challenge_update' | 'group_meet_challenge_remove'
   | 'group_meet_results' | 'group_meet_refresh_results' | 'group_meet_leaderboard' | 'group_meet_trophies'
-  | 'group_prediction_settings_get' | 'group_prediction_settings_set' | 'group_prediction_board' | 'group_prediction_market'
+  | 'group_prediction_settings_get' | 'group_prediction_settings_set' | 'group_prediction_board_v2' | 'group_prediction_market_v2'
   | 'group_prediction_ranking' | 'group_prediction_history';
 
 type RpcResponse = { data: unknown; error: RpcErrorLike | null; status?: number | null };
@@ -519,15 +519,16 @@ export const isMeetNotFound = (error: unknown) => isNotFoundMessage(error, 'meet
 
 // Group predictions: members read only (`docs/specs/tech/group-predictions-contract.md`). The readers answer
 // `NOT_FOUND: group not found` both for a lost membership and for the setting being off, so callers must not
-// evict the group on it (`useGroupResource` without `evictGroupIdOnNotFound`).
+// evict the group on it (`useGroupResource` without `evictGroupIdOnNotFound`). The board and the market thread
+// are the `_v2` readers (v1's payload plus offers, bets and the figure so far); v1 stays on the server for shipped apps.
 export const getPredictionSetting = (groupId: string) => competitionRpc('group_prediction_settings_get',
   { p_group_id: groupId }, isPredictionSettingWire, p => p.group_id === groupId);
 export const setPredictionSetting = (groupId: string, enabled: boolean) => competitionRpc('group_prediction_settings_set',
   { p_group_id: groupId, p_enabled: enabled }, isPredictionSettingWire, p => p.group_id === groupId && p.enabled === enabled);
-export const getPredictionBoard = (groupId: string): Promise<PredictionBoardWire> => competitionRpc('group_prediction_board',
+export const getPredictionBoard = (groupId: string): Promise<PredictionBoardWire> => competitionRpc('group_prediction_board_v2',
   { p_group_id: groupId }, isPredictionBoardWire, p => p.group_id === groupId &&
     [...(p.this_week?.markets ?? []).map(m => m.market), ...(p.next_week?.markets ?? []).map(m => m.market)].every(m => m.group_id === groupId));
-export const getPredictionThread = (groupId: string, marketId: string): Promise<PredictionThreadWire> => competitionRpc('group_prediction_market',
+export const getPredictionThread = (groupId: string, marketId: string): Promise<PredictionThreadWire> => competitionRpc('group_prediction_market_v2',
   { p_group_id: groupId, p_market_id: marketId }, isPredictionThreadWire, p => p.group_id === groupId && p.market.group_id === groupId && p.market.market_id === marketId);
 export const getPredictionRanking = (groupId: string): Promise<PredictionRankingWire> => competitionRpc('group_prediction_ranking',
   { p_group_id: groupId }, isPredictionRankingWire, p => p.group_id === groupId);

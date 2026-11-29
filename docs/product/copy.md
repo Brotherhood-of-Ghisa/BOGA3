@@ -90,3 +90,10 @@ suggested-versus-actual comparison.
 
 Why: record the duration the person confirms, without inferring how the hold ended.
 Code: `apps/mobile/components/exercise-page/set-entry-fields.tsx`; `apps/mobile/components/exercise-catalog/exercise-editor-screen.tsx`.
+
+### copy.prediction-sides · presentation · accepted
+
+A prediction side is named by its own chance, never decimal odds or a bare price: a price of 40 is `Yes 40%` and `No 60%`. A bet's win is the other side's stake; an open offer's win is what a full take of its open remainder would match. A figure for a week in play is captioned `so far` (`32 sets so far`, `Best so far 150.0`) and shown only until the week settles. No string uses a pronoun for a member.
+
+Why: one wording on every screen, so a side's chance and a figure in play are never mistaken for odds or a result.
+Code: `apps/mobile/src/groups/prediction-presentation.ts`; `apps/mobile/src/groups/prediction-view-model.ts`.

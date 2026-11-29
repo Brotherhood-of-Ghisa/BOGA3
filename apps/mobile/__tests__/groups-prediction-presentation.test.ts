@@ -1,6 +1,7 @@
 import {
   PREDICTION_OUTCOME_LABELS, predictionBetDetail, predictionBetResult, predictionBoardDetail, predictionClosesIn, predictionFigure,
-  predictionHistoryHref, predictionMarketHref, predictionStatement, predictionThreadLine, predictionWeekLabel, predictionWeekSpoken,
+  predictionFigureSoFar, predictionHistoryHref, predictionMarketHref, predictionSideText, predictionStatement, predictionThreadLine,
+  predictionWeekLabel, predictionWeekSpoken,
 } from '@/src/groups/prediction-presentation';
 import { buildPredictionBoard, buildPredictionThread, toPredictionMarketFacts, type PredictionMarketFacts } from '@/src/groups/prediction-view-model';
 import { bettorFixture, boardFixture, e1rmMarketFixture, marketFixture, matchFixture, offerFixture, threadFixture } from './helpers/prediction-fixtures';
@@ -87,13 +88,13 @@ describe('captions and routes', () => {
 
 describe('board and bet lines', () => {
   it('counts offers and bets and gives the best prices, pluralising', () => {
-    expect(predictionBoardDetail({ openOffers: 3, matchedBets: 1, bestYes: 60, bestNo: 55 })).toBe('3 offers · 1 bet · yes 60% · no 55%');
+    expect(predictionBoardDetail({ openOffers: 3, matchedBets: 1, bestYes: 60, bestNo: 55 })).toBe('3 offers · 1 bet · Yes 60% · No 45%');
     expect(predictionBoardDetail({ openOffers: 1, matchedBets: 2, bestYes: null, bestNo: null })).toBe('1 offer · 2 bets');
     expect(predictionBoardDetail({ openOffers: 0, matchedBets: 0, bestYes: null, bestNo: null })).toBe('');
   });
   it('describes a matched bet and who won what once settled', () => {
     const [bet] = buildPredictionBoard(boardFixture(), 'u-alex', 0).thisWeek!.bets;
-    expect(predictionBetDetail(bet)).toBe('Alex · Claude yes · Blair · Claude no · 60% · 6.00 / 4.00');
+    expect(predictionBetDetail(bet)).toBe('Yes 60% Alex · Claude · No 40% Blair · Claude · 6.00 / 4.00');
     expect(predictionBetResult(bet)).toBeNull();
     expect(predictionBetResult({ ...bet, winner: 'yes', moved: 4 })).toBe('Alex · Claude won 4.00 from Blair · Claude');
     expect(predictionBetResult({ ...bet, winner: 'no', moved: 6 })).toBe('Blair · Claude won 6.00 from Alex · Claude');
@@ -112,19 +113,71 @@ describe('thread lines', () => {
   const lines = buildPredictionThread(thread, 'u-alex').items.map(predictionThreadLine);
   it('reads an offer, a counter, a match, a withdrawal, an expiry and the result', () => {
     expect(lines.map(line => line.label)).toEqual([
-      'Alex · Claude offered yes at 60%', 'Blair · Claude countered 70%', 'Matched at 60%', 'Blair · Claude withdrew',
-      'Cleo · Claude offered yes at 40%', "Cleo · Claude's offer expired", 'Result: Yes',
+      'Alex · Claude offered Yes 60%', 'Blair · Claude countered No 30%', 'Matched at Yes 60% · No 40%', 'Blair · Claude withdrew',
+      'Cleo · Claude offered Yes 40%', "Cleo · Claude's offer expired", 'Result: Yes',
     ]);
     const byLabel = Object.fromEntries(lines.map(line => [line.label, line.detail]));
-    expect(byLabel['Alex · Claude offered yes at 60%']).toBe('Stake 10.00');
-    expect(byLabel['Blair · Claude countered 70%']).toBe('No · stake 5.00 · answers 60%');
-    expect(byLabel['Matched at 60%']).toBe('Alex · Claude yes 6.00 · Blair · Claude no 4.00');
-    expect(byLabel["Cleo · Claude's offer expired"]).toBe('Yes at 40% · 2.50 released');
-    expect(byLabel['Blair · Claude withdrew']).toBe('No at 70% · 5.00 released');
+    expect(byLabel['Alex · Claude offered Yes 60%']).toBe('Stake 10.00');
+    expect(byLabel['Blair · Claude countered No 30%']).toBe('Stake 5.00 · answers Yes 60%');
+    expect(byLabel['Matched at Yes 60% · No 40%']).toBe('Alex · Claude Yes 6.00 · Blair · Claude No 4.00');
+    expect(byLabel["Cleo · Claude's offer expired"]).toBe('Yes 40% · 2.50 released');
+    expect(byLabel['Blair · Claude withdrew']).toBe('No 30% · 5.00 released');
     expect(byLabel['Result: Yes']).toBeNull();
   });
   it('a counter that answers an offer outside the thread omits the answered price', () => {
     const [counter] = buildPredictionThread(threadFixture({ offers: [offerFixture({ answers_offer_id: 'elsewhere', note: null })], matches: [] }), 'u-x').items;
-    expect(predictionThreadLine(counter).detail).toBe('Yes · stake 10.00');
+    expect(predictionThreadLine(counter).detail).toBe('Stake 10.00');
+  });
+});
+
+describe('side wording', () => {
+  it('names a side by its own chance, from the price, never decimal odds', () => {
+    expect([predictionSideText('yes', 40), predictionSideText('no', 40), predictionSideText('yes', 1), predictionSideText('no', 99)])
+      .toEqual(['Yes 40%', 'No 60%', 'Yes 1%', 'No 1%']);
+  });
+  it('is the only side wording on every line the data layer words', () => {
+    const board = buildPredictionBoard(boardFixture(), 'u-alex', 0);
+    const thread = buildPredictionThread(threadFixture({
+      offers: [offerFixture({ offer_id: 'o1', side: 'no', price: 40, created_at_ms: 1 }),
+        offerFixture({ offer_id: 'o2', bettor: bettorFixture('blair'), side: 'yes', price: 40, answers_offer_id: 'o1', created_at_ms: 2 }),
+        offerFixture({ offer_id: 'o3', bettor: bettorFixture('cleo'), side: 'no', price: 25, remaining: 0, matched: 0, released: 10, state: 'expired', live: false, created_at_ms: 3, released_at_ms: 4 })],
+      matches: [matchFixture({ price: 40, created_at_ms: 3 })],
+    }), 'u-alex');
+    const lines = [
+      ...thread.items.flatMap(item => { const line = predictionThreadLine(item); return [line.label, line.detail ?? '', line.spoken]; }),
+      ...board.thisWeek!.bets.map(predictionBetDetail), ...board.nextWeek!.markets.map(predictionBoardDetail),
+      predictionBoardDetail({ openOffers: 1, matchedBets: 0, bestYes: 40, bestNo: 40 }),
+    ];
+    const text = lines.join('\n');
+    // A lower-case `no 40%` or `yes 60%` is the old price wording; an odds figure would read `2.5x` or `odds`.
+    expect(text).not.toMatch(/\b(no|yes) \d+%/);
+    expect(text).not.toMatch(/\bat \d+%/);
+    expect(text).not.toMatch(/\d\.\d+x|\bodds\b/i);
+    expect(text).not.toMatch(GENDERED);
+    // Every `No n%` names the no side's chance: 100 minus the price it posted at.
+    expect(predictionThreadLine(thread.items.find(i => i.kind === 'offer')!).label).toBe('Alex · Claude offered No 60%');
+    expect(text).toContain('Blair · Claude countered Yes 40%');
+  });
+});
+
+describe('figure so far', () => {
+  const so = (figureSoFar: PredictionMarketFacts['figureSoFar']) => predictionFigureSoFar({ figureSoFar });
+  it.each([
+    [{ value: 32, unit: 'sets' }, '32 sets so far'], [{ value: 1, unit: 'sets' }, '1 set so far'], [{ value: 0, unit: 'sets' }, '0 sets so far'],
+    [{ value: 3, unit: 'records' }, '3 records so far'], [{ value: 1, unit: 'records' }, '1 record so far'],
+    [{ value: 2, unit: 'lead_changes' }, '2 lead changes so far'], [{ value: 1, unit: 'lead_changes' }, '1 lead change so far'],
+    [{ value: 150, unit: 'kg' }, 'Best so far 150.0'], [{ value: 142.5, unit: 'kg' }, 'Best so far 142.5'],
+    [{ value: 92.5, unit: '%BW' }, 'Best so far 92.5 %BW'], [{ value: 92.5, unit: 'percent_bw' }, 'Best so far 92.5 %BW'],
+  ])('%j reads %s', (figure, caption) => expect(so(figure)).toBe(caption));
+  it('is absent when there is no figure (before the week, once settled, cow_top, or no baseline)', () => expect(so(null)).toBeNull());
+  it('is captioned so far and carries no pronoun', () => {
+    for (const figure of [{ value: 3, unit: 'sets' }, { value: 3, unit: 'records' }, { value: 3, unit: 'lead_changes' }, { value: 100, unit: 'kg' }]) {
+      expect(so(figure)).toMatch(/so far/);
+      expect(so(figure)).not.toMatch(GENDERED);
+    }
+  });
+  it('reads from a board\'s market facts for an in-play market', () => {
+    const board = buildPredictionBoard(boardFixture({ this_week: { ...boardFixture().this_week!, markets: [{ ...boardFixture().this_week!.markets[0], figure_so_far: { value: 2, unit: 'records' } }] } }), 'u-alex', 0);
+    expect(predictionFigureSoFar(board.thisWeek!.markets[0].facts)).toBe('2 records so far');
   });
 });
