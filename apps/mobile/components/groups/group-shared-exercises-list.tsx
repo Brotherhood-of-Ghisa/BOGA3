@@ -305,11 +305,13 @@ export function GroupSharedExercisesList({ groupId, groupName, myRole, userId, o
   return (
     <View style={styles.container} testID="group-shared-exercises-section">
       <View style={styles.header}>
-        <SearchField accessibilityLabel="Filter shared exercises by name" autoCapitalize="none" autoCorrect={false}
-          onChangeText={setQuery} placeholder="Filter by name" testID="group-shared-exercises-filter" value={query} />
+        <View style={styles.filter}>
+          <SearchField accessibilityLabel="Filter shared exercises by name" autoCapitalize="none" autoCorrect={false}
+            onChangeText={setQuery} placeholder="Filter by name" testID="group-shared-exercises-filter" value={query} />
+        </View>
         <ActionButton
           accessibilityLabel="Share exercise with group"
-          label="Share exercise"
+          label="Share"
           onPress={() => setSharePickerOpen(true)}
           testID="group-shared-exercises-share-btn"
           variant="outline"
@@ -360,7 +362,9 @@ export function GroupSharedExercisesList({ groupId, groupName, myRole, userId, o
 
 const useStyles = makeStyles((roles) => ({
   container: { gap: uiSpace.md },
-  header: { gap: uiSpace.sm },
+  // The filter and Share share one bar.
+  header: { flexDirection: 'row', alignItems: 'center', gap: uiSpace.sm },
+  filter: { flex: 1 },
   sheetContent: { gap: uiSpace.md, maxHeight: 400 },
   sheetList: { maxHeight: 320 },
   emptySearchText: { padding: uiSpace.md, textAlign: 'center', color: roles.inkMuted },

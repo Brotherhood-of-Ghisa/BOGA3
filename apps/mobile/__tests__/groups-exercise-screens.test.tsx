@@ -300,6 +300,14 @@ describe('Exercises page (E0.4)', () => {
 
   it.each<GroupRole>(['owner', 'admin'])('%s: Add exercise, Archive on active rows, Unarchive on archived ones', async (role) => {
     await openExercisesAs(role);
+    // Add sits beside the filter, in one bar.
+    const add = screen.getByTestId('group-exercises-add-button');
+    expect(add).toHaveTextContent('Add');
+    expect(add).toHaveProp('accessibilityLabel', 'Add exercise');
+    let bar = add.parent;
+    while (bar && (StyleSheet.flatten(bar.props.style) as ViewStyle | undefined)?.flexDirection !== 'row') bar = bar.parent;
+    expect(bar).toBeTruthy();
+    expect(within(bar!).getByTestId('group-exercises-filter')).toBeTruthy();
     fireEvent.press(screen.getByTestId('group-exercises-add-button'));
     expect(mockRouter.push).toHaveBeenLastCalledWith(`/group/${GROUP_ID}/exercises/new`);
     showArchived();

@@ -52,8 +52,8 @@ const runArchiveWrite = (groupId: string, action: 'archive' | 'unarchive', group
   archiveCompetitionExercise(groupId, groupExerciseId, action === 'archive');
 
 /**
- * The Exercise library (E0.4; contract): a name filter, owner/admin `Add
- * exercise`, and the group's exercises as one `Card` of one-line rows. A row
+ * The Exercise library (E0.4; contract): a name filter with owner/admin `Add`
+ * beside it, and the group's exercises as one `Card` of one-line rows. A row
  * opens the exercise page; `Link` / `Unlink` act on my links (local, so they
  * work offline); the owner and admins archive (confirmed first) or unarchive
  * in place, online only. Archived exercises are hidden until `Show archived`
@@ -100,10 +100,12 @@ export function GroupExercisesPage({ groupId, groupName, myRole, exercises, offl
         headerRight: () => <IconButton accessibilityLabel="Exercise library options" name="more-vertical" nativeHeader
           onPress={() => setMenuVisible(true)} testID="group-exercises-options-button" />,
       }} />
-      <SearchField accessibilityLabel="Filter exercises by name" autoCapitalize="none" autoCorrect={false}
-        onChangeText={setQuery} placeholder="Filter by name" testID="group-exercises-filter" value={query} />
+      <View style={styles.filter}>
+        <SearchField accessibilityLabel="Filter exercises by name" autoCapitalize="none" autoCorrect={false}
+          onChangeText={setQuery} placeholder="Filter by name" testID="group-exercises-filter" value={query} />
+      </View>
       {canManage ? (
-        <ActionButton label="Add exercise" onPress={() => router.push(`/group/${groupId}/exercises/new`)}
+        <ActionButton accessibilityLabel="Add exercise" label="Add" onPress={() => router.push(`/group/${groupId}/exercises/new`)}
           testID="group-exercises-add-button" variant="outline" />
       ) : null}
     </View>
@@ -201,5 +203,7 @@ function EmptyLibrary({ canManage, hasAny, hiddenArchived }: { canManage: boolea
 
 const styles = StyleSheet.create({
   page: { gap: uiSpace.md },
-  header: { gap: uiSpace.sm },
+  // The filter and Add share one bar.
+  header: { flexDirection: 'row', alignItems: 'center', gap: uiSpace.sm },
+  filter: { flex: 1 },
 });
