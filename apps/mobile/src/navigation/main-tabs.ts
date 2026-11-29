@@ -76,6 +76,8 @@ const SEGMENT_TO_MAIN_TAB: Readonly<Record<string, MainTabKey>> = {
   'exercise-catalog': 'more',
   notes: 'more',
   settings: 'more',
+  tools: 'more',
+  'bench-angle': 'more',
 };
 
 const normalizedRouteSegments = (segments: readonly string[]): string[] =>

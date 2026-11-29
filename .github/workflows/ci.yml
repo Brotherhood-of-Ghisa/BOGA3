@@ -102,15 +102,13 @@ jobs:
         if: steps.changes.outputs.docs_only != 'true'
         run: npm run lint:ui-guardrails
 
-      # Hard ceiling on the unit run. A leaked handle that keeps Jest alive
-      # AFTER tests pass (the failure mode that once hung this gate silently)
-      # is killed here in minutes instead of running to the default 6h job
-      # timeout. Deliberately NOT `--forceExit`, which would hide the leak.
+      # Leave room for a cold Jest cache on the two-core runner while keeping
+      # a ceiling for leaked handles. Avoid `--forceExit`, which hides them.
       - name: Test
         if: steps.changes.outputs.docs_only != 'true'
         # Jest's default reserves a core, serializing the suite on two-core runners.
         run: npm test -- --maxWorkers=2
-        timeout-minutes: 5
+        timeout-minutes: 8
 
       - name: Agent authorization web
         if: steps.changes.outputs.docs_only != 'true'
