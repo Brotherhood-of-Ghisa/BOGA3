@@ -156,5 +156,5 @@ The session and exercise timer strips expand Rest or Repeating from their
 header (`components/session-recorder/timer-focus.tsx`). Close, Back and
 accessibility escape return to the strip with the current timer. The same
 countdown ring and adjustment row serve both modes. Rest offers Restart and
-shows completion at zero. Repeating shows phase, interval, Pause/Resume and
+ends at `0:00`. Repeating shows phase, interval, Pause/Resume and
 Reset. Both presentations share the timer store and cues.

@@ -47,7 +47,7 @@ export function TimerFocus({ view, onAdjust, onPrimary, onReset }: Props) {
   const isRepeating = view.mode === 'repeating';
   const name = isRepeating ? 'Repeating' : 'Rest';
   const prefix = `${view.mode}-timer-focus`;
-  const phase = focusPhase(view);
+  const phase = isRepeating && (view.round === 0 ? 'Get ready' : `Round ${view.round}`);
   const isPaused = isRepeating && view.isPaused;
   // iOS Text caches spoken labels when visible digits repeat; the existing View owns the label.
   const countdownLabel = view.status === 'completed'
@@ -86,7 +86,7 @@ export function TimerFocus({ view, onAdjust, onPrimary, onReset }: Props) {
             </View>
             <ScrollView contentContainerStyle={styles.body}>
               {phase ? (
-                <Text adjustsFontSizeToFit allowFontScaling={false} minimumFontScale={0.5} numberOfLines={1} style={styles.phase} testID={isRepeating ? `${prefix}-round` : `${prefix}-status`}>{phase}</Text>
+                <Text adjustsFontSizeToFit allowFontScaling={false} minimumFontScale={0.5} numberOfLines={1} style={styles.phase} testID="repeating-timer-focus-round">{phase}</Text>
               ) : null}
               <View style={[styles.meter, { width: diameter, height: diameter }]} testID={`${prefix}-meter`}>
                 <TimerRing diameter={diameter} view={view} testID={`${prefix}-progress`} />
@@ -124,11 +124,6 @@ export function TimerFocus({ view, onAdjust, onPrimary, onReset }: Props) {
       </Modal>
     </>
   );
-}
-
-function focusPhase(view: ActiveTimerView): string {
-  if (view.mode === 'rest') return view.status === 'completed' ? 'Rest complete' : '';
-  return view.round === 0 ? 'Get ready' : `Round ${view.round}`;
 }
 
 function FocusAdjustments({ diameter, onAdjust, prefix, view }: {

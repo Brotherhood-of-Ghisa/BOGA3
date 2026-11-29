@@ -195,18 +195,21 @@ it('shares live rest adjustments and restart across the compact and fullscreen v
   expect(screen.getByTestId('rest-timer-countdown')).toHaveTextContent('1:30');
 });
 
-it('keeps a completed rest visible at zero with adjustments and Restart available', () => {
+it('shows a completed rest as 0:00 with adjustments and Restart available', () => {
   startRestTimer('session-1', 15);
   renderWithTheme(<TimerHost />);
   fireEvent.press(screen.getByTestId('rest-timer-expand'));
   advance(15_000);
-  expect(screen.getByTestId('rest-timer-focus-status')).toHaveTextContent('Rest complete');
+  expect(within(screen.getByTestId('rest-timer-focus')).queryByText('Rest complete')).toBeNull();
   expect(screen.getByTestId('rest-timer-focus-countdown')).toHaveTextContent('0:00');
   expect(screen.getByLabelText('Rest complete, 0:00')).toBeTruthy();
   expect(screen.queryByTestId('rest-timer-focus-progress')).toBeNull();
   expect(screen.getByTestId('rest-timer-focus-restart')).toBeEnabled();
   fireEvent.press(screen.getByTestId('rest-timer-focus-minus'));
   expect(screen.getByTestId('rest-timer-focus-countdown')).toHaveTextContent('0:00');
+  fireEvent.press(screen.getByTestId('rest-timer-focus-restart'));
+  expect(screen.getByTestId('rest-timer-focus-countdown')).toHaveTextContent('1:30');
+  advance(90_000);
   fireEvent.press(screen.getByTestId('rest-timer-focus-plus'));
   expect(screen.getByTestId('rest-timer-focus-countdown')).toHaveTextContent('0:15');
   fireEvent(screen.getByTestId('rest-timer-focus'), 'accessibilityEscape');
