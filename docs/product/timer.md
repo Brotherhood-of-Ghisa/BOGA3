@@ -16,3 +16,13 @@ in the foreground cancels the scheduled alert.
 
 Why: Lifters resting between sets need an alert without keeping the screen on.
 Code: `scheduleRestTimerNotification` in `apps/mobile/src/session-recorder/rest-timer-notification-native.ts`.
+
+### timer.standalone · definition · accepted
+
+The two timers in Tools run independently of any workout. Opening a tool shows
+its ready state. Leaving the fullscreen timer ends that run. Repeat cycles
+through rounds with an initial preparation. Countdown runs once and cues
+completion in the foreground.
+
+Why: A standalone timer takes no workout context and leaves no timer running after exit.
+Code: `apps/mobile/src/session-recorder/use-tool-timer.ts`.

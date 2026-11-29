@@ -142,3 +142,19 @@ it('ships distinguishable 120ms and 650ms local PCM tones without recording/back
     microphonePermission: false, recordAudioAndroid: false, enableBackgroundPlayback: false, enableBackgroundRecording: false,
   }]);
 });
+
+it('only lets the owner of a cue stop it', async () => {
+  const tool = Symbol('Tools timer');
+  native.playRepeatingTimerCue('short', 0);
+  native.stopRepeatingTimerAudio(tool);
+  await flush();
+  expect(short.play).toHaveBeenCalledTimes(1);
+
+  native.playRepeatingTimerCue('long', Date.now(), tool);
+  native.stopRepeatingTimerAudio();
+  await flush();
+  expect(long.play).toHaveBeenCalledTimes(1);
+  native.stopRepeatingTimerAudio(tool);
+  await flush();
+  expect(setIsAudioActiveAsync).toHaveBeenLastCalledWith(false);
+});

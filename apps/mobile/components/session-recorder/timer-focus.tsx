@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 import {
   AccessibilityInfo, findNodeHandle, Modal, ScrollView, StyleSheet,
   Text, View, useWindowDimensions, type TextInstance, type ViewInstance,
@@ -23,14 +23,96 @@ type Props = {
 };
 
 /**
- * Fullscreen presentation of the host's live timer. Close, Back and accessibility
- * escape return to the strip. The store owns the countdown and cues.
+ * Fullscreen presentation of the host's live timer. Closing returns to the
+ * strip while the workout store continues to own the countdown and cues.
  */
 export function TimerFocus({ view, onAdjust, onPrimary, onReset }: Props) {
-  const styles = useStyles();
-  const text = useUiText();
   const [expanded, setExpanded] = useState(false);
   const trigger = useRef<ViewInstance>(null);
+  const isRepeating = view.mode === 'repeating';
+  const name = isRepeating ? 'Repeating' : 'Rest';
+  const phase = isRepeating ? (view.round === 0 ? 'Get ready' : `Round ${view.round}`) : undefined;
+  const isPaused = isRepeating && view.isPaused;
+  const countdownLabel = view.status === 'completed'
+    ? `Rest complete, ${view.formatted}`
+    : `${phase ?? name}, ${view.formatted} remaining${isPaused ? ', paused' : ''}`;
+
+  return (
+    <>
+      <IconButton
+        accessibilityLabel={`Expand ${view.mode} timer`}
+        name="expand-chart"
+        onPress={() => setExpanded(true)}
+        ref={trigger}
+        size="sm"
+        testID={isRepeating ? 'repeating-timer-expand' : 'rest-timer-expand'}
+      />
+      <TimerFocusModal
+        controls={{
+          adjust: onAdjust,
+          close: () => setExpanded(false),
+          primary: onPrimary,
+          reset: isRepeating ? onReset : undefined,
+        }}
+        returnFocus={trigger}
+        visible={expanded}
+        display={{
+          title: name,
+          timerLabel: `${view.mode} timer`,
+          testID: isRepeating ? 'repeating-timer-focus' : 'rest-timer-focus',
+          closeLabel: 'Collapse',
+          phase,
+          countdownLabel,
+          remainingSec: view.remainingSec,
+          ringDurationSec: isRepeating
+            ? (view.round === 0 ? REPEATING_TIMER_PREPARATION_SEC : view.intervalSec)
+            : view.durationSec,
+          adjustment: isRepeating ? {
+            label: 'Interval',
+            durationSec: view.intervalSec,
+            minSec: MIN_REPEATING_TIMER_INTERVAL_SECONDS,
+            maxSec: MAX_REPEATING_TIMER_INTERVAL_SECONDS,
+            stepSec: REPEATING_TIMER_STEP_SEC,
+          } : { stepSec: REST_TIMER_STEP_SEC },
+          primaryLabel: isRepeating ? (isPaused ? 'Resume' : 'Pause') : 'Restart',
+          primaryID: isRepeating ? 'toggle' : 'restart',
+        }}
+      />
+    </>
+  );
+}
+
+type FocusAdjustment = {
+  stepSec: number;
+  label?: string;
+  durationSec?: number;
+  minSec?: number;
+  maxSec?: number;
+  locked?: boolean;
+};
+
+type FocusDisplay = {
+  title: string;
+  timerLabel: string;
+  testID: string;
+  closeLabel: string;
+  phase?: string;
+  countdownLabel: string;
+  remainingSec: number;
+  ringDurationSec: number;
+  adjustment: FocusAdjustment;
+  primaryLabel: string;
+  primaryID: string;
+};
+
+export function TimerFocusModal({ controls, display, visible, returnFocus }: {
+  controls: { adjust: (deltaSec: number) => void; close: () => void; primary: () => void; reset?: () => void };
+  display: FocusDisplay;
+  visible: boolean;
+  returnFocus: RefObject<ViewInstance | null>;
+}) {
+  const styles = useStyles();
+  const text = useUiText();
   const title = useRef<TextInstance>(null);
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -44,113 +126,92 @@ export function TimerFocus({ view, onAdjust, onPrimary, onReset }: Props) {
     Math.max(uiGeometry.tapTarget * 4, height - insets.top - insets.bottom - controlsHeight),
     uiGeometry.tapTarget * 10,
   );
-  const isRepeating = view.mode === 'repeating';
-  const name = isRepeating ? 'Repeating' : 'Rest';
-  const prefix = `${view.mode}-timer-focus`;
-  const phase = isRepeating && (view.round === 0 ? 'Get ready' : `Round ${view.round}`);
-  const isPaused = isRepeating && view.isPaused;
-  // iOS Text caches spoken labels when visible digits repeat; the existing View owns the label.
-  const countdownLabel = view.status === 'completed'
-    ? `Rest complete, ${view.formatted}`
-    : `${phase || name}, ${view.formatted} remaining${isPaused ? ', paused' : ''}`;
-  const primaryLabel = isRepeating ? (isPaused ? 'Resume' : 'Pause') : 'Restart';
-  const close = () => setExpanded(false);
+  const { testID: prefix } = display;
 
   return (
-    <>
-      <IconButton
-        accessibilityLabel={`Expand ${view.mode} timer`}
-        name="expand-chart"
-        onPress={() => setExpanded(true)}
-        ref={trigger}
-        size="sm"
-        testID={isRepeating ? 'repeating-timer-expand' : 'rest-timer-expand'}
-      />
-      <Modal
-        animationType="slide"
-        onDismiss={() => focus(trigger.current)}
-        onRequestClose={close}
-        onShow={() => focus(title.current)}
-        presentationStyle="fullScreen"
-        testID={`${prefix}-modal`}
-        visible={expanded}>
-        <Screen>
-          <View
-            accessibilityViewIsModal
-            onAccessibilityEscape={close}
-            style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}
-            testID={isRepeating ? 'repeating-timer-focus' : 'rest-timer-focus'}>
-            <View style={styles.header}>
-              <Text allowFontScaling={false} accessibilityRole="header" ref={title} style={text.sheetTitle}>{name}</Text>
-              <IconButton accessibilityLabel={`Collapse ${view.mode} timer`} name="x" onPress={close} testID={isRepeating ? 'repeating-timer-focus-close' : 'rest-timer-focus-close'} />
-            </View>
-            <ScrollView contentContainerStyle={styles.body}>
-              {phase ? (
-                <Text adjustsFontSizeToFit allowFontScaling={false} minimumFontScale={0.5} numberOfLines={1} style={styles.phase} testID="repeating-timer-focus-round">{phase}</Text>
-              ) : null}
-              <View style={[styles.meter, { width: diameter, height: diameter }]} testID={`${prefix}-meter`}>
-                <TimerRing diameter={diameter} view={view} testID={`${prefix}-progress`} />
-                <View
-                  accessible
-                  accessibilityLabel={countdownLabel}
-                  accessibilityLiveRegion="none"
-                  style={styles.readout}
-                  testID={`${prefix}-readout`}>
-                  <Text
-                    accessible={false}
-                    accessibilityLiveRegion="none"
-                    adjustsFontSizeToFit
-                    allowFontScaling={false}
-                    minimumFontScale={0.5}
-                    numberOfLines={1}
-                    style={[styles.countdown, { fontSize: Math.min(uiTypography.size.timer, diameter / 3.4), lineHeight: Math.min(uiTypography.lineHeight.timer, diameter / 3) }]}
-                    testID={`${prefix}-countdown`}>
-                    {view.formatted}
-                  </Text>
-                </View>
-              </View>
-              <FocusAdjustments diameter={diameter} onAdjust={onAdjust} prefix={prefix} view={view} />
-              <View style={styles.primary}>
-                <ActionButton accessibilityLabel={`${primaryLabel} ${view.mode} timer`} label={primaryLabel} onPress={onPrimary} size="large" testID={isRepeating ? `${prefix}-toggle` : `${prefix}-restart`} variant="primary" />
-              </View>
-              {isRepeating ? (
-                <View style={styles.reset}>
-                  <ActionButton accessibilityLabel="Reset repeating timer" label="Reset" onPress={onReset} size="large" testID="repeating-timer-focus-reset" variant="text" />
-                </View>
-              ) : null}
-            </ScrollView>
+    <Modal
+      animationType="slide"
+      onDismiss={() => focus(returnFocus.current)}
+      onRequestClose={controls.close}
+      onShow={() => focus(title.current)}
+      presentationStyle="fullScreen"
+      testID={`${prefix}-modal`}
+      visible={visible}>
+      <Screen>
+        <View
+          accessibilityViewIsModal
+          onAccessibilityEscape={controls.close}
+          style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}
+          testID={prefix}>
+          <View style={styles.header}>
+            <Text allowFontScaling={false} accessibilityRole="header" ref={title} style={text.sheetTitle}>{display.title}</Text>
+            <IconButton accessibilityLabel={`${display.closeLabel} ${display.timerLabel}`} name="x" onPress={controls.close} testID={`${prefix}-close`} />
           </View>
-        </Screen>
-      </Modal>
-    </>
+          <ScrollView contentContainerStyle={styles.body}>
+            {display.phase ? (
+              <Text adjustsFontSizeToFit allowFontScaling={false} minimumFontScale={0.5} numberOfLines={1} style={styles.phase} testID={`${prefix}-round`}>{display.phase}</Text>
+            ) : null}
+            <View style={[styles.meter, { width: diameter, height: diameter }]} testID={`${prefix}-meter`}>
+              <TimerRing diameter={diameter} fraction={display.remainingSec / display.ringDurationSec} testID={`${prefix}-progress`} />
+              <View
+                accessible
+                accessibilityLabel={display.countdownLabel}
+                accessibilityLiveRegion="none"
+                style={styles.readout}
+                testID={`${prefix}-readout`}>
+                <Text
+                  accessible={false}
+                  accessibilityLiveRegion="none"
+                  adjustsFontSizeToFit
+                  allowFontScaling={false}
+                  minimumFontScale={0.5}
+                  numberOfLines={1}
+                  style={[styles.countdown, { fontSize: Math.min(uiTypography.size.timer, diameter / 3.4), lineHeight: Math.min(uiTypography.lineHeight.timer, diameter / 3) }]}
+                  testID={`${prefix}-countdown`}>
+                  {formatRestTimerSeconds(display.remainingSec)}
+                </Text>
+              </View>
+            </View>
+            <FocusAdjustments adjustment={display.adjustment} diameter={diameter} onAdjust={controls.adjust} prefix={prefix} />
+            <View style={styles.primary}>
+              <ActionButton accessibilityLabel={`${display.primaryLabel} ${display.timerLabel}`} label={display.primaryLabel} onPress={controls.primary} size="large" testID={`${prefix}-${display.primaryID}`} variant="primary" />
+            </View>
+            {controls.reset ? (
+              <View style={styles.reset}>
+                <ActionButton accessibilityLabel={`Reset ${display.timerLabel}`} label="Reset" onPress={controls.reset} size="large" testID={`${prefix}-reset`} variant="text" />
+              </View>
+            ) : null}
+          </ScrollView>
+        </View>
+      </Screen>
+    </Modal>
   );
 }
 
-function FocusAdjustments({ diameter, onAdjust, prefix, view }: {
+function FocusAdjustments({ adjustment, diameter, onAdjust, prefix }: {
+  adjustment: FocusAdjustment;
   diameter: number;
   onAdjust: (deltaSec: number) => void;
   prefix: string;
-  view: ActiveTimerView;
 }) {
   const styles = useStyles();
   const text = useUiText();
-  const intervalSec = view.mode === 'repeating' ? view.intervalSec : undefined;
-  const stepSec = view.mode === 'repeating' ? REPEATING_TIMER_STEP_SEC : REST_TIMER_STEP_SEC;
-  const interval = intervalSec === undefined ? undefined : formatRestTimerSeconds(intervalSec);
+  const { durationSec, label, locked, maxSec, minSec, stepSec } = adjustment;
+  const duration = durationSec === undefined ? undefined : formatRestTimerSeconds(durationSec);
 
   return (
     <View style={[styles.intervalRow, { width: diameter }]}>
       <View style={styles.intervalControl}>
-        <ActionButton accessibilityLabel={`Subtract ${stepSec} seconds`} disabled={intervalSec !== undefined && intervalSec <= MIN_REPEATING_TIMER_INTERVAL_SECONDS} label={`−${stepSec}s`} onPress={() => onAdjust(-stepSec)} testID={`${prefix}-minus`} variant="outline" />
+        <ActionButton accessibilityLabel={`Subtract ${stepSec} seconds`} disabled={locked || (durationSec !== undefined && minSec !== undefined && durationSec <= minSec)} label={`−${stepSec}s`} onPress={() => onAdjust(-stepSec)} testID={`${prefix}-minus`} variant="outline" />
       </View>
-      {interval ? (
+      {duration ? (
         <View style={styles.interval}>
-          <Text allowFontScaling={false} style={text.label}>Interval</Text>
-          <Text accessibilityLabel={`Interval ${interval}`} allowFontScaling={false} style={text.figureHero} testID={`${prefix}-interval`}>{interval}</Text>
+          <Text allowFontScaling={false} style={text.label}>{label}</Text>
+          <Text accessibilityLabel={`${label} ${duration}`} allowFontScaling={false} style={text.figureHero} testID={`${prefix}-interval`}>{duration}</Text>
         </View>
       ) : null}
       <View style={styles.intervalControl}>
-        <ActionButton accessibilityLabel={`Add ${stepSec} seconds`} disabled={intervalSec !== undefined && intervalSec >= MAX_REPEATING_TIMER_INTERVAL_SECONDS} label={`+${stepSec}s`} onPress={() => onAdjust(stepSec)} testID={`${prefix}-plus`} variant="outline" />
+        <ActionButton accessibilityLabel={`Add ${stepSec} seconds`} disabled={locked || (durationSec !== undefined && maxSec !== undefined && durationSec >= maxSec)} label={`+${stepSec}s`} onPress={() => onAdjust(stepSec)} testID={`${prefix}-plus`} variant="outline" />
       </View>
     </View>
   );
@@ -161,13 +222,12 @@ function focus(node: ViewInstance | TextInstance | null) {
   if (typeof handle === 'number') AccessibilityInfo.setAccessibilityFocus(handle);
 }
 
-function TimerRing({ diameter, view, testID }: { diameter: number; view: ActiveTimerView; testID: string }) {
+function TimerRing({ diameter, fraction, testID }: { diameter: number; fraction: number; testID: string }) {
   const roles = useUiRoles();
   const stroke = uiSpace.sm;
   const radius = (diameter - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
-  const duration = view.mode === 'rest' ? view.durationSec : view.round === 0 ? REPEATING_TIMER_PREPARATION_SEC : view.intervalSec;
-  const remaining = Math.min(1, Math.max(0, view.remainingSec / duration));
+  const remaining = Math.min(1, Math.max(0, fraction));
   return (
     <Svg accessible={false} height={diameter} pointerEvents="none" style={StyleSheet.absoluteFill} width={diameter}>
       <Circle cx={diameter / 2} cy={diameter / 2} fill="none" r={radius} stroke={roles.rule} strokeWidth={stroke} />
