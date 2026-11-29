@@ -7,6 +7,7 @@
 
 import * as mockReact from 'react';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 
 import { createInMemoryDatabase, type InMemoryDatabaseFixture } from './helpers/in-memory-db';
 import { renderWithTheme } from './helpers/theme';
@@ -478,27 +479,94 @@ describe('past weeks', () => {
   const second = { ...week, week_start: '2026-11-16', markets: [{ market: marketFixture({ market_id: 'mk-void', week_start: '2026-11-16', template: 'lead_change', parameters: { group_exercise_id: 'ge1', metric: 'e1rm' }, exercise_name: 'Squat', outcome: 'void' as const }),
     bets: [matchFixture({ market_id: 'mk-void', match_id: 'ma-void' })] }], results: [] };
 
-  it('lists each settled market with its outcome and who won what, then every AI\'s week', async () => {
+  const colour = (node: { props: { style?: unknown } }) => StyleSheet.flatten(node.props.style as never)?.color;
+  const sets = (id: string, over: Parameters<typeof marketFixture>[0] = {}) => marketFixture({ market_id: id, week_start: '2026-11-23', template: 'sets_line',
+    parameters: { line: 45, member_user_id: 'u-casey' }, member: { user_id: 'u-casey', username: 'Casey' }, outcome: 'no', result_value: 38, result_unit: 'sets', ...over });
+  const withMarkets = (markets: ReturnType<typeof historyFixture>['weeks'][0]['markets']) =>
+    historyFixture({ weeks: [{ ...week, markets }] });
+
+  it('lists each settled market with its outcome and settling figure, both sides of each bet and every AI\'s week', async () => {
     renderWithTheme(<PredictionHistoryRoute />);
     expect(await screen.findByTestId('prediction-week-2026-11-23')).toBeTruthy();
     const card = within(screen.getByTestId('prediction-week-2026-11-23'));
     expect(screen.getByTestId('prediction-week-2026-11-23-heading')).toHaveTextContent('23–29 Nov 2026');
     expect(screen.getByTestId('prediction-week-2026-11-23-heading').props.accessibilityLabel).toMatch(/2026/);
     expect(card.getByText('Group sets 3+ records')).toBeTruthy();
-    expect(card.getByText('Blair · Claude won 6.00 from Alex · Claude')).toBeTruthy();
-    expect(card.getByText('No')).toBeTruthy();
-    expect(card.getByText('+6.00')).toBeTruthy();
-    expect(card.getByText('−6.00')).toBeTruthy();
+    expect(card.getByText('No won · 0 records')).toBeTruthy();
+    expect(card.getByText('10.00 · 6.00 moved')).toBeTruthy();
+    expect(card.getAllByText('Risked')).toHaveLength(1);
+    expect(card.getAllByText('Result')).toHaveLength(1);
+    expect(card.queryByText('Won')).toBeNull();
+    expect(card.queryByText('Lost')).toBeNull();
+    const yes = within(screen.getByTestId('prediction-bet-ma-1-yes'));
+    const no = within(screen.getByTestId('prediction-bet-ma-1-no'));
+    expect(yes.getByText('Yes 60%')).toBeTruthy();
+    expect(yes.getByText('Alex · Claude')).toBeTruthy();
+    expect(yes.getByText('Own')).toBeTruthy();
+    expect(yes.getByText('6.00')).toBeTruthy();
+    expect(yes.getByText('−6.00')).toBeTruthy();
+    expect(no.getByText('No 40%')).toBeTruthy();
+    expect(no.getByText('4.00')).toBeTruthy();
+    expect(no.getByText('+6.00')).toBeTruthy();
+    expect(screen.queryByText(/won .* from/)).toBeNull();
+    expect(screen.queryByText(/\bno \d+%/)).toBeNull();
+    expect(screen.queryByText(/decimal|odds/i)).toBeNull();
+    expect(screen.queryByText(GENDERED)).toBeNull();
+    expect(screen.queryByText('Not settled')).toBeNull();
     expect(screen.queryByTestId('prediction-history-more')).toBeNull();
   });
 
-  it('shows a void market as moving no points and opens the market thread', async () => {
+  it('draws the losing side faint and the winning side in full ink, the signed result coloured', async () => {
+    renderWithTheme(<PredictionHistoryRoute />);
+    const yes = within(await screen.findByTestId('prediction-bet-ma-1-yes'));
+    const no = within(screen.getByTestId('prediction-bet-ma-1-no'));
+    expect(colour(yes.getByText('Yes 60%'))).not.toBe(colour(no.getByText('No 40%')));
+    expect(colour(yes.getByText('−6.00'))).not.toBe(colour(no.getByText('+6.00')));
+  });
+
+  it('shows each AI\'s week profit with its won and lost counts under one Week profit heading', async () => {
+    api.listPredictionHistory.mockResolvedValue(historyFixture({ weeks: [{ ...week, results: [
+      { bettor: bettorFixture('blair'), profit: 6, matched: 3, wins: 2, losses: 0, voids: 1 },
+      { bettor: bettorFixture('alex'), profit: -6, matched: 2, wins: 0, losses: 2, voids: 0 }] }] }));
+    renderWithTheme(<PredictionHistoryRoute />);
+    const blair = within(await screen.findByTestId('prediction-history-result-2026-11-23-bet-blair-Claude'));
+    const alex = within(screen.getByTestId('prediction-history-result-2026-11-23-bet-alex-Claude'));
+    expect(screen.getAllByText('Week profit')).toHaveLength(1);
+    expect(blair.getByText('2 won · 0 lost')).toBeTruthy();
+    expect(blair.getByText('+6.00')).toBeTruthy();
+    expect(alex.getByText('0 won · 2 lost')).toBeTruthy();
+    expect(alex.getByText('−6.00')).toBeTruthy();
+    expect(screen.getByTestId('prediction-history-result-2026-11-23-bet-alex-Claude').props.accessibilityLabel).toBe('Alex · Claude, −6.00, 0 won, 2 lost');
+  });
+
+  it('names an e1RM line\'s target, the baseline times the line, beside the figure that settled it', async () => {
+    api.listPredictionHistory.mockResolvedValue(withMarkets([
+      { market: e1rmMarketFixture({ market_id: 'mk-e', week_start: '2026-11-23', outcome: 'no', result_value: 150, result_unit: 'kg',
+        parameters: { group_exercise_id: 'ge1', line: 120, member_user_id: 'u-alex' }, baseline: { value: 140, unit: 'kg' } }),
+      bets: [matchFixture({ market_id: 'mk-e', match_id: 'ma-e', winner: 'no' })] },
+      { market: sets('mk-s'), bets: [matchFixture({ market_id: 'mk-s', match_id: 'ma-s', winner: 'yes' })] }]));
+    renderWithTheme(<PredictionHistoryRoute />);
+    expect(await screen.findByText('No won · Best 150.0 · Target 168.0')).toBeTruthy();
+    expect(screen.getByText('Casey logs 45+ sets')).toBeTruthy();
+    expect(screen.getByText('No won · 38 sets')).toBeTruthy();
+    expect(within(screen.getByTestId('prediction-bet-ma-s-yes')).getByText('+4.00')).toBeTruthy();
+    expect(within(screen.getByTestId('prediction-bet-ma-s-no')).getByText('−4.00')).toBeTruthy();
+  });
+
+  it('shows a void market as moving no points and opens the market thread from its statement', async () => {
     api.listPredictionHistory.mockResolvedValue(historyFixture({ weeks: [second] }));
     renderWithTheme(<PredictionHistoryRoute />);
-    expect(await screen.findByText('No points moved')).toBeTruthy();
-    expect(screen.getByText('Void')).toBeTruthy();
-    fireEvent.press(screen.getByTestId('prediction-history-market-mk-void'));
+    expect(await screen.findByText('Void')).toBeTruthy();
+    expect(within(screen.getByTestId('prediction-bet-ma-void-yes')).getByText('0.00')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('prediction-market-mk-void'));
     expect(mockRouter.push).toHaveBeenCalledWith('/group/g1/predictions/mk-void');
+  });
+
+  it('draws no column header for a week whose markets had no bets', async () => {
+    api.listPredictionHistory.mockResolvedValue(withMarkets([{ market: sets('mk-s'), bets: [] }]));
+    renderWithTheme(<PredictionHistoryRoute />);
+    expect(await screen.findByText('No won · 38 sets')).toBeTruthy();
+    expect(screen.queryByText('Risked')).toBeNull();
   });
 
   it('pages older weeks in online', async () => {

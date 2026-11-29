@@ -340,15 +340,25 @@ export const buildPredictionRanking = (ranking: PredictionRankingWire, viewerUse
 
 // ---- History -------------------------------------------------------------------
 
-export type PredictionHistoryMarketRow = { facts: PredictionMarketFacts; bets: PredictionBetRow[] };
+/** A settled market with its bets, what both sides staked in them and what changed hands. */
+export type PredictionHistoryMarketRow = { facts: PredictionMarketFacts; bets: PredictionBetRow[]; inPlayLabel: string; moved: number; movedLabel: string };
+export type PredictionHistoryResultRow = {
+  bettor: PredictionBettor; profit: number; profitLabel: string; tone: PredictionTone; matched: number; wins: number; losses: number;
+};
 export type PredictionHistoryWeekRow = {
-  weekStart: string; startsAtMs: number; endsAtMs: number; markets: PredictionHistoryMarketRow[];
-  results: { bettor: PredictionBettor; profit: number; profitLabel: string; tone: PredictionTone; matched: number }[];
+  weekStart: string; startsAtMs: number; endsAtMs: number; markets: PredictionHistoryMarketRow[]; results: PredictionHistoryResultRow[];
+};
+
+const historyMarketRow = ({ market, bets }: PredictionMarketBetsWire, viewerUserId: string): PredictionHistoryMarketRow => {
+  const facts = toPredictionMarketFacts(market);
+  const rows = bets.map(bet => betRow(market, bet, viewerUserId, facts));
+  const moved = sumPoints(rows.map(bet => bet.moved));
+  return { facts, bets: rows, inPlayLabel: formatPredictionPoints(sumPoints(rows.map(bet => bet.yesStake + bet.noStake))), moved, movedLabel: formatPredictionPoints(moved) };
 };
 
 export const buildPredictionHistoryWeek = (week: PredictionHistoryWeekWire, viewerUserId: string): PredictionHistoryWeekRow => ({
   weekStart: week.week_start, startsAtMs: week.starts_at_ms, endsAtMs: week.ends_at_ms,
-  markets: week.markets.map(({ market, bets }) => ({ facts: toPredictionMarketFacts(market), bets: bets.map(bet => betRow(market, bet, viewerUserId)) })),
+  markets: week.markets.map(market => historyMarketRow(market, viewerUserId)),
   results: week.results.map(r => ({ bettor: toPredictionBettor(r.bettor, viewerUserId), profit: r.profit, profitLabel: formatPredictionProfit(r.profit),
-    tone: predictionProfitTone(r.profit), matched: r.matched })),
+    tone: predictionProfitTone(r.profit), matched: r.matched, wins: r.wins, losses: r.losses })),
 });

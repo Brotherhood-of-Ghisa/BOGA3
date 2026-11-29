@@ -1,26 +1,8 @@
-import { useRouter } from 'expo-router';
-import type { ReactNode } from 'react';
-import { Text, View } from 'react-native';
-import { Icon, ListCard, ListRow, makeStyles, uiSpace, useUiText, useUiTextTone } from '@/components/ui';
-import { predictionClosesIn, predictionInPlayCaption, predictionMarketHref, predictionStatement } from '@/src/groups/prediction-presentation';
+import { Text } from 'react-native';
+import { ListCard, makeStyles, uiSpace, useUiText, useUiTextTone } from '@/components/ui';
+import { predictionClosesIn, predictionInPlayCaption } from '@/src/groups/prediction-presentation';
 import type { PredictionBoardMarketRow, PredictionMarketFacts, PredictionThisWeekMarketRow } from '@/src/groups/prediction-view-model';
-import { PredictionBetBlock, PredictionCardHeader, PredictionOfferBlock, predictionBlockWidths } from './prediction-blocks';
-import { PredictionRowText } from './prediction-row-text';
-
-const chevron = <Icon name="chevron-right" colorRole="inkMuted" size="sm" />;
-
-/** A market's statement with its figure so far and target, the chevron beside it opening the thread; its blocks follow. */
-function PredictionMarketSection({ groupId, facts, caption, children }: { groupId: string; facts: PredictionMarketFacts; caption: string | null; children: ReactNode }) {
-  const router = useRouter();
-  const styles = useStyles();
-  const statement = predictionStatement(facts);
-  return <View testID={`prediction-market-section-${facts.marketId}`}>
-    <ListRow density="list" trailing={chevron} testID={`prediction-market-${facts.marketId}`}
-      accessibilityLabel={caption ? `${statement}, ${caption}` : statement} accessibilityHint="Opens the market thread"
-      onPress={() => router.push(predictionMarketHref(groupId, facts.marketId))}><PredictionRowText title={statement} detail={caption} /></ListRow>
-    <View style={styles.blocks}>{children}</View>
-  </View>;
-}
+import { PredictionBetBlock, PredictionCardHeader, PredictionMarketSection, PredictionOfferBlock, predictionBlockWidths } from './prediction-blocks';
 
 /** `This week`: each in-play market's statement, its figure so far and its bets, each opening its market's thread. */
 export function PredictionThisWeekCard({ groupId, markets }: { groupId: string; markets: PredictionThisWeekMarketRow[] }) {
@@ -60,5 +42,4 @@ export function PredictionNextWeekCard({ groupId, markets, closesAtMs, nowMs, st
 
 const useStyles = makeStyles(() => ({
   empty: { paddingHorizontal: uiSpace.md, paddingVertical: uiSpace.sm },
-  blocks: { paddingHorizontal: uiSpace.md, paddingBottom: uiSpace.md, gap: uiSpace.sm },
 }));

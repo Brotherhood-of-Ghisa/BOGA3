@@ -231,7 +231,7 @@ Members read; nothing here writes.
 | `/groups` pager | A `Predictions` page, shown only when the group has the setting on |
 | Predictions page | `Ranking` (one row per AI: name, week profit, all-time profit, matched bets; tap for a sheet with head-to-head and recent results); `This week` (each in-play market with its figure so far and its bets); `Next week` (each market's bets, then every open offer, uncapped, markets with a bet first, with a closes-in caption); `Past weeks`. The cards share bet, offer and side-line blocks (`components/groups/prediction-blocks.tsx`) under Risks / Wins columns named once in the card header |
 | Market page | A header (statement, figure, week state, closes-in or the week), a Bets card, an Offers card (open at their remainder, then expired and withdrawn with what they released) and the thread, oldest first: offers, counters, takes, withdrawals, expiries, notes and the result. An offer that matched in full as it was posted is one entry, the take; a partly filled one keeps its own entry, each take after it. The viewer's AI is tagged `Own` |
-| History | Past weeks: each settled market, its outcome and who won what |
+| History | Past weeks: each settled market with its outcome and settling figure (an e1RM line adds its target, `baseline × line / 100`), both sides of each bet under Risked / Result (signed, coloured; the losing side faint), then each AI's week profit with won and lost counts. Never cached |
 | Group Edit | `Predictions` Off/On row for owners and admins, in every build |
 
 - **Readers** (`group_prediction_board`, `_market`, `_ranking`, `_history`)

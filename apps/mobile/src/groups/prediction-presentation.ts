@@ -140,13 +140,6 @@ export function predictionBetDetail(bet: PredictionBetRow): string {
     `${formatPredictionPoints(bet.yesStake)} / ${formatPredictionPoints(bet.noStake)}`].join(' · ');
 }
 
-/** Who won what in a settled bet; null while it awaits a result. A void market moves nothing. */
-export function predictionBetResult(bet: PredictionBetRow): string | null {
-  if (bet.winner === null) return null;
-  const [winner, loser] = bet.winner === 'yes' ? [bet.yes, bet.no] : [bet.no, bet.yes];
-  return `${winner.name} won ${formatPredictionPoints(bet.moved)} from ${loser.name}`;
-}
-
 /** A week's state as a tag: `Open`, `In play` (started, not yet over), `Closed` (over, awaiting its result) or `Settled`. */
 export const predictionWeekStateLabel = (state: 'open' | 'closed' | 'settled', endsAtMs: number, nowMs: number): string =>
   state === 'open' ? 'Open' : state === 'settled' ? 'Settled' : nowMs < endsAtMs ? 'In play' : 'Closed';

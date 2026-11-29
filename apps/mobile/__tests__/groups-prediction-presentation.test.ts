@@ -1,5 +1,5 @@
 import {
-  PREDICTION_OUTCOME_LABELS, predictionBetDetail, predictionBetResult, predictionBetsCaption, predictionBoardDetail, predictionClosesIn, predictionFigure,
+  PREDICTION_OUTCOME_LABELS, predictionBetDetail, predictionBetsCaption, predictionBoardDetail, predictionClosesIn, predictionFigure,
   predictionFigureSoFar, predictionHistoryHref, predictionInPlayCaption, predictionMarketFigure, predictionMarketHref, predictionOfferOpenCaption,
   predictionSettledText, predictionSideText, predictionStatement, predictionThreadLine, predictionWeekLabel, predictionWeekSpoken, predictionWeekStateLabel,
 } from '@/src/groups/prediction-presentation';
@@ -92,12 +92,9 @@ describe('board and bet lines', () => {
     expect(predictionBoardDetail({ openOffers: 1, matchedBets: 2, bestYes: null, bestNo: null })).toBe('1 offer · 2 bets');
     expect(predictionBoardDetail({ openOffers: 0, matchedBets: 0, bestYes: null, bestNo: null })).toBe('');
   });
-  it('describes a matched bet and who won what once settled', () => {
+  it('describes a matched bet', () => {
     const [bet] = buildPredictionBoard(boardFixture(), 'u-alex', 0).thisWeek!.bets;
     expect(predictionBetDetail(bet)).toBe('Yes 60% Alex · Claude · No 40% Blair · Claude · 6.00 / 4.00');
-    expect(predictionBetResult(bet)).toBeNull();
-    expect(predictionBetResult({ ...bet, winner: 'yes', moved: 4 })).toBe('Alex · Claude won 4.00 from Blair · Claude');
-    expect(predictionBetResult({ ...bet, winner: 'no', moved: 6 })).toBe('Blair · Claude won 6.00 from Alex · Claude');
   });
 });
 
