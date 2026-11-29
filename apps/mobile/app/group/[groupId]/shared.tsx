@@ -1,5 +1,5 @@
 import { useLocalSearchParams } from 'expo-router';
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import { ScrollView, View } from 'react-native';
 import { PageRefreshControl } from '@/components/ui/page-refresh-control';
 
@@ -50,7 +50,12 @@ function GroupSharedLibraryContent({ userId, groupId }: { userId: string; groupI
   const groupScreenStyles = useGroupScreenStyles();
   const fetcher = useCallback(() => getGroup(groupId), [groupId]);
   const group = useGroupResource<GroupGetResult>({ userId, cacheKey: groupCacheKeys.group(groupId), fetcher, evictGroupIdOnNotFound: groupId });
-  const { pulling, onRefresh } = usePullToRefresh(group.refresh);
+  // Pull-to-refresh re-reads the group and the shared list together.
+  const listRefresh = useRef<(() => Promise<void>) | null>(null);
+  const registerListRefresh = useCallback((refresh: () => Promise<void>) => { listRefresh.current = refresh; }, []);
+  const refreshGroup = group.refresh;
+  const refreshAll = useCallback(() => Promise.all([refreshGroup(), listRefresh.current?.()]), [refreshGroup]);
+  const { pulling, onRefresh } = usePullToRefresh(refreshAll);
 
   if (group.lostAccess) return <LostAccessState />;
 
@@ -63,7 +68,7 @@ function GroupSharedLibraryContent({ userId, groupId }: { userId: string; groupI
       {group.offline ? <GroupOfflineBanner lastUpdatedAtMs={group.lastUpdatedAtMs} /> : null}
       {summary && inlineError ? <GroupInlineError error={inlineError} onRetry={onRefresh} testID="group-shared-inline-error" /> : null}
       {summary ? (
-        <GroupSharedExercisesList groupId={groupId} groupName={summary.name} myRole={summary.my_role} offline={group.offline} userId={userId} />
+        <GroupSharedExercisesList groupId={groupId} groupName={summary.name} myRole={summary.my_role} offline={group.offline} onRegisterRefresh={registerListRefresh} userId={userId} />
       ) : (
         <GroupMissingDataState error={inlineError} offline={group.offline} onRetry={onRefresh} testIDPrefix="group-shared" />
       )}

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, ScrollView, Text, View } from 'react-native';
 
 import {
@@ -57,6 +57,8 @@ type Props = {
   myRole: GroupRole;
   userId: string | null;
   offline: boolean;
+  /** Hands the list's re-read to the page, so its pull-to-refresh reloads the list too. */
+  onRegisterRefresh?: (refresh: () => Promise<void>) => void;
 };
 
 type Feedback = { tone: 'error' | 'success'; message: string };
@@ -343,7 +345,7 @@ async function importSharedExercise(
   }
 }
 
-export function GroupSharedExercisesList({ groupId, groupName, myRole, userId, offline }: Props) {
+export function GroupSharedExercisesList({ groupId, groupName, myRole, userId, offline, onRegisterRefresh }: Props) {
   const styles = useStyles();
   const dateFormat = useDateFormat();
   const catalog = useExerciseCatalog();
@@ -362,6 +364,10 @@ export function GroupSharedExercisesList({ groupId, groupName, myRole, userId, o
     fetcher,
     evictGroupIdOnNotFound: groupId,
   });
+  const refreshList = resource.refresh;
+  useEffect(() => {
+    onRegisterRefresh?.(refreshList);
+  }, [onRegisterRefresh, refreshList]);
 
   const canDelete = (item: GroupSharedExerciseItemWire): boolean =>
     item.shared_by.user_id === userId || myRole === 'owner' || myRole === 'admin';
