@@ -78,6 +78,13 @@ describe('the zone list', () => {
     expect(new Set(IANA_TIME_ZONES).size).toBe(IANA_TIME_ZONES.length);
   });
 
+  it('offers the current IANA names a device reports, beside the older ICU ones', () => {
+    for (const zone of ['Asia/Kolkata', 'Europe/Kyiv', 'Asia/Kathmandu', 'Asia/Ho_Chi_Minh', 'America/Nuuk', 'Asia/Calcutta']) {
+      expect(IANA_TIME_ZONES).toContain(zone);
+    }
+    expect(timeZoneChoices('', 'Asia/Kolkata')[0]).toBe('Asia/Kolkata');
+  });
+
   it('puts the device zone first, and matches a search with spaces as underscores, ignoring case', () => {
     expect(timeZoneChoices('', 'Pacific/Auckland')[0]).toBe('Pacific/Auckland');
     expect(timeZoneChoices('', 'Pacific/Auckland').filter((zone) => zone === 'Pacific/Auckland')).toHaveLength(1);

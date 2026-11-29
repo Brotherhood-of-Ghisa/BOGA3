@@ -989,7 +989,7 @@ describe('Group screen', () => {
       mockParams = { groupId: 'group-b' };
       rerender(<GroupScreenRoute />);
 
-      await waitFor(() => expect(screen.getByTestId('group-details-name-input')).toHaveProp('value', 'Lunch Lifters'));
+      await waitFor(() => expect(screen.getByTestId('group-details-name')).toHaveTextContent(/Lunch Lifters/));
       expect(await screen.findByText('Offline · last updated 09:05')).toBeTruthy();
       expect(screen.queryByRole('switch', { name: 'Mute notifications' })).toBeNull();
       expect(within(screen.getByTestId('group-notifications-status')).getByText('Offline')).toBeTruthy();

@@ -18,6 +18,7 @@ import { GroupDetailsInline } from '@/components/groups/group-details-inline';
 import { GroupMembershipRow } from '@/components/groups/group-membership-row';
 import { GroupTimeZoneRow } from '@/components/groups/group-time-zone-row';
 import { PredictionsSettingRow } from '@/components/groups/predictions-setting-row';
+import { useGroupDetailsWriter } from '@/components/groups/use-group-details-writer';
 import { GroupNotificationMuteRow } from '@/components/notifications/group-mute-row';
 import { ChoiceRow, FormSection } from '@/components/ui';
 import { useAuth } from '@/src/auth';
@@ -100,7 +101,7 @@ function GroupScreenContent({ userId, groupId }: { userId: string; groupId: stri
       <Stack.Screen options={{ title: data.group.name }} />
       {group.offline ? <GroupOfflineBanner lastUpdatedAtMs={group.lastUpdatedAtMs} /> : null}
       {inlineError ? <GroupInlineError error={inlineError} onRetry={onRefresh} testID="group-screen-inline-error" /> : null}
-      <GroupSettings groupId={groupId} offline={group.offline} refreshGroup={group.refresh} summary={data.group} userId={userId} />
+      <GroupSettings groupId={groupId} key={`${userId}:${groupId}`} offline={group.offline} refreshGroup={group.refresh} summary={data.group} userId={userId} />
     </ScrollView>
   );
 }
@@ -114,9 +115,10 @@ function GroupSettings({ groupId, userId, summary, offline, refreshGroup }: {
 }) {
   const router = useRouter();
   const canManage = canManageGroup(summary.my_role);
+  const writer = useGroupDetailsWriter(summary, refreshGroup);
   return (
     <>
-      <GroupDetailsInline canEdit={canManage} key={`${userId}:${groupId}`} onSaved={refreshGroup} summary={summary} />
+      <GroupDetailsInline canEdit={canManage} key={`${userId}:${groupId}`} summary={summary} writer={writer} />
       <FormSection testID="group-screen-membership">
         <ChoiceRow
           accessibilityLabel={`Members, ${formatMemberCount(summary.member_count)}`}
@@ -130,7 +132,7 @@ function GroupSettings({ groupId, userId, summary, offline, refreshGroup }: {
       <FormSection testID="group-screen-settings" title="Settings">
         <GroupNotificationMuteRow divider={false} groupId={groupId} key={`${userId}:${groupId}`} offline={offline} />
         {canManage ? <PredictionsSettingRow divider groupId={groupId} userId={userId} /> : null}
-        {canManage ? <GroupBodyweightRow divider onSaved={refreshGroup} summary={summary} /> : null}
+        {canManage ? <GroupBodyweightRow divider summary={summary} writer={writer} /> : null}
         <GroupTimeZoneRow canEdit={canManage} divider groupId={groupId} onAccessChange={() => void refreshGroup()} userId={userId} />
       </FormSection>
       <FormSection testID="group-screen-library">

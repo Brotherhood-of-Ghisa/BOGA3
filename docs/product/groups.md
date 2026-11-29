@@ -78,7 +78,7 @@ non-cancelled published CoW per group/week and no overlapping windows across
 zone changes. Exercise/metric edits and cancellation are pre-start only.
 Cancellation retains audit and releases the slot for replacement. Every current
 member sees the saved group zone on the group page; only owners/admins change
-it there, by picking from its time zone list. CoW flows have no zone setup controls.
+it there. CoW flows have no zone setup controls.
 
 Why: share one competitive week.
 Code: `supabase/migrations/20261029204606_group_cow_lifecycle.sql`; `apps/mobile/src/groups/api.ts`.

@@ -511,14 +511,71 @@ describe('Group page: details edited in place (flow 5)', () => {
     expect(screen.getByTestId('group-details-name-input')).toHaveProp('value', 'Renamed');
   });
 
-  it('member: reads name and description, and gets no owner/admin settings', async () => {
-    const name = await renderAs('member');
-    expect(name).toHaveProp('editable', false);
-    expect(name.props.value).toBe('Garage Gym');
-    expect(screen.getByTestId('group-details-description-input')).toHaveProp('editable', false);
+  it('member: reads name and description as text, and gets no owner/admin settings', async () => {
+    api.getGroup.mockResolvedValue(detailFor('member'));
+    render(<GroupScreenRoute />);
+    expect(await screen.findByTestId('group-details-name')).toHaveTextContent(/Garage Gym/);
+    expect(screen.getByTestId('group-details-description')).toHaveTextContent(/Early crew/);
+    expect(screen.queryByTestId('group-details-name-input')).toBeNull();
     expect(screen.queryByTestId('group-settings-bodyweight')).toBeNull();
     expect(screen.queryByTestId('group-settings-predictions')).toBeNull();
     expect(screen.queryByTestId('group-settings-predictions-status')).toBeNull();
+  });
+
+  it('follows a newer read until a field is typed in, and never writes the older copy back', async () => {
+    writeGroupCache(fixture.database, { cacheKey: groupCacheKeys.group(GROUP_ID), userId: USER_ID, fetchedAtMs: 0, payload: detailFor('owner') });
+    let finish!: (value: GroupGetResult) => void;
+    api.getGroup.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    api.updateGroup.mockResolvedValue({ group: { ...summary('owner'), name: 'Renamed by Bea', description: 'Early crew, 6am' } });
+    render(<GroupScreenRoute />);
+    const name = await screen.findByTestId('group-details-name-input');
+    expect(name).toHaveProp('value', 'Garage Gym');
+    const renamed = detailFor('owner');
+    renamed.group = { ...renamed.group, name: 'Renamed by Bea' };
+    api.getGroup.mockResolvedValue(renamed);
+    await act(async () => finish(renamed));
+    await waitFor(() => expect(screen.getByTestId('group-details-name-input')).toHaveProp('value', 'Renamed by Bea'));
+    await act(async () => fireEvent(screen.getByTestId('group-details-name-input'), 'blur'));
+    expect(api.updateGroup).not.toHaveBeenCalled();
+    const description = screen.getByTestId('group-details-description-input');
+    fireEvent.changeText(description, 'Early crew, 6am');
+    await act(async () => fireEvent(description, 'blur'));
+    expect(api.updateGroup).toHaveBeenCalledWith(GROUP_ID, { name: 'Renamed by Bea', description: 'Early crew, 6am', bodyweightCalculationsEnabled: false });
+  });
+
+  it('runs a field save and the switch one after the other, each onto the newest group', async () => {
+    let releaseFirst!: () => void;
+    api.updateGroup
+      .mockImplementationOnce((_id, input) => new Promise((resolve) => {
+        releaseFirst = () => resolve({ group: { ...summary('owner'), name: input.name, description: input.description, bodyweight_calculations_enabled: input.bodyweightCalculationsEnabled } });
+      }))
+      .mockImplementation(async (_id, input) => ({ group: { ...summary('owner'), name: input.name, description: input.description, bodyweight_calculations_enabled: input.bodyweightCalculationsEnabled } }));
+    const name = await renderAs('owner');
+    await act(async () => fireEvent.press(screen.getByTestId('group-settings-bodyweight')));
+    fireEvent.changeText(name, 'Garage Gym 2');
+    await act(async () => { fireEvent(name, 'blur'); });
+    expect(api.updateGroup).toHaveBeenCalledTimes(1);
+    await act(async () => releaseFirst());
+    await waitFor(() => expect(api.updateGroup).toHaveBeenCalledTimes(2));
+    expect(api.updateGroup).toHaveBeenNthCalledWith(1, GROUP_ID, { name: 'Garage Gym', description: 'Early crew', bodyweightCalculationsEnabled: true });
+    expect(api.updateGroup).toHaveBeenNthCalledWith(2, GROUP_ID, { name: 'Garage Gym 2', description: 'Early crew', bodyweightCalculationsEnabled: true });
+  });
+
+  it('saves a typed change when the page closes before the field is left', async () => {
+    api.updateGroup.mockResolvedValue({ group: summary('owner') });
+    const name = await renderAs('owner');
+    fireEvent.changeText(name, 'Typed then Back');
+    screen.unmount();
+    await act(async () => {});
+    expect(api.updateGroup).toHaveBeenCalledWith(GROUP_ID, { name: 'Typed then Back', description: 'Early crew', bodyweightCalculationsEnabled: false });
+  });
+
+  it('writes nothing on closing when the typed text is invalid', async () => {
+    const name = await renderAs('owner');
+    fireEvent.changeText(name, '  ');
+    screen.unmount();
+    await act(async () => {});
+    expect(api.updateGroup).not.toHaveBeenCalled();
   });
 });
 

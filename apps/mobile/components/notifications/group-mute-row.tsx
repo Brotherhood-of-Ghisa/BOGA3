@@ -66,9 +66,9 @@ export function GroupNotificationMuteRow({ groupId, offline, divider = true }: {
     <View style={divider ? styles.row : null} testID="group-notifications">
       {preferences && !unavailable ? (
         <>
-          <SwitchRow disabled={busy || offline} label="Mute notifications" onValueChange={value => { void write('muted', value); }}
+          <SwitchRow density="list" disabled={busy || offline} label="Mute notifications" onValueChange={value => { void write('muted', value); }}
             testID="group-notifications-muted" value={preferences.muted} />
-          <SwitchRow disabled={busy || offline} label="Meets" onValueChange={value => { void write('meets', value); }}
+          <SwitchRow density="list" disabled={busy || offline} divider label="Meets" onValueChange={value => { void write('meets', value); }}
             testID="group-notifications-meets" value={preferences.meets} />
         </>
       ) : (
