@@ -10,6 +10,7 @@ import {
   PredictionBetBlock, PredictionCardHeader, PredictionOfferBlock, PredictionSideLine, predictionBlockWidths,
 } from '@/components/groups/prediction-blocks';
 import { buildPredictionBoard, buildPredictionHistoryWeek } from '@/src/groups/prediction-view-model';
+import { statsTableColumnWidth } from '@/components/stats/stats-table';
 import { renderWithTheme } from './helpers/theme';
 import { bettorFixture, boardFixture, historyFixture, matchFixture } from './helpers/prediction-fixtures';
 
@@ -87,5 +88,27 @@ describe('the bet and offer blocks', () => {
     renderWithTheme(<><PredictionBetBlock bets={[]} widths={widths} testID="bets" /><PredictionOfferBlock offers={[]} caption="0.00 open" widths={widths} testID="offers" /></>);
     expect(screen.queryByTestId('bets')).toBeNull();
     expect(screen.queryByTestId('offers')).toBeNull();
+  });
+});
+
+describe('predictionBlockWidths', () => {
+  const board = buildPredictionBoard(boardFixture(), 'u-alex', 0).nextWeek!.markets;
+  const offers = board.flatMap(market => market.offers);
+
+  it('sizes the settled columns from the signed results the lines draw', () => {
+    const history = historyFixture();
+    const bets = buildPredictionHistoryWeek({ ...history.weeks[0], markets: [{ ...history.weeks[0].markets[0],
+      bets: [matchFixture({ market_id: 'mk-old', winner: 'no', yes_stake: 4, no_stake: 6, price: 60 })] }] }, 'u-alex').markets[0].bets;
+    const widths = predictionBlockWidths('settled', bets);
+    expect(widths.win).toBe(statsTableColumnWidth('Result', ['−4.00', '+4.00']));
+    expect(widths.risk).toBe(statsTableColumnWidth('Risked', ['4.00', '6.00']));
+  });
+
+  it('widens the open columns for the offers it is given', () => {
+    const bare = predictionBlockWidths('open', []);
+    const withOffers = predictionBlockWidths('open', [], offers);
+    expect(bare).toEqual({ risk: statsTableColumnWidth('Risks', []), win: statsTableColumnWidth('Wins', []) });
+    expect(withOffers.risk).toBeGreaterThanOrEqual(bare.risk);
+    expect(withOffers.win).toBe(statsTableColumnWidth('Wins', offers.map(offer => offer.winLabel)));
   });
 });
