@@ -6,8 +6,9 @@
 # Contract: docs/specs/tech/group-predictions-contract.md ("Access", "Member
 # screens"). Proves, against the real local stack:
 #
-#   - posture: the four readers are SECURITY DEFINER, pinned and
-#     anon+authenticated only; every helper is executable by no API role;
+#   - posture: the six readers (v1 and the v2 board and market) are SECURITY
+#     DEFINER, pinned and anon+authenticated only; every helper is executable
+#     by no API role;
 #   - access: AUTH_REQUIRED, AGENT_FORBIDDEN (an OAuth token), UPDATE_REQUIRED;
 #     a stranger, a former member, the setting off and a missing group are one
 #     byte-identical NOT_FOUND; any member (not only owners) reads; a group
@@ -18,6 +19,12 @@
 #     withdrawals, matches, the week), the ranking (week and all-time profit,
 #     matched bets, head-to-head, recent weeks; ordered by all-time then week profit; profits sum to zero)
 #     and the history (settled weeks, who won what, keyset pages, bad cursors);
+#   - v2: the board and market are exactly v1 plus their keys (v1's key sets
+#     are pinned): next week's live offers at their open remainder (counters,
+#     partial fills; filled, withdrawn, expired and left-member offers absent)
+#     and bets; an in-play week's figure so far (sets and records counts,
+#     cow_top none), none before the start and once settled. The figure
+#     values per template are groups-predictions-settlement.sh's;
 #   - privacy: no payload carries a walk-away price, and no agent-facing
 #     function was changed by this path (notes reach members only).
 #
@@ -142,14 +149,15 @@ group_body() { jq -nc --arg g "$1" '{p_group_id:$g}'; }
 market_body() { jq -nc --arg g "$1" --arg m "$2" '{p_group_id:$g, p_market_id:$m}'; }
 history_body() { jq -nc --arg g "$1" --argjson b "$2" --argjson l "$3" '{p_group_id:$g, p_before:$b, p_limit:$l}'; }
 set_body() { jq -nc --arg g "$1" --argjson e "$2" '{p_group_id:$g, p_enabled:$e}'; }
-# A reader's body for each of the four.
+# A reader's body for each reader.
 reader_body() {
   case "$1" in
-    group_prediction_market) market_body "$2" "$(new_uuid)" ;;
+    group_prediction_market | group_prediction_market_v2) market_body "$2" "$(new_uuid)" ;;
     *) group_body "$2" ;;
   esac
 }
-READERS="group_prediction_board group_prediction_market group_prediction_ranking group_prediction_history"
+READERS="group_prediction_board group_prediction_market group_prediction_ranking group_prediction_history
+  group_prediction_board_v2 group_prediction_market_v2"
 no_walk_away() { ! grep -q 'walk_away' <<<"${BODY}" || fail "$1: a payload must never carry a walk-away price"; }
 
 # --- fixture ---------------------------------------------------------------------
@@ -199,17 +207,18 @@ add_bettor D "${ADMIN_UID}" "Claude"
 
 PRED_FUNCS="n.nspname = 'app_public' and (p.proname like 'group\_prediction\_%' or p.proname like 'agent\_group\_prediction\_%')"
 expect_sql "readers: definer, pinned, anon+authenticated only" "select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-  where ${PRED_FUNCS} and p.proname in ('group_prediction_board','group_prediction_market','group_prediction_ranking','group_prediction_history')
+  where ${PRED_FUNCS} and p.proname in ('group_prediction_board','group_prediction_market','group_prediction_ranking','group_prediction_history',
+      'group_prediction_board_v2','group_prediction_market_v2')
     and p.prosecdef and 'search_path=app_public, pg_temp' = any(p.proconfig)
     and has_function_privilege('anon', p.oid, 'EXECUTE') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
-    and not has_function_privilege('service_role', p.oid, 'EXECUTE');" 4
+    and not has_function_privilege('service_role', p.oid, 'EXECUTE');" 6
 expect_sql "reader helpers: no API role executes them, all pinned, none definer" "select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   cross join unnest(array['anon','authenticated','service_role']) r(role)
   where ${PRED_FUNCS} and (p.proname like 'group\_prediction\_reader\_%' or p.proname in ('group_prediction_require_reader',
       'group_prediction_matched_markets_json'))
     and (has_function_privilege(r.role, p.oid, 'EXECUTE') or p.prosecdef
       or not 'search_path=app_public, pg_temp' = any(p.proconfig));" 0
-pass "posture: the four readers are definer, pinned and anon+authenticated; every helper is closed"
+pass "posture: the six readers are definer, pinned and anon+authenticated; every helper is closed"
 
 # --- access --------------------------------------------------------------------------
 
@@ -293,8 +302,13 @@ srpc agent_group_prediction_withdraw "$(jq -nc --arg o "${BLAIR_UID}" --arg c "$
   '{p_owner:$o, p_client_id:$c, p_group_id:$g, p_offer_id:$x}')"
 expect_ok "B withdraws"
 post_ok "C rests a no" C "${OPEN_WEEK}" records_line "$(records 12)" no 80 5 '{"p_note":"Owner expects fewer records"}'
-RESTING_MARKET="${MARKET}"
+RESTING_MARKET="${MARKET}"; C_NO="${OFFER}"
 post_ok "D rests another yes at a higher price" D "${OPEN_WEEK}" records_line "$(records 12)" yes 30 2
+D_YES="${OFFER}"
+# An expired offer on an open board, expired as the close expires one.
+post_ok "C rests a yes that expires" C "${OPEN_WEEK}" records_line "$(records 12)" yes 20 1
+run_psql "update app_public.group_prediction_offers set released_cents = released_cents + remaining_cents, remaining_cents = 0,
+  released_at = clock_timestamp(), release_reason = 'expired' where id = '${OFFER}';" >/dev/null
 # This week: the board was open a week ago. D and C cross there.
 post_past C records_line '{"line":2}' yes 50 5
 post_past D records_line '{"line":2}' no 50 5
@@ -327,7 +341,43 @@ check "this week's matched bets await a result" \
     and .this_week.markets[0].bets[0].price == 50 and .this_week.markets[0].bets[0].yes_stake == 5
     and .this_week.markets[0].bets[0].no_stake == 5 and .this_week.markets[0].bets[0].yes_bettor.current_member == true' \
   --arg m "${THIS_MARKET}" --arg t "${RUN_TAG}"
+check "v1's board keeps its exact key sets" '(keys == ["group_id", "next_week", "this_week", "time_zone"])
+   and all([.this_week, .next_week][]; keys == ["ends_at_ms", "markets", "starts_at_ms", "state", "week_start"])
+   and (.this_week.markets | all(keys == ["bets", "market"]))
+   and (.next_week.markets | all(keys == ["best_no", "best_yes", "last_price", "market", "matched_bets", "open_offers", "open_stake"]))'
 pass "board: next week's markets with best prices, open stake and matched bets; this week's matched bets; no walk-away price"
+
+# --- the v2 board -----------------------------------------------------------------------
+
+V1_BOARD="${BODY}"
+rpc "${BLAIR_TOKEN}" group_prediction_board_v2 "$(group_body "${GROUP}")"
+expect_ok "a plain member reads the v2 board"
+no_walk_away "board v2"
+check "v2 is the v1 board plus its keys" \
+  'del(.next_week.markets[].offers, .next_week.markets[].bets, .this_week.markets[].figure_so_far) == $v1
+   and (.this_week.markets | all(keys == ["bets", "figure_so_far", "market"]))
+   and (.next_week.markets | all(keys == ["best_no", "best_yes", "bets", "last_price", "market", "matched_bets", "offers", "open_offers", "open_stake"]))' \
+  --argjson v1 "${V1_BOARD}"
+check "a partly filled offer is listed at its open remainder; the filled one is not; the bet names both AIs" \
+  '.next_week.markets[] | select(.market.market_id == $r) | (.offers | map(.offer_id) == [$a])
+    and .offers[0].side == "yes" and .offers[0].price == 60 and .offers[0].stake == 10 and .offers[0].remaining == 4
+    and .offers[0].answers_offer_id == null and .offers[0].live == true and .offers[0].state == "open"
+    and .offers[0].bettor.display_name == "reads-alex-\($t) · Claude"
+    and (.bets | length == 1) and .bets[0].price == 60 and .bets[0].yes_stake == 6 and .bets[0].no_stake == 4
+    and .bets[0].yes_bettor.display_name == "reads-alex-\($t) · Claude" and .bets[0].no_bettor.display_name == "reads-blair-\($t) · Claude"' \
+  --arg r "${RECORDS_MARKET}" --arg a "${A1_YES}" --arg t "${RUN_TAG}"
+check "a counter is listed with the offer it answers, both at their open remainders" \
+  '.next_week.markets[] | select(.market.market_id == $s) | (.offers | map(.offer_id) == [$n, $c])
+    and .offers[0].answers_offer_id == null and .offers[0].side == "no" and .offers[0].stake == 5 and .offers[0].remaining == 0.02
+    and .offers[1].answers_offer_id == $n and .offers[1].side == "yes" and .offers[1].price == 25 and .offers[1].remaining == 1.34
+    and (.bets | length == 1) and .bets[0].via == "counter" and .bets[0].yes_stake == 1.66 and .bets[0].no_stake == 4.98' \
+  --arg s "${SETS_MARKET}" --arg n "${A2_NO}" --arg c "${A1_COUNTER}"
+check "only live offers are listed (the expired one is not); a market without bets has none" \
+  '.next_week.markets[] | select(.market.market_id == $x) | (.offers | map(.offer_id) == [$c, $d]) and .bets == []' \
+  --arg x "${RESTING_MARKET}" --arg c "${C_NO}" --arg d "${D_YES}"
+check "this week's market carries its figure so far (no sessions: no records yet)" \
+  '.this_week.markets[] | select(.market.market_id == $m) | .figure_so_far == {value: 0, unit: "records"}' --arg m "${THIS_MARKET}"
+pass "v2 board: v1 plus next week's live offers at their open remainder and bets, and this week's figure so far"
 
 # --- the market thread -----------------------------------------------------------------
 
@@ -363,7 +413,24 @@ expect_error NOT_FOUND "an unknown market"
 [[ "${BODY}" != "${missing}" ]] || fail "an unknown market must not read as a lost group (the app would evict the group)"
 rpc "${ADMIN_TOKEN}" group_prediction_market "$(market_body "${NOZONE}" "${RECORDS_MARKET}")"
 expect_error NOT_FOUND "a market of another group"
-pass "market thread: offers with notes, counters, withdrawals, matches and the week; an unknown market is its own NOT_FOUND"
+rpc "${ADMIN_TOKEN}" group_prediction_market "$(market_body "${GROUP}" "${RECORDS_MARKET}")"
+expect_ok "the v1 thread again"
+check "v1's thread keeps its exact keys" 'keys == ["group_id", "market", "matches", "offers", "week"]'
+V1_THREAD="${BODY}"
+rpc "${ADMIN_TOKEN}" group_prediction_market_v2 "$(market_body "${GROUP}" "${RECORDS_MARKET}")"
+expect_ok "a member reads a v2 thread"
+no_walk_away "market v2"
+check "v2 is the v1 thread plus the figure so far, none before the week starts" \
+  'del(.figure_so_far) == $v1 and (keys == ["figure_so_far", "group_id", "market", "matches", "offers", "week"]) and .figure_so_far == null' \
+  --argjson v1 "${V1_THREAD}"
+rpc "${ADMIN_TOKEN}" group_prediction_market_v2 "$(market_body "${GROUP}" "${THIS_MARKET}")"
+expect_ok "this week's v2 thread"
+check "an in-play week's thread carries its figure so far" '.week.state == "closed" and .figure_so_far == {value: 0, unit: "records"}'
+rpc "${ADMIN_TOKEN}" group_prediction_market_v2 "$(market_body "${GROUP}" "$(new_uuid)")"
+expect_error NOT_FOUND "an unknown market (v2)"
+[[ "${BODY}" != "${missing}" ]] || fail "an unknown market (v2) must not read as a lost group"
+check "an unknown market (v2) is the market NOT_FOUND" '.message == "NOT_FOUND: market not found"'
+pass "market thread: offers with notes, counters, withdrawals, matches and the week; an unknown market is its own NOT_FOUND; v2 adds the figure so far"
 
 # --- settlement, ranking, history -------------------------------------------------------
 
@@ -375,6 +442,10 @@ settle() {
   expect_sql "settle $1" "select app_public.group_prediction_settle_at(upper(app_public.group_cow_bounds('UTC', '$1')) + interval '1 hour', '${GROUP}', '$1');" t
 }
 settle "${THIS_WEEK}"
+rpc "${ADMIN_TOKEN}" group_prediction_market_v2 "$(market_body "${GROUP}" "${THIS_MARKET}")"
+expect_ok "a settled v2 thread"
+check "a settled week has no figure so far; the settled figure stays on the market" \
+  '.week.state == "settled" and .figure_so_far == null and .market.result_value == 0 and .market.result_unit == "records"'
 rpc "${OWNER_TOKEN}" group_prediction_ranking "$(group_body "${GROUP}")"
 expect_ok "ranking after one settled week"
 no_walk_away "ranking"
@@ -431,6 +502,64 @@ for bad in 0 11 null; do
   expect_error VALIDATION "history page size ${bad}"
 done
 pass "ranking: ordered by all-time then week profit, bets and head-to-head, profits sum to zero; history: settled weeks, who won what, keyset pages, bad cursors"
+
+# --- v2: an in-play week and a member who left ----------------------------------------------
+
+# A second group, so these bets leave the first group's ranking alone. The
+# post helpers act on ${GROUP}: point it here for this body.
+provision LEAVER leaver
+set_username "${LEAVER_UID}" "reads-leaver-${RUN_TAG}"
+add_bettor L "${LEAVER_UID}" "Claude"
+rpc "${OWNER_TOKEN}" group_create "$(jq -nc --arg n "Predictions reads v2 ${RUN_TAG}" '{p_name:$n, p_description:null, p_time_zone:"UTC"}')"
+expect_ok "owner creates the second group"
+MAIN_GROUP="${GROUP}"
+GROUP="$(jq -r '.group_id' <<<"${BODY}")"
+rpc "${OWNER_TOKEN}" group_invite_get "$(group_body "${GROUP}")"
+CODE="$(jq -r '.code' <<<"${BODY}")"
+for who in ALEX BLAIR LEAVER; do
+  token_var="${who}_TOKEN"
+  rpc "${!token_var}" group_join "$(jq -nc --arg c "${CODE}" '{p_code:$c}')"
+  expect_ok "${who} joins the second group"
+done
+run_psql "update app_public.group_memberships set joined_at = joined_at - interval '14 days' where group_id = '${GROUP}';" >/dev/null
+rpc "${OWNER_TOKEN}" group_prediction_settings_set "$(set_body "${GROUP}" true)"
+expect_ok "predictions on in the second group"
+post_past A1 sets_line "$(sets "${BLAIR_UID}" 5)" yes 50 2
+post_past A2 sets_line "$(sets "${BLAIR_UID}" 5)" no 50 2
+post_past A1 cow_top "{\"member_user_id\":\"${ALEX_UID}\",\"metric\":\"e1rm\"}" yes 50 1
+post_past B cow_top "{\"member_user_id\":\"${ALEX_UID}\",\"metric\":\"e1rm\"}" no 50 1
+run_psql "select app_public.group_prediction_close_at(clock_timestamp(), '${GROUP}', '${THIS_WEEK}');" >/dev/null
+SETS_NOW="$(sql_value "select id from app_public.group_prediction_markets where group_id = '${GROUP}' and template = 'sets_line';")"
+COW_NOW="$(sql_value "select id from app_public.group_prediction_markets where group_id = '${GROUP}' and template = 'cow_top';")"
+post_ok "L rests a yes, then its user leaves" L "${OPEN_WEEK}" records_line "$(records 4)" yes 40 1
+post_ok "B rests a no on the same market" B "${OPEN_WEEK}" records_line "$(records 4)" no 70 1
+LEFT_MARKET="${MARKET}"; B_LIVE="${OFFER}"
+rpc "${LEAVER_TOKEN}" group_leave "$(group_body "${GROUP}")"
+expect_ok "the leaver leaves"
+
+rpc "${BLAIR_TOKEN}" group_prediction_board "$(group_body "${GROUP}")"
+expect_ok "the second group's v1 board"
+V1_BOARD="${BODY}"
+rpc "${BLAIR_TOKEN}" group_prediction_board_v2 "$(group_body "${GROUP}")"
+expect_ok "the second group's v2 board"
+check "v2 is v1 plus its keys" \
+  'del(.next_week.markets[].offers, .next_week.markets[].bets, .this_week.markets[].figure_so_far) == $v1' --argjson v1 "${V1_BOARD}"
+check "an in-play week: each market's bets and figure so far (Blair has no sets yet; cow_top has none)" \
+  '.this_week.state == "closed" and (.this_week.markets | map(.market.market_id) == [$s, $c])
+   and .this_week.markets[0].figure_so_far == {value: 0, unit: "sets"} and .this_week.markets[1].figure_so_far == null
+   and (.this_week.markets | map(.bets | length) == [1, 1]) and .this_week.markets[0].bets[0].yes_stake == 2' \
+  --arg s "${SETS_NOW}" --arg c "${COW_NOW}"
+check "an offer whose AI's user left is not listed" \
+  '.next_week.markets[] | select(.market.market_id == $m) | (.offers | map(.offer_id) == [$b]) and .open_offers == 1 and .bets == []' \
+  --arg m "${LEFT_MARKET}" --arg b "${B_LIVE}"
+rpc "${ALEX_TOKEN}" group_prediction_market_v2 "$(market_body "${GROUP}" "${COW_NOW}")"
+expect_ok "an in-play cow_top thread"
+check "cow_top has no figure so far" '.week.state == "closed" and .figure_so_far == null'
+rpc "${ALEX_TOKEN}" group_prediction_market_v2 "$(market_body "${GROUP}" "${SETS_NOW}")"
+expect_ok "an in-play sets thread"
+check "a sets line's figure so far" '.figure_so_far == {value: 0, unit: "sets"}'
+GROUP="${MAIN_GROUP}"
+pass "v2 in play: bets and the figure so far per this-week market (cow_top none); a left member's offer is not listed"
 
 # --- privacy ------------------------------------------------------------------------------
 

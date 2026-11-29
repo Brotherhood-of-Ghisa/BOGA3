@@ -16,6 +16,12 @@
 #     evaluation is pending; a second close changes nothing; a post or
 #     withdrawal whose clock predates the start is refused once the board has
 #     closed; a session logged after close does not move a frozen baseline;
+#   - the figure so far (the member v2 readers'): the settlement figure
+#     functions over the week's start up to a moved clock, per template (none
+#     before the start, for cow_top, without a baseline or a counting set, or
+#     with a retired revision; kg hidden as the current setup hides it); at
+#     the week's end it equals the settled
+#     figure, and once settled there is none;
 #   - settlement: one yes and one no per template, and every void case
 #     (e1RM: no baseline, no counting set, a mid-week comparison rules
 #     change; cow_top: metric not selected, nobody ranked, no CoW, cancelled,
@@ -477,6 +483,73 @@ A_WEEK="$(sql_value "select trim_scale(value) from app_public.group_metric_set_s
   and set_id = '${T}-a1' and metric = 'e1rm' and counting;")"
 pass "week: Alex 110x5 and Blair 120x5 (lead change) scored; a late pre-week session leaves the baseline frozen"
 
+# --- the figure so far -------------------------------------------------------------
+
+# so_far <market> <clock-sql>: the live figure as value:unit, or "null".
+so_far() {
+  sql_value "select coalesce((select trim_scale((f ->> 'value')::numeric) || ':' || (f ->> 'unit')
+    from app_public.group_prediction_reader_figure_so_far('$1', $2) f where f is not null), 'null');"
+}
+MID="$(week_clock "${W}" '1 day 3 hours')"
+[[ "$(so_far "${M_SETS_NO}" "$(week_clock "${W}" '-1 second')")" == null ]] || fail "no figure so far before the week starts"
+[[ "$(so_far "${M_SETS_NO}" "${MID}")" == "3:sets" ]] || fail "Alex's sets so far: $(so_far "${M_SETS_NO}" "${MID}")"
+[[ "$(so_far "${M_SETS_YES}" "${MID}")" == "0:sets" ]] || fail "Blair's sets so far: $(so_far "${M_SETS_YES}" "${MID}")"
+[[ "$(so_far "${M_REC_YES}" "${MID}")" == "2:records" ]] || fail "records so far: $(so_far "${M_REC_YES}" "${MID}")"
+[[ "$(so_far "${M_LEAD_YES}" "${MID}")" == "0:lead_changes" ]] || fail "lead changes so far: $(so_far "${M_LEAD_YES}" "${MID}")"
+[[ "$(so_far "${M_LEAD_YES}" "$(week_clock "${W}" '2 days 2 hours')")" == "1:lead_changes" ]] || fail "Blair's lead change so far"
+[[ "$(so_far "${M_E1RM_YES}" "${MID}")" == "${A_WEEK}:kg" ]] || fail "Alex's best so far: $(so_far "${M_E1RM_YES}" "${MID}")"
+[[ "$(so_far "${M_E1RM_YES}" "$(week_clock "${W}" '12 hours')")" == null ]] || fail "no e1RM so far before a counting set"
+[[ "$(so_far "${M_E1RM_RULES}" "${MID}")" == null ]] || fail "a retired baseline revision has no figure so far"
+# The kg disclosure applies to an e1RM figure so far ([[groups.kg-disclosure]]):
+# kg_case <bodyweight calculations> <setup sql>, each case rolled back. Triggers
+# are off, so a contribution change here retires no revision: it isolates the
+# gate (in production such a change retires the baseline's revision).
+kg_case() {
+  sql_value "begin; set local session_replication_role = replica;
+    update app_public.groups set bodyweight_calculations_enabled = $1 where id = '${GROUP}'; $2
+    select coalesce(trim_scale((app_public.group_prediction_reader_figure_so_far('${M_E1RM_YES}', ${MID}) ->> 'value')::numeric)::text, 'null');
+    rollback;"
+}
+NO_LINK="update app_public.exercise_group_links set deleted_at = $(now_ms) where owner_user_id = '${ALEX_UID}'
+  and group_exercise_id = '${BENCH}' and deleted_at is null;"
+OWN_BW="update app_public.exercise_definitions set bodyweight_contribution = 0.5 where owner_user_id = '${ALEX_UID}' and id = '${T}-a-bench';"
+GROUP_BW="update app_public.group_exercises set bodyweight_contribution = 0.5 where id = '${BENCH}';"
+# A second live link of Alex's Bench lift, to a Row that counts bodyweight.
+SECOND_LINK="insert into app_public.exercise_group_links(owner_user_id, id, exercise_definition_id, group_id, group_exercise_id,
+    created_at, updated_at, client_updated_at_ms)
+  values ('${ALEX_UID}', '${T}-kg-second', '${T}-a-bench', '${GROUP}', '${ROW}', $(now_ms), $(now_ms), $(now_ms));
+  update app_public.group_exercises set bodyweight_contribution = 0.5 where id = '${ROW}';"
+# A Bench that counts bodyweight scores, and froze its baseline, in %BW.
+PERCENT_BW="${GROUP_BW} update app_public.group_metric_set_scores set unit = 'percent_bw'
+  where group_exercise_id = '${BENCH}' and member_user_id = '${ALEX_UID}' and metric = 'e1rm';
+  update app_public.group_prediction_markets set baseline_unit = 'percent_bw' where id = '${M_E1RM_YES}';"
+[[ "$(kg_case false "${NO_LINK} ${OWN_BW}")" == "${A_WEEK}" ]] || fail "kg shows while bodyweight calculations are off"
+[[ "$(kg_case true "")" == "${A_WEEK}" ]] || fail "kg shows through a live link without bodyweight: $(kg_case true "")"
+[[ "$(kg_case true "${OWN_BW}")" == "${A_WEEK}" ]] || fail "a live link decides, not the own exercise: $(kg_case true "${OWN_BW}")"
+[[ "$(kg_case true "${NO_LINK}")" == "${A_WEEK}" ]] || fail "kg shows without a live link when the own exercise has no bodyweight"
+[[ "$(kg_case true "${NO_LINK} ${OWN_BW}")" == null ]] || fail "kg is hidden without a live link when the own exercise counts bodyweight"
+[[ "$(kg_case true "${SECOND_LINK}")" == null ]] || fail "kg is hidden when another live link of the lift counts bodyweight"
+[[ "$(kg_case true "${GROUP_BW}")" == null ]] || fail "a kg score on a group exercise that now counts bodyweight is hidden"
+[[ "$(kg_case true "${PERCENT_BW}")" == "${A_WEEK}" ]] || fail "a %BW figure shows: $(kg_case true "${PERCENT_BW}")"
+[[ "$(so_far "${M_E1RM_YES}" "${MID}")" == "${A_WEEK}:kg" ]] || fail "the kg cases must leave the fixture unchanged"
+[[ "$(so_far "${M_E1RM_NO_BASE}" "${MID}")" == null ]] || fail "no baseline, no figure so far"
+[[ "$(so_far "${M_COW_YES}" "${MID}")" == null ]] || fail "cow_top has no figure so far"
+expect_sql "the v2 board at a moved clock carries this week's figures so far" "select
+  (select f.item -> 'figure_so_far' from jsonb_array_elements(b #> '{this_week,markets}') f(item)
+    where f.item #>> '{market,market_id}' = '${M_SETS_NO}') = jsonb_build_object('value', 3, 'unit', 'sets')
+  and b #>> '{this_week,week_start}' = '${W}'
+  and jsonb_array_length(b #> '{this_week,markets}') = (select count(*) from app_public.group_prediction_markets m
+    where m.group_id = '${GROUP}' and m.week_start = '${W}'
+      and exists (select 1 from app_public.group_prediction_matches x where x.market_id = m.id))
+  from app_public.group_prediction_reader_board_v2_at(${MID}, '${GROUP}') b;" t
+# After the end and before settlement, the window stops at the end.
+END_FIGURES_SQL="select string_agg(m.id || '=' || coalesce((select trim_scale((f ->> 'value')::numeric) || ':' || (f ->> 'unit')
+    from app_public.group_prediction_reader_figure_so_far(m.id, $(week_clock "${W}" '7 days 1 hour')) f where f is not null), 'null'), ',' order by m.id)
+  from app_public.group_prediction_markets m where m.group_id = '${GROUP}' and m.week_start = '${W}' and m.template <> 'cow_top'
+    and exists (select 1 from app_public.group_prediction_matches x where x.market_id = m.id);"
+END_FIGURES="$(sql_value "${END_FIGURES_SQL}")"
+pass "figure so far: counts, the best e1RM in the baseline's unit (kg disclosure applied), none before the start, for cow_top, without a baseline or with a retired revision"
+
 # --- settlement --------------------------------------------------------------------
 
 [[ "$(settle_at "$(week_clock "${W}" '7 days 1 hour')" "${W}")" == f ]] || fail "settlement must wait for the CoW"
@@ -518,6 +591,11 @@ expect_outcome "CoW void: the member is not in the CoW's roster" "${M_COW_NOT_RO
 expect_outcome "the partial fill's market (Casey: no sessions)" "${M_PARTIAL}" "no:0:sets"
 expect_sql "unmatched markets get no outcome" "select count(*) from app_public.group_prediction_markets m where m.group_id = '${GROUP}'
   and m.outcome is not null and not exists (select 1 from app_public.group_prediction_matches x where x.market_id = m.id);" 0
+expect_sql "the live figure at the week's end is the settled figure" "select string_agg(m.id || '=' || coalesce(trim_scale(m.result_value)
+    || ':' || m.result_unit, 'null'), ',' order by m.id)
+  from app_public.group_prediction_markets m where m.group_id = '${GROUP}' and m.week_start = '${W}' and m.template <> 'cow_top'
+    and exists (select 1 from app_public.group_prediction_matches x where x.market_id = m.id);" "${END_FIGURES}"
+[[ "$(so_far "${M_SETS_NO}" "$(week_clock "${W}" '7 days 3 hours')")" == null ]] || fail "a settled week has no figure so far"
 pass "settlement: yes and no per template; e1RM and cow_top void cases; cow_top waits for the final CoW"
 
 # Hand-counted (stakes in points): A1 +4 -3 +4 -5 -4 -2 +1 +1; A2 +5 +3 +4 +1 -5;
