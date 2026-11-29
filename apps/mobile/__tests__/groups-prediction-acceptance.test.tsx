@@ -151,8 +151,9 @@ const pricesOf = (payload: unknown): number[] => {
 };
 
 /**
- * One wording on whatever is on screen ([[copy.prediction-sides]]): each side by its own chance (a no side at price p
- * is `No (100 − p)%`, never `No p%` or `no p%`), never decimal odds, and no gendered pronoun.
+ * One wording on whatever is on screen ([[copy.prediction-sides]]): every `Yes n%` / `No n%` is a chance of a price the
+ * payload carries (a no side at price p is `No (100 − p)%`), never decimal odds, and no gendered pronoun. A backstop for
+ * stray text: each side line's own chance is proved line by line (`expectOpenBet`, the offer and Past weeks loops).
  */
 const expectOneWording = () => {
   const all = texts();
@@ -160,8 +161,6 @@ const expectOneWording = () => {
   const chances = new Set(prices.flatMap(p => [chance('yes', p), chance('no', p)]));
   const named = all.flatMap(t => [...t.matchAll(/\b(?:yes|no) \d+%/gi)].map(m => m[0]));
   expect(named.filter(c => !chances.has(c))).toEqual([]);
-  // A no side named by the yes price would read `No p%` where the payload has no price 100 − p.
-  expect(named.filter(c => c.startsWith('No ') && !prices.includes(100 - Number(c.slice(3, -1))))).toEqual([]);
   expect(all.filter(t => /\bodds\b|decimal|\d\.\d+x\b/i.test(t))).toEqual([]);
   expect(all.filter(t => GENDERED.test(t))).toEqual([]);
 };
@@ -314,6 +313,7 @@ describe('the week in play', () => {
     expect(thread.getByText('Alex · Codex took No 40% · 4.00')).toBeTruthy();
     expect(thread.queryByText(/^Alex · Codex offered/)).toBeNull();
     FIXTURES.e1rmInPlay.matches.forEach(expectOpenBet);
+    expectOneWording();
   });
 });
 
@@ -353,6 +353,7 @@ describe('the settled week', () => {
     await marketPage('mk-e1rm');
     expect(screen.getByTestId('prediction-thread-figure')).toHaveTextContent('Yes won · Best 128.2 · Target 122.4');
     expect(screen.queryByText(/so far/)).toBeNull();
+    expectOneWording();
   });
 
   it('Past weeks: each market\'s outcome and settling figure, signed results with the losing side faint, and each AI\'s week', async () => {
