@@ -54,7 +54,7 @@ export const MORE_GROUPS: readonly (readonly MoreDestination[])[] = [
     {
       key: 'tools',
       label: 'Tools',
-      icon: 'hand-saw',
+      icon: 'drill',
       testID: 'more-tools-row',
       action: { type: 'route', href: '/tools' },
     },

@@ -33,6 +33,7 @@ import { fireEvent, renderHook, screen, waitFor } from '@testing-library/react-n
 
 import { StyleSheet } from 'react-native';
 
+import { Icon } from '@/components/ui';
 import { useUiText } from '@/components/ui/text-roles';
 import { AppThemeProvider } from '@/components/ui/theme-context';
 import { DEFAULT_APPEARANCE } from '@/components/ui/theme-presets';
@@ -84,6 +85,14 @@ describe('More screen', () => {
     fireEvent.press(screen.getByTestId(testID));
 
     expect(mockPush).toHaveBeenCalledWith(route);
+  });
+
+  it('shows the drill glyph for Tools', async () => {
+    renderWithTheme(<MoreScreen />);
+    await waitFor(() => expect(mockListConnectedAgents).toHaveBeenCalled());
+
+    const icons = screen.getByRole('button', { name: 'Tools' }).findAllByType(Icon);
+    expect(icons.map(({ props }) => props.name)).toContain('drill');
   });
 
   it('names Planner, Exercises and Settings by their labels alone', async () => {
