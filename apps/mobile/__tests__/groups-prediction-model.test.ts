@@ -390,7 +390,7 @@ describe('sums', () => {
   });
   it.each([
     // [side, remainder in hundredths, price, win in hundredths]
-    ['no', 250, 40, 166],   // 2.50 no at 40: floor(250 × 40 / 60) = 166 (the mock's 1.67 is wrong)
+    ['no', 250, 40, 166],   // 2.50 no at 40: floor(250 × 40 / 60) = 166, not the rounded 1.67
     ['no', 334, 60, 501],   // 3.34 no at 60 wins 5.01
     ['no', 1000, 65, 1857], // floor, not nearest (18.571…)
     ['no', 1, 50, 1],

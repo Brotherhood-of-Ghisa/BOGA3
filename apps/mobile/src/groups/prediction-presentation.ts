@@ -65,7 +65,7 @@ const plural = (count: number, one: string, many: string): string => `${count} $
 
 /**
  * A market's figure so far, while its week is in play: `32 sets so far`, `Best so far 150.0`; null when the week is
- * not in play or the figure is unknown. Always captioned `so far`: it is not the result.
+ * not in play or the figure is unknown ([[copy.prediction-so-far]]).
  */
 export function predictionFigureSoFar(facts: Pick<PredictionMarketFacts, 'figureSoFar'>): string | null {
   const figure = facts.figureSoFar;
@@ -99,8 +99,7 @@ export const predictionWeekLabel = (weekStart: string, format: ExerciseDateForma
 export const predictionWeekSpoken = (weekStart: string, format: ExerciseDateFormat): string => formatCalendarWeek(weekStart, format);
 
 /**
- * A side named by its own chance, never by decimal odds: the yes side of a 60 price is `Yes 60%`, the no side
- * `No 40%`. A price alone is the yes chance, so no side is ever worded `no 60%` for a price of 60.
+ * A side named by its own chance ([[copy.prediction-sides]]): a price of 60 is `Yes 60%` and `No 40%`.
  */
 export const predictionSideText = (side: PredictionSide, price: number): string =>
   `${side === 'yes' ? 'Yes' : 'No'} ${predictionSideChance(side, price)}%`;

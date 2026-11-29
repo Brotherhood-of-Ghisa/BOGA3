@@ -122,7 +122,7 @@ const betRow = (market: PredictionMarketWire, bet: PredictionMatchWire, viewerUs
   const yes = toPredictionBettor(bet.yes_bettor, viewerUserId);
   const no = toPredictionBettor(bet.no_bettor, viewerUserId);
   const moved = bet.winner === 'yes' ? bet.no_stake : bet.winner === 'no' ? bet.yes_stake : 0;
-  // A bet's win is the other side's stake.
+  // A bet's win is the other side's stake (the contract, "Settlement and ranking").
   return { matchId: bet.match_id, facts, price: bet.price, via: bet.via, yes, no,
     yesStake: bet.yes_stake, noStake: bet.no_stake, own: yes.own || no.own, winner: bet.winner, moved,
     sides: [betSide('yes', bet.price, yes, bet.yes_stake, bet.no_stake), betSide('no', bet.price, no, bet.no_stake, bet.yes_stake)] };
@@ -163,7 +163,7 @@ const thisWeekMarketRow = (row: PredictionThisWeekMarketWire, viewerUserId: stri
   return { facts, bets: row.bets.map(bet => betRow(row.market, bet, viewerUserId, facts)), inPlay, inPlayLabel: formatPredictionPoints(inPlay) };
 };
 
-/** Stable: markets with a bet first, every other market after them, each group keeping the board's order. */
+/** Markets with a bet first, then the rest, each group in the board's order (the contract, "Member screens"). */
 const betsFirst = (rows: PredictionBoardMarketRow[]): PredictionBoardMarketRow[] =>
   [...rows.filter(row => row.bets.length > 0), ...rows.filter(row => row.bets.length === 0)];
 
