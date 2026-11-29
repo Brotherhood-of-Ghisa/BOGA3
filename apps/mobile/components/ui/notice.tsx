@@ -23,6 +23,8 @@ export type NoticeProps = {
   icon?: IconName;
   // Announce the notice when it appears (an outcome, a status change).
   live?: boolean;
+  // Center a single icon and message inside the band.
+  centered?: boolean;
   // A control that belongs to the notice, e.g. `Retry`.
   action?: ReactNode;
   testID?: string;
@@ -32,7 +34,7 @@ export type NoticeProps = {
 // radius, an optional leading glyph and the words. On the page it is `paper`
 // with the page inks; inside a card, the card's `inset` with the inks. A
 // failure stands on a card's `surface`, where `danger` reads in every theme.
-export function Notice({ message, title, tone = 'neutral', icon, live = false, action, testID }: NoticeProps) {
+export function Notice({ message, title, tone = 'neutral', icon, live = false, centered = false, action, testID }: NoticeProps) {
   const styles = useStyles();
   const textRoles = useUiText();
   const danger = tone === 'danger';
@@ -40,13 +42,13 @@ export function Notice({ message, title, tone = 'neutral', icon, live = false, a
   // The neutral band's words: the page inks only on the page's own ground.
   const neutral = onPage ? styles.pageWords : null;
   const words = (
-    <Text allowFontScaling={false} style={[textRoles.body, title ? null : styles.fill, danger ? styles.messageDanger : neutral]}>{message}</Text>
+    <Text allowFontScaling={false} style={[textRoles.body, title || centered ? null : styles.fill, danger ? styles.messageDanger : neutral]}>{message}</Text>
   );
   return (
     <View
       accessibilityLiveRegion={live ? 'polite' : undefined}
       accessibilityRole={danger ? 'alert' : undefined}
-      style={[styles.band, onPage ? null : styles.bandOnCard, title ? styles.bandTitled : null, danger ? styles.bandDanger : null]}
+      style={[styles.band, onPage ? null : styles.bandOnCard, title ? styles.bandTitled : null, danger ? styles.bandDanger : null, centered ? styles.centered : null]}
       testID={testID}>
       {icon ? <Icon colorRole={danger ? 'danger' : onPage ? 'pageInkMuted' : 'inkMuted'} name={icon} size="sm" /> : null}
       {title ? (
@@ -89,6 +91,7 @@ const useStyles = makeStyles((roles, mode) => ({
   pageWords: {
     color: roles.pageInk,
   },
+  centered: { justifyContent: 'center' },
   words: {
     flex: 1,
     gap: uiSpace.xs,

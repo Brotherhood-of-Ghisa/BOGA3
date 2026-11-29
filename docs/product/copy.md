@@ -19,10 +19,10 @@ Screens show data and controls: no explanatory footnotes, formulas, hints,
 tutorials or rule provenance (`Rules N · …`).
 
 - **Test:** replace explanations with clearer labels/design.
-- **Exceptions:** a Settings section's one-line footnote stating when a change
-  applies or its status (`System follows the phone’s mode`, `Off by default while we try it` under Experiments); an error line with its
+- **Exceptions:** a one-line Settings footnote for timing or status (`System follows the phone’s mode`, `Off by default while we try it` under Experiments); an error line with its
   action; an empty state's one line, never a tutorial; a destructive alert naming what goes (`its N sets`); the
-  agent-consent page's grant; the explicitly opened RM curve and Counting explainers.
+  agent-consent page's grant; the explicitly opened RM curve and Counting explainers;
+  phone placement in Bench angle.
 - **Incomplete figures:** plain `Volume`, even when excluding uncalculable
   loads or kg a group cannot see.
 - **Bad:** `Sets = primary + ½ secondary` under Sets by muscle.

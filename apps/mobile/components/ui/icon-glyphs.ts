@@ -44,6 +44,15 @@ export const ICON_GLYPHS = {
   'ai-logging': [path('M12 8V4H8'), path('M6 8h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z'), path('M2 14h2'), path('M20 14h2'), path('M15 13v2'), path('M9 13v2')],
   // Lucide `lock`: a retained schedule is read-only while Routine is on.
   lock: [path('M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Z'), path('M7 11V7a5 5 0 0 1 10 0v4')],
+  // Lucide `drill`: the Tools destination.
+  drill: [
+    path('M10 18a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H5a3 3 0 0 1-3-3 1 1 0 0 1 1-1z'),
+    path('M13 10H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1l-.81 3.242a1 1 0 0 1-.97.758H8'),
+    path('M14 4h3a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-3'),
+    path('M18 6h4'),
+    path('m5 10-2 8'),
+    path('m7 18 2-8'),
+  ],
   // --- Direction and disclosure ---
   'chevron-left': [path('m15 18-6-6 6-6')],
   'chevron-right': [path('m9 18 6-6-6-6')],
