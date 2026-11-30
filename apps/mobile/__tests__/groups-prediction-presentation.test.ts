@@ -1,5 +1,5 @@
 import {
-  PREDICTION_OUTCOME_LABELS, predictionBetDetail, predictionBetsCaption, predictionBoardDetail, predictionClosesIn, predictionFigure,
+  PREDICTION_OUTCOME_LABELS, predictionBetDetail, predictionBetsCaption, predictionBoardDetail, predictionClosesIn, predictionFigure, predictionThreadTime,
   predictionFigureSoFar, predictionHistoryHref, predictionInPlayCaption, predictionMarketFigure, predictionMarketHref, predictionOfferOpenCaption,
   predictionSettledText, predictionSideText, predictionStatement, predictionThreadLine, predictionWeekLabel, predictionWeekSpoken, predictionWeekStateLabel,
 } from '@/src/groups/prediction-presentation';
@@ -121,6 +121,14 @@ describe('thread lines', () => {
     expect(predictionThreadLine(settled.items[0]).detail).toBe('Bet: 10.00');
     const [counter] = buildPredictionThread(threadFixture({ offers: [offerFixture({ answers_offer_id: 'elsewhere', note: null })], matches: [] }), 'u-x').items;
     expect(predictionThreadLine(counter).detail).toBeNull();
+  });
+});
+
+describe('thread times', () => {
+  it('reads a local day, short month and 24-hour clock, in the selected order', () => {
+    const at = new Date(2026, 10, 30, 14, 5).getTime();
+    expect(predictionThreadTime(at, 'DD-MM-YYYY')).toBe('30 Nov 14:05');
+    expect(predictionThreadTime(at, 'MM-DD-YYYY')).toBe('Nov 30 14:05');
   });
 });
 

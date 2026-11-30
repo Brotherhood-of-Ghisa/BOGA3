@@ -61,7 +61,7 @@ For a new block or derivative, follow the selection and review workflow in
 | One filter of a few values where a row of them cannot afford every label | `ToggleChip` (`toggle-chip.tsx`) — the value in force plus the `swap` glyph; a tap steps to the next |
 | Wrapping pills, single- or multi-select | `ChipGroup` (`chip-group.tsx`) |
 | A setting on or off, in a sheet or a form card (`density="list"`, optional `description`) | `SwitchRow` (`switch-row.tsx`) |
-| A static label naming a state (`Archived`, `Deleted`, a role) | `Tag` (`tag.tsx`) |
+| A static label naming a state (`Archived`, `Deleted`, a role); accent tones for a kind (`Bet` / `Offer`) | `Tag` (`tag.tsx`) |
 | A tab's or meet's in-content title, or a section heading | `PageHeader` / `SectionHeader` (`page-header.tsx`); other pages take the native header (`ux-rules.md` "Pages") |
 | Words on the page or a card | `useUiGround`, `OnCard` (`ground.tsx`); `useUiGroundInks`, `selectedPill` (`text-roles.ts`) |
 | Pull to refresh | `PageRefreshControl` (`page-refresh-control.tsx`) |

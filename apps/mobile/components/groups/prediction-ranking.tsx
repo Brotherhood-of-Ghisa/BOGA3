@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { statsTableColumnWidth } from '@/components/stats/stats-table';
-import { ListCard, ListCardHeader, ListRow, Sheet, Stat, makeStyles, uiSpace, useUiText, useUiTextTone } from '@/components/ui';
+import { ListCard, ListRow, Sheet, Stat, makeStyles, uiSpace, useUiText, useUiTextTone } from '@/components/ui';
 import { predictionWeekLabel, predictionWeekSpoken } from '@/src/groups/prediction-presentation';
 import { buildPredictionRanking, type PredictionRankingRow } from '@/src/groups/prediction-view-model';
 import type { PredictionRankingWire } from '@/src/groups/prediction-wire';
@@ -26,9 +26,10 @@ export function PredictionRankingCard({ ranking, viewerUserId }: { ranking: Pred
     statsTableColumnWidth(COLUMNS[2], view.rows.map(row => String(row.matched))),
   ];
   const rankWidth = statsTableColumnWidth('', view.rows.map(row => String(row.rank)));
-  const header = <ListCardHeader label="Ranking" trailing={view.rows.length > 0 ? <View style={styles.counts}>
+  // The section header above names the card; the card names only its columns.
+  const header = view.rows.length > 0 ? <View style={[styles.counts, styles.columns]} testID="prediction-ranking-columns">
     {COLUMNS.map((label, index) => <Text allowFontScaling={false} key={label} style={[text.label, tone.faint, { width: widths[index], textAlign: 'right' }]}>{label}</Text>)}
-  </View> : null} />;
+  </View> : null;
   const open = view.rows.find(row => row.bettor.bettorId === selected) ?? null;
   return <>
     <ListCard testID="prediction-ranking" header={header}>
@@ -79,6 +80,7 @@ export function PredictionAiSheet({ row, onDismiss }: { row: PredictionRankingRo
 
 const useStyles = makeStyles(() => ({
   counts: { flexDirection: 'row', alignItems: 'baseline', gap: uiSpace.sm },
+  columns: { justifyContent: 'flex-end', paddingHorizontal: uiSpace.md, paddingTop: uiSpace.sm, paddingBottom: uiSpace.xs },
   empty: { paddingHorizontal: uiSpace.md, paddingVertical: uiSpace.sm },
   sheetScroll: { flexShrink: 1 },
   sheetContent: { padding: uiSpace.md, gap: uiSpace.sm },

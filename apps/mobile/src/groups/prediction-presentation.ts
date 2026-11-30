@@ -1,7 +1,7 @@
 import type { Href } from 'expo-router';
 import type { ExerciseDateFormat } from '../preferences/model';
 import { formatOneRepMax } from '../exercise-calculations/format';
-import { formatCalendarWeek, formatCalendarWeekHeading } from '../utils/local-time';
+import { formatCalendarWeek, formatCalendarWeekHeading, formatClockTime, formatDayMonth } from '../utils/local-time';
 import type { PredictionBetRow, PredictionMarketFacts, PredictionOfferRow, PredictionThreadItem, PredictionThreadView } from './prediction-view-model';
 import { formatPredictionPoints, predictionSideChance, type PredictionSide } from './prediction-view-model';
 import type { PredictionOutcome } from './prediction-wire';
@@ -180,3 +180,7 @@ export function predictionThreadLine(item: PredictionThreadItem): { label: strin
     }
   }
 }
+
+/** When a thread entry happened, local: `30 Nov 14:05` (`Nov 30 14:05` month-first). */
+export const predictionThreadTime = (atMs: number, format: ExerciseDateFormat): string =>
+  `${formatDayMonth(new Date(atMs), format)} ${formatClockTime(atMs)}`;

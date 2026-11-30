@@ -1,137 +1,135 @@
 /**
- * The shared prediction blocks (side line, bet block, offer block, card header): the side wording, risk and win
- * figures, `Own`, the settled Risked/Result mode with its faint losing line, and one column header per card.
+ * The shared prediction blocks: a bet as one line on the Yes / No grid (the yes chance once, each side's AI and stake),
+ * the settled mode with signed results and a faint loser, an offer with its open seat, a released offer, the kind pill,
+ * clipped names, and the market card that opens its thread from anywhere on it.
  */
-import { screen, within } from '@testing-library/react-native';
+import { fireEvent, screen, within } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
-import { ListCard } from '@/components/ui';
 import {
-  PredictionBetBlock, PredictionCardHeader, PredictionOfferBlock, PredictionReleasedOfferBlock, PredictionSideLine, predictionBlockWidths,
+  PredictionBetLine, PredictionKindPill, PredictionMarketCard, PredictionOfferLine, PredictionReleasedOfferLine, PredictionSidesHeader,
 } from '@/components/groups/prediction-blocks';
-import { buildPredictionBoard, buildPredictionHistoryWeek } from '@/src/groups/prediction-view-model';
-import { statsTableColumnWidth } from '@/components/stats/stats-table';
+import { buildPredictionBoard, buildPredictionHistoryWeek, toPredictionMarketFacts } from '@/src/groups/prediction-view-model';
 import { renderWithTheme } from './helpers/theme';
-import { bettorFixture, boardFixture, historyFixture, matchFixture } from './helpers/prediction-fixtures';
+import { bettorFixture, boardFixture, historyFixture, marketFixture, matchFixture } from './helpers/prediction-fixtures';
 
-const widths = { risk: 48, win: 56 };
+const mockPush = jest.fn();
+jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
+
 const colour = (node: { props: { style?: unknown } }) => StyleSheet.flatten(node.props.style as never)?.color;
+const board = () => buildPredictionBoard(boardFixture(), 'u-alex', 0);
 
-describe('PredictionSideLine', () => {
-  it('names the side by its own chance with the AI, Own, risk and win', () => {
-    renderWithTheme(<PredictionSideLine side="no" price={40} name="Alex · Claude" own risk="2.50" win="1.66" widths={widths} testID="line" />);
-    const line = within(screen.getByTestId('line'));
-    expect(line.getByText('No 60%')).toBeTruthy();
-    expect(line.getByText('Alex · Claude')).toBeTruthy();
-    expect(line.getByText('Own')).toBeTruthy();
-    expect(line.getByText('2.50')).toBeTruthy();
-    expect(line.getByText('1.66')).toBeTruthy();
-    expect(screen.getByTestId('line').props.accessibilityLabel).toBe('No 60%, Alex · Claude, Own, risks 2.50, wins 1.66');
+describe('PredictionBetLine', () => {
+  it('draws a bet as one line: the yes chance once, then each side with its AI and stake', () => {
+    const bet = board().nextWeek!.markets[0].bets[0];
+    renderWithTheme(<PredictionBetLine bet={bet} />);
+    const line = screen.getByTestId('prediction-bet-ma-1');
+    expect(within(line).getAllByText('60%')).toHaveLength(1);
+    expect(within(line).queryByText('No 40%')).toBeNull();
+    expect(within(screen.getByTestId('prediction-bet-ma-1-yes')).getByText('Alex · Claude')).toBeTruthy();
+    expect(within(screen.getByTestId('prediction-bet-ma-1-yes')).getByText('6.00')).toBeTruthy();
+    expect(within(screen.getByTestId('prediction-bet-ma-1-no')).getByText('Blair · Claude')).toBeTruthy();
+    expect(within(screen.getByTestId('prediction-bet-ma-1-no')).getByText('4.00')).toBeTruthy();
+    expect(line.props.accessibilityLabel).toBe('Yes 60%, Alex · Claude, stakes 6.00; No 40%, Blair · Claude, stakes 4.00');
   });
 
-  it('draws no Own tag for another member and reads a settled figure as a result', () => {
-    renderWithTheme(<PredictionSideLine side="yes" price={40} name="Blair · ChatGPT" own={false} risk="5.00" win="+7.50" resultTone="gain" widths={widths} testID="line" />);
+  it('never tags the viewer’s own AI and clips a long name to one line', () => {
+    const bet = board().nextWeek!.markets[0].bets[0];
+    renderWithTheme(<PredictionBetLine bet={bet} />);
     expect(screen.queryByText('Own')).toBeNull();
-    expect(screen.getByTestId('line').props.accessibilityLabel).toBe('Yes 40%, Blair · ChatGPT, risked 5.00, result +7.50');
+    const name = screen.getByText('Alex · Claude');
+    expect(name.props.numberOfLines).toBe(1);
+    expect(name.props.ellipsizeMode).toBe('tail');
   });
-});
 
-describe('a line with nothing to win', () => {
-  it('draws a released offer faint, with no win figure, and speaks what it released', () => {
-    renderWithTheme(<PredictionSideLine side="no" price={40} name="Alex · Claude" own risk="2.50" win={null} widths={widths} faint testID="line" />);
-    const line = within(screen.getByTestId('line'));
-    expect(line.getByText('2.50')).toBeTruthy();
-    expect(screen.getByTestId('line').props.accessibilityLabel).toBe('No 60%, Alex · Claude, Own, released 2.50');
-  });
-  it('names an offer block by a tag and draws a released offer under its Withdrawn or Expired tag', () => {
-    const offer = buildPredictionBoard(boardFixture(), 'u-alex', 0).nextWeek!.markets[0].offers[0];
-    const released = { offerId: 'o-r', bettor: offer.bettor, side: 'no' as const, price: 40, state: 'expired' as const, counter: false, released: 2.5, riskLabel: '2.50', winLabel: '', releasedLabel: '2.50' };
-    renderWithTheme(<>
-      <PredictionOfferBlock offers={[offer]} caption="4.00 open of 10.00" tag="Counter" widths={widths} testID="offers" />
-      <PredictionReleasedOfferBlock offer={released} widths={widths} testID="released" />
-      <PredictionReleasedOfferBlock offer={{ ...released, offerId: 'o-w', state: 'withdrawn' }} widths={widths} testID="withdrawn" />
-    </>);
-    expect(within(screen.getByTestId('offers')).getByText('Counter')).toBeTruthy();
-    expect(within(screen.getByTestId('offers')).getByText('4.00 open of 10.00')).toBeTruthy();
-    expect(within(screen.getByTestId('released')).getByText('Expired')).toBeTruthy();
-    expect(within(screen.getByTestId('released')).getByText('2.50 released')).toBeTruthy();
-    expect(within(screen.getByTestId('withdrawn')).getByText('Withdrawn')).toBeTruthy();
-  });
-});
-
-describe('the bet and offer blocks', () => {
   const settledBet = (winner: 'yes' | 'no' | null) => {
     const history = historyFixture();
-    const week = buildPredictionHistoryWeek({ ...history.weeks[0],
-      markets: [{ ...history.weeks[0].markets[0], bets: [matchFixture({ market_id: 'mk-old', winner, yes_bettor: bettorFixture('blair'), no_bettor: bettorFixture('alex'), yes_stake: 4, no_stake: 6, price: 60 })] }] }, 'u-alex');
-    return week.markets[0].bets;
+    return buildPredictionHistoryWeek({ ...history.weeks[0], markets: [{ ...history.weeks[0].markets[0],
+      bets: [matchFixture({ market_id: 'mk-old', winner, yes_bettor: bettorFixture('blair'), no_bettor: bettorFixture('alex'), yes_stake: 4, no_stake: 6, price: 60 })] }] },
+    'u-alex').markets[0].bets[0];
   };
 
-  it('settled mode names Risked and Result once, signs the result and draws the losing line faint', () => {
-    const bets = settledBet('no');
-    const settledWidths = predictionBlockWidths('settled', bets);
-    renderWithTheme(<ListCard testID="card" header={<PredictionCardHeader label="Past" mode="settled" widths={settledWidths} />}>
-      <PredictionBetBlock bets={bets} mode="settled" widths={settledWidths} />
-    </ListCard>);
-    const card = within(screen.getByTestId('card'));
-    expect(card.getAllByText('Risked')).toHaveLength(1);
-    expect(card.getAllByText('Result')).toHaveLength(1);
-    expect(card.queryByText('Risks')).toBeNull();
+  it('settled: each side shows its signed result, the loser faint and the winner coloured', () => {
+    renderWithTheme(<PredictionBetLine bet={settledBet('no')} mode="settled" />);
     const yes = within(screen.getByTestId('prediction-bet-ma-1-yes'));
     const no = within(screen.getByTestId('prediction-bet-ma-1-no'));
     expect(yes.getByText('−4.00')).toBeTruthy();
     expect(no.getByText('+4.00')).toBeTruthy();
-    expect(colour(yes.getByText('Yes 60%'))).toBe(colour(card.getByText('Risked')));
-    expect(colour(no.getByText('No 40%'))).not.toBe(colour(card.getByText('Risked')));
-    expect(no.getByText('Own')).toBeTruthy();
+    expect(colour(no.getByText('+4.00'))).not.toBe(colour(yes.getByText('−4.00')));
+    expect(colour(yes.getByText('Blair · Claude'))).not.toBe(colour(no.getByText('Alex · Claude')));
+    expect(screen.getByTestId('prediction-bet-ma-1').props.accessibilityLabel).toBe('Yes 60%, Blair · Claude, result −4.00; No 40%, Alex · Claude, result +4.00');
   });
 
-  it('settled mode draws a void bet with no winner, faint line or sign', () => {
-    renderWithTheme(<PredictionBetBlock bets={settledBet(null)} mode="settled" widths={widths} />);
+  it('settled void: no sign and neither side faint', () => {
+    renderWithTheme(<PredictionBetLine bet={settledBet(null)} mode="settled" />);
     expect(screen.getAllByText('0.00')).toHaveLength(2);
-    expect(colour(screen.getByText('Yes 60%'))).toBe(colour(screen.getByText('No 40%')));
-  });
-
-  it('the bet block pluralises its heading and the offer block shows each offer at its open remainder', () => {
-    const board = buildPredictionBoard(boardFixture(), 'u-alex', 0);
-    const market = board.nextWeek!.markets.find(row => row.offers.length > 1)!;
-    renderWithTheme(<>
-      <PredictionBetBlock bets={[...market.bets, ...board.nextWeek!.markets[0].bets, ...board.nextWeek!.markets[0].bets]} caption="x in play" widths={widths} testID="bets" />
-      <PredictionOfferBlock offers={market.offers} caption={`${market.openLabel} open`} widths={widths} testID="offers" />
-    </>);
-    expect(within(screen.getByTestId('bets')).getByText('Bets')).toBeTruthy();
-    const offers = within(screen.getByTestId('offers'));
-    expect(offers.getByText('Offers')).toBeTruthy();
-    expect(offers.getByText('9.50 open')).toBeTruthy();
-    expect(offers.getByText('No 30%')).toBeTruthy();
-    expect(offers.getByText('Yes 55%')).toBeTruthy();
-  });
-
-  it('draws nothing for an empty block', () => {
-    renderWithTheme(<><PredictionBetBlock bets={[]} widths={widths} testID="bets" /><PredictionOfferBlock offers={[]} caption="0.00 open" widths={widths} testID="offers" /></>);
-    expect(screen.queryByTestId('bets')).toBeNull();
-    expect(screen.queryByTestId('offers')).toBeNull();
+    expect(colour(screen.getByText('Blair · Claude'))).toBe(colour(screen.getByText('Alex · Claude')));
   });
 });
 
-describe('predictionBlockWidths', () => {
-  const board = buildPredictionBoard(boardFixture(), 'u-alex', 0).nextWeek!.markets;
-  const offers = board.flatMap(market => market.offers);
-
-  it('sizes the settled columns from the signed results the lines draw', () => {
-    const history = historyFixture();
-    const bets = buildPredictionHistoryWeek({ ...history.weeks[0], markets: [{ ...history.weeks[0].markets[0],
-      bets: [matchFixture({ market_id: 'mk-old', winner: 'no', yes_stake: 4, no_stake: 6, price: 60 })] }] }, 'u-alex').markets[0].bets;
-    const widths = predictionBlockWidths('settled', bets);
-    expect(widths.win).toBe(statsTableColumnWidth('Result', ['−4.00', '+4.00']));
-    expect(widths.risk).toBe(statsTableColumnWidth('Risked', ['4.00', '6.00']));
+describe('PredictionOfferLine', () => {
+  it('puts an offer on its side with its stake and the other side Open with what a taker stakes', () => {
+    const offer = board().nextWeek!.markets[1].offers.find(o => o.side === 'no')!;
+    renderWithTheme(<PredictionOfferLine offer={offer} />);
+    const line = screen.getByTestId(`prediction-offer-${offer.offerId}`);
+    expect(within(line).getByText('70%')).toBeTruthy();
+    expect(within(screen.getByTestId(`prediction-offer-${offer.offerId}-no`)).getByText('Blair · Claude')).toBeTruthy();
+    expect(within(line).getByText('Open')).toBeTruthy();
+    expect(within(line).getByText(offer.winLabel)).toBeTruthy();
+    expect(line.props.accessibilityLabel).toBe(`No 30%, Blair · Claude, stakes 4.00; Yes 70% open, ${offer.winLabel} to take`);
   });
 
-  it('widens the open columns for the offers it is given', () => {
-    const bare = predictionBlockWidths('open', []);
-    const withOffers = predictionBlockWidths('open', [], offers);
-    expect(bare).toEqual({ risk: statsTableColumnWidth('Risks', []), win: statsTableColumnWidth('Wins', []) });
-    expect(withOffers.risk).toBeGreaterThanOrEqual(bare.risk);
-    expect(withOffers.win).toBe(statsTableColumnWidth('Wins', offers.map(offer => offer.winLabel)));
+  it('draws a released offer faint, with what it released and no open seat', () => {
+    const offer = board().nextWeek!.markets[0].offers[0];
+    renderWithTheme(<PredictionReleasedOfferLine offer={{ offerId: 'o-r', bettor: offer.bettor, side: 'yes', price: 40, state: 'expired', counter: false,
+      released: 2.5, riskLabel: '2.50', winLabel: '', releasedLabel: '2.50' }} />);
+    expect(screen.getByText('2.50')).toBeTruthy();
+    expect(screen.queryByText('Open')).toBeNull();
+    expect(screen.getByTestId('prediction-offer-o-r').props.accessibilityLabel).toBe('Yes 40%, Alex · Claude, released 2.50');
+  });
+});
+
+describe('the kind pill and the grid header', () => {
+  it('fills Bet in the accent and outlines Offer and Counter in it', () => {
+    renderWithTheme(<><PredictionKindPill kind="bet" testID="bet" /><PredictionKindPill kind="offer" testID="offer" /><PredictionKindPill kind="counter" testID="counter" /></>);
+    const fill = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.style).backgroundColor;
+    const edge = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.style).borderColor;
+    expect(screen.getByText('Bet')).toBeTruthy();
+    expect(fill('bet')).toBe(edge('bet'));
+    expect(fill('offer')).not.toBe(edge('offer'));
+    expect(edge('offer')).toBe(edge('bet'));
+    expect(screen.getByText('Counter')).toBeTruthy();
+  });
+
+  it('names the Yes and No columns once, hidden from VoiceOver (each line speaks its sides)', () => {
+    renderWithTheme(<PredictionSidesHeader />);
+    expect(screen.getByText('Yes', { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.getByText('No', { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.queryByText('Yes')).toBeNull();
+    expect(screen.getByTestId('prediction-sides-header', { includeHiddenElements: true }).props.accessibilityElementsHidden).toBe(true);
+  });
+});
+
+describe('PredictionMarketCard', () => {
+  beforeEach(() => mockPush.mockClear());
+
+  it('titles the card with the statement, shows the caption and amount, and opens the thread from anywhere on it', () => {
+    const facts = toPredictionMarketFacts(marketFixture({ market_id: 'mk-9' }));
+    renderWithTheme(<PredictionMarketCard groupId="g1" facts={facts} kind="offer" caption="Best so far 150.0" amount="12.50 in play">
+      <></>
+    </PredictionMarketCard>);
+    const card = screen.getByTestId('prediction-market-mk-9');
+    expect(within(card).getByText('Group sets 3+ records')).toBeTruthy();
+    expect(within(card).getByText('Offer')).toBeTruthy();
+    expect(screen.getByTestId('prediction-market-mk-9-amount')).toHaveTextContent('12.50 in play');
+    fireEvent.press(screen.getByLabelText('Group sets 3+ records, Offer, Best so far 150.0, 12.50 in play'));
+    expect(mockPush).toHaveBeenCalledWith('/group/g1/predictions/mk-9');
+  });
+
+  it('draws no pill without a kind and no caption row with neither caption nor amount', () => {
+    const facts = toPredictionMarketFacts(marketFixture({ market_id: 'mk-9' }));
+    renderWithTheme(<PredictionMarketCard groupId="g1" facts={facts} kind={null} caption={null} amount={null}><></></PredictionMarketCard>);
+    expect(screen.queryByTestId('prediction-market-mk-9-kind')).toBeNull();
+    expect(screen.queryByTestId('prediction-market-mk-9-caption')).toBeNull();
   });
 });
