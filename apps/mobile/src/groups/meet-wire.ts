@@ -13,7 +13,13 @@ export type MeetChallengeWire = { challenge_id: string; meet_id: string; group_e
   exercise_name: string; exercise_archived: boolean; metric: MeetMetric; version: number;
   author: GroupMemberRef | null; created_at_ms: number };
 export type MeetWriteWire = { meet: MeetWire };
-export type MeetDetailWire = MeetWriteWire & { challenges: MeetChallengeWire[];
+export type MeetBallotCandidate = { exercise_id: string; name: string; archived: boolean };
+export type MeetBallotWire = {
+  round_id: string; winner_count: number; cutoff_at_ms: number; default_cutoff: boolean; opened_at_ms: number | null; closed_at_ms: number | null;
+  no_votes: boolean; winner_ids: string[]; eligible: boolean; ranking: string[] | null; candidates: MeetBallotCandidate[];
+};
+export type MeetSelectionWire = { version: number; ballot: MeetBallotWire | null };
+export type MeetDetailWire = MeetWriteWire & { selection?: MeetSelectionWire; challenges: MeetChallengeWire[];
   roster: { member: GroupMemberRef; joined: boolean; joined_at_ms: number | null; linked: boolean; current_member: boolean }[];
   viewer: { role: GroupRole; joined: boolean } };
 export type MeetListWire = { upcoming: MeetWire[]; past: MeetWire[]; next_cursor: string | null };
@@ -61,8 +67,25 @@ export function isMeetChallengeWire(v: unknown): v is MeetChallengeWire {
 export const isMeetChallengeWriteWire = (v: unknown): v is { challenge: MeetChallengeWire } => exact(v, ['challenge']) && isMeetChallengeWire(v.challenge);
 export const isMeetChallengeRemoveWire = (v: unknown): v is { challenge_id: string; removed: true } => exact(v, ['challenge_id', 'removed']) && id(v.challenge_id) && v.removed === true;
 export const isMeetJoinWire = (v: unknown): v is { meet_id: string; joined: boolean } => exact(v, ['meet_id', 'joined']) && id(v.meet_id) && typeof v.joined === 'boolean';
+const ids = (v: unknown): v is string[] => Array.isArray(v) && v.every(id) && new Set(v).size === v.length;
+const optionalInstant = (v: unknown) => v === null || integer(v);
+function isMeetBallotWire(v: unknown): v is MeetBallotWire {
+  return exact(v, ['round_id', 'winner_count', 'cutoff_at_ms', 'default_cutoff', 'opened_at_ms', 'closed_at_ms', 'no_votes', 'winner_ids',
+    'eligible', 'ranking', 'candidates']) && id(v.round_id) && positive(v.winner_count) && v.winner_count <= 20 &&
+    integer(v.cutoff_at_ms) && typeof v.default_cutoff === 'boolean' && optionalInstant(v.opened_at_ms) && optionalInstant(v.closed_at_ms) &&
+    typeof v.no_votes === 'boolean' && ids(v.winner_ids) && typeof v.eligible === 'boolean' &&
+    (v.ranking === null || ids(v.ranking)) && Array.isArray(v.candidates) &&
+    v.candidates.every(c => exact(c, ['exercise_id', 'name', 'archived']) && id(c.exercise_id) && id(c.name) && typeof c.archived === 'boolean');
+}
+export const isMeetSelectionWire = (v: unknown): v is MeetSelectionWire =>
+  exact(v, ['version', 'ballot']) && integer(v.version) && (v.ballot === null || isMeetBallotWire(v.ballot));
 export function isMeetDetailWire(v: unknown): v is MeetDetailWire {
-  if (!exact(v, ['meet', 'challenges', 'roster', 'viewer']) || !isMeetWire(v.meet)) return false;
+  const keys = ['meet', 'challenges', 'roster', 'viewer'];
+  if (record(v) && Object.hasOwn(v, 'selection')) {
+    if (!isMeetSelectionWire(v.selection)) return false;
+    keys.push('selection');
+  }
+  if (!exact(v, keys) || !isMeetWire(v.meet)) return false;
   const meetId = v.meet.meet_id;
   return Array.isArray(v.challenges) && v.challenges.every(c => isMeetChallengeWire(c) && c.meet_id === meetId) &&
     new Set(v.challenges.map(c => c.challenge_id)).size === v.challenges.length &&

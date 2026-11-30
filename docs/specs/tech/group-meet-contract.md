@@ -279,3 +279,20 @@ member's session counted from its synced link alone (going list, live podium,
 sessions), and Leave. Final results, Refresh and rescoring need a past cutoff,
 which no client can set, so they stay with the simulated clock of
 `groups-meet-scoring.sh`.
+
+## Exercise voting
+
+`group_meet_ballot_*` owns [[meets.exercise-selection]]. Group locks serialize
+settings changes, opening, voting and closing. Organizers can change the mode,
+cutoff, candidates and number of slots. Changing candidates makes a fresh draft.
+Slot and cutoff edits preserve ballots and a closed vote stays closed. Returning to fixed keeps
+any winners as editable challenges. Launch records the explicitly joined
+current members as the electorate. Later confirmations do not join that ballot.
+
+Candidate order on a ballot gives each rank the number of candidates minus the
+zero-based rank. An individual submission is immutable and identical retries
+return its receipt. The ballot closes on the last submission or at its cutoff.
+Reads can settle a due ballot immediately. The hourly database sweep settles it without
+a reader. A blank cutoff follows the scheduled meet start until closing. One transaction stores the winners and their ordinary meet challenges.
+The ballot read exposes only the viewer's own ranking and final winners.
+Meet detail opts into the projection via `x-boga-group-meet-ballot: 1`.

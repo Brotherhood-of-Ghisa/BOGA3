@@ -63,8 +63,7 @@ Code: `group_meet_set_scores` and `group_meet_records_json` in
 
 A meet's times show in the device's own time zone, with no zone named: the
 window is one line, `Sat 14 Dec · 18:00 – 23:59`, an end on the next day
-naming its weekday (`– Sun 02:00`). Only the schedule form names a zone, the
-group's, in which times are entered.
+naming its weekday (`– Sun 02:00`). Only time-entry forms name the group's zone.
 
 Why: a member reads when to turn up on their own clock; the group zone only
 matters to whoever types the times.
@@ -124,3 +123,14 @@ Why: a meet near in time is what the group is about to do or just did; one card
 keeps Today short.
 Code: `apps/mobile/src/groups/meet-today.ts`;
 `apps/mobile/components/today/group-meet-card.tsx`.
+
+### meets.exercise-selection · definition · accepted
+
+Organizers can use fixed challenges or open ranked voting for confirmed athletes.
+Voting closes at the cutoff or when everyone votes or abstains. Rank counts
+break points ties before a saved draw. An empty tally leaves the choice with
+the organizer.
+
+Why: confirmed athletes can choose their meet exercises.
+Code: `apps/mobile/components/groups/meet-voting.tsx`
+and `supabase/migrations/20261130105550_group_meet_ballots.sql`.

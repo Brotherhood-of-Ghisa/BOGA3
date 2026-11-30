@@ -7,6 +7,7 @@ import { GroupsSignInRequired } from '@/components/groups/sign-in-required';
 import { GroupInlineError, GroupLostAccessState, GroupMissingDataState, GroupStateView, pickInlineError } from '@/components/groups/group-state-view';
 import { GroupOfflineBanner } from '@/components/groups/offline-banner';
 import { GroupWriteNotice } from '@/components/groups/write-notice';
+import { MeetVoting } from '@/components/groups/meet-voting';
 import { MeetChallengeCards } from '@/components/groups/meet-challenges';
 import { MeetRecordsCard, MeetSessionsCard } from '@/components/groups/meet-results-cards';
 import { usePullToRefresh } from '@/components/groups/use-pull-to-refresh';
@@ -28,9 +29,9 @@ export default function MeetRoute() {
   if (!groupId || !meetId) return <GroupLostAccessState testID="meet-lost-access" />;
   return <MeetPage key={`${user.id}:${groupId}:${meetId}`} groupId={groupId} meetId={meetId} userId={user.id} />;
 }
-type MeetSection = 'overview' | 'challenges' | 'records' | 'sessions';
+type MeetSection = 'overview' | 'challenges' | 'records' | 'sessions' | 'voting';
 const MEET_SECTIONS: readonly MeetSection[] = ['overview', 'challenges', 'records', 'sessions'];
-const MEET_SECTION_LABELS: Record<MeetSection, string> = { overview: 'Overview', challenges: 'Challenges', records: 'Records', sessions: 'Sessions' };
+const MEET_SECTION_LABELS: Record<MeetSection, string> = { overview: 'Overview', challenges: 'Challenges', records: 'Records', sessions: 'Sessions', voting: 'Voting' };
 
 /**
  * A meet: its title in the native header beside ⋮, then pages swiped between
@@ -49,7 +50,7 @@ function MeetPage({ groupId, meetId, userId }: { groupId: string; meetId: string
   const standings = useMeetResults(groupId, meetId, userId);
   const refreshResults = useGroupAction(() => refreshMeetResults(groupId, meetId));
   const { refresh: refreshMeet } = resource; const { refresh: refreshStandings } = standings;
-  const refreshAll = useCallback(async () => { await Promise.all([refreshMeet(), refreshStandings()]); }, [refreshMeet, refreshStandings]);
+  const refreshAll = useCallback(async () => { await refreshMeet(); await refreshStandings(); }, [refreshMeet, refreshStandings]);
   const pull = usePullToRefresh(refreshAll);
   const [page, setPage] = useState(0); const styles = useStyles();
   const refreshResultsNow = async () => {
@@ -84,6 +85,8 @@ function MeetPage({ groupId, meetId, userId }: { groupId: string; meetId: string
   if (resource.lostAccess) return <GroupLostAccessState testID="meet-lost-access" />;
   if (!resource.data) return <GroupMissingDataState error={error} offline={resource.offline} onRetry={() => void resource.refresh()} testIDPrefix="meet" />;
   const { meet, roster, viewer } = resource.data; const permissions = meetPermissions(meet, viewer.role, now);
+  const ballot = resource.data.selection?.ballot;
+  const sections = ballot ? [...MEET_SECTIONS, 'voting' as const] : MEET_SECTIONS;
   const results = standings.results;
   const caption = (numeric: boolean) => results ? meetResultsCaption(results, format, numeric) : meetCaption(meet, format, now, numeric);
   const menu = permissions.manager || (permissions.join && viewer.joined);
@@ -104,13 +107,16 @@ function MeetPage({ groupId, meetId, userId }: { groupId: string; meetId: string
     resultsMissing ? <View key="results">{resultsMissing}</View> : null,
   ].filter(Boolean);
   const renderPage: Record<MeetSection, (frame: SwipePageFrame) => ReactNode> = {
+    voting: (frame) => <MeetScrollPage frame={frame} refreshControl={refreshControl()} testID="meet-voting-page">
+      {ballot ? <MeetVoting key={ballot.round_id} data={resource.data!} ballot={ballot} now={now} userId={userId} onChanged={refreshAll} /> : null}
+    </MeetScrollPage>,
     overview: (frame) => <MeetScrollPage frame={frame} refreshControl={refreshControl()} testID="meet-overview">
       <MeetDetailsCard meet={meet} caption={caption} joined={viewer.joined} onMapsError={() => setMessage("Couldn't open Maps. Try again.")} />
       {permissions.join && !viewer.joined ? <ActionButton variant="primary" label="Join meet" disabled={busy} testID="meet-join-leave" onPress={() => void run('join')} /> : null}
       <MeetGoing roster={roster} />
     </MeetScrollPage>,
     challenges: (frame) => <MeetScrollPage frame={frame} refreshControl={refreshControl()} testID="meet-challenges-page">
-      <MeetChallengeCards data={resource.data!} userId={userId} onChanged={refreshAll} results={results} />
+      <MeetChallengeCards data={resource.data!} userId={userId} onChanged={refreshAll} results={results} readOnly={!!ballot} />
     </MeetScrollPage>,
     records: (frame) => <MeetScrollPage frame={frame} refreshControl={refreshControl()} testID="meet-records-page">
       {cancelled ? <GroupStateView testID="meet-records-cancelled" title="Meet cancelled" /> : results ? <MeetRecordsCard results={results} userId={userId} /> : null}
@@ -121,8 +127,8 @@ function MeetPage({ groupId, meetId, userId }: { groupId: string; meetId: string
   };
   return <Screen testID="meet-screen">
     <Stack.Screen options={{ title: meetTitle(meet), headerRight: () => menu ? <IconButton nativeHeader name="more-vertical" accessibilityLabel="Meet options" testID="meet-options" onPress={() => setOptions(true)} /> : null }} />
-    <SwipePages testID="meet-pages" page={page} onPageChange={setPage} banner={notices.length ? <View style={styles.notices}>{notices}</View> : undefined}
-      pages={MEET_SECTIONS.map(section => ({ key: section, label: MEET_SECTION_LABELS[section], render: renderPage[section], tabTestID: `meet-tab-${section}` }))} />
+    <SwipePages testID="meet-pages" page={Math.min(page, sections.length - 1)} onPageChange={setPage} banner={notices.length ? <View style={styles.notices}>{notices}</View> : undefined}
+      pages={sections.map(section => ({ key: section, label: MEET_SECTION_LABELS[section], render: renderPage[section], tabTestID: `meet-tab-${section}` }))} />
     <Sheet visible={options} onDismiss={() => setOptions(false)} testID="meet-options-sheet" title="Meet options" dismissLabel="Dismiss meet options" onDismissed={() => {
       if (confirmLeaving) { setConfirmLeaving(false); confirmLeave(); return; }
       if (!confirmCancel) return; setConfirmCancel(false);
