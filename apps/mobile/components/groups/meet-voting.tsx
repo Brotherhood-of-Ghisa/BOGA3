@@ -12,7 +12,7 @@ import { useGroupAction } from '@/src/groups/use-group-action';
 import { useDateFormat } from '@/src/preferences/hooks';
 import { GroupWriteNotice } from './write-notice';
 
-const SELECTION_OPTIONS = [{ label: 'Fixed exercises', value: 'fixed' }, { label: 'Voting', value: 'voting' }] as const;
+const SELECTION_OPTIONS = [{ label: 'Static List', value: 'fixed' }, { label: 'Voting', value: 'voting' }] as const;
 
 export function MeetSelectionMode({ mode, onChange, disabled }: {
   mode: MeetSelectionDraft['mode']; onChange: (mode: MeetSelectionDraft['mode']) => void; disabled: boolean;
@@ -165,10 +165,12 @@ function MeetBallotView({ data, ballot, now, onChanged }: {
     {closed && winnerNames.length ? <FormSection title="Selected exercises">{winnerNames.map(name =>
       <Text key={name} allowFontScaling={false} style={[text.body, styles.row]}>{name}</Text>)}</FormSection> : null}
     {canVote ? <RankedBallot ballot={ballot} ranking={ranking} onChange={setRanking} disabled={vote.pending || vote.offline}
-      onSubmit={choices => {
-        const abstain = choices.length === 0;
-        Alert.alert(abstain ? 'Abstain from this vote?' : 'Submit your vote?', 'Your response is final.',
-          [{ text: 'Keep editing', style: 'cancel' }, { text: abstain ? 'Abstain' : 'Submit vote', onPress: () => void submit(choices) }]);
+      onSubmit={(choices, available) => {
+        const message = choices.length < available
+          ? `Only ${choices.length} of ${available} votes will be cast. Your response is final.`
+          : 'Your response is final.';
+        Alert.alert('Submit your vote?', message,
+          [{ text: 'Keep editing', style: 'cancel' }, { text: 'Submit vote', onPress: () => void submit(choices) }]);
       }} /> : <BallotReceipt ballot={ballot} submitted={submitted} />}
   </View>;
 }
@@ -184,7 +186,7 @@ function BallotReceipt({ ballot, submitted }: { ballot: MeetBallotWire; submitte
   const text = useUiText();
   const styles = useStyles();
   const rows = submitted === null ? ballot.candidates : submitted.flatMap(id => ballot.candidates.filter(c => c.exercise_id === id));
-  if (submitted?.length === 0) return <Text allowFontScaling={false} style={text.body}>You abstained.</Text>;
+  if (submitted?.length === 0) return <Text allowFontScaling={false} style={text.body}>Ballot submitted with 0 votes.</Text>;
   return <FormSection title={submitted ? 'Your vote' : 'Candidates'}>
     {rows.map((c, i) => <Text key={c.exercise_id} allowFontScaling={false} style={[text.body, styles.row]}>
       {submitted ? `${i + 1}. ${c.name}` : c.name}
@@ -193,7 +195,7 @@ function BallotReceipt({ ballot, submitted }: { ballot: MeetBallotWire; submitte
 }
 
 function RankedBallot({ ballot, ranking, onChange, onSubmit, disabled }: {
-  ballot: MeetBallotWire; ranking: string[]; onChange: (ranked: string[]) => void; onSubmit: (ranked: string[]) => void; disabled: boolean;
+  ballot: MeetBallotWire; ranking: string[]; onChange: (ranked: string[]) => void; onSubmit: (ranked: string[], available: number) => void; disabled: boolean;
 }) {
   const text = useUiText();
   const styles = useStyles();
@@ -216,8 +218,7 @@ function RankedBallot({ ballot, ranking, onChange, onSubmit, disabled }: {
         </View>;
       })}
     </FormSection> : null}
-    <ActionButton label="Submit vote" variant="primary" testID="meet-submit-vote" disabled={disabled || active.length === 0} onPress={() => onSubmit(active)} />
-    <ActionButton label="Abstain" variant="outline" testID="meet-abstain" disabled={disabled} onPress={() => onSubmit([])} />
+    <ActionButton label="Submit vote" variant="primary" testID="meet-submit-vote" disabled={disabled} onPress={() => onSubmit(active, candidates.length)} />
   </>;
 }
 

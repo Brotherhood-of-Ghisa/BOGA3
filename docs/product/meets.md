@@ -126,10 +126,10 @@ Code: `apps/mobile/src/groups/meet-today.ts`;
 
 ### meets.exercise-selection · definition · accepted
 
-Organizers can use fixed challenges or open ranked voting for confirmed athletes.
-Voting closes at the cutoff or when everyone votes or abstains. Rank counts
-break points ties before a saved draw. An empty tally leaves the choice with
-the organizer.
+Organizers choose a static list or open ranked voting for confirmed athletes.
+Voting closes at the cutoff or when everyone submits. Partial and empty ballots
+count. Rank counts break points ties before a saved draw. An empty tally leaves
+the choice with the organizer.
 
 Why: confirmed athletes can choose their meet exercises.
 Code: `apps/mobile/components/groups/meet-voting.tsx`

@@ -19,7 +19,7 @@ const mockScreenTitles: (string | undefined)[] = [];
 jest.mock('expo-router', () => ({ useRouter: () => mockRouter, useLocalSearchParams: () => mockParams, Stack: { Screen: ({ options }: { options?: { title?: string; headerRight?: () => unknown } }) => { mockScreenTitles.push(options?.title); return options?.headerRight?.() ?? null; } }, useFocusEffect: (callback: () => void | (() => void)) => mockReact.useEffect(callback, [callback]) }));
 jest.mock('expo-location', () => ({ geocodeAsync: jest.fn(), reverseGeocodeAsync: jest.fn(), getForegroundPermissionsAsync: jest.fn() }));
 jest.mock('@/src/groups/api', () => ({ ...jest.requireActual('@/src/groups/api'), getGroup: jest.fn(), listMeets: jest.fn(), getMeet: jest.fn(), getCoWCalendar: jest.fn(),
-  listCompetitionExercises: jest.fn(), createMeet: jest.fn(), updateMeet: jest.fn(), cancelMeet: jest.fn(), setMeetJoined: jest.fn(), saveMeetChallenge: jest.fn(), removeMeetChallenge: jest.fn(), setMeetSelection: jest.fn(), openMeetBallot: jest.fn() }));
+  listCompetitionExercises: jest.fn(), createMeet: jest.fn(), updateMeet: jest.fn(), cancelMeet: jest.fn(), setMeetJoined: jest.fn(), saveMeetChallenge: jest.fn(), removeMeetChallenge: jest.fn(), setMeetSelection: jest.fn(), openMeetBallot: jest.fn(), submitMeetBallot: jest.fn() }));
 const mockRunSyncCycle = jest.fn();
 jest.mock('@/src/sync/cycle', () => ({ runSyncCycle: () => mockRunSyncCycle() }));
 jest.mock('@/src/sync/write-nudge', () => ({ notifyLocalWrite: jest.fn() }));
@@ -354,6 +354,7 @@ describe('meet form layout', () => {
     jest.mocked(Location.reverseGeocodeAsync).mockResolvedValueOnce([]);
     renderWithTheme(<MeetScheduleRoute />);
     const card = await screen.findByTestId('meet-challenges'); expect(screen.getAllByTestId('meet-challenges')).toHaveLength(1);
+    expect(screen.getByRole('tab', { name: 'Static List' })).toBeSelected();
     expect(within(card).getByText('Challenges · 1')).toBeTruthy(); expect(within(card).getByTestId('meet-challenge-c1')).toBeTruthy();
     expect(within(card).getByText('Add challenge')).toBeTruthy(); expect(within(card).queryByText(/^Added by/)).toBeNull();
     expect(screen.queryByLabelText('Open in Maps')).toBeNull();
@@ -380,7 +381,7 @@ it('adds a separate Voting tab only for voting mode and locks it after the ballo
   renderWithTheme(<MeetRoute />);
   fireEvent.press(await screen.findByTestId('meet-tab-voting'));
   expect(await screen.findByText('Voting closed')).toBeTruthy();
-  expect(screen.getByText('You abstained.')).toBeTruthy();
+  expect(screen.getByText('Ballot submitted with 0 votes.')).toBeTruthy();
   expect(screen.queryByTestId('meet-open-vote')).toBeNull();
   expect(screen.queryByTestId('meet-submit-vote')).toBeNull();
 });
@@ -414,4 +415,36 @@ it('lets an organizer choose candidates and explicitly open the vote from Voting
     candidateIds: [competitionExercise.group_exercise_id], winnerCount: 1, cutoffAtMs: null,
   });
   expect(api.openMeetBallot).toHaveBeenCalledWith('g1', 'm1', 2);
+});
+
+it.each([
+  ['empty', [], 'Only 0 of 2 votes will be cast. Your response is final.'],
+  ['partial', ['squat'], 'Only 1 of 2 votes will be cast. Your response is final.'],
+  ['full', ['squat', 'bench'], 'Your response is final.'],
+] satisfies [string, string[], string][])('submits a %s ranking through the same action and warns about unused votes', async (_kind, choices, warning) => {
+  const now = Date.now();
+  const selection = { version: 2, ballot: {
+    round_id: 'round', winner_count: 1, cutoff_at_ms: now + 60_000, default_cutoff: false, opened_at_ms: now - 1000, closed_at_ms: null,
+    no_votes: false, winner_ids: [], eligible: true, ranking: null,
+    candidates: [
+      { exercise_id: 'bench', name: 'Bench press', archived: false },
+      { exercise_id: 'squat', name: 'Squat', archived: false },
+      { exercise_id: 'row', name: 'Row', archived: true },
+    ],
+  } };
+  api.getMeet.mockResolvedValue({ ...meetDetailFixture(), selection });
+  api.submitMeetBallot.mockResolvedValueOnce({ ...selection, ballot: { ...selection.ballot, ranking: choices } });
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  renderWithTheme(<MeetRoute />);
+  fireEvent.press(await screen.findByTestId('meet-tab-voting'));
+  const submit = await screen.findByTestId('meet-submit-vote');
+  for (const choice of choices) fireEvent.press(screen.getByTestId(`meet-rank-${choice}`));
+  expect(screen.queryByRole('button', { name: 'Abstain' })).toBeNull();
+  expect(submit).toBeEnabled();
+  fireEvent.press(submit);
+  expect(api.submitMeetBallot).not.toHaveBeenCalled();
+  expect(alert).toHaveBeenCalledWith('Submit your vote?', warning,
+    [expect.objectContaining({ text: 'Keep editing', style: 'cancel' }), expect.objectContaining({ text: 'Submit vote' })]);
+  await act(async () => alert.mock.calls.at(-1)![2]![1].onPress!());
+  expect(api.submitMeetBallot).toHaveBeenCalledWith('g1', 'm1', 'round', choices);
 });
