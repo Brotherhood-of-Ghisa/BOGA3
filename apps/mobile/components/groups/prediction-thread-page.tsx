@@ -100,7 +100,8 @@ function PredictionOffersCard({ view }: { view: PredictionThreadView }) {
       : <View style={styles.blocks}>
         <PredictionSidesHeader />
         {view.openOffers.map(offer => <View key={offer.offerId} style={styles.block} testID={`prediction-thread-offer-${offer.offerId}`}>
-          <PredictionBlockHeading tag={<PredictionKindPill kind={offer.counter ? 'counter' : 'offer'} />} caption={predictionOfferOpenCaption(offer)} />
+          {/* The card already says Offers: only a counter is named. */}
+          <PredictionBlockHeading tag={offer.counter ? <PredictionKindPill kind="counter" /> : null} caption={predictionOfferOpenCaption(offer)} />
           <PredictionOfferLine offer={offer} />
         </View>)}
         {view.releasedOffers.map(offer => <View key={offer.offerId} style={styles.block} testID={`prediction-thread-released-${offer.offerId}`}>

@@ -82,7 +82,7 @@ export function PredictionBetLine({ bet, mode = 'open' }: { bet: PredictionBetRo
     const side = bet.sides[index];
     const settled = mode === 'settled' ? settledFigures(bet, index) : null;
     return { name: side.bettor.name, figure: settled ? settled.figure : side.riskLabel, faint: settled?.faint, resultTone: settled?.tone,
-      testID: `prediction-bet-${bet.matchId}-${side.side}`, spoken: `${predictionSideText(side.side, bet.price)}, ${side.bettor.name}, ${settled ? 'result' : 'stakes'} ${settled ? settled.figure : side.riskLabel}` };
+      testID: `prediction-bet-${bet.matchId}-${side.side}`, spoken: `${predictionSideText(side.side, bet.price)}, ${side.bettor.spokenName}, ${settled ? 'result' : 'stakes'} ${settled ? settled.figure : side.riskLabel}` };
   });
   return <GridLine price={bet.price} yes={cells[0]} no={cells[1]} accessibilityLabel={cells.map(cell => cell.spoken).join('; ')} testID={`prediction-bet-${bet.matchId}`} />;
 }
@@ -95,7 +95,7 @@ const other = (side: PredictionSide): PredictionSide => (side === 'yes' ? 'no' :
 export function PredictionOfferLine({ offer, faint = false }: { offer: OfferLike; faint?: boolean }) {
   const own: Cell = { name: offer.bettor.name, figure: offer.riskLabel, faint, testID: `prediction-offer-${offer.offerId}-${offer.side}` };
   const seat: Cell = offer.winLabel === null ? null : { name: 'Open', figure: offer.winLabel, faint: true };
-  const spoken = [`${predictionSideText(offer.side, offer.price)}, ${offer.bettor.name}, ${faint ? 'released' : 'stakes'} ${offer.riskLabel}`,
+  const spoken = [`${predictionSideText(offer.side, offer.price)}, ${offer.bettor.spokenName}, ${faint ? 'released' : 'stakes'} ${offer.riskLabel}`,
     offer.winLabel === null ? null : `${predictionSideText(other(offer.side), offer.price)} open, ${offer.winLabel} to take`].filter(Boolean).join('; ');
   return <GridLine price={offer.price} faint={faint} yes={offer.side === 'yes' ? own : seat} no={offer.side === 'no' ? own : seat}
     accessibilityLabel={spoken} testID={`prediction-offer-${offer.offerId}`} />;
@@ -106,13 +106,13 @@ export function PredictionReleasedOfferLine({ offer }: { offer: PredictionReleas
   return <PredictionOfferLine offer={{ ...offer, riskLabel: offer.releasedLabel, winLabel: null }} faint />;
 }
 
-/** A block's heading: its pill or tag (`Offer`, `Counter`, `Expired`) and the figure that sums it (`2.50 open of 10.00`). */
+/** A block's heading: its pill or tag, when it has one (`Counter`, `Expired`), and the figure that sums it (`2.50 open of 10.00`). */
 export function PredictionBlockHeading({ tag, caption }: { tag: ReactNode; caption: string }) {
   const styles = useStyles();
   const text = useUiText();
   const tone = useUiTextTone();
   return <View style={styles.heading}>
-    <View style={styles.centred}>{tag}</View>
+    {tag ? <View style={styles.centred}>{tag}</View> : null}
     <Text allowFontScaling={false} style={[text.body, tone.muted]}>{caption}</Text>
   </View>;
 }

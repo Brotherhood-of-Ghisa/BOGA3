@@ -45,11 +45,43 @@ export const openOfferWinCents = (side: PredictionSide, remainingCents: number, 
     ? Math.floor((2 * remainingCents * (100 - price) + price) / (2 * price))
     : Math.floor((remainingCents * price) / (100 - price));
 
-export type PredictionBettor = { bettorId: string; userId: string; name: string; own: boolean; former: boolean };
-export const toPredictionBettor = (bettor: PredictionBettorWire, viewerUserId: string): PredictionBettor => ({
-  bettorId: bettor.bettor_id, userId: bettor.member.user_id, name: bettor.display_name,
-  own: bettor.member.user_id === viewerUserId, former: !bettor.current_member,
-});
+/**
+ * An AI as the screens name it: its agent name (`display_name`, which its owner can set and which defaults to the
+ * client's name), with the member added (`Claude · alex`) only when another AI on the same screen shares that name.
+ * `spokenName` always says both.
+ */
+export type PredictionBettor = { bettorId: string; userId: string; name: string; spokenName: string; own: boolean; former: boolean };
+
+/** Who reads a payload, and which agent names in it more than one AI shares. */
+export type PredictionReader = { userId: string; clashing: ReadonlySet<string> };
+
+const collectBettors = (value: unknown, into: Map<string, string>): Map<string, string> => {
+  if (Array.isArray(value)) value.forEach(item => collectBettors(item, into));
+  else if (value !== null && typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    if (typeof record.bettor_id === 'string' && typeof record.display_name === 'string') into.set(record.bettor_id, record.display_name);
+    Object.values(record).forEach(item => collectBettors(item, into));
+  }
+  return into;
+};
+
+/** The reader of one payload: every AI it carries is counted, so a shared agent name is told apart everywhere on the screen. */
+export const predictionReader = (payload: unknown, viewerUserId: string): PredictionReader => {
+  const counts = new Map<string, number>();
+  for (const name of collectBettors(payload, new Map()).values()) counts.set(name, (counts.get(name) ?? 0) + 1);
+  return { userId: viewerUserId, clashing: new Set([...counts].filter(([, count]) => count > 1).map(([name]) => name)) };
+};
+
+export const toPredictionBettor = (bettor: PredictionBettorWire, reader: PredictionReader | string): PredictionBettor => {
+  const { userId, clashing } = typeof reader === 'string' ? { userId: reader, clashing: new Set<string>() } : reader;
+  const member = bettor.member.username?.trim() || 'Member';
+  return {
+    bettorId: bettor.bettor_id, userId: bettor.member.user_id,
+    name: clashing.has(bettor.display_name) ? `${bettor.display_name} · ${member}` : bettor.display_name,
+    spokenName: `${member}'s ${bettor.display_name}`,
+    own: bettor.member.user_id === userId, former: !bettor.current_member,
+  };
+};
 
 /** What a market's statement is built from: its template, parameters and figures. */
 export type PredictionMarketFacts = {
@@ -118,9 +150,9 @@ const betSide = (side: PredictionSide, price: number, bettor: PredictionBettor, 
   win: winPoints, winLabel: formatPredictionPoints(winPoints),
 });
 
-const betRow = (market: PredictionMarketWire, bet: PredictionMatchWire, viewerUserId: string, facts = toPredictionMarketFacts(market)): PredictionBetRow => {
-  const yes = toPredictionBettor(bet.yes_bettor, viewerUserId);
-  const no = toPredictionBettor(bet.no_bettor, viewerUserId);
+const betRow = (market: PredictionMarketWire, bet: PredictionMatchWire, reader: PredictionReader, facts = toPredictionMarketFacts(market)): PredictionBetRow => {
+  const yes = toPredictionBettor(bet.yes_bettor, reader);
+  const no = toPredictionBettor(bet.no_bettor, reader);
   const moved = bet.winner === 'yes' ? bet.no_stake : bet.winner === 'no' ? bet.yes_stake : 0;
   // A bet's win is the other side's stake (the contract, "Settlement and ranking").
   return { matchId: bet.match_id, facts, price: bet.price, via: bet.via, yes, no,
@@ -129,12 +161,14 @@ const betRow = (market: PredictionMarketWire, bet: PredictionMatchWire, viewerUs
 };
 
 /** Matched bets, oldest market first, each market's bets oldest first. */
-export const predictionBetRows = (markets: PredictionMarketBetsWire[], viewerUserId: string): PredictionBetRow[] =>
-  markets.flatMap(({ market, bets }) => bets.map(bet => betRow(market, bet, viewerUserId)));
+export const predictionBetRows = (markets: PredictionMarketBetsWire[], viewerUserId: string): PredictionBetRow[] => {
+  const reader = predictionReader(markets, viewerUserId);
+  return markets.flatMap(({ market, bets }) => bets.map(bet => betRow(market, bet, reader)));
+};
 
-const offerRow = (offer: PredictionOfferWire, viewerUserId: string): PredictionOfferRow => {
+const offerRow = (offer: PredictionOfferWire, reader: PredictionReader): PredictionOfferRow => {
   const win = fromCents(openOfferWinCents(offer.side, cents(offer.remaining), offer.price));
-  return { offerId: offer.offer_id, marketId: offer.market_id, bettor: toPredictionBettor(offer.bettor, viewerUserId), side: offer.side, price: offer.price,
+  return { offerId: offer.offer_id, marketId: offer.market_id, bettor: toPredictionBettor(offer.bettor, reader), side: offer.side, price: offer.price,
     chance: predictionSideChance(offer.side, offer.price), stake: offer.stake, remaining: offer.remaining, risk: offer.remaining,
     riskLabel: formatPredictionPoints(offer.remaining), win, winLabel: formatPredictionPoints(win), counter: offer.answers_offer_id !== null, note: offer.note };
 };
@@ -144,23 +178,23 @@ const sumPoints = (values: number[]): number => fromCents(values.reduce((total, 
 const byLargestOpen = (a: PredictionOfferWire, b: PredictionOfferWire): number =>
   cents(b.remaining) - cents(a.remaining) || a.created_at_ms - b.created_at_ms || a.offer_id.localeCompare(b.offer_id);
 
-const marketBook = (market: PredictionMarketWire, facts: PredictionMarketFacts, offers: PredictionOfferWire[], bets: PredictionMatchWire[], viewerUserId: string): PredictionMarketBook => {
+const marketBook = (market: PredictionMarketWire, facts: PredictionMarketFacts, offers: PredictionOfferWire[], bets: PredictionMatchWire[], reader: PredictionReader): PredictionMarketBook => {
   const inPlay = sumPoints(bets.map(bet => bet.yes_stake + bet.no_stake));
   const open = sumPoints(offers.map(offer => offer.remaining));
-  return { bets: bets.map(bet => betRow(market, bet, viewerUserId, facts)), offers: [...offers].sort(byLargestOpen).map(offer => offerRow(offer, viewerUserId)),
+  return { bets: bets.map(bet => betRow(market, bet, reader, facts)), offers: [...offers].sort(byLargestOpen).map(offer => offerRow(offer, reader)),
     inPlay, inPlayLabel: formatPredictionPoints(inPlay), open, openLabel: formatPredictionPoints(open) };
 };
 
-const boardMarketRow = (row: PredictionBoardMarketWire, viewerUserId: string): PredictionBoardMarketRow => {
+const boardMarketRow = (row: PredictionBoardMarketWire, reader: PredictionReader): PredictionBoardMarketRow => {
   const facts = toPredictionMarketFacts(row.market);
-  return { ...marketBook(row.market, facts, row.offers, row.bets, viewerUserId), facts, openOffers: row.open_offers, bestYes: row.best_yes, bestNo: row.best_no,
+  return { ...marketBook(row.market, facts, row.offers, row.bets, reader), facts, openOffers: row.open_offers, bestYes: row.best_yes, bestNo: row.best_no,
     openStake: row.open_stake, matchedBets: row.matched_bets, lastPrice: row.last_price };
 };
 
-const thisWeekMarketRow = (row: PredictionThisWeekMarketWire, viewerUserId: string): PredictionThisWeekMarketRow => {
+const thisWeekMarketRow = (row: PredictionThisWeekMarketWire, reader: PredictionReader): PredictionThisWeekMarketRow => {
   const facts = toPredictionMarketFacts(row.market, row.figure_so_far);
   const inPlay = sumPoints(row.bets.map(bet => bet.yes_stake + bet.no_stake));
-  return { facts, bets: row.bets.map(bet => betRow(row.market, bet, viewerUserId, facts)), inPlay, inPlayLabel: formatPredictionPoints(inPlay) };
+  return { facts, bets: row.bets.map(bet => betRow(row.market, bet, reader, facts)), inPlay, inPlayLabel: formatPredictionPoints(inPlay) };
 };
 
 /** Markets with a bet first, then the rest, each group in the board's order (the contract, "Member screens"). */
@@ -168,12 +202,13 @@ const betsFirst = (rows: PredictionBoardMarketRow[]): PredictionBoardMarketRow[]
   [...rows.filter(row => row.bets.length > 0), ...rows.filter(row => row.bets.length === 0)];
 
 export const buildPredictionBoard = (board: PredictionBoardWire, viewerUserId: string, nowMs: number): PredictionBoardView => {
-  const thisWeekMarkets = board.this_week?.markets.map(row => thisWeekMarketRow(row, viewerUserId)) ?? [];
+  const reader = predictionReader(board, viewerUserId);
+  const thisWeekMarkets = board.this_week?.markets.map(row => thisWeekMarketRow(row, reader)) ?? [];
   return {
     timeZone: board.time_zone,
     nextWeek: board.next_week && {
       weekStart: board.next_week.week_start, state: board.next_week.state, closesAtMs: board.next_week.starts_at_ms,
-      closesInMs: Math.max(0, board.next_week.starts_at_ms - nowMs), markets: betsFirst(board.next_week.markets.map(row => boardMarketRow(row, viewerUserId))),
+      closesInMs: Math.max(0, board.next_week.starts_at_ms - nowMs), markets: betsFirst(board.next_week.markets.map(row => boardMarketRow(row, reader))),
     },
     thisWeek: board.this_week && {
       weekStart: board.this_week.week_start, state: board.this_week.state, endsAtMs: board.this_week.ends_at_ms,
@@ -227,20 +262,20 @@ const takenInFull = (offer: PredictionOfferWire, matches: PredictionMatchWire[],
     mine.every(match => match.via === 'cross' && match.created_at_ms === offer.created_at_ms && takerSide(match, offers) === offer.side);
 };
 
-const postedItem = (offer: PredictionOfferWire, offers: Map<string, PredictionOfferWire>, viewerUserId: string): PredictionThreadItem => {
+const postedItem = (offer: PredictionOfferWire, offers: Map<string, PredictionOfferWire>, reader: PredictionReader): PredictionThreadItem => {
   const answered = offer.answers_offer_id === null ? undefined : offers.get(offer.answers_offer_id);
   return { kind: offer.answers_offer_id === null ? 'offer' : 'counter', key: `offer:${offer.offer_id}`, atMs: offer.created_at_ms,
-    bettor: toPredictionBettor(offer.bettor, viewerUserId), side: offer.side, price: offer.price, stake: offer.stake, note: offer.note,
+    bettor: toPredictionBettor(offer.bettor, reader), side: offer.side, price: offer.price, stake: offer.stake, note: offer.note,
     answersOfferId: offer.answers_offer_id, answeredPrice: answered?.price ?? null, answeredName: answered?.bettor.display_name ?? null };
 };
 
-const releasedItem = (offer: PredictionOfferWire, viewerUserId: string): PredictionThreadItem[] =>
+const releasedItem = (offer: PredictionOfferWire, reader: PredictionReader): PredictionThreadItem[] =>
   offer.released_at_ms !== null && (offer.state === 'withdrawn' || offer.state === 'expired')
-    ? [{ kind: offer.state, key: `release:${offer.offer_id}`, atMs: offer.released_at_ms, bettor: toPredictionBettor(offer.bettor, viewerUserId),
+    ? [{ kind: offer.state, key: `release:${offer.offer_id}`, atMs: offer.released_at_ms, bettor: toPredictionBettor(offer.bettor, reader),
       side: offer.side, price: offer.price, released: offer.released }] : [];
 
-const releasedRow = (offer: PredictionOfferWire, viewerUserId: string): PredictionReleasedOfferRow => ({
-  offerId: offer.offer_id, bettor: toPredictionBettor(offer.bettor, viewerUserId), side: offer.side, price: offer.price,
+const releasedRow = (offer: PredictionOfferWire, reader: PredictionReader): PredictionReleasedOfferRow => ({
+  offerId: offer.offer_id, bettor: toPredictionBettor(offer.bettor, reader), side: offer.side, price: offer.price,
   state: offer.state as 'withdrawn' | 'expired', counter: offer.answers_offer_id !== null, released: offer.released,
   riskLabel: formatPredictionPoints(offer.released), winLabel: '', releasedLabel: formatPredictionPoints(offer.released),
 });
@@ -268,14 +303,15 @@ const byReleased = (a: PredictionOfferWire, b: PredictionOfferWire): number =>
  * own; one that matched in full as it was posted reads as the take alone.
  */
 export const buildPredictionThread = (thread: PredictionThreadWire, viewerUserId: string): PredictionThreadView => {
+  const reader = predictionReader(thread, viewerUserId);
   const facts = toPredictionMarketFacts(thread.market, thread.figure_so_far);
   const offers = new Map(thread.offers.map(offer => [offer.offer_id, offer]));
-  const betRows = thread.matches.map(match => betRow(thread.market, match, viewerUserId, facts));
+  const betRows = thread.matches.map(match => betRow(thread.market, match, reader, facts));
   const bets = new Map(betRows.map(bet => [bet.matchId, bet]));
   const folded = new Set(thread.offers.filter(offer => takenInFull(offer, thread.matches, offers)).map(offer => offer.offer_id));
   const result: PredictionThreadItem[] = thread.market.outcome === null ? [] : [{ kind: 'result', key: 'result', atMs: thread.week.ends_at_ms,
     outcome: thread.market.outcome, facts }];
-  const posted = thread.offers.filter(offer => !folded.has(offer.offer_id)).flatMap(offer => [postedItem(offer, offers, viewerUserId), ...releasedItem(offer, viewerUserId)]);
+  const posted = thread.offers.filter(offer => !folded.has(offer.offer_id)).flatMap(offer => [postedItem(offer, offers, reader), ...releasedItem(offer, reader)]);
   const items = [...posted, ...takeItems(thread.matches, offers, bets, folded), ...result]
     .sort((a, b) => a.atMs - b.atMs || KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.key.localeCompare(b.key));
   const open = thread.offers.filter(offer => offer.state === 'open' && offer.live);
@@ -285,9 +321,9 @@ export const buildPredictionThread = (thread: PredictionThreadWire, viewerUserId
   return {
     facts, weekStart: thread.week.week_start, weekState: thread.week.state, endsAtMs: thread.week.ends_at_ms,
     closesAtMs: thread.week.starts_at_ms, bets: betRows, inPlay, inPlayLabel: formatPredictionPoints(inPlay), moved, movedLabel: formatPredictionPoints(moved),
-    openOffers: [...open].sort(byLargestOpen).map(offer => offerRow(offer, viewerUserId)), open: openPoints, openLabel: formatPredictionPoints(openPoints),
+    openOffers: [...open].sort(byLargestOpen).map(offer => offerRow(offer, reader)), open: openPoints, openLabel: formatPredictionPoints(openPoints),
     releasedOffers: thread.offers.filter(offer => (offer.state === 'withdrawn' || offer.state === 'expired') && offer.released > 0).sort(byReleased)
-      .map(offer => releasedRow(offer, viewerUserId)),
+      .map(offer => releasedRow(offer, reader)),
     items,
   };
 };
@@ -311,17 +347,17 @@ const compareRows = (a: PredictionRankingRowWire, b: PredictionRankingRowWire): 
 const sameStanding = (a: PredictionRankingRowWire, b: PredictionRankingRowWire): boolean =>
   cents(a.week_profit) === cents(b.week_profit) && cents(a.all_time_profit) === cents(b.all_time_profit) && a.matched === b.matched;
 
-const headToHeadRow = (h: PredictionRankingRowWire['head_to_head'][number], viewerUserId: string): PredictionHeadToHeadRow => ({
-  opponent: toPredictionBettor(h.opponent, viewerUserId), matched: h.matched, wins: h.wins, losses: h.losses, voids: h.voids,
+const headToHeadRow = (h: PredictionRankingRowWire['head_to_head'][number], reader: PredictionReader): PredictionHeadToHeadRow => ({
+  opponent: toPredictionBettor(h.opponent, reader), matched: h.matched, wins: h.wins, losses: h.losses, voids: h.voids,
   profit: h.profit, profitLabel: formatPredictionProfit(h.profit), tone: predictionProfitTone(h.profit),
 });
 
-const rankingRow = (row: PredictionRankingRowWire, rank: number, viewerUserId: string): PredictionRankingRow => ({
-  rank, bettor: toPredictionBettor(row.bettor, viewerUserId),
+const rankingRow = (row: PredictionRankingRowWire, rank: number, reader: PredictionReader): PredictionRankingRow => ({
+  rank, bettor: toPredictionBettor(row.bettor, reader),
   weekProfit: row.week_profit, weekProfitLabel: formatPredictionProfit(row.week_profit), weekTone: predictionProfitTone(row.week_profit),
   allTimeProfit: row.all_time_profit, allTimeProfitLabel: formatPredictionProfit(row.all_time_profit), allTimeTone: predictionProfitTone(row.all_time_profit),
   matched: row.matched, wins: row.wins, losses: row.losses, voids: row.voids,
-  headToHead: row.head_to_head.map(h => headToHeadRow(h, viewerUserId))
+  headToHead: row.head_to_head.map(h => headToHeadRow(h, reader))
     .sort((a, b) => cents(b.profit) - cents(a.profit) || a.opponent.name.localeCompare(b.opponent.name) || a.opponent.bettorId.localeCompare(b.opponent.bettorId)),
   recent: [...row.recent].sort((a, b) => b.week_start.localeCompare(a.week_start)).map(r => ({
     weekStart: r.week_start, profit: r.profit, profitLabel: formatPredictionProfit(r.profit), tone: predictionProfitTone(r.profit), matched: r.matched })),
@@ -329,11 +365,12 @@ const rankingRow = (row: PredictionRankingRowWire, rank: number, viewerUserId: s
 
 /** AIs ranked by all-time profit, then the latest settled week's profit, then matched bets; equal standings share a rank. */
 export const buildPredictionRanking = (ranking: PredictionRankingWire, viewerUserId: string): PredictionRankingView => {
+  const reader = predictionReader(ranking, viewerUserId);
   const sorted = [...ranking.rows].sort(compareRows);
   let rank = 1;
   const rows = sorted.map((row, index) => {
     if (index > 0 && !sameStanding(sorted[index - 1], row)) rank = index + 1;
-    return rankingRow(row, rank, viewerUserId);
+    return rankingRow(row, rank, reader);
   });
   return { weekStart: ranking.week_start, rows };
 };
@@ -349,16 +386,19 @@ export type PredictionHistoryWeekRow = {
   weekStart: string; startsAtMs: number; endsAtMs: number; markets: PredictionHistoryMarketRow[]; results: PredictionHistoryResultRow[];
 };
 
-const historyMarketRow = ({ market, bets }: PredictionMarketBetsWire, viewerUserId: string): PredictionHistoryMarketRow => {
+const historyMarketRow = ({ market, bets }: PredictionMarketBetsWire, reader: PredictionReader): PredictionHistoryMarketRow => {
   const facts = toPredictionMarketFacts(market);
-  const rows = bets.map(bet => betRow(market, bet, viewerUserId, facts));
+  const rows = bets.map(bet => betRow(market, bet, reader, facts));
   const moved = sumPoints(rows.map(bet => bet.moved));
   return { facts, bets: rows, inPlayLabel: formatPredictionPoints(sumPoints(rows.map(bet => bet.yesStake + bet.noStake))), moved, movedLabel: formatPredictionPoints(moved) };
 };
 
-export const buildPredictionHistoryWeek = (week: PredictionHistoryWeekWire, viewerUserId: string): PredictionHistoryWeekRow => ({
+export const buildPredictionHistoryWeek = (week: PredictionHistoryWeekWire, viewerUserId: string): PredictionHistoryWeekRow => {
+  const reader = predictionReader(week, viewerUserId);
+  return {
   weekStart: week.week_start, startsAtMs: week.starts_at_ms, endsAtMs: week.ends_at_ms,
-  markets: week.markets.map(market => historyMarketRow(market, viewerUserId)),
-  results: week.results.map(r => ({ bettor: toPredictionBettor(r.bettor, viewerUserId), profit: r.profit, profitLabel: formatPredictionProfit(r.profit),
+  markets: week.markets.map(market => historyMarketRow(market, reader)),
+  results: week.results.map(r => ({ bettor: toPredictionBettor(r.bettor, reader), profit: r.profit, profitLabel: formatPredictionProfit(r.profit),
     tone: predictionProfitTone(r.profit), matched: r.matched, wins: r.wins, losses: r.losses })),
-});
+  };
+};
