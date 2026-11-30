@@ -1,9 +1,10 @@
 import { useDateFormat } from '../preferences/hooks';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { createMeet, getGroup, getMeet, isMeetNotFound, listCompetitionExercises, saveMeetChallenge, updateMeet } from './api';
+import { createMeet, getGroup, getMeet, isMeetNotFound, listCompetitionExercises, saveMeetChallenge, setMeetSelection, updateMeet } from './api';
 import { groupCacheKeys } from './cache';
 import { createCoWId } from './cow-draft';
 import { emptyMeetDraft, meetDraftFields, meetDraftFrom, sameMeetFields, updateMeetDraft, type MeetDraft, type MeetDraftKey, type StagedMeetChallenge } from './meet-draft';
+import { meetSelectionDraftFrom, meetSelectionMatches, meetSelectionSettings, type MeetSelectionDraft } from './meet-selection-draft';
 import { meetPermissions, meetWriteMessage } from './meet-presentation';
 import { checkMeetAddress, type MeetLocation } from './meet-location';
 import { useGroupAction } from './use-group-action';
@@ -28,6 +29,17 @@ export function useMeetEditor(groupId: string, meetId: string | null, userId: st
   const [draft, setDraft] = useState<MeetDraft | null>(null);
   const [version, setVersion] = useState<number | null>(null);
   if (!draft && zone && (!meetId || meet)) { setDraft(meet ? meetDraftFrom(meet, zone, dateFormat) : emptyMeetDraft(zone, dateFormat)); setVersion(meet?.version ?? null); }
+  const [selectionDraft, setSelectionDraft] = useState<MeetSelectionDraft | null>(null);
+  const [selectionVersion, setSelectionVersion] = useState(0);
+  const [selectionChanged, setSelectionChanged] = useState(false);
+  if (!selectionDraft && zone && (!meetId || definition.data)) {
+    setSelectionDraft(meetSelectionDraftFrom(definition.data?.selection, zone, dateFormat));
+    setSelectionVersion(definition.data?.selection?.version ?? 0);
+  }
+  const changeSelection = (next: MeetSelectionDraft) => {
+    setSelectionDraft(next);
+    setSelectionChanged(true);
+  };
   const [defaultEnd, setDefaultEnd] = useState(!meetId);
   const [message, setMessage] = useState<string | null>(null);
   const [blocked, setBlocked] = useState(false);
@@ -39,8 +51,22 @@ export function useMeetEditor(groupId: string, meetId: string | null, userId: st
   const permissions = meet ? meetPermissions(meet, group.data?.group.my_role ?? 'member', now) : null;
   const action = useGroupAction(async () => {
     const fields = meetDraftFields(draft!, zone!, dateFormat)!;
-    const written = effectiveId ? await updateMeet(groupId, effectiveId, version!, fields) : await createMeet(groupId, requestId, fields);
+    let settings = selectionChanged ? meetSelectionSettings(selectionDraft!, zone!, dateFormat)! : null;
+    if (settings?.winnerCount && !definition.data?.selection?.ballot) {
+      const catalogue = await listCompetitionExercises(groupId);
+      const candidateIds = catalogue.exercises.filter(e => e.archived_at_ms === null).map(e => e.group_exercise_id);
+      settings = { ...settings, candidateIds };
+      setSelectionDraft({ ...selectionDraft!, candidateIds });
+    }
+    const written = effectiveId
+      ? meet && (!permissions?.fields || sameMeetFields(meet, fields)) ? { meet } : await updateMeet(groupId, effectiveId, version!, fields)
+      : await createMeet(groupId, requestId, fields);
     setCreatedId(written.meet.meet_id); setVersion(written.meet.version);
+    if (settings) {
+      const selection = await setMeetSelection(groupId, written.meet.meet_id, selectionVersion, settings);
+      setSelectionVersion(selection.version);
+      if (settings.winnerCount > 0) return written;
+    }
     for (const challenge of staged) {
       await saveMeetChallenge({ groupId, meetId: written.meet.meet_id, ...challenge, version: null });
       setStaged(previous => previous.filter(row => row.challengeId !== challenge.challengeId));
@@ -68,6 +94,10 @@ export function useMeetEditor(groupId: string, meetId: string | null, userId: st
   const save = async () => {
     if (!draft || !zone || blocked || action.pending || checking || checkingAddress) return null;
     if (!meetDraftFields(draft, zone, dateFormat)) { setMessage('Check the date, start, end and venue.'); return null; }
+    if (selectionChanged && !meetSelectionSettings(selectionDraft!, zone, dateFormat)) {
+      setMessage('Check the candidates, number of winners and voting cutoff.');
+      return null;
+    }
     const result = await action.run();
     if (result.ok) return result.value.meet.meet_id;
     setMessage(meetWriteMessage(result.error.code, action.offline));
@@ -85,8 +115,11 @@ export function useMeetEditor(groupId: string, meetId: string | null, userId: st
         setCreatedId(current.meet.meet_id);
         setStaged(previous => previous.filter(row => !current.challenges.some(saved => saved.challenge_id === row.challengeId)));
       }
-      const challengesSaved = current && staged.every(c => current.challenges.some(stored => stored.challenge_id === c.challengeId && stored.group_exercise_id === c.exerciseId && stored.metric === c.metric));
-      if (current && fields && sameMeetFields(current.meet, fields) && challengesSaved) return current.meet.meet_id;
+      const settings = selectionChanged && selectionDraft && zone ? meetSelectionSettings(selectionDraft, zone, dateFormat) : null;
+      const selectionSaved = current && (!settings || meetSelectionMatches(current.selection, settings));
+      const challengesSaved = current && (settings?.winnerCount || staged.every(c => current.challenges.some(stored => stored.challenge_id === c.challengeId && stored.group_exercise_id === c.exerciseId && stored.metric === c.metric)));
+      if (current && fields && (permissions?.fields === false || sameMeetFields(current.meet, fields)) && selectionSaved && challengesSaved) return current.meet.meet_id;
+      setSelectionVersion(current?.selection?.version ?? 0);
       setVersion(current?.meet.version ?? null); setBlocked(false);
       setMessage('Review your input before saving again.');
       await Promise.all([definition.refresh(), group.refresh()]);
@@ -95,5 +128,5 @@ export function useMeetEditor(groupId: string, meetId: string | null, userId: st
     return null;
   };
   return { dateFormat, group, exercises, calendar, definition, meet, zone, draft, change, version, message, blocked, checking, save, checkStatus,
-    staged, setStaged, preview, checkAddress, checkingAddress, pending: action.pending, offline: action.offline, permissions };
+    selectionDraft, changeSelection, selectionChanged, staged, setStaged, preview, checkAddress, checkingAddress, pending: action.pending, offline: action.offline, permissions };
 }

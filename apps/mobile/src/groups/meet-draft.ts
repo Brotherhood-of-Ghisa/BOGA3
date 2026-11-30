@@ -37,6 +37,12 @@ const dateKey = (label: string, format: ExerciseDateFormat) => {
   if (format === 'YYYY-MM-DD') return label;
   return `${parts[2]}-${parts[format === 'MM-DD-YYYY' ? 0 : 1]}-${parts[format === 'MM-DD-YYYY' ? 1 : 0]}`;
 };
+export const meetVotingCutoff = (date: string, time: string, zone: string, format: ExerciseDateFormat) =>
+  date.trim() || time.trim() ? meetInstant(dateKey(date.trim(), format), time.trim(), zone) ?? undefined : null;
+export function meetVotingCutoffFields(at: number, zone: string, format: ExerciseDateFormat) {
+  const parts = zoneParts(at, zone);
+  return { date: dateLabel(parts.date, format), time: parts.time };
+}
 /** The calendar day after `key` (YYYY-MM-DD): wall-calendar arithmetic, so a clock change never moves it. */
 const nextDayKey = (key: string) => {
   const [year, month, day] = key.split('-').map(Number);
