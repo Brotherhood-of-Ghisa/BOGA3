@@ -132,7 +132,7 @@ function ThreadRow({ item, first }: { item: PredictionThreadItem; first: boolean
   const note = item.kind === 'offer' || item.kind === 'counter' || item.kind === 'take' ? item.note : null;
   const when = predictionThreadTime(item.atMs, format);
   return <View style={[styles.entry, first ? null : styles.entryDivider]} accessible testID={`prediction-thread-item-${item.key}`}
-    accessibilityLabel={[line.spoken, line.detail, note ? `note: ${note}` : null, when].filter(Boolean).join(', ')}>
+    accessibilityLabel={[line.spoken, note ? `note: ${note}` : null, when].filter(Boolean).join(', ')}>
     <View style={styles.entryTop}>
       <Text allowFontScaling={false} style={[text.body, tone.ink, styles.flex]}>{line.label}</Text>
       <Text allowFontScaling={false} style={[text.figureSmall, tone.faint]} testID={`prediction-thread-time-${item.key}`}>{when}</Text>

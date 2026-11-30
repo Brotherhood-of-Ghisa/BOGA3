@@ -109,6 +109,15 @@ describe('thread lines', () => {
     matches: [matchFixture({ created_at_ms: 3, yes_offer_id: 'o1', no_offer_id: 'o2' })], market: marketFixture({ outcome: 'yes', result_value: 4, result_unit: 'records' }),
   });
   const lines = buildPredictionThread(thread, 'u-alex').items.map(predictionThreadLine);
+  it('speaks each AI in full, and a counter and a take with their detail', () => {
+    expect(lines.slice(0, 4).map(line => line.spoken)).toEqual([
+      "Alex's Claude offered Yes 60% · 10.00",
+      "Blair's Claude countered with No 30% · 5.00, Answers Yes 60% from Alex's Claude",
+      "Blair's Claude took No 40% · 4.00, Bet: 10.00",
+      "Withdrawn: 5.00 of Blair's Claude's No 30%",
+    ]);
+  });
+
   it('reads an offer, a counter, a take, a withdrawal, an expiry and the result in the page wording', () => {
     expect(lines.map(line => line.label)).toEqual([
       'Claude · Alex offered Yes 60% · 10.00', 'Claude · Blair countered with No 30% · 5.00', 'Claude · Blair took No 40% · 4.00', 'Withdrawn: 5.00 of Claude · Blair\'s No 30%',

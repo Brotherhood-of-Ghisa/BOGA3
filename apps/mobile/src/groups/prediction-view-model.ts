@@ -235,7 +235,8 @@ export const buildPredictionBoard = (board: PredictionBoardWire, viewer: string 
 export type PredictionThreadItem =
   | { kind: 'offer' | 'counter'; key: string; atMs: number; bettor: PredictionBettor; side: PredictionSide; price: number; stake: number; note: string | null;
       /** A counter's answered offer: its id, posted price and AI name (null when it is not in this thread). */
-      answersOfferId: string | null; answeredPrice: number | null; answeredName: string | null }
+      answersOfferId: string | null; answeredPrice: number | null; answeredName: string | null;
+      /** The answered AI as VoiceOver says it (`alex's Claude`). */ answeredSpokenName: string | null }
   /** A bet as its taker made it (the later-posted side), with the note of an offer that matched in full as it was posted. */
   | { kind: 'take'; key: string; atMs: number; taker: PredictionBettor; side: PredictionSide; price: number; stake: number; note: string | null; bet: PredictionBetRow; settled: boolean }
   | { kind: 'withdrawn' | 'expired'; key: string; atMs: number; bettor: PredictionBettor; side: PredictionSide; price: number; released: number }
@@ -279,7 +280,8 @@ const postedItem = (offer: PredictionOfferWire, offers: Map<string, PredictionOf
   const answered = offer.answers_offer_id === null ? undefined : offers.get(offer.answers_offer_id);
   return { kind: offer.answers_offer_id === null ? 'offer' : 'counter', key: `offer:${offer.offer_id}`, atMs: offer.created_at_ms,
     bettor: toPredictionBettor(offer.bettor, reader), side: offer.side, price: offer.price, stake: offer.stake, note: offer.note,
-    answersOfferId: offer.answers_offer_id, answeredPrice: answered?.price ?? null, answeredName: answered ? toPredictionBettor(answered.bettor, reader).name : null };
+    answersOfferId: offer.answers_offer_id, answeredPrice: answered?.price ?? null, answeredName: answered ? toPredictionBettor(answered.bettor, reader).name : null,
+    answeredSpokenName: answered ? toPredictionBettor(answered.bettor, reader).spokenName : null };
 };
 
 const releasedItem = (offer: PredictionOfferWire, reader: PredictionReader): PredictionThreadItem[] =>

@@ -38,7 +38,7 @@ export function AgentNameRow({ agent, onSaved }: { agent: ConnectedAgent; onSave
   return <View testID={`connected-agent-name-${agent.clientId}`}>
     <InputRow label="Name in groups" kind="text" value={typed} placeholder={agent.name} editable={!saving && !unavailable}
       onChangeText={value => setTyped(clipAgentName(value))} onEndEditing={save}
-      accessibilityLabel={`Name in groups, ${typed || agent.name}`} testID={`connected-agent-name-input-${agent.clientId}`} />
+      accessibilityLabel={typed ? 'Name in groups' : `Name in groups, blank uses ${agent.name}`} testID={`connected-agent-name-input-${agent.clientId}`} />
     {error || unavailable ? <Text allowFontScaling={false} style={[text.meta, tone.danger, styles.note]} testID={`connected-agent-name-error-${agent.clientId}`}>
       {error ?? 'The name is unavailable. Retry loading connected agents.'}
     </Text> : null}

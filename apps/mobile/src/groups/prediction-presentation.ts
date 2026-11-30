@@ -132,7 +132,7 @@ export function predictionBoardDetail(row: { openOffers: number; matchedBets: nu
   return parts.join(' · ');
 }
 
-/** A matched bet awaiting or holding its result: `Yes 60% Alex · Claude · No 40% Blair · Codex · 6.00 / 4.00`. */
+/** A matched bet awaiting or holding its result: `Yes 60% Claude · No 40% Codex · 6.00 / 4.00`. */
 export function predictionBetDetail(bet: PredictionBetRow): string {
   return [`${predictionSideText('yes', bet.price)} ${bet.yes.name}`, `${predictionSideText('no', bet.price)} ${bet.no.name}`,
     `${formatPredictionPoints(bet.yesStake)} / ${formatPredictionPoints(bet.noStake)}`].join(' · ');
@@ -150,29 +150,35 @@ export const predictionOfferOpenCaption = (offer: Pick<PredictionOfferRow, 'rema
 export const predictionBetsCaption = (view: Pick<PredictionThreadView, 'inPlayLabel' | 'movedLabel' | 'moved'>, settled: boolean): string =>
   !settled ? `${view.inPlayLabel} in play` : view.moved > 0 ? `${view.inPlayLabel} · ${view.movedLabel} moved` : view.inPlayLabel;
 
-/** One thread entry: its label (what happened) and the detail line under it. */
+/**
+ * One thread entry: its label (what happened), the detail line under it, and what VoiceOver says (the label and detail
+ * with each AI in full, `alex's Claude`).
+ */
 export function predictionThreadLine(item: PredictionThreadItem): { label: string; detail: string | null; spoken: string } {
   switch (item.kind) {
     case 'offer': {
-      const label = `${item.bettor.name} offered ${predictionSideText(item.side, item.price)} · ${formatPredictionPoints(item.stake)}`;
-      return { label, detail: null, spoken: label };
+      const rest = `offered ${predictionSideText(item.side, item.price)} · ${formatPredictionPoints(item.stake)}`;
+      return { label: `${item.bettor.name} ${rest}`, detail: null, spoken: `${item.bettor.spokenName} ${rest}` };
     }
     case 'counter': {
-      const label = `${item.bettor.name} countered with ${predictionSideText(item.side, item.price)} · ${formatPredictionPoints(item.stake)}`;
+      const rest = `countered with ${predictionSideText(item.side, item.price)} · ${formatPredictionPoints(item.stake)}`;
       // A counter takes the other side of the offer it answers.
-      const answered = item.answeredPrice === null || item.answeredName === null ? null
-        : `Answers ${predictionSideText(item.side === 'yes' ? 'no' : 'yes', item.answeredPrice)} from ${item.answeredName}`;
-      return { label, detail: answered, spoken: label };
+      const answers = item.answeredPrice === null ? null : `Answers ${predictionSideText(item.side === 'yes' ? 'no' : 'yes', item.answeredPrice)} from`;
+      const detail = answers === null || item.answeredName === null ? null : `${answers} ${item.answeredName}`;
+      const spokenDetail = answers === null || item.answeredSpokenName === null ? null : `${answers} ${item.answeredSpokenName}`;
+      return { label: `${item.bettor.name} ${rest}`, detail, spoken: [`${item.bettor.spokenName} ${rest}`, spokenDetail].filter(Boolean).join(', ') };
     }
     case 'take': {
-      const label = `${item.taker.name} took ${predictionSideText(item.side, item.price)} · ${formatPredictionPoints(item.stake)}`;
+      const rest = `took ${predictionSideText(item.side, item.price)} · ${formatPredictionPoints(item.stake)}`;
       const total = formatPredictionPoints(item.bet.yesStake + item.bet.noStake);
-      return { label, detail: item.settled ? `Bet: ${total}` : `Bet: ${total} in play`, spoken: label };
+      const detail = item.settled ? `Bet: ${total}` : `Bet: ${total} in play`;
+      return { label: `${item.taker.name} ${rest}`, detail, spoken: `${item.taker.spokenName} ${rest}, ${detail}` };
     }
     case 'withdrawn':
     case 'expired': {
-      const label = `${item.kind === 'withdrawn' ? 'Withdrawn' : 'Expired'}: ${formatPredictionPoints(item.released)} of ${item.bettor.name}'s ${predictionSideText(item.side, item.price)}`;
-      return { label, detail: null, spoken: label };
+      const word = `${item.kind === 'withdrawn' ? 'Withdrawn' : 'Expired'}: ${formatPredictionPoints(item.released)} of`;
+      const side = predictionSideText(item.side, item.price);
+      return { label: `${word} ${item.bettor.name}'s ${side}`, detail: null, spoken: `${word} ${item.bettor.spokenName}'s ${side}` };
     }
     case 'result': {
       const label = `Result: ${predictionSettledText(item.facts)}`;
