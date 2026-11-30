@@ -8,6 +8,7 @@
 import { fireEvent, screen } from '@testing-library/react-native';
 import { Text } from 'react-native';
 
+import { StyleSheet } from 'react-native';
 import { ActionRow, ChoiceRow, FormError, FormSection, InputRow, SwitchRow } from '@/components/ui';
 
 import { drawsGlyph } from './helpers/draws-glyph';
@@ -97,6 +98,17 @@ describe('InputRow', () => {
     fireEvent(input, 'endEditing');
     expect(onChangeText).toHaveBeenCalledWith('60');
     expect(onEndEditing).toHaveBeenCalledTimes(1);
+  });
+
+  it('types a figure on the number pad in the figure face, and a name on the full keyboard in body text', () => {
+    const view = render(<InputRow label="Rest timer (s)" onChangeText={jest.fn()} testID="input" value="" />);
+    const figure = StyleSheet.flatten(screen.getByTestId('input').props.style);
+    expect(screen.getByTestId('input')).toHaveProp('keyboardType', 'number-pad');
+    view.rerender(<InputRow label="Name in groups" kind="text" maxLength={24} onChangeText={jest.fn()} testID="input" value="" />);
+    const name = screen.getByTestId('input');
+    expect(name).toHaveProp('keyboardType', 'default');
+    expect(name).toHaveProp('maxLength', 24);
+    expect(StyleSheet.flatten(name.props.style).fontFamily).not.toBe(figure.fontFamily);
   });
 });
 
