@@ -45,10 +45,10 @@ import { forgetGroupCacheMemory } from '@/src/groups/cache';
 import { GroupPredictionsPage } from '@/components/groups/group-predictions-page';
 import PredictionHistoryRoute from '@/app/group/[groupId]/predictions/history';
 import PredictionMarketRoute from '@/app/group/[groupId]/predictions/[marketId]';
-import { formatPredictionPoints } from '@/src/groups/prediction-view-model';
+import { formatPredictionPoints, predictionReader, toPredictionBettor } from '@/src/groups/prediction-view-model';
 import { predictionWeekLabel } from '@/src/groups/prediction-presentation';
 import { DEFAULT_ACCOUNT_LOCAL_PREFERENCES } from '@/src/preferences/model';
-import type { PredictionBoardWire, PredictionHistoryWire, PredictionMatchWire, PredictionOfferWire, PredictionThreadWire } from '@/src/groups/prediction-wire';
+import type { PredictionBettorWire, PredictionBoardWire, PredictionHistoryWire, PredictionMatchWire, PredictionOfferWire, PredictionThreadWire } from '@/src/groups/prediction-wire';
 import { isPredictionBoardWire, isPredictionHistoryWire, isPredictionRankingWire, isPredictionThreadWire } from '@/src/groups/prediction-wire';
 import boardOpenJson from './fixtures/prediction-acceptance/board-open.json';
 import boardInPlayJson from './fixtures/prediction-acceptance/board-in-play.json';
@@ -112,17 +112,25 @@ beforeEach(() => {
 });
 afterEach(() => { dateNow.mockRestore(); mockFixture.close(); });
 
+/** The payload the screen under test names its AIs from: a shared agent name adds the member there. */
+let onScreen: unknown = null;
+const shown = (bettor: PredictionBettorWire) => toPredictionBettor(bettor, predictionReader(onScreen, 'u-alex')).name;
+const spoken = (bettor: PredictionBettorWire) => toPredictionBettor(bettor, predictionReader(onScreen, 'u-alex')).spokenName;
+
 const overview = async () => {
+  onScreen = mockPayloads.group_prediction_board_v2;
   renderWithTheme(<GroupPredictionsPage groupId="g1" userId="u-alex" embedded />);
   await screen.findByTestId('prediction-ranking');
   await settle();
 };
 const marketPage = async (marketId: string) => {
   mockParams = { groupId: 'g1', marketId };
+  onScreen = mockPayloads[`group_prediction_market_v2:${marketId}`];
   renderWithTheme(<PredictionMarketRoute />);
   await screen.findByTestId('prediction-thread-header');
 };
 const pastWeeks = async () => {
+  onScreen = (mockPayloads.group_prediction_history as PredictionHistoryWire).weeks[0];
   renderWithTheme(<PredictionHistoryRoute />);
   await screen.findByTestId('prediction-history-screen');
   await settle();
@@ -172,11 +180,11 @@ const expectOpenBet = (bet: PredictionMatchWire) => {
   for (const side of ['yes', 'no'] as const) {
     const cell = within(screen.getByTestId(`prediction-bet-${bet.match_id}-${side}`));
     const bettor = side === 'yes' ? bet.yes_bettor : bet.no_bettor;
-    expect(cell.getByText(bettor.display_name)).toBeTruthy();
+    expect(cell.getByText(shown(bettor))).toBeTruthy();
     expect(cell.getByText(points(side === 'yes' ? bet.yes_stake : bet.no_stake))).toBeTruthy();
   }
-  expect(line.props.accessibilityLabel).toContain(`${chance('yes', bet.price)}, ${bet.yes_bettor.display_name}`);
-  expect(line.props.accessibilityLabel).toContain(`${chance('no', bet.price)}, ${bet.no_bettor.display_name}`);
+  expect(line.props.accessibilityLabel).toContain(`${chance('yes', bet.price)}, ${spoken(bet.yes_bettor)}`);
+  expect(line.props.accessibilityLabel).toContain(`${chance('no', bet.price)}, ${spoken(bet.no_bettor)}`);
   expect(within(line).queryByText('Own')).toBeNull();
 };
 
@@ -222,7 +230,7 @@ describe('the open week', () => {
       const line = within(screen.getByTestId(`prediction-offer-${offer.offer_id}`));
       expect(line.getByText(`${offer.price}%`)).toBeTruthy();
       const seat = within(screen.getByTestId(`prediction-offer-${offer.offer_id}-${offer.side}`));
-      expect(seat.getByText(offer.bettor.display_name)).toBeTruthy();
+      expect(seat.getByText(shown(offer.bettor))).toBeTruthy();
       expect(seat.getByText(points(offer.remaining))).toBeTruthy();
       expect(line.getByText('Open')).toBeTruthy();
       expect(line.queryByText('Own')).toBeNull();
@@ -258,11 +266,11 @@ describe('the open week', () => {
     expect(offers.getByText('5.00 released')).toBeTruthy();
     expect(offers.getByText('Withdrawn')).toBeTruthy();
     const thread = within(screen.getByTestId('prediction-thread'));
-    expect(thread.getByText('Alex · Claude offered Yes 50% · 5.00')).toBeTruthy();
-    expect(thread.getByText('Alex · Claude offered No 60% · 5.00')).toBeTruthy();
-    expect(thread.getByText('Withdrawn: 5.00 of Alex · Claude\'s No 60%')).toBeTruthy();
-    expect(thread.getByText('Blair · Claude took No 50% · 1.00')).toBeTruthy();
-    expect(thread.queryByText(/^Blair · Claude offered/)).toBeNull();
+    expect(thread.getByText('Claude · Alex offered Yes 50% · 5.00')).toBeTruthy();
+    expect(thread.getByText('Claude · Alex offered No 60% · 5.00')).toBeTruthy();
+    expect(thread.getByText('Withdrawn: 5.00 of Claude · Alex\'s No 60%')).toBeTruthy();
+    expect(thread.getByText('Claude · Blair took No 50% · 1.00')).toBeTruthy();
+    expect(thread.queryByText(/^Claude · Blair offered/)).toBeNull();
     expectOneWording();
   });
 
@@ -305,7 +313,7 @@ describe('the week in play', () => {
     expect(offers.getByText('4.00 released')).toBeTruthy();
     expect(offers.getByText('5.00 released')).toBeTruthy();
     expect(offers.queryByText(/ open/)).toBeNull();
-    expect(within(screen.getByTestId('prediction-thread')).getByText('Expired: 4.00 of Alex · Claude\'s Yes 50%')).toBeTruthy();
+    expect(within(screen.getByTestId('prediction-thread')).getByText('Expired: 4.00 of Claude · Alex\'s Yes 50%')).toBeTruthy();
     expectOneWording();
   });
 
@@ -314,10 +322,11 @@ describe('the week in play', () => {
     expect(screen.getByTestId('prediction-thread-statement')).toHaveTextContent('Alex beats 105% of their bench best');
     expect(screen.getByTestId('prediction-thread-figure')).toHaveTextContent('Best so far 128.2 · Target 122.4');
     const thread = within(screen.getByTestId('prediction-thread'));
-    expect(thread.getByText('Alex · Claude offered Yes 60% · 6.00')).toBeTruthy();
+    // Only Alex's two AIs are in this thread, so neither name needs the member.
+    expect(thread.getByText('Claude offered Yes 60% · 6.00')).toBeTruthy();
     expect(thread.getByText(/Alex is on a streak/)).toBeTruthy();
-    expect(thread.getByText('Alex · Codex took No 40% · 4.00')).toBeTruthy();
-    expect(thread.queryByText(/^Alex · Codex offered/)).toBeNull();
+    expect(thread.getByText('Codex took No 40% · 4.00')).toBeTruthy();
+    expect(thread.queryByText(/^Codex offered/)).toBeNull();
     FIXTURES.e1rmInPlay.matches.forEach(expectOpenBet);
     expectOneWording();
   });
@@ -347,7 +356,7 @@ describe('the settled week', () => {
     const no = within(screen.getByTestId(`prediction-bet-${bet.match_id}-no`));
     expect(yes.getByText('+1.00')).toBeTruthy();
     expect(no.getByText('−1.00')).toBeTruthy();
-    expect(colour(no.getByText(bet.no_bettor.display_name))).not.toBe(colour(yes.getByText(bet.yes_bettor.display_name)));
+    expect(colour(no.getByText(shown(bet.no_bettor)))).not.toBe(colour(yes.getByText(shown(bet.yes_bettor))));
     expect(within(screen.getByTestId('prediction-thread')).getByText('Result: Yes won · 4 records')).toBeTruthy();
     expectOneWording();
   });
@@ -381,7 +390,7 @@ describe('the settled week', () => {
           const other = side === 'yes' ? bet.no_stake : bet.yes_stake;
           const result = bet.winner === null ? '0.00' : bet.winner === side ? `+${points(other)}` : `−${points(stake)}`;
           expect(within(node).getByText(result)).toBeTruthy();
-          const name = (s: 'yes' | 'no') => (s === 'yes' ? bet.yes_bettor : bet.no_bettor).display_name;
+          const name = (s: 'yes' | 'no') => shown(s === 'yes' ? bet.yes_bettor : bet.no_bettor);
           const line = within(node).getByText(name(side));
           if (bet.winner !== null && name('yes') !== name('no')) {
             expect(colour(line) === colour(within(screen.getByTestId(`prediction-bet-${bet.match_id}-${bet.winner}`)).getByText(name(bet.winner)))).toBe(bet.winner === side);

@@ -107,7 +107,7 @@ Code: `apps/mobile/src/groups/prediction-presentation.ts`.
 
 ### copy.prediction-blocks · presentation · accepted
 
-A bet is one Yes / No grid line: each side's AI and stake (settled: signed result, loser faint). An offer's other side reads `Open` with a taker's stake. AI names are clipped to one line; none is tagged `Own`. Each market is a card titled by its statement, with `12.50 in play` (offers only: `2.50 open`); under `Next week` an accent pill says `Bet` once matched, else `Offer`. Past weeks: `Week profit`, `2 won · 0 lost`.
+A bet is one Yes / No grid line: each side's AI and stake (settled: signed result). An offer's empty side reads `Open`, a taker's stake. An AI shows its agent name (Connect an AI; default the client's), plus its member on a clash; never `Own`. Each market is a card titled by its statement, with `12.50 in play` (offers only: `2.50 open`); under `Next week` an accent pill says `Bet` once matched, else `Offer`. Past weeks: `Week profit`, `2 won · 0 lost`.
 
 Why: each figure shown once, not per side.
 Code: `apps/mobile/components/groups/prediction-blocks.tsx`.

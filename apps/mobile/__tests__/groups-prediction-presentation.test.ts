@@ -95,7 +95,7 @@ describe('board and bet lines', () => {
   });
   it('describes a matched bet', () => {
     const [bet] = buildPredictionBoard(boardFixture(), 'u-alex', 0).thisWeek!.bets;
-    expect(predictionBetDetail(bet)).toBe('Yes 60% Alex · Claude · No 40% Blair · Claude · 6.00 / 4.00');
+    expect(predictionBetDetail(bet)).toBe('Yes 60% Claude · Alex · No 40% Claude · Blair · 6.00 / 4.00');
   });
 });
 
@@ -111,10 +111,10 @@ describe('thread lines', () => {
   const lines = buildPredictionThread(thread, 'u-alex').items.map(predictionThreadLine);
   it('reads an offer, a counter, a take, a withdrawal, an expiry and the result in the page wording', () => {
     expect(lines.map(line => line.label)).toEqual([
-      'Alex · Claude offered Yes 60% · 10.00', 'Blair · Claude countered with No 30% · 5.00', 'Blair · Claude took No 40% · 4.00', 'Withdrawn: 5.00 of Blair · Claude\'s No 30%',
-      'Cleo · Claude offered Yes 40% · 2.50', "Expired: 2.50 of Cleo · Claude's Yes 40%", 'Result: Yes won · 4 records',
+      'Claude · Alex offered Yes 60% · 10.00', 'Claude · Blair countered with No 30% · 5.00', 'Claude · Blair took No 40% · 4.00', 'Withdrawn: 5.00 of Claude · Blair\'s No 30%',
+      'Claude · Cleo offered Yes 40% · 2.50', "Expired: 2.50 of Claude · Cleo's Yes 40%", 'Result: Yes won · 4 records',
     ]);
-    expect(lines.map(line => line.detail)).toEqual([null, 'Answers Yes 60% from Alex · Claude', 'Bet: 10.00', null, null, null, null]);
+    expect(lines.map(line => line.detail)).toEqual([null, 'Answers Yes 60% from Claude · Alex', 'Bet: 10.00', null, null, null, null]);
   });
   it('says a settled bet is not in play, and a counter that answers an offer outside the thread omits what it answers', () => {
     const settled = buildPredictionThread(threadFixture({ market: marketFixture({ outcome: 'no', result_value: 1, result_unit: 'records' }), offers: [], matches: [matchFixture()] }), 'u-x');
@@ -192,8 +192,8 @@ describe('side wording', () => {
     expect(text).not.toMatch(/\d\.\d+x|\bodds\b/i);
     expect(text).not.toMatch(GENDERED);
     // Every `No n%` names the no side's chance: 100 minus the price it posted at.
-    expect(predictionThreadLine(thread.items.find(i => i.kind === 'offer')!).label).toBe('Alex · Claude offered No 60% · 10.00');
-    expect(text).toContain('Blair · Claude countered with Yes 40%');
+    expect(predictionThreadLine(thread.items.find(i => i.kind === 'offer')!).label).toBe('Claude · Alex offered No 60% · 10.00');
+    expect(text).toContain('Claude · Blair countered with Yes 40%');
   });
 });
 

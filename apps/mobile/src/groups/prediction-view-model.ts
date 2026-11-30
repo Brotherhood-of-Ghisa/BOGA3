@@ -46,20 +46,28 @@ export const openOfferWinCents = (side: PredictionSide, remainingCents: number, 
     : Math.floor((remainingCents * price) / (100 - price));
 
 /**
- * An AI as the screens name it: its agent name (`display_name`, which its owner can set and which defaults to the
- * client's name), with the member added (`Claude · alex`) only when another AI on the same screen shares that name.
- * `spokenName` always says both.
+ * An AI as the screens name it: its agent name (the part of `display_name` after `username · `; its owner sets it under
+ * Connect an AI, else it is the client's name), with the member added (`Claude · alex`) only when another AI on the
+ * same screen shares that name. `spokenName` always says both (`alex's Claude`).
  */
 export type PredictionBettor = { bettorId: string; userId: string; name: string; spokenName: string; own: boolean; former: boolean };
 
 /** Who reads a payload, and which agent names in it more than one AI shares. */
 export type PredictionReader = { userId: string; clashing: ReadonlySet<string> };
 
+const memberName = (bettor: Pick<PredictionBettorWire, 'member'>): string => bettor.member?.username?.trim() || 'Member';
+
+/** The agent part of `display_name` (`username · agent name`, the server's form). */
+const agentName = (bettor: Pick<PredictionBettorWire, 'member' | 'display_name'>): string => {
+  const prefix = `${memberName(bettor)} · `;
+  return bettor.display_name.startsWith(prefix) ? bettor.display_name.slice(prefix.length) : bettor.display_name;
+};
+
 const collectBettors = (value: unknown, into: Map<string, string>): Map<string, string> => {
   if (Array.isArray(value)) value.forEach(item => collectBettors(item, into));
   else if (value !== null && typeof value === 'object') {
     const record = value as Record<string, unknown>;
-    if (typeof record.bettor_id === 'string' && typeof record.display_name === 'string') into.set(record.bettor_id, record.display_name);
+    if (typeof record.bettor_id === 'string' && typeof record.display_name === 'string') into.set(record.bettor_id, agentName(record as PredictionBettorWire));
     Object.values(record).forEach(item => collectBettors(item, into));
   }
   return into;
@@ -74,11 +82,12 @@ export const predictionReader = (payload: unknown, viewerUserId: string): Predic
 
 export const toPredictionBettor = (bettor: PredictionBettorWire, reader: PredictionReader | string): PredictionBettor => {
   const { userId, clashing } = typeof reader === 'string' ? { userId: reader, clashing: new Set<string>() } : reader;
-  const member = bettor.member.username?.trim() || 'Member';
+  const member = memberName(bettor);
+  const agent = agentName(bettor);
   return {
     bettorId: bettor.bettor_id, userId: bettor.member.user_id,
-    name: clashing.has(bettor.display_name) ? `${bettor.display_name} · ${member}` : bettor.display_name,
-    spokenName: `${member}'s ${bettor.display_name}`,
+    name: clashing.has(agent) ? `${agent} · ${member}` : agent,
+    spokenName: `${member}'s ${agent}`,
     own: bettor.member.user_id === userId, former: !bettor.current_member,
   };
 };
@@ -266,7 +275,7 @@ const postedItem = (offer: PredictionOfferWire, offers: Map<string, PredictionOf
   const answered = offer.answers_offer_id === null ? undefined : offers.get(offer.answers_offer_id);
   return { kind: offer.answers_offer_id === null ? 'offer' : 'counter', key: `offer:${offer.offer_id}`, atMs: offer.created_at_ms,
     bettor: toPredictionBettor(offer.bettor, reader), side: offer.side, price: offer.price, stake: offer.stake, note: offer.note,
-    answersOfferId: offer.answers_offer_id, answeredPrice: answered?.price ?? null, answeredName: answered?.bettor.display_name ?? null };
+    answersOfferId: offer.answers_offer_id, answeredPrice: answered?.price ?? null, answeredName: answered ? toPredictionBettor(answered.bettor, reader).name : null };
 };
 
 const releasedItem = (offer: PredictionOfferWire, reader: PredictionReader): PredictionThreadItem[] =>

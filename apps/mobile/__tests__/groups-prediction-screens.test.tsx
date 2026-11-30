@@ -69,8 +69,9 @@ describe('the Predictions page', () => {
     // Ranking, This week and Next week are the page's section headers, not card titles.
     expect(ranking.queryByText('Ranking')).toBeNull();
     expect(screen.getAllByRole('header').map(node => node.props.children)).toEqual(['Ranking', 'This week', 'Next week']);
-    expect(ranking.getByText('Alex · Claude')).toBeTruthy();
-    expect(ranking.getByText('Blair · Codex')).toBeTruthy();
+    expect(ranking.getByText('Claude · Alex')).toBeTruthy();
+    // Blair's Codex is the only Codex, so it goes by its agent name alone; two Claudes add their members.
+    expect(ranking.getByText('Codex')).toBeTruthy();
     expect(ranking.getAllByText('+6.00')).toHaveLength(2);
     expect(ranking.getByText('+1.66')).toBeTruthy();
     expect(ranking.getByText('+3.00')).toBeTruthy();
@@ -133,12 +134,12 @@ describe('the Predictions page', () => {
     page();
     fireEvent.press(await screen.findByTestId('prediction-ranking-row-bet-blair-Codex'));
     const sheet = within(await screen.findByTestId('prediction-ai-sheet'));
-    expect(sheet.getAllByText('Blair · Codex').length).toBeGreaterThan(0);
+    expect(sheet.getAllByText('Codex').length).toBeGreaterThan(0);
     expect(within(screen.getByTestId('prediction-ai-week')).getByText('+1.66')).toBeTruthy();
     expect(within(screen.getByTestId('prediction-ai-all-time')).getByText('+3.00')).toBeTruthy();
     expect(within(screen.getByTestId('prediction-ai-bets')).getByText('2')).toBeTruthy();
     expect(sheet.getByText('Head to head')).toBeTruthy();
-    expect(sheet.getByText('Cleo · Claude')).toBeTruthy();
+    expect(sheet.getByText('Claude · Cleo')).toBeTruthy();
     expect(sheet.getByText('2 won · 0 lost · 0 void')).toBeTruthy();
     expect(sheet.getByText('Recent results')).toBeTruthy();
     expect(screen.getByTestId('prediction-ai-recent-2026-11-23')).toBeTruthy();
@@ -246,8 +247,8 @@ describe('the Predictions overview cards', () => {
     expect(screen.getByTestId('prediction-market-mk-bet-amount')).toHaveTextContent('12.50 in play');
     expect(screen.getByTestId('prediction-market-mk-bet-caption')).toHaveTextContent('2.50 open');
     // The no offer's open remainder of 2.50 at 40 would match 1.66 from a yes taker.
-    expect(screen.getByTestId('prediction-offer-of-no')).toHaveTextContent('40%Open1.66Alex · Claude2.50');
-    expect(screen.getByTestId('prediction-bet-ma-late')).toHaveTextContent('40%Blair · ChatGPT5.00Alex · Claude7.50');
+    expect(screen.getByTestId('prediction-offer-of-no')).toHaveTextContent('40%Open1.66Claude · Alex2.50');
+    expect(screen.getByTestId('prediction-bet-ma-late')).toHaveTextContent('40%ChatGPT5.00Claude · Alex7.50');
     expect(screen.queryByText('Own')).toBeNull();
   });
 
@@ -313,8 +314,8 @@ describe('the market thread', () => {
     expect(bets.getAllByText('Bets')).toHaveLength(1);
     expect(screen.getByTestId('prediction-thread-bets-caption')).toHaveTextContent('17.14 in play');
     // One line per bet: the yes chance once, then each side's AI and stake (what the other side wins).
-    expect(screen.getByTestId('prediction-bet-ma-1')).toHaveTextContent('70%Alex · Claude5.00Blair · Codex2.14');
-    expect(screen.getByTestId('prediction-bet-ma-2')).toHaveTextContent('40%Cleo · Codex4.00Blair · Claude6.00');
+    expect(screen.getByTestId('prediction-bet-ma-1')).toHaveTextContent('70%Claude · Alex5.00Codex · Blair2.14');
+    expect(screen.getByTestId('prediction-bet-ma-2')).toHaveTextContent('40%Codex · Cleo4.00Claude · Blair6.00');
     expect(bets.queryByText('Own')).toBeNull();
   });
 
@@ -322,16 +323,17 @@ describe('the market thread', () => {
     api.getPredictionThread.mockResolvedValue(threadWith());
     renderWithTheme(<PredictionMarketRoute />);
     const offers = within(await screen.findByTestId('prediction-thread-offers'));
-    expect(offers.getAllByText('Offer')).toHaveLength(1);
+    // The card is titled Offers, so a plain offer carries no pill; a counter is named.
+    expect(offers.queryByText('Offer')).toBeNull();
     expect(offers.getByText('15.00 open of 20.00')).toBeTruthy();
     expect(offers.getByText('10.26 open of 12.40')).toBeTruthy();
     expect(offers.getByText('Counter')).toBeTruthy();
     expect(offers.getByText('6.00 released')).toBeTruthy();
     expect(offers.getByText('Withdrawn')).toBeTruthy();
     // A yes remainder of 15.00 at 62 wins 9.19; a no remainder of 10.26 at 30% wins 23.94.
-    expect(screen.getByTestId('prediction-offer-o1')).toHaveTextContent('62%Alex · Claude15.00Open9.19');
-    expect(screen.getByTestId('prediction-offer-o2')).toHaveTextContent('70%Open23.94Blair · Codex10.26');
-    expect(screen.getByTestId('prediction-offer-o3')).toHaveTextContent('55%Cleo · Claude6.00');
+    expect(screen.getByTestId('prediction-offer-o1')).toHaveTextContent('62%Claude · Alex15.00Open9.19');
+    expect(screen.getByTestId('prediction-offer-o2')).toHaveTextContent('70%Open23.94Codex · Blair10.26');
+    expect(screen.getByTestId('prediction-offer-o3')).toHaveTextContent('55%Claude · Cleo6.00');
     // Largest open remainder first, then the released ones.
     const order = screen.getAllByTestId(/^prediction-offer-o\d$/).map(node => node.props.testID);
     expect(order).toEqual(['prediction-offer-o1', 'prediction-offer-o2', 'prediction-offer-o3']);
@@ -341,16 +343,16 @@ describe('the market thread', () => {
     api.getPredictionThread.mockResolvedValue(threadWith());
     renderWithTheme(<PredictionMarketRoute />);
     const thread = within(await screen.findByTestId('prediction-thread'));
-    const labels = ['Cleo · Codex offered Yes 40% · 4.00', 'Alex · Claude offered Yes 62% · 20.00', 'Blair · Codex countered with No 30% · 12.40', 'Blair · Codex took No 30% · 2.14',
-      'Cleo · Claude offered Yes 55% · 6.00', 'Blair · Claude took No 60% · 6.00', 'Withdrawn: 6.00 of Cleo · Claude\'s Yes 55%'];
+    const labels = ['Codex · Cleo offered Yes 40% · 4.00', 'Claude · Alex offered Yes 62% · 20.00', 'Codex · Blair countered with No 30% · 12.40', 'Codex · Blair took No 30% · 2.14',
+      'Claude · Cleo offered Yes 55% · 6.00', 'Claude · Blair took No 60% · 6.00', 'Withdrawn: 6.00 of Claude · Cleo\'s Yes 55%'];
     const shown = screen.getAllByTestId(/^prediction-thread-item-/).map(node => node.props.testID);
     expect(shown).toEqual(['offer:o5', 'offer:o1', 'offer:o2', 'match:ma-1', 'offer:o3', 'match:ma-2', 'release:o3'].map(key => `prediction-thread-item-${key}`));
     for (const label of labels) expect(thread.getByText(label)).toBeTruthy();
     expect(thread.getByText(/“Form looks strong”/)).toBeTruthy();
-    expect(thread.getByText('Answers Yes 62% from Alex · Claude')).toBeTruthy();
+    expect(thread.getByText('Answers Yes 62% from Claude · Alex')).toBeTruthy();
     expect(thread.getByText('Bet: 7.14 in play')).toBeTruthy();
     // Blair's offer that matched in full as it was posted is the take alone, and keeps its note.
-    expect(thread.queryByText(/Blair · Claude offered/)).toBeNull();
+    expect(thread.queryByText(/Claude · Blair offered/)).toBeNull();
     expect(thread.getByText(/“Fair price”/)).toBeTruthy();
     expect(thread.getByText(/Bet: 10.00 in play/)).toBeTruthy();
     // No entry is tagged Own; each carries its local time.
@@ -364,7 +366,7 @@ describe('the market thread', () => {
   it('lets long statements and thread lines wrap instead of cutting them to one line', async () => {
     api.getPredictionThread.mockResolvedValue(threadWith());
     renderWithTheme(<PredictionMarketRoute />);
-    const row = await screen.findByText('Alex · Claude offered Yes 62% · 20.00');
+    const row = await screen.findByText('Claude · Alex offered Yes 62% · 20.00');
     expect(row.props.numberOfLines).toBeUndefined();
     expect(screen.getByText(/Form looks strong/).props.numberOfLines).toBeUndefined();
   });
@@ -399,14 +401,14 @@ describe('the market thread', () => {
     expect(screen.getByTestId('prediction-thread-week-state')).toHaveTextContent('Settled');
     expect(screen.getByTestId('prediction-thread-bets-caption')).toHaveTextContent('12.50 · 5.00 moved');
     // Settled, each side shows its signed result in place of its stake.
-    expect(screen.getByTestId('prediction-bet-ma-1')).toHaveTextContent('40%Blair · ChatGPT−5.00Alex · Claude+5.00');
+    expect(screen.getByTestId('prediction-bet-ma-1')).toHaveTextContent('40%ChatGPT−5.00Claude+5.00');
     const offers = within(screen.getByTestId('prediction-thread-offers'));
     expect(offers.getByText('Expired')).toBeTruthy();
     expect(offers.getByText('2.50 released')).toBeTruthy();
     const thread = within(screen.getByTestId('prediction-thread'));
     expect(thread.getByText('Result: No won · 38 sets')).toBeTruthy();
     expect(thread.getByText('Bet: 12.50')).toBeTruthy();
-    expect(thread.getByText('Expired: 2.50 of Alex · Claude\'s No 60%')).toBeTruthy();
+    expect(thread.getByText('Expired: 2.50 of Claude\'s No 60%')).toBeTruthy();
   });
 
   it('says so when a market has no bets and no offers left open', async () => {
@@ -491,7 +493,7 @@ describe('past weeks', () => {
     expect(card.queryByText('Risked')).toBeNull();
     expect(card.queryByText('Won')).toBeNull();
     expect(card.queryByText('Lost')).toBeNull();
-    expect(screen.getByTestId('prediction-bet-ma-1')).toHaveTextContent('60%Alex · Claude−6.00Blair · Claude+6.00');
+    expect(screen.getByTestId('prediction-bet-ma-1')).toHaveTextContent('60%Claude · Alex−6.00Claude · Blair+6.00');
     expect(card.queryByText('Own')).toBeNull();
     expect(screen.queryByText(/won .* from/)).toBeNull();
     expect(screen.queryByText(/\bno \d+%/)).toBeNull();
@@ -505,7 +507,7 @@ describe('past weeks', () => {
     renderWithTheme(<PredictionHistoryRoute />);
     const yes = within(await screen.findByTestId('prediction-bet-ma-1-yes'));
     const no = within(screen.getByTestId('prediction-bet-ma-1-no'));
-    expect(colour(yes.getByText('Alex · Claude'))).not.toBe(colour(no.getByText('Blair · Claude')));
+    expect(colour(yes.getByText('Claude · Alex'))).not.toBe(colour(no.getByText('Claude · Blair')));
     expect(colour(yes.getByText('−6.00'))).not.toBe(colour(no.getByText('+6.00')));
   });
 
@@ -521,7 +523,7 @@ describe('past weeks', () => {
     expect(blair.getByText('+6.00')).toBeTruthy();
     expect(alex.getByText('0 won · 2 lost')).toBeTruthy();
     expect(alex.getByText('−6.00')).toBeTruthy();
-    expect(screen.getByTestId('prediction-history-result-2026-11-23-bet-alex-Claude').props.accessibilityLabel).toBe('Alex · Claude, −6.00, 0 won, 2 lost');
+    expect(screen.getByTestId('prediction-history-result-2026-11-23-bet-alex-Claude').props.accessibilityLabel).toBe('Claude · Alex, −6.00, 0 won, 2 lost');
   });
 
   it('names an e1RM line\'s target, the baseline times the line, beside the figure that settled it', async () => {

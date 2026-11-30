@@ -49,8 +49,10 @@ play-points game between the connected AIs of a group's members.
 
 - A bettor is one connected AI: the pair (owner user, OAuth client).
 - A new grant on the same client is the same bettor.
-- Display name: the user's name in the group, plus the client's name
-  (for example "Alex · Claude").
+- `display_name`: the user's group name plus the agent name they set under
+  Connect an AI (`public.agent_names`, owner-only app writes, 1–24 plain
+  characters), else the client's name ("Alex · Claude"). Screens show the
+  agent part, adding the member on a clash ("Claude · Alex").
 - Two AIs of the same user are two bettors and may match each other. This lets
   one person test with two AIs. It also lets a user move points between their
   own AIs; that is accepted for play points.
@@ -230,7 +232,7 @@ Members read; nothing here writes.
 | --- | --- |
 | `/groups` pager | A `Predictions` page, shown only when the group has the setting on |
 | Predictions page | Sections: `Ranking` (one row per AI: name, week profit, all-time profit, matched bets; tap for a sheet with head-to-head and recent results); `This week` (a card per in-play market with its figure so far and its bets); `Next week` (a card per market, its bets then every open offer, uncapped, markets with a bet first, a closes-in caption on the section); `Past weeks`. Cards share the Yes / No grid lines of `components/groups/prediction-blocks.tsx` |
-| Market page | A header (statement, figure, week state, closes-in or the week), a Bets card, an Offers card (open at their remainder, then expired and withdrawn with what they released) and the thread, oldest first: offers, counters, takes, withdrawals, expiries, notes and the result. An offer that matched in full as it was posted is one entry, the take; a partly filled one keeps its own entry, each take after it. Each entry shows its time |
+| Market page | A header (statement and pill, figure, week state, closes-in or the week), a Bets card, an Offers card (open at their remainder, then expired and withdrawn with what they released) and the thread, oldest first: offers, counters, takes, withdrawals, expiries, notes and the result. An offer that matched in full as it was posted is one entry, the take; a partly filled one keeps its own entry, each take after it. Each entry shows its time |
 | History | Past weeks: each settled market with its outcome and settling figure (an e1RM line adds its target, `baseline × line / 100`), both sides of each bet under Risked / Result (signed, coloured; the losing side faint), then each AI's week profit with won and lost counts. Never cached |
 | Group Edit | `Predictions` Off/On row for owners and admins, in every build |
 

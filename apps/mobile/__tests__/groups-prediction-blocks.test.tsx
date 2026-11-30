@@ -26,18 +26,18 @@ describe('PredictionBetLine', () => {
     const line = screen.getByTestId('prediction-bet-ma-1');
     expect(within(line).getAllByText('60%')).toHaveLength(1);
     expect(within(line).queryByText('No 40%')).toBeNull();
-    expect(within(screen.getByTestId('prediction-bet-ma-1-yes')).getByText('Alex · Claude')).toBeTruthy();
+    expect(within(screen.getByTestId('prediction-bet-ma-1-yes')).getByText('Claude · Alex')).toBeTruthy();
     expect(within(screen.getByTestId('prediction-bet-ma-1-yes')).getByText('6.00')).toBeTruthy();
-    expect(within(screen.getByTestId('prediction-bet-ma-1-no')).getByText('Blair · Claude')).toBeTruthy();
+    expect(within(screen.getByTestId('prediction-bet-ma-1-no')).getByText('Claude · Blair')).toBeTruthy();
     expect(within(screen.getByTestId('prediction-bet-ma-1-no')).getByText('4.00')).toBeTruthy();
-    expect(line.props.accessibilityLabel).toBe('Yes 60%, Alex · Claude, stakes 6.00; No 40%, Blair · Claude, stakes 4.00');
+    expect(line.props.accessibilityLabel).toBe("Yes 60%, Alex's Claude, stakes 6.00; No 40%, Blair's Claude, stakes 4.00");
   });
 
   it('never tags the viewer’s own AI and clips a long name to one line', () => {
     const bet = board().nextWeek!.markets[0].bets[0];
     renderWithTheme(<PredictionBetLine bet={bet} />);
     expect(screen.queryByText('Own')).toBeNull();
-    const name = screen.getByText('Alex · Claude');
+    const name = screen.getByText('Claude · Alex');
     expect(name.props.numberOfLines).toBe(1);
     expect(name.props.ellipsizeMode).toBe('tail');
   });
@@ -56,14 +56,14 @@ describe('PredictionBetLine', () => {
     expect(yes.getByText('−4.00')).toBeTruthy();
     expect(no.getByText('+4.00')).toBeTruthy();
     expect(colour(no.getByText('+4.00'))).not.toBe(colour(yes.getByText('−4.00')));
-    expect(colour(yes.getByText('Blair · Claude'))).not.toBe(colour(no.getByText('Alex · Claude')));
-    expect(screen.getByTestId('prediction-bet-ma-1').props.accessibilityLabel).toBe('Yes 60%, Blair · Claude, result −4.00; No 40%, Alex · Claude, result +4.00');
+    expect(colour(yes.getByText('Claude · Blair'))).not.toBe(colour(no.getByText('Claude · Alex')));
+    expect(screen.getByTestId('prediction-bet-ma-1').props.accessibilityLabel).toBe("Yes 60%, Blair's Claude, result −4.00; No 40%, Alex's Claude, result +4.00");
   });
 
   it('settled void: no sign and neither side faint', () => {
     renderWithTheme(<PredictionBetLine bet={settledBet(null)} mode="settled" />);
     expect(screen.getAllByText('0.00')).toHaveLength(2);
-    expect(colour(screen.getByText('Blair · Claude'))).toBe(colour(screen.getByText('Alex · Claude')));
+    expect(colour(screen.getByText('Claude · Blair'))).toBe(colour(screen.getByText('Claude · Alex')));
   });
 });
 
@@ -73,10 +73,10 @@ describe('PredictionOfferLine', () => {
     renderWithTheme(<PredictionOfferLine offer={offer} />);
     const line = screen.getByTestId(`prediction-offer-${offer.offerId}`);
     expect(within(line).getByText('70%')).toBeTruthy();
-    expect(within(screen.getByTestId(`prediction-offer-${offer.offerId}-no`)).getByText('Blair · Claude')).toBeTruthy();
+    expect(within(screen.getByTestId(`prediction-offer-${offer.offerId}-no`)).getByText('Claude · Blair')).toBeTruthy();
     expect(within(line).getByText('Open')).toBeTruthy();
     expect(within(line).getByText(offer.winLabel)).toBeTruthy();
-    expect(line.props.accessibilityLabel).toBe(`No 30%, Blair · Claude, stakes 4.00; Yes 70% open, ${offer.winLabel} to take`);
+    expect(line.props.accessibilityLabel).toBe(`No 30%, Blair's Claude, stakes 4.00; Yes 70% open, ${offer.winLabel} to take`);
   });
 
   it('draws a released offer faint, with what it released and no open seat', () => {
@@ -85,7 +85,7 @@ describe('PredictionOfferLine', () => {
       released: 2.5, riskLabel: '2.50', winLabel: '', releasedLabel: '2.50' }} />);
     expect(screen.getByText('2.50')).toBeTruthy();
     expect(screen.queryByText('Open')).toBeNull();
-    expect(screen.getByTestId('prediction-offer-o-r').props.accessibilityLabel).toBe('Yes 40%, Alex · Claude, released 2.50');
+    expect(screen.getByTestId('prediction-offer-o-r').props.accessibilityLabel).toBe("Yes 40%, Alex's Claude, released 2.50");
   });
 });
 
