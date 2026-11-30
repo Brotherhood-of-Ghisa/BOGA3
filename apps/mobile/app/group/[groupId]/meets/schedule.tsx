@@ -5,7 +5,7 @@ import { ActionButton, FormField, FormSection, Icon, IconButton, ScreenScroll, u
 import { GroupsSignInRequired } from '@/components/groups/sign-in-required';
 import { GroupLostAccessState, GroupMissingDataState, GroupStateView, pickInlineError } from '@/components/groups/group-state-view';
 import { GroupWriteNotice } from '@/components/groups/write-notice';
-import { MeetSelectionEditor, MeetSelectionMode } from '@/components/groups/meet-voting';
+import { MeetSelectionEditor, MeetSelectionMode, MeetVoteLimitField } from '@/components/groups/meet-voting';
 import { MeetChallengeEditor, MeetChallenges, MeetStagedChallenges, type MeetChallengeFormMode } from '@/components/groups/meet-challenges';
 import { useAuth } from '@/src/auth';
 import { canManageGroup } from '@/src/groups';
@@ -50,11 +50,8 @@ function MeetEditorFields({ model, userId, groupId, onSave, onCheck }: { model: 
   const ballot = model.definition.data?.selection?.ballot;
   const selection = model.selectionDraft;
   const canEditVote = ballot && ballot.opened_at_ms !== null;
-  const resetsBallot = canEditVote && selection?.mode === 'voting' &&
-    (ballot.candidates.length !== selection.candidateIds.length ||
-      ballot.candidates.some(candidate => !selection.candidateIds.includes(candidate.exercise_id)));
   const saveSelection = () => {
-    if (!resetsBallot) { onSave(); return; }
+    if (!model.replacesBallot) { onSave(); return; }
     Alert.alert('Replace current ballot?', 'Athletes will need to vote again.',
       [{ text: 'Keep editing', style: 'cancel' }, { text: 'Replace ballot', style: 'destructive', onPress: onSave }]);
   };
@@ -70,10 +67,14 @@ function MeetEditorFields({ model, userId, groupId, onSave, onCheck }: { model: 
     </FormSection>
     {selection ? <FormSection title="Exercise selection">
       <View style={styles.block}><MeetSelectionMode mode={selection.mode} disabled={busy}
-        onChange={mode => model.changeSelection({ ...selection, mode })} /></View>
+        onChange={mode => model.changeSelection({ ...selection, mode })} />
+        {selection.mode === 'voting' && !canEditVote ?
+          <MeetVoteLimitField value={selection.votesPerMember} disabled={busy}
+            onChangeText={votesPerMember => model.changeSelection({ ...selection, votesPerMember })} /> : null}
+      </View>
     </FormSection> : null}
-    {selection?.mode === 'voting' ? canEditVote && model.zone ? <MeetSelectionEditor draft={selection} onChange={model.changeSelection}
-      disabled={busy} exercises={model.exercises.data?.exercises} dateFormat={model.dateFormat} zone={model.zone} /> : null
+    {selection?.mode === 'voting' ? canEditVote && model.zone ? <MeetSelectionEditor draft={{ ...selection, votesPerMember: String(ballot.votes_per_member ?? '') }} onChange={model.changeSelection}
+      disabled={busy} voteLimitLocked exercises={model.exercises.data?.exercises} defaultCutoff={model.defaultCutoff} zone={model.zone} /> : null
       : model.definition.data && !ballot ? <MeetChallenges data={model.definition.data} userId={userId} onChanged={model.definition.refresh} form={form} />
         : <MeetStagedChallenges form={form} addDisabled={!model.exercises.data} />}
 

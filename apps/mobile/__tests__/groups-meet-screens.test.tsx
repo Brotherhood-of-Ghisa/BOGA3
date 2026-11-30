@@ -45,7 +45,12 @@ beforeEach(() => {
   api.saveMeetChallenge.mockResolvedValue({ challenge: meetDetailFixture().challenges[0] });
   api.updateMeet.mockResolvedValue({ meet: meetFixture({ version: 2 }) });
 });
-afterEach(() => { mockFixture.close(); jest.restoreAllMocks(); });
+afterEach(async () => {
+  // Let pending mocked reads finish with this test's SQLite fixture.
+  await act(async () => undefined);
+  mockFixture.close();
+  jest.restoreAllMocks();
+});
 it('renders the cached browser offline with its navigation and admin schedule action', async () => {
   writeGroupCache(mockFixture.database, { cacheKey: groupCacheKeys.meets('g1'), userId: 'u1', payload: { upcoming: [meetFixture()], past: [], next_cursor: null }, fetchedAtMs: Date.now() });
   writeGroupCache(mockFixture.database, { cacheKey: groupCacheKeys.group('g1'), userId: 'u1', payload: competitionGroupDetail, fetchedAtMs: Date.now() });
@@ -405,6 +410,8 @@ it('lets an organizer choose candidates and explicitly open the vote from Voting
   renderWithTheme(<MeetRoute />);
   fireEvent.press(await screen.findByTestId('meet-tab-voting'));
   await waitFor(() => expect(screen.getByTestId('meet-ballot-candidates')).toBeEnabled());
+  expect(screen.getByLabelText('Vote end date')).toHaveProp('placeholder', '15-01-2027');
+  expect(screen.getByLabelText('Vote end time')).toHaveProp('placeholder', '08:00');
   fireEvent.press(screen.getByTestId('meet-ballot-candidates'));
   fireEvent.press(await screen.findByTestId(`meet-ballot-candidate-${competitionExercise.group_exercise_id}`));
   fireEvent.press(screen.getByRole('button', { name: 'Done' }));
@@ -412,18 +419,14 @@ it('lets an organizer choose candidates and explicitly open the vote from Voting
   fireEvent.press(screen.getByTestId('meet-open-vote'));
   expect(await screen.findByText('Voting open')).toBeTruthy();
   expect(api.setMeetSelection).toHaveBeenCalledWith('g1', 'm1', 1, {
-    candidateIds: [competitionExercise.group_exercise_id], winnerCount: 1, cutoffAtMs: null,
+    candidateIds: [competitionExercise.group_exercise_id], winnerCount: 1, cutoffAtMs: null, votesPerMember: null,
   });
   expect(api.openMeetBallot).toHaveBeenCalledWith('g1', 'm1', 2);
 });
 
-it.each([
-  ['empty', [], 'Only 0 of 2 votes will be cast. Your response is final.'],
-  ['partial', ['squat'], 'Only 1 of 2 votes will be cast. Your response is final.'],
-  ['full', ['squat', 'bench'], 'Your response is final.'],
-] satisfies [string, string[], string][])('submits a %s ranking through the same action and warns about unused votes', async (_kind, choices, warning) => {
+function openExerciseBallot() {
   const now = Date.now();
-  const selection = { version: 2, ballot: {
+  return { version: 2, ballot: {
     round_id: 'round', winner_count: 1, cutoff_at_ms: now + 60_000, default_cutoff: false, opened_at_ms: now - 1000, closed_at_ms: null,
     no_votes: false, winner_ids: [], eligible: true, ranking: null,
     candidates: [
@@ -432,6 +435,70 @@ it.each([
       { exercise_id: 'row', name: 'Row', archived: true },
     ],
   } };
+}
+
+it.each([
+  ['open', null, '16-01-2027', '09:30'],
+  ['closed', 1799999900000, '15-01-2027', '08:15'],
+] as const)('shows the right default vote end when a meet with a %s ballot moves', async (_state, closedAt, date, time) => {
+  const selection = openExerciseBallot();
+  api.getMeet.mockResolvedValue({ ...meetDetailFixture(), selection: { ...selection,
+    ballot: { ...selection.ballot, default_cutoff: true, closed_at_ms: closedAt, cutoff_at_ms: 1800000900000, votes_per_member: 1 },
+  } });
+  renderWithTheme(<MeetScheduleRoute />);
+  expect(await screen.findByLabelText('Vote end date')).toHaveProp('placeholder', '15-01-2027');
+  expect(screen.getByLabelText('Vote end time')).toHaveProp('placeholder', closedAt === null ? '08:00' : '08:15');
+  expect(screen.getByLabelText('Votes per member')).toBeDisabled();
+  expect(screen.getByLabelText('Votes per member')).toHaveDisplayValue('1');
+
+  fireEvent.changeText(screen.getByTestId('meet-form-date'), '16-01-2027');
+  fireEvent.changeText(screen.getByTestId('meet-form-start'), '09:30');
+
+  expect(screen.getByLabelText('Vote end date')).toHaveProp('placeholder', date);
+  expect(screen.getByLabelText('Vote end time')).toHaveProp('placeholder', time);
+});
+
+it('renumbers every lower choice after removal and frees a slot when the vote limit is reached', async () => {
+  const selection = openExerciseBallot();
+  selection.ballot.candidates.push(
+    { exercise_id: 'cable', name: 'Cable row', archived: false },
+    { exercise_id: 'press', name: 'Overhead press', archived: false },
+  );
+  api.getMeet.mockResolvedValue({ ...meetDetailFixture(), selection: {
+    ...selection, ballot: { ...selection.ballot, votes_per_member: 3 },
+  } });
+  renderWithTheme(<MeetRoute />);
+  fireEvent.press(await screen.findByTestId('meet-tab-voting'));
+  expect(await screen.findByText('Select your chosen exercises')).toBeOnTheScreen();
+
+  const rankRow = (id: string) => within(screen.getByTestId(`meet-rank-${id}`));
+  fireEvent.press(screen.getByRole('checkbox', { name: 'Squat', checked: false }));
+  fireEvent.press(screen.getByRole('checkbox', { name: 'Bench press', checked: false }));
+  fireEvent.press(screen.getByRole('checkbox', { name: 'Cable row', checked: false }));
+  expect(rankRow('squat').getByText('1')).toBeOnTheScreen();
+  expect(rankRow('bench').getByText('2')).toBeOnTheScreen();
+  expect(rankRow('cable').getByText('3')).toBeOnTheScreen();
+  expect(screen.getByLabelText('3 of 3 votes selected')).toBeOnTheScreen();
+  expect(screen.getByRole('checkbox', { name: 'Overhead press' })).toBeDisabled();
+
+  fireEvent.press(screen.getByRole('checkbox', { name: 'Squat, rank 1', checked: true }));
+  expect(rankRow('squat').queryByText('1')).toBeNull();
+  expect(rankRow('bench').getByText('1')).toBeOnTheScreen();
+  expect(rankRow('cable').getByText('2')).toBeOnTheScreen();
+  const press = screen.getByRole('checkbox', { name: 'Overhead press', checked: false });
+  expect(press).toBeEnabled();
+  fireEvent.press(press);
+  expect(rankRow('press').getByText('3')).toBeOnTheScreen();
+  expect(screen.queryByText('Your ranking')).toBeNull();
+  expect(api.submitMeetBallot).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['empty', [], 'Only 0 of 2 votes will be cast. Your response is final.'],
+  ['partial', ['squat'], 'Only 1 of 2 votes will be cast. Your response is final.'],
+  ['full', ['squat', 'bench'], 'Your response is final.'],
+] satisfies [string, string[], string][])('submits a %s ranking through the same action and warns about unused votes', async (_kind, choices, warning) => {
+  const selection = openExerciseBallot();
   api.getMeet.mockResolvedValue({ ...meetDetailFixture(), selection });
   api.submitMeetBallot.mockResolvedValueOnce({ ...selection, ballot: { ...selection.ballot, ranking: choices } });
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
@@ -464,9 +531,23 @@ it.each([['scheduling a meet', false], ['switching an existing meet', true]] as 
     renderWithTheme(<MeetScheduleRoute />);
     if (!existing) fireEvent.changeText(await screen.findByTestId('meet-form-venue'), 'Gym');
     fireEvent.press(await screen.findByTestId('meet-selection-voting'));
+    fireEvent.changeText(screen.getByLabelText('Votes per member'), '1');
     fireEvent.press(screen.getByTestId('meet-form-submit'));
     await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith('/group/g1/meets/m1'));
     expect(api.setMeetSelection).toHaveBeenCalledWith('g1', 'm1', 0, {
-      candidateIds: ['bench', 'squat'], winnerCount: 1, cutoffAtMs: null,
+      candidateIds: ['bench', 'squat'], winnerCount: 1, cutoffAtMs: null, votesPerMember: 1,
     });
   });
+
+it('keeps the meet draft when votes per member exceeds the candidate count', async () => {
+  mockParams = { groupId: 'g1' };
+  renderWithTheme(<MeetScheduleRoute />);
+  fireEvent.changeText(await screen.findByTestId('meet-form-venue'), 'Gym');
+  fireEvent.press(screen.getByTestId('meet-selection-voting'));
+  fireEvent.changeText(screen.getByLabelText('Votes per member'), '2');
+  fireEvent.press(screen.getByTestId('meet-form-submit'));
+
+  expect(await screen.findByText('Votes per member cannot exceed the number of candidates.')).toBeOnTheScreen();
+  expect(screen.getByLabelText('Votes per member')).toHaveDisplayValue('2');
+  expect(api.createMeet).not.toHaveBeenCalled();
+});
