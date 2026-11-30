@@ -153,7 +153,7 @@ function Amount({ amount, testID }: { amount: string; testID: string }) {
   const tone = useUiTextTone();
   const [figure, ...words] = amount.split(' ');
   return <Text allowFontScaling={false} style={[text.body, tone.muted]} testID={testID}>
-    <Text style={[text.figure, tone.ink, styles.amount]}>{figure}</Text>{words.length > 0 ? ` ${words.join(' ')}` : ''}
+    <Text allowFontScaling={false} style={[text.figure, tone.ink, styles.amount]}>{figure}</Text>{words.length > 0 ? ` ${words.join(' ')}` : ''}
   </Text>;
 }
 
