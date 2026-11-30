@@ -197,19 +197,19 @@ describe('All notes (More → Notes)', () => {
     await seedExercises();
     await renderNotes();
     await screen.findByTestId('notes-empty');
-    expect(screen.getByRole('button', { name: 'Insert #stool' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Insert #cacca' })).toBeVisible();
 
     const field = screen.getByTestId('note-form-body');
-    fireEvent.changeText(field, 'After #co');
+    fireEvent.changeText(field, 'After #ca');
     fireEvent(field, 'selectionChange', { nativeEvent: { selection: { start: 9, end: 9 } } });
-    expect(screen.queryByRole('button', { name: 'Insert #stool' })).toBeNull();
-    fireEvent.press(screen.getByRole('button', { name: 'Insert #coffee' }));
-    expect(screen.getByTestId('note-form-body')).toHaveProp('value', 'After #coffee ');
-    expect(setSelection).toHaveBeenCalledWith(14, 14);
+    expect(screen.queryByRole('button', { name: 'Insert #coffee' })).toBeNull();
+    fireEvent.press(screen.getByRole('button', { name: 'Insert #cacca' }));
+    expect(screen.getByTestId('note-form-body')).toHaveProp('value', 'After #cacca ');
+    expect(setSelection).toHaveBeenCalledWith(13, 13);
     fireEvent.press(screen.getByTestId('note-form-save'));
 
-    expect(await screen.findByText('After #coffee')).toBeVisible();
-    expect(noteRows()[0]).toMatchObject({ body: 'After #coffee', exerciseDefinitionId: null });
+    expect(await screen.findByText('After #cacca')).toBeVisible();
+    expect(noteRows()[0]).toMatchObject({ body: 'After #cacca', exerciseDefinitionId: null });
   });
 
   it('attaches the note to the exercise chosen in the picker, and can go back to General', async () => {
@@ -403,7 +403,7 @@ describe('One exercise\'s notes (exercise page ⋮ → Notes)', () => {
     await renderNotes({ exerciseId: 'note-squat' });
     await screen.findByTestId('notes-list');
     expect(screen.getAllByRole('button', { name: /^Insert #/ }).map((button) => button.props.accessibilityLabel))
-      .toEqual(['Insert #backdated', 'Insert #older', 'Insert #coffee', 'Insert #stool']);
+      .toEqual(['Insert #backdated', 'Insert #older', 'Insert #coffee', 'Insert #cacca']);
   });
 
   it('lists only that exercise\'s notes, titled by the exercise, with no exercise choice', async () => {

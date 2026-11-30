@@ -35,7 +35,11 @@ describe('note tag suggestions', () => {
 
   it('offers tags that fit and preserves the existing text at the length limit', () => {
     expect(suggestNoteTags('a #c', null, [], 9))
-      .toEqual([{ tag: '#coffee', body: 'a #coffee', caret: 9 }]);
-    expect(suggestNoteTags('a #c rest', { start: 4, end: 4 }, [], 13)).toEqual([]);
+      .toEqual([
+        { tag: '#coffee', body: 'a #coffee', caret: 9 },
+        { tag: '#cacca', body: 'a #cacca ', caret: 9 },
+      ]);
+    expect(suggestNoteTags('a #c rest', { start: 4, end: 4 }, [], 13))
+      .toEqual([{ tag: '#cacca', body: 'a #cacca rest', caret: 9 }]);
   });
 });

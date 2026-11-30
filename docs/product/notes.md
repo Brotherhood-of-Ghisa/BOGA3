@@ -20,7 +20,7 @@ Code: `apps/mobile/src/data/training-notes.ts`; the merge move in
 
 Hashtags are part of a note's text. General and exercise notes share tag
 suggestions from live notes the user authored in either scope, with recently
-saved tags first and `#coffee` and `#stool` as starter suggestions.
+saved tags first and `#coffee` and `#cacca` as starter suggestions.
 Matching and reuse ignore case.
 
 Why: a tag entered in either place is available when the person next writes a note.
