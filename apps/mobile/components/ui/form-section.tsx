@@ -158,9 +158,8 @@ export type InputRowProps = {
   placeholder?: string;
   keyboardType?: KeyboardTypeOptions;
   // `figure` (default): a number, in the figure face on the number pad. `text`: a short name, in body text on the
-  // full keyboard, capped at `maxLength`.
+  // full keyboard (the caller caps its length).
   kind?: 'figure' | 'text';
-  maxLength?: number;
   editable?: boolean;
   invalid?: boolean;
   divider?: boolean;
@@ -170,7 +169,7 @@ export type InputRowProps = {
 
 /** A short figure (or, `kind="text"`, a short name) typed in place: the label across the row, the input at its end. */
 export function InputRow({
-  label, value, onChangeText, onEndEditing, placeholder, keyboardType, kind = 'figure', maxLength, editable = true, invalid = false,
+  label, value, onChangeText, onEndEditing, placeholder, keyboardType, kind = 'figure', editable = true, invalid = false,
   divider = false, accessibilityLabel, testID,
 }: InputRowProps) {
   const text = kind === 'text';
@@ -188,7 +187,6 @@ export function InputRow({
           editable={editable}
           keyboardType={keyboardType ?? (text ? 'default' : 'number-pad')}
           autoCorrect={text ? false : undefined}
-          maxLength={maxLength}
           onChangeText={onChangeText}
           onEndEditing={onEndEditing}
           placeholder={placeholder}

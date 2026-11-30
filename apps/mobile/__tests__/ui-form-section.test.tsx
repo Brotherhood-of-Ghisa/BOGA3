@@ -104,10 +104,9 @@ describe('InputRow', () => {
     const view = render(<InputRow label="Rest timer (s)" onChangeText={jest.fn()} testID="input" value="" />);
     const figure = StyleSheet.flatten(screen.getByTestId('input').props.style);
     expect(screen.getByTestId('input')).toHaveProp('keyboardType', 'number-pad');
-    view.rerender(<InputRow label="Name in groups" kind="text" maxLength={24} onChangeText={jest.fn()} testID="input" value="" />);
+    view.rerender(<InputRow label="Name in groups" kind="text" onChangeText={jest.fn()} testID="input" value="" />);
     const name = screen.getByTestId('input');
     expect(name).toHaveProp('keyboardType', 'default');
-    expect(name).toHaveProp('maxLength', 24);
     expect(StyleSheet.flatten(name.props.style).fontFamily).not.toBe(figure.fontFamily);
   });
 });

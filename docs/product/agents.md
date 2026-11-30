@@ -63,8 +63,8 @@ Code: `supabase/functions/agent-api/group-predictions.ts`;
 
 Each connected AI goes by a name its user sets under Connect an AI (1–24 plain
 characters; blank uses the client's name). Members of its groups and their
-coaches see it in predictions, after the user's name; the AI itself can neither
-set nor read it.
+coaches see it in predictions, after the user's name. The AI cannot set it or
+read the setting; it sees the name only in prediction reads.
 
 Why: one person may connect several AIs and a group many more; the client's
 name alone does not tell them apart, and an AI must not rename itself.
