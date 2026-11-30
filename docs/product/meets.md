@@ -126,11 +126,11 @@ Code: `apps/mobile/src/groups/meet-today.ts`;
 
 ### meets.exercise-selection · definition · accepted
 
-Organizers choose a static list or open ranked voting for confirmed athletes.
-Voting closes at the cutoff or when everyone submits. Partial and empty ballots
-count. Rank counts break points ties before a saved draw. An empty tally leaves
-the choice with the organizer.
+Organizers choose a static list or ranked voting. Candidates default to all
+active group exercises. Voting closes at cutoff or when every confirmed athlete
+submits, including partial and empty ballots. Rank counts break ties before a
+saved draw. If no votes count, the organizer chooses.
 
-Why: confirmed athletes can choose their meet exercises.
+Why: Athletes choose the slate.
 Code: `apps/mobile/components/groups/meet-voting.tsx`
 and `supabase/migrations/20261130105550_group_meet_ballots.sql`.

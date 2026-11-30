@@ -448,3 +448,25 @@ it.each([
   await act(async () => alert.mock.calls.at(-1)![2]![1].onPress!());
   expect(api.submitMeetBallot).toHaveBeenCalledWith('g1', 'm1', 'round', choices);
 });
+
+it.each([['scheduling a meet', false], ['switching an existing meet', true]] as const)(
+  'starts Voting with every active group exercise when %s', async (_action, existing) => {
+    if (!existing) mockParams = { groupId: 'g1' };
+    const catalogue = [
+      { ...competitionExercise, group_exercise_id: 'bench' },
+      { ...competitionExercise, group_exercise_id: 'squat' },
+      { ...competitionExercise, group_exercise_id: 'row', archived_at_ms: 1700000000000 },
+    ];
+    api.listCompetitionExercises.mockResolvedValue({ contract_version: 4, exercises: catalogue });
+    api.createMeet.mockResolvedValueOnce({ meet: meetFixture() });
+    api.setMeetSelection.mockResolvedValueOnce({ version: 1, ballot: null });
+
+    renderWithTheme(<MeetScheduleRoute />);
+    if (!existing) fireEvent.changeText(await screen.findByTestId('meet-form-venue'), 'Gym');
+    fireEvent.press(await screen.findByTestId('meet-selection-voting'));
+    fireEvent.press(screen.getByTestId('meet-form-submit'));
+    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith('/group/g1/meets/m1'));
+    expect(api.setMeetSelection).toHaveBeenCalledWith('g1', 'm1', 0, {
+      candidateIds: ['bench', 'squat'], winnerCount: 1, cutoffAtMs: null,
+    });
+  });

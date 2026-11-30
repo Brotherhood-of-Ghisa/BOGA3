@@ -51,12 +51,18 @@ export function useMeetEditor(groupId: string, meetId: string | null, userId: st
   const permissions = meet ? meetPermissions(meet, group.data?.group.my_role ?? 'member', now) : null;
   const action = useGroupAction(async () => {
     const fields = meetDraftFields(draft!, zone!, dateFormat)!;
+    let settings = selectionChanged ? meetSelectionSettings(selectionDraft!, zone!, dateFormat)! : null;
+    if (settings?.winnerCount && !definition.data?.selection?.ballot) {
+      const catalogue = await listCompetitionExercises(groupId);
+      const candidateIds = catalogue.exercises.filter(e => e.archived_at_ms === null).map(e => e.group_exercise_id);
+      settings = { ...settings, candidateIds };
+      setSelectionDraft({ ...selectionDraft!, candidateIds });
+    }
     const written = effectiveId
       ? meet && (!permissions?.fields || sameMeetFields(meet, fields)) ? { meet } : await updateMeet(groupId, effectiveId, version!, fields)
       : await createMeet(groupId, requestId, fields);
     setCreatedId(written.meet.meet_id); setVersion(written.meet.version);
-    if (selectionChanged) {
-      const settings = meetSelectionSettings(selectionDraft!, zone!, dateFormat)!;
+    if (settings) {
       const selection = await setMeetSelection(groupId, written.meet.meet_id, selectionVersion, settings);
       setSelectionVersion(selection.version);
       if (settings.winnerCount > 0) return written;
