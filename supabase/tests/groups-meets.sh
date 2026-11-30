@@ -200,10 +200,10 @@ SQUAT="$(jq -r '.exercise.group_exercise_id' <<<"${BODY}")"
 
 # --- posture -----------------------------------------------------------------------
 
-MEET_TABLES="'group_meets','group_meet_challenges','group_meet_roster'"
+MEET_TABLES="'group_meets','group_meet_challenges','group_meet_roster','group_meet_ballots','group_meet_ballot_votes'"
 SYNC_TABLES="'gyms','exercise_definitions','muscle_groups','exercise_tag_definitions','sessions','exercise_muscle_mappings','session_exercises','exercise_sets','session_exercise_tags','exercise_group_links','session_meet_links'"
 [[ "$(sql_value "select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
-  where n.nspname = 'app_public' and c.relname in (${MEET_TABLES}) and c.relkind = 'r' and c.relrowsecurity;")" == 3 ]] ||
+  where n.nspname = 'app_public' and c.relname in (${MEET_TABLES}) and c.relkind = 'r' and c.relrowsecurity;")" == 5 ]] ||
   fail "RLS must be on for every meet table"
 [[ "$(sql_value "select count(*) from pg_policies where schemaname = 'app_public' and tablename in (${MEET_TABLES});")" == 0 ]] ||
   fail "meet tables must have no policies"
@@ -217,11 +217,11 @@ SYNC_TABLES="'gyms','exercise_definitions','muscle_groups','exercise_tag_definit
   join pg_class r on r.oid = con.confrelid join pg_namespace n on n.oid = r.relnamespace
   where con.contype = 'f' and c.relname in (${MEET_TABLES}) and n.nspname = 'app_public' and r.relname in (${SYNC_TABLES});")" == 0 ]] ||
   fail "a meet table has an FK into a Sync v2 table"
-MEET_RPCS="'group_meet_create','group_meet_update','group_meet_cancel','group_meet_get','group_meet_list','group_meet_challenge_add','group_meet_challenge_update','group_meet_challenge_remove','group_meet_join','group_meet_leave','group_competition_stream_v7'"
+MEET_RPCS="'group_meet_create','group_meet_update','group_meet_cancel','group_meet_get','group_meet_list','group_meet_challenge_add','group_meet_challenge_update','group_meet_challenge_remove','group_meet_join','group_meet_leave','group_competition_stream_v7','group_meet_ballot_get','group_meet_ballot_set','group_meet_ballot_open','group_meet_ballot_vote'"
 [[ "$(sql_value "select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where n.nspname = 'app_public' and p.proname in (${MEET_RPCS}) and p.prosecdef
     and 'search_path=app_public, pg_temp' = any(p.proconfig)
-    and has_function_privilege('anon', p.oid, 'EXECUTE') and has_function_privilege('authenticated', p.oid, 'EXECUTE');")" == 11 ]] ||
+    and has_function_privilege('anon', p.oid, 'EXECUTE') and has_function_privilege('authenticated', p.oid, 'EXECUTE');")" == 15 ]] ||
   fail "every meet RPC must be SECURITY DEFINER, search_path-pinned and executable by anon+authenticated"
 # Results, Refresh and the leaderboard are client RPCs too; the worker's
 # transition entry point is the service role's alone.
@@ -242,7 +242,7 @@ MEET_RESULT_RPCS="'group_meet_results','group_meet_refresh_results','group_meet_
     and p.proname not in (${MEET_RPCS}, ${MEET_RESULT_RPCS}, 'group_meet_eval_advance')
     and (has_function_privilege(r.role, p.oid, 'EXECUTE') or not 'search_path=app_public, pg_temp' = any(p.proconfig));")" == 0 ]] ||
   fail "a meet helper is client-executable or has no pinned search_path"
-for name in group_meets group_meet_challenges group_meet_roster; do
+for name in group_meets group_meet_challenges group_meet_roster group_meet_ballots group_meet_ballot_votes; do
   rest GET "${OWNER_TOKEN}" "${name}" 'select=*'; [[ "${STATUS}" != 200 ]] || fail "direct select ${name}"
   rest POST "${OWNER_TOKEN}" "${name}" '' '{}'; [[ "${STATUS}" != 201 ]] || fail "direct insert ${name}"
   rest PATCH "${OWNER_TOKEN}" "${name}" 'meet_id=eq.00000000-0000-0000-0000-000000000000' '{}'; [[ "${STATUS}" != 200 ]] || fail "direct update ${name}"
@@ -627,5 +627,106 @@ rpc "${STRANGER_TOKEN}" group_competition_stream_v7 "$(jq -nc --arg g "${GROUP}"
 expect_error NOT_FOUND "a stranger's v7 stream"
 pass "stream: snapshot-only payloads, once per transition, v7 pages list meet items, v6 unchanged"
 
+
+# --- Optional exercise voting -----------------------------------------------------
+VOTING="$(new_uuid)"
+BALLOT_CUTOFF="$((NOW + 3 * HOUR))"
+rpc "${OWNER_TOKEN}" group_meet_create "$(b_meet "${GROUP}" "${VOTING}" "$((NOW + 4 * HOUR))" null "Ballot Gym")"
+expect_ok "create a meet for the vote"
+BALLOT_REF="$(b_ref "${GROUP}" "${VOTING}")"
+for who in OWNER MEMBER AUTHOR; do
+  token_var="${who}_TOKEN"
+  rpc "${!token_var}" group_meet_join "${BALLOT_REF}"
+  expect_ok "a confirmed athlete for the ballot"
+done
+BALLOT_SETTINGS="$(jq -c --arg a "${BENCH}" --arg b "${PLANK}" --arg c "${ARCHIVED}" --argjson t "${BALLOT_CUTOFF}" \
+  '. + {p_expected_version:0, p_candidate_ids:[$a,$b,$c], p_winner_count:2, p_cutoff_at_ms:$t}' <<<"${BALLOT_REF}")"
+rpc "${OWNER_TOKEN}" group_meet_ballot_set "${BALLOT_SETTINGS}"
+expect_error VALIDATION "archived candidates are refused"
+rpc "${OWNER_TOKEN}" group_competition_exercise_archive "$(jq -nc --arg g "${GROUP}" --arg e "${ARCHIVED}" \
+  '{p_group_id:$g, p_exercise_id:$e, p_archived:false}')"
+expect_ok "restore exercise for the voting fixture"
+rpc "${STRANGER_TOKEN}" group_meet_ballot_set "${BALLOT_SETTINGS}"
+expect_error NOT_FOUND "ballot settings are not visible to strangers"
+rpc "${MEMBER_TOKEN}" group_meet_ballot_set "${BALLOT_SETTINGS}"
+expect_error FORBIDDEN "members cannot configure voting"
+rpc "${OWNER_TOKEN}" group_meet_ballot_set "${BALLOT_SETTINGS}"
+expect_ok "admin can prepare a ballot"
+expect_json "draft does not open on save" '.version == 1 and .ballot.opened_at_ms == null and .ballot.closed_at_ms == null'
+ROUND="$(jq -r '.ballot.round_id' <<<"${BODY}")"
+OPEN_BALLOT="$(jq -c '. + {p_expected_version:1}' <<<"${BALLOT_REF}")"
+vote_body() {
+  local ranking
+  ranking="$(printf '%s\n' "$@" | jq -R 'select(length > 0)' | jq -sc .)"
+  jq -c --arg r "${ROUND}" --argjson ranking "${ranking}" '. + {p_round_id:$r, p_ranking:$ranking}' <<<"${BALLOT_REF}"
+}
+rpc "${OWNER_TOKEN}" group_meet_ballot_vote "$(vote_body "${BENCH}")"
+expect_error CONFLICT "draft votes are refused"
+rpc "${MEMBER_TOKEN}" group_meet_ballot_open "${OPEN_BALLOT}"
+expect_error FORBIDDEN "only a manager can open the vote"
+rpc "${OWNER_TOKEN}" group_meet_ballot_open "${OPEN_BALLOT}"
+expect_ok "manager opens voting explicitly"
+expect_json "ballot opens when launched" '.version == 2 and .ballot.opened_at_ms != null and .ballot.closed_at_ms == null'
+rpc "${OWNER_TOKEN}" group_meet_ballot_open "${OPEN_BALLOT}"
+expect_ok "an identical launch retry returns the opened ballot"
+rpc "${OWNER_TOKEN}" group_meet_ballot_set "$(jq -c '.p_expected_version = 1 | .p_winner_count = 1' <<<"${BALLOT_SETTINGS}")"
+expect_error CONFLICT "a draft editor cannot overwrite a ballot after launch"
+rpc "${ADMIN_TOKEN}" group_meet_join "${BALLOT_REF}"
+expect_ok "an athlete can join the meet after ballot launch"
+rpc "${ADMIN_TOKEN}" group_meet_ballot_vote "$(vote_body)"
+expect_error FORBIDDEN "joining after launch does not join the ballot"
+
+rpc "${OWNER_TOKEN}" group_meet_ballot_vote "$(vote_body "${BENCH}" "${BENCH}")"
+expect_error VALIDATION "a candidate cannot appear twice"
+rpc "${OWNER_TOKEN}" group_meet_ballot_vote "$(jq -c '.p_ranking = [.p_ranking]' <<<"$(vote_body "${BENCH}")")"
+expect_error VALIDATION "a ranking must be a flat list"
+rpc "${OWNER_TOKEN}" group_meet_ballot_vote "$(vote_body "${BENCH}" "${ARCHIVED}" "${PLANK}")"
+expect_ok "first member submits an ordered ranking"
+expect_json "interim ballot remains open and owns its receipt" '.ballot.closed_at_ms == null and (.ballot.ranking | length) == 3'
+rpc "${OWNER_TOKEN}" group_meet_ballot_vote "$(vote_body "${PLANK}")"
+expect_error CONFLICT "a submitted ballot is final"
+rpc "${MEMBER_TOKEN}" group_meet_ballot_get "${BALLOT_REF}"
+expect_ok "member reads own voting state"
+expect_json "no other member receipt is visible" '.ballot.ranking == null'
+rpc "${MEMBER_TOKEN}" group_meet_ballot_vote "$(vote_body "${BENCH}" "${ARCHIVED}" "${PLANK}")"
+expect_ok "second member submits"
+rpc "${AUTHOR_TOKEN}" group_meet_ballot_vote "$(vote_body "${PLANK}" "${BENCH}" "${ARCHIVED}")"
+expect_ok "the third and final confirmed athlete closes the ballot"
+expect_json "first-choice count breaks the tie for the second slot" --arg a "${BENCH}" --arg b "${PLANK}" \
+  '.ballot.closed_at_ms != null and .ballot.winner_ids == [$a,$b]'
+rpc "${OWNER_TOKEN}" group_meet_get "${BALLOT_REF}"
+expect_ok "winners become regular stored challenges"
+expect_json "older readers keep their response shape and see both challenges" --arg b "${PLANK}" \
+  '(has("selection") | not) and (.challenges | length) == 2 and any(.challenges[]; .group_exercise_id == $b and .metric == "seconds")'
+rpc "${OWNER_TOKEN}" group_meet_challenge_add "$(b_ch_add "${GROUP}" "${VOTING}" "$(new_uuid)" "${ARCHIVED}" e1rm)"
+expect_error CONFLICT "manual challenge add cannot bypass voting"
+
+rpc "${OWNER_TOKEN}" group_meet_ballot_set "$(jq -c '.p_expected_version = 2 | .p_winner_count = 1' <<<"${BALLOT_SETTINGS}")"
+expect_ok "changing slots recounts submitted votes and preserves the round"
+expect_json "same round, one winner" --arg r "${ROUND}" --arg a "${BENCH}" '.ballot.round_id == $r and .ballot.winner_ids == [$a]'
+rpc "${OWNER_TOKEN}" group_meet_ballot_set "$(jq -c '.p_expected_version = 3 | .p_winner_count = 0' <<<"${BALLOT_SETTINGS}")"
+expect_ok "organizer may switch to fixed after voting"
+expect_json "fixed mode hides the ballot" '.ballot == null and .version == 4'
+rpc "${OWNER_TOKEN}" group_meet_challenge_add "$(b_ch_add "${GROUP}" "${VOTING}" "$(new_uuid)" "${PLANK}" seconds)"
+expect_ok "fixed mode restores manual challenge editing"
+
+rpc "${OWNER_TOKEN}" group_meet_ballot_set "$(jq -c '.p_expected_version = 4' <<<"${BALLOT_SETTINGS}")"
+expect_ok "organizer may switch back to voting"
+expect_json "new ballot starts as a fresh draft" --arg r "${ROUND}" '.ballot.round_id != $r and .ballot.ranking == null and .ballot.opened_at_ms == null'
+ROUND="$(jq -r '.ballot.round_id' <<<"${BODY}")"
+rpc "${OWNER_TOKEN}" group_meet_ballot_open "$(jq -c '.p_expected_version = 5' <<<"${OPEN_BALLOT}")"
+expect_ok "organizer opens fresh round"
+rpc "${ADMIN_TOKEN}" group_meet_ballot_vote "$(vote_body)"
+expect_ok "newly eligible athlete can abstain"
+expect_json "abstention records an empty receipt" '.ballot.ranking == [] and .ballot.closed_at_ms == null'
+run_psql "update app_public.group_meet_ballots set cutoff_at = clock_timestamp() - interval '1 second' where meet_id = '${VOTING}';" >/dev/null
+rpc "${MEMBER_TOKEN}" group_meet_ballot_vote "$(vote_body "${BENCH}")"
+expect_error CONFLICT "cutoff is enforced before any sweep"
+rpc "${OWNER_TOKEN}" group_meet_ballot_set "$(jq -c '.p_expected_version = 6' <<<"${BALLOT_SETTINGS}")"
+expect_ok "organizer can extend a closed ballot's configured cutoff"
+expect_json "the extension cannot reopen voting" '.ballot.closed_at_ms != null and .ballot.no_votes and .ballot.winner_ids == []'
+rpc "${MEMBER_TOKEN}" group_meet_ballot_vote "$(vote_body "${BENCH}")"
+expect_error CONFLICT "a closed vote remains locked"
+pass "optional voting setup, immutable ranks, privacy, rank tie-break, challenges, settings edits and cutoff"
 COMPLETED=1
 echo "[${LANE_LABEL}] PASS (run ${RUN_TAG})"

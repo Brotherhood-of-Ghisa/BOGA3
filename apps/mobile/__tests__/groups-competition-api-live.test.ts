@@ -15,7 +15,7 @@ jest.mock('@/src/auth/supabase', () => ({ getRequiredSupabaseMobileClient: () =>
   return mockActiveClient;
 } }));
 import { getPredictionBoard, getPredictionRanking, getPredictionSetting, getPredictionThread, listPredictionHistory, setPredictionSetting,
-  getMeetLeaderboard, getMeetResults, listMeetTrophies, refreshMeetResults, createMeet, updateMeet, cancelMeet, getMeet, listMeets, saveMeetChallenge, removeMeetChallenge, setMeetJoined, archiveCompetitionExercise,certifyCompetition,createCompetitionExercise,createGroup,endCompetitionCertification,
+  getMeetLeaderboard, getMeetResults, openMeetBallot, setMeetSelection, submitMeetBallot, listMeetTrophies, refreshMeetResults, createMeet, updateMeet, cancelMeet, getMeet, listMeets, saveMeetChallenge, removeMeetChallenge, setMeetJoined, archiveCompetitionExercise,certifyCompetition,createCompetitionExercise,createGroup,endCompetitionCertification,
   getCompetitionBoard,getCompetitionCertification,getCompetitionHistory,getCompetitionPodiums,getCompetitionRecordsHistory,
   getCompetitionPeriodTotals,getCompetitionRevisions,getCompetitionSession,getCompetitionSessionRecords,getCompetitionStream,getCompetitionWeek,getGroup,getGroupInviteCode,
   joinGroup,listCompetitionExercises,listMyGroups,updateCompetitionExercise,updateGroup,createCoW,getCoWCalendar,getCoWResults,getCoWSummary,getPreviousCoWSummary } from '@/src/groups/api';
@@ -329,6 +329,33 @@ it('decodes real meet scheduling, roster, challenges and v7 stream through the t
   expect(stream.items.filter(item => item.kind === 'meet').map(item => item.event)).toEqual(['cancelled', 'scheduled']);
   expect((await as(member, () => getMeet(groupId, meetId))).meet.state).toBe('cancelled');
   expect((await as(member, () => getMeetResults(groupId, meetId))).results.state).toBe('cancelled');
+}, 60000);
+
+it('reads a private ranked ballot receipt and the stored exercise selection through the typed client', async () => {
+  const { group_id: groupId } = await as(owner, () => createGroup({ name: 'Voting wire', description: null, timeZone: 'Europe/London' }));
+  const { code } = await as(owner, () => getGroupInviteCode(groupId)); await as(member, () => joinGroup(code));
+  const { exercise } = await as(owner, () => createCompetitionExercise({ groupId, name: 'Ballot squat', mode: 'total_load' }));
+  const meetId = randomUUID();
+  const start = Date.now() + 86400_000;
+  await as(owner, () => createMeet(groupId, meetId, {
+    title: 'Ballot meet', starts_at_ms: start, ends_at_ms: start + 3600_000, venue_name: 'Gym', address: null,
+    latitude: null, longitude: null, entry_note: null,
+  }));
+  expect((await as(owner, () => getMeet(groupId, meetId))).selection).toEqual({ version: 0, ballot: null });
+  const draft = await as(owner, () => setMeetSelection(groupId, meetId, 0, {
+    candidateIds: [exercise.group_exercise_id], winnerCount: 1, cutoffAtMs: null,
+  }));
+  expect(draft.ballot).toMatchObject({ opened_at_ms: null, default_cutoff: true });
+  await as(owner, () => setMeetJoined(groupId, meetId, true));
+  await as(member, () => setMeetJoined(groupId, meetId, true));
+  const { ballot } = await as(owner, () => openMeetBallot(groupId, meetId, draft.version));
+  await as(owner, () => submitMeetBallot(groupId, meetId, ballot!.round_id, [exercise.group_exercise_id]));
+  const before = await as(member, () => getMeet(groupId, meetId));
+  expect(before.selection?.ballot).toMatchObject({ ranking: null, closed_at_ms: null });
+  await as(member, () => submitMeetBallot(groupId, meetId, ballot!.round_id, []));
+  const closed = await as(member, () => getMeet(groupId, meetId));
+  expect(closed.selection?.ballot).toMatchObject({ ranking: [], winner_ids: [exercise.group_exercise_id] });
+  expect(closed.challenges).toMatchObject([{ group_exercise_id: exercise.group_exercise_id, metric: 'e1rm' }]);
 }, 60000);
 
 it('decodes the real prediction readers through the typed client: setting, board, thread, ranking and history', async () => {

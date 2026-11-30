@@ -1,10 +1,11 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState, type ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 import { ActionButton, FormField, FormSection, Icon, IconButton, ScreenScroll, uiSpace, useUiText, useUiTextTone, type FormFieldProps, type IconName } from '@/components/ui';
 import { GroupsSignInRequired } from '@/components/groups/sign-in-required';
 import { GroupLostAccessState, GroupMissingDataState, GroupStateView, pickInlineError } from '@/components/groups/group-state-view';
 import { GroupWriteNotice } from '@/components/groups/write-notice';
+import { MeetSelectionEditor, MeetSelectionMode } from '@/components/groups/meet-voting';
 import { MeetChallengeEditor, MeetChallenges, MeetStagedChallenges, type MeetChallengeFormMode } from '@/components/groups/meet-challenges';
 import { useAuth } from '@/src/auth';
 import { canManageGroup } from '@/src/groups';
@@ -46,9 +47,20 @@ function MeetEditorFields({ model, userId, groupId, onSave, onCheck }: { model: 
   const editable = !!(!model.meet || model.permissions?.fields) && !busy;
   const field = (key: MeetDraftKey, label: string, extra: Partial<FormFieldProps> = {}) => <FormField key={key} label={label} accessibilityLabel={label}
     face="text" value={model.draft![key]} editable={editable} autoCorrect={false} onChangeText={value => model.change(key, value)} testID={`meet-form-${key}`} containerStyle={key === 'title' ? undefined : styles.grow} {...extra} />;
+  const ballot = model.definition.data?.selection?.ballot;
+  const selection = model.selectionDraft;
+  const canEditVote = ballot && ballot.opened_at_ms !== null;
+  const resetsBallot = canEditVote && selection?.mode === 'voting' &&
+    (ballot.candidates.length !== selection.candidateIds.length ||
+      ballot.candidates.some(candidate => !selection.candidateIds.includes(candidate.exercise_id)));
+  const saveSelection = () => {
+    if (!resetsBallot) { onSave(); return; }
+    Alert.alert('Replace current ballot?', 'Athletes will need to vote again.',
+      [{ text: 'Keep editing', style: 'cancel' }, { text: 'Replace ballot', style: 'destructive', onPress: onSave }]);
+  };
   const form: MeetChallengeFormMode = { staged: model.staged, disabled: busy,
     onRemoveStaged: id => model.setStaged(previous => previous.filter(row => row.challengeId !== id)),
-    onAddStaged: !model.meet || model.staged.length ? () => setAdding(true) : undefined };
+    onAddStaged: !model.meet || ballot || model.staged.length ? () => setAdding(true) : undefined };
   return <>
     {field('title', 'Title', { maxLength: 80, placeholder: 'Meet name' })}
     <MeetWhen model={model} field={field} />
@@ -56,9 +68,16 @@ function MeetEditorFields({ model, userId, groupId, onSave, onCheck }: { model: 
     <FormSection title="Message">
       <View style={styles.block}><IconRow icon="notes">{field('note', 'Entry note', { maxLength: 1000, multiline: true })}</IconRow></View>
     </FormSection>
-    {model.definition.data ? <MeetChallenges data={model.definition.data} userId={userId} onChanged={model.definition.refresh} form={form} />
-      : <MeetStagedChallenges form={form} addDisabled={!model.exercises.data} />}
-    <MeetEditorActions model={model} busy={busy} onSave={onSave} onCheck={onCheck} />
+    {selection ? <FormSection title="Exercise selection">
+      <View style={styles.block}><MeetSelectionMode mode={selection.mode} disabled={busy}
+        onChange={mode => model.changeSelection({ ...selection, mode })} /></View>
+    </FormSection> : null}
+    {selection?.mode === 'voting' ? canEditVote && model.zone ? <MeetSelectionEditor draft={selection} onChange={model.changeSelection}
+      disabled={busy} exercises={model.exercises.data?.exercises} dateFormat={model.dateFormat} zone={model.zone} /> : null
+      : model.definition.data && !ballot ? <MeetChallenges data={model.definition.data} userId={userId} onChanged={model.definition.refresh} form={form} />
+        : <MeetStagedChallenges form={form} addDisabled={!model.exercises.data} />}
+
+    <MeetEditorActions model={model} busy={busy} onSave={saveSelection} onCheck={onCheck} />
     {adding ? <MeetChallengeEditor groupId={groupId} meetId={null} userId={userId} challenge={null} onDismiss={() => setAdding(false)} onChanged={async () => undefined}
       onStage={challenge => model.setStaged(previous => [...previous, challenge])} /> : null}
   </>;
@@ -89,7 +108,7 @@ function MeetEditorActions({ model, busy, onSave, onCheck }: { model: ReturnType
   return <>
     {model.message ? <GroupWriteNotice testID="meet-write-notice" tone="error" message={model.message} /> : null}
     {model.blocked ? <ActionButton label={model.checking ? 'Checking…' : 'Check status'} disabled={model.checking || model.offline} variant="outline" onPress={onCheck} /> : null}
-    {!model.meet || model.permissions?.fields ? <ActionButton variant="primary" label={model.pending ? 'Saving…' : model.meet ? 'Save changes' : 'Schedule meet'} disabled={busy || model.checkingAddress} onPress={onSave} testID="meet-form-submit" /> : null}
+    {!model.meet || model.permissions?.fields || model.selectionChanged ? <ActionButton variant="primary" label={model.pending ? 'Saving…' : model.meet ? 'Save changes' : 'Schedule meet'} disabled={busy || model.checkingAddress} onPress={onSave} testID="meet-form-submit" /> : null}
   </>;
 }
 

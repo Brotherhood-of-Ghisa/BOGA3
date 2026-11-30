@@ -19,7 +19,7 @@ const mockScreenTitles: (string | undefined)[] = [];
 jest.mock('expo-router', () => ({ useRouter: () => mockRouter, useLocalSearchParams: () => mockParams, Stack: { Screen: ({ options }: { options?: { title?: string; headerRight?: () => unknown } }) => { mockScreenTitles.push(options?.title); return options?.headerRight?.() ?? null; } }, useFocusEffect: (callback: () => void | (() => void)) => mockReact.useEffect(callback, [callback]) }));
 jest.mock('expo-location', () => ({ geocodeAsync: jest.fn(), reverseGeocodeAsync: jest.fn(), getForegroundPermissionsAsync: jest.fn() }));
 jest.mock('@/src/groups/api', () => ({ ...jest.requireActual('@/src/groups/api'), getGroup: jest.fn(), listMeets: jest.fn(), getMeet: jest.fn(), getCoWCalendar: jest.fn(),
-  listCompetitionExercises: jest.fn(), createMeet: jest.fn(), updateMeet: jest.fn(), cancelMeet: jest.fn(), setMeetJoined: jest.fn(), saveMeetChallenge: jest.fn(), removeMeetChallenge: jest.fn() }));
+  listCompetitionExercises: jest.fn(), createMeet: jest.fn(), updateMeet: jest.fn(), cancelMeet: jest.fn(), setMeetJoined: jest.fn(), saveMeetChallenge: jest.fn(), removeMeetChallenge: jest.fn(), setMeetSelection: jest.fn(), openMeetBallot: jest.fn(), submitMeetBallot: jest.fn() }));
 const mockRunSyncCycle = jest.fn();
 jest.mock('@/src/sync/cycle', () => ({ runSyncCycle: () => mockRunSyncCycle() }));
 jest.mock('@/src/sync/write-nudge', () => ({ notifyLocalWrite: jest.fn() }));
@@ -354,6 +354,7 @@ describe('meet form layout', () => {
     jest.mocked(Location.reverseGeocodeAsync).mockResolvedValueOnce([]);
     renderWithTheme(<MeetScheduleRoute />);
     const card = await screen.findByTestId('meet-challenges'); expect(screen.getAllByTestId('meet-challenges')).toHaveLength(1);
+    expect(screen.getByRole('tab', { name: 'Static List' })).toBeSelected();
     expect(within(card).getByText('Challenges · 1')).toBeTruthy(); expect(within(card).getByTestId('meet-challenge-c1')).toBeTruthy();
     expect(within(card).getByText('Add challenge')).toBeTruthy(); expect(within(card).queryByText(/^Added by/)).toBeNull();
     expect(screen.queryByLabelText('Open in Maps')).toBeNull();
@@ -361,3 +362,111 @@ describe('meet form layout', () => {
     expect(await screen.findByLabelText('Open in Maps')).toBeTruthy();
   });
 });
+
+it('adds a separate Voting tab only for voting mode and locks it after the ballot closes', async () => {
+  const fixed = meetDetailFixture();
+  const rendered = renderWithTheme(<MeetRoute />);
+  await screen.findByTestId('meet-tab-challenges');
+  expect(screen.queryByTestId('meet-tab-voting')).toBeNull();
+  rendered.unmount();
+
+  const now = Date.now();
+  api.getMeet.mockResolvedValue({
+    ...fixed, selection: { version: 1, ballot: {
+      round_id: 'round', winner_count: 1, cutoff_at_ms: now + 60_000, default_cutoff: false, opened_at_ms: now - 5000, closed_at_ms: now - 1000,
+      no_votes: false, winner_ids: ['bench'], eligible: true, ranking: [],
+      candidates: [{ exercise_id: 'bench', name: 'Bench press', archived: false }],
+    } },
+  });
+  renderWithTheme(<MeetRoute />);
+  fireEvent.press(await screen.findByTestId('meet-tab-voting'));
+  expect(await screen.findByText('Voting closed')).toBeTruthy();
+  expect(screen.getByText('Ballot submitted with 0 votes.')).toBeTruthy();
+  expect(screen.queryByTestId('meet-open-vote')).toBeNull();
+  expect(screen.queryByTestId('meet-submit-vote')).toBeNull();
+});
+
+it('lets an organizer choose candidates and explicitly open the vote from Voting', async () => {
+  const detail = meetDetailFixture();
+  const now = Date.now();
+  const ballot = {
+    round_id: 'draft', winner_count: 1, cutoff_at_ms: now + 1_800_000, default_cutoff: true,
+    opened_at_ms: null, closed_at_ms: null, no_votes: false, winner_ids: [], eligible: true, ranking: null, candidates: [],
+  };
+  const configured = { version: 1, ballot };
+  const saved = { version: 2, ballot: { ...ballot, round_id: 'ready', candidates: [{ exercise_id: competitionExercise.group_exercise_id, name: competitionExercise.name, archived: false }] } };
+  const opened = { ...saved, ballot: { ...saved.ballot, opened_at_ms: now } };
+  api.getMeet.mockResolvedValue({ ...detail, selection: configured });
+  api.setMeetSelection.mockResolvedValueOnce(saved);
+  api.openMeetBallot.mockImplementationOnce(async () => {
+    api.getMeet.mockResolvedValue({ ...detail, selection: opened });
+    return opened;
+  });
+  renderWithTheme(<MeetRoute />);
+  fireEvent.press(await screen.findByTestId('meet-tab-voting'));
+  await waitFor(() => expect(screen.getByTestId('meet-ballot-candidates')).toBeEnabled());
+  fireEvent.press(screen.getByTestId('meet-ballot-candidates'));
+  fireEvent.press(await screen.findByTestId(`meet-ballot-candidate-${competitionExercise.group_exercise_id}`));
+  fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+  expect(api.openMeetBallot).not.toHaveBeenCalled();
+  fireEvent.press(screen.getByTestId('meet-open-vote'));
+  expect(await screen.findByText('Voting open')).toBeTruthy();
+  expect(api.setMeetSelection).toHaveBeenCalledWith('g1', 'm1', 1, {
+    candidateIds: [competitionExercise.group_exercise_id], winnerCount: 1, cutoffAtMs: null,
+  });
+  expect(api.openMeetBallot).toHaveBeenCalledWith('g1', 'm1', 2);
+});
+
+it.each([
+  ['empty', [], 'Only 0 of 2 votes will be cast. Your response is final.'],
+  ['partial', ['squat'], 'Only 1 of 2 votes will be cast. Your response is final.'],
+  ['full', ['squat', 'bench'], 'Your response is final.'],
+] satisfies [string, string[], string][])('submits a %s ranking through the same action and warns about unused votes', async (_kind, choices, warning) => {
+  const now = Date.now();
+  const selection = { version: 2, ballot: {
+    round_id: 'round', winner_count: 1, cutoff_at_ms: now + 60_000, default_cutoff: false, opened_at_ms: now - 1000, closed_at_ms: null,
+    no_votes: false, winner_ids: [], eligible: true, ranking: null,
+    candidates: [
+      { exercise_id: 'bench', name: 'Bench press', archived: false },
+      { exercise_id: 'squat', name: 'Squat', archived: false },
+      { exercise_id: 'row', name: 'Row', archived: true },
+    ],
+  } };
+  api.getMeet.mockResolvedValue({ ...meetDetailFixture(), selection });
+  api.submitMeetBallot.mockResolvedValueOnce({ ...selection, ballot: { ...selection.ballot, ranking: choices } });
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  renderWithTheme(<MeetRoute />);
+  fireEvent.press(await screen.findByTestId('meet-tab-voting'));
+  const submit = await screen.findByTestId('meet-submit-vote');
+  for (const choice of choices) fireEvent.press(screen.getByTestId(`meet-rank-${choice}`));
+  expect(screen.queryByRole('button', { name: 'Abstain' })).toBeNull();
+  expect(submit).toBeEnabled();
+  fireEvent.press(submit);
+  expect(api.submitMeetBallot).not.toHaveBeenCalled();
+  expect(alert).toHaveBeenCalledWith('Submit your vote?', warning,
+    [expect.objectContaining({ text: 'Keep editing', style: 'cancel' }), expect.objectContaining({ text: 'Submit vote' })]);
+  await act(async () => alert.mock.calls.at(-1)![2]![1].onPress!());
+  expect(api.submitMeetBallot).toHaveBeenCalledWith('g1', 'm1', 'round', choices);
+});
+
+it.each([['scheduling a meet', false], ['switching an existing meet', true]] as const)(
+  'starts Voting with every active group exercise when %s', async (_action, existing) => {
+    if (!existing) mockParams = { groupId: 'g1' };
+    const catalogue = [
+      { ...competitionExercise, group_exercise_id: 'bench' },
+      { ...competitionExercise, group_exercise_id: 'squat' },
+      { ...competitionExercise, group_exercise_id: 'row', archived_at_ms: 1700000000000 },
+    ];
+    api.listCompetitionExercises.mockResolvedValue({ contract_version: 4, exercises: catalogue });
+    api.createMeet.mockResolvedValueOnce({ meet: meetFixture() });
+    api.setMeetSelection.mockResolvedValueOnce({ version: 1, ballot: null });
+
+    renderWithTheme(<MeetScheduleRoute />);
+    if (!existing) fireEvent.changeText(await screen.findByTestId('meet-form-venue'), 'Gym');
+    fireEvent.press(await screen.findByTestId('meet-selection-voting'));
+    fireEvent.press(screen.getByTestId('meet-form-submit'));
+    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith('/group/g1/meets/m1'));
+    expect(api.setMeetSelection).toHaveBeenCalledWith('g1', 'm1', 0, {
+      candidateIds: ['bench', 'squat'], winnerCount: 1, cutoffAtMs: null,
+    });
+  });

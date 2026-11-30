@@ -68,14 +68,14 @@ const ORDER_OPTIONS = [
  * page has `results`, and who added it. Online-only writes; author/admin
  * actions and per-challenge versions.
  */
-export function MeetChallengeCards({ data, userId, onChanged, results }: { data: MeetDetailWire; userId: string; onChanged: () => Promise<void>; results: MeetResultsWire | null }) {
+export function MeetChallengeCards({ data, userId, onChanged, results, readOnly = false }: { data: MeetDetailWire; userId: string; onChanged: () => Promise<void>; results: MeetResultsWire | null; readOnly?: boolean }) {
   const actions = useChallengeActions(data, userId, onChanged); const styles = useStyles();
   const [query, setQuery] = useState(''); const [order, setOrder] = useState<MeetChallengeOrder>('name');
   const addDisabled = !actions.catalogue.data;
   const cards = data.challenges.map(challenge => ({ challenge, name: challenge.exercise_name, archived: challenge.exercise_archived,
     latestRecordAtMs: meetChallengeLatestAtMs(results, challenge.challenge_id) }));
   const shown = sortPodiumCards(filterPodiumCards(cards, query), order);
-  const add = actions.permissions.challenges
+  const add = !readOnly && actions.permissions.challenges
     ? <IconButton framed name="plus" accessibilityLabel="Add challenge" testID="meet-add-challenge" disabled={addDisabled} onPress={() => actions.setEditing('new')} /> : undefined;
   return <View style={styles.cards} testID="meet-challenges">
     <SectionHeader title={`Challenges · ${data.challenges.length}`} trailing={add} />
@@ -88,7 +88,7 @@ export function MeetChallengeCards({ data, userId, onChanged, results }: { data:
     </View> : <Card><NoChallenges /></Card>}
     {data.challenges.length && !shown.length ? <GroupStateView testID="meet-challenges-no-match" title="No challenges match" /> : null}
     {shown.map(({ challenge }) => <Card key={challenge.challenge_id} testID={`meet-challenge-${challenge.challenge_id}`} style={styles.challenge}>
-      <SavedChallengeBody challenge={challenge} userId={userId} results={results} showAuthor editable={actions.editable(challenge)} disabled={actions.removing || addDisabled}
+      <SavedChallengeBody challenge={challenge} userId={userId} results={results} showAuthor={!readOnly} editable={!readOnly && actions.editable(challenge)} disabled={actions.removing || addDisabled}
         onEdit={() => actions.setEditing(challenge)} onRemove={() => actions.confirmRemove(challenge)} />
     </Card>)}
     {actions.editor}

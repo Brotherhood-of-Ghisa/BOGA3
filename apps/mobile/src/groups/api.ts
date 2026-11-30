@@ -1,5 +1,5 @@
 import { isMeetLeaderboardWire, isMeetResultsWire, isMeetTrophiesWire } from './meet-results-wire';
-import { isMeetWriteWire, isMeetDetailWire, isMeetListWire, isMeetChallengeWriteWire, isMeetChallengeRemoveWire, isMeetJoinWire, type MeetWire, type MeetMetric } from './meet-wire';
+import { isMeetWriteWire, isMeetDetailWire, isMeetListWire, isMeetChallengeWriteWire, isMeetChallengeRemoveWire, isMeetJoinWire, isMeetSelectionWire, type MeetWire, type MeetMetric } from './meet-wire';
 import { isPredictionBoardWire, isPredictionHistoryWire, isPredictionRankingWire, isPredictionSettingWire, isPredictionThreadWire,
   type PredictionBoardWire, type PredictionHistoryWire, type PredictionRankingWire, type PredictionThreadWire } from './prediction-wire';
 import { isCompetitionCachePayload } from './competition-cache-guards';
@@ -147,6 +147,7 @@ export type GroupRpcName =
   | 'group_cow_previous_summary'
   | 'group_competition_stream_v7' | 'group_meet_get' | 'group_meet_list' | 'group_meet_create' | 'group_meet_update'
   | 'group_meet_cancel' | 'group_meet_join' | 'group_meet_leave' | 'group_meet_challenge_add' | 'group_meet_challenge_update' | 'group_meet_challenge_remove'
+  | 'group_meet_ballot_set' | 'group_meet_ballot_open' | 'group_meet_ballot_vote'
   | 'group_meet_results' | 'group_meet_refresh_results' | 'group_meet_leaderboard' | 'group_meet_trophies'
   | 'group_prediction_settings_get' | 'group_prediction_settings_set' | 'group_prediction_board_v2' | 'group_prediction_market_v2'
   | 'group_prediction_ranking' | 'group_prediction_history';
@@ -165,10 +166,12 @@ const callGroupRpc = async (name: GroupRpcName, args: Record<string, unknown>): 
 
   let response: RpcResponse;
   try {
-    response = (await client.schema('app_public').rpc(name, args).setHeader('x-boga-group-contract','4')
+    const request = client.schema('app_public').rpc(name, args).setHeader('x-boga-group-contract','4')
       .setHeader('x-boga-group-set-metrics','1')
       .setHeader('x-boga-group-seconds','1')
-      .setHeader('x-boga-group-added-load','1')) as RpcResponse;
+      .setHeader('x-boga-group-added-load','1');
+    if (name === 'group_meet_get') request.setHeader('x-boga-group-meet-ballot', '1');
+    response = (await request) as RpcResponse;
   } catch (error) {
     throw new GroupApiError('NETWORK', describeUnknownError(error, 'Network request failed.'));
   }
@@ -487,6 +490,14 @@ export type MeetFields = Pick<MeetWire, 'title' | 'starts_at_ms' | 'ends_at_ms' 
 const meetFieldsArgs = (fields: MeetFields) => Object.fromEntries(Object.entries(fields).map(([key, value]) => [`p_${key}`, value]));
 export const getMeet = (groupId: string, meetId: string) => competitionRpc('group_meet_get',
   { p_group_id: groupId, p_meet_id: meetId }, isMeetDetailWire, p => p.meet.group_id === groupId && p.meet.meet_id === meetId);
+export type MeetSelectionSettings = { candidateIds: string[]; winnerCount: number; cutoffAtMs: number | null };
+export const setMeetSelection = (groupId: string, meetId: string, version: number, settings: MeetSelectionSettings) =>
+  competitionRpc('group_meet_ballot_set', { p_group_id: groupId, p_meet_id: meetId, p_expected_version: version,
+    p_candidate_ids: settings.candidateIds, p_winner_count: settings.winnerCount, p_cutoff_at_ms: settings.cutoffAtMs }, isMeetSelectionWire);
+export const openMeetBallot = (groupId: string, meetId: string, version: number) =>
+  competitionRpc('group_meet_ballot_open', { p_group_id: groupId, p_meet_id: meetId, p_expected_version: version }, isMeetSelectionWire);
+export const submitMeetBallot = (groupId: string, meetId: string, roundId: string, ranking: string[]) =>
+  competitionRpc('group_meet_ballot_vote', { p_group_id: groupId, p_meet_id: meetId, p_round_id: roundId, p_ranking: ranking }, isMeetSelectionWire);
 export const listMeets = (groupId: string, before: string | null = null) => competitionRpc('group_meet_list',
   { p_group_id: groupId, p_before: before, p_limit: 20 }, isMeetListWire,
   p => [...p.upcoming, ...p.past].every(m => m.group_id === groupId));
