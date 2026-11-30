@@ -32,6 +32,7 @@ export const groupCacheKeys = {
   session: (groupId: string, memberUserId: string, sessionId: string) => `session:v10:${groupId}:${memberUserId}:${sessionId}`,
   /** Versioned comparison catalogue; v1 cache entries are not reused. */
   groupExercises: (groupId: string) => `group-exercises:v10:${groupId}`,
+  exerciseVotes: (groupId: string) => `exercise-votes:v10:${groupId}`,
   /** Group shared exercises list (Option C persistent library). */
   sharedExercises: (groupId: string) => `shared-exercises:v10:${groupId}`,
   /** Versioned podium payload, All scope. Full boards and history are never cached. */
@@ -172,7 +173,7 @@ export const deleteGroupCacheEntry = (database: GroupCacheDatabase, cacheKey: st
  */
 export const evictGroup = (database: GroupCacheDatabase, groupId: string): void => {
   const scope = or(inArray(groupCache.cacheKey,[groupCacheKeys.group(groupId),groupCacheKeys.stream(groupId),
-    groupCacheKeys.groupExercises(groupId),groupCacheKeys.boards(groupId),`boards:v10:${groupId}`,groupCacheKeys.weekSummary(groupId),`group-policy:v10:${groupId}`]),
+    groupCacheKeys.groupExercises(groupId),groupCacheKeys.exerciseVotes(groupId),groupCacheKeys.boards(groupId),`boards:v10:${groupId}`,groupCacheKeys.weekSummary(groupId),`group-policy:v10:${groupId}`]),
     eq(groupCache.cacheKey, groupCacheKeys.meets(groupId)),eq(groupCache.cacheKey, groupCacheKeys.meetLeaderboard(groupId)),like(groupCache.cacheKey, `meet:v10:${groupId}:%`),like(groupCache.cacheKey, `prediction-%:v10:${groupId}:%`),like(groupCache.cacheKey,glanceKeyPattern(groupId)),like(groupCache.cacheKey,`${groupCacheKeys.cowSummary(groupId)}:%`),like(groupCache.cacheKey,`${groupCacheKeys.cowSummary(groupId, true)}:%`),like(groupCache.cacheKey,SESSION_KEY_PATTERN));
   const accounts = new Set(database.select({ userId: groupCache.userId }).from(groupCache).where(scope).all().map(row => row.userId));
   database.delete(groupCache).where(scope).run();

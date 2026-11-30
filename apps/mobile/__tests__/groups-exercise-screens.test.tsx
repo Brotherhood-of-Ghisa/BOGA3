@@ -67,6 +67,8 @@ jest.mock('@/src/groups/api', () => ({
   getGroup: jest.fn(),
   getCompetitionStream: jest.fn(),
   listCompetitionExercises: jest.fn(),
+  listGroupExerciseVotes: jest.fn(),
+  setGroupExerciseVote: jest.fn(),
   getCompetitionPodiums: jest.fn(),
   createCompetitionExercise: jest.fn(),
   updateCompetitionExercise: jest.fn(),
@@ -214,6 +216,7 @@ beforeEach(() => {
   mockUseAuth.mockReturnValue({ isConfigured: true, user: { id: USER_ID } });
   api.getGroup.mockResolvedValue(detailFor('owner'));
   api.listCompetitionExercises.mockResolvedValue(LIST);
+  api.listGroupExerciseVotes.mockResolvedValue({ contract_version: 4, group_id: GROUP_ID, votes: [] });
   __resetExerciseCatalogCacheForTests();
   exerciseEditorPage.reset();
 });
@@ -221,6 +224,77 @@ beforeEach(() => {
 afterEach(() => {
   fixture.close();
 });
+
+describe('Exercise library voting', () => {
+  const benchVotes = { exercise_id: 'ge-bench', keep_count: 14, review_count: 1, my_vote: null };
+  const rowVotes = { exercise_id: 'ge-row', keep_count: 8, review_count: 3, my_vote: 'review' as const };
+  const oldVotes = { exercise_id: 'ge-old', keep_count: 0, review_count: 9, my_vote: null };
+  const payload = { contract_version: 4 as const, group_id: GROUP_ID, votes: [benchVotes, rowVotes, oldVotes] };
+
+  beforeEach(() => api.listGroupExerciseVotes.mockResolvedValue(payload));
+
+  it('shows both counts to members and sorts from the options sheet, with archived rows last', async () => {
+    await openExercisesAs('member');
+    await screen.findByLabelText('Cable Row, not linked, 8 upvotes, 3 downvotes');
+    expect(rowIds()).toEqual(['group-exercise-row-ge-bench', 'group-exercise-row-ge-row']);
+
+    showArchived();
+    fireEvent.press(screen.getByTestId('group-exercises-options-button'));
+    fireEvent.press(screen.getByText('Most downvotes'));
+    expect(rowIds()).toEqual(['group-exercise-row-ge-row', 'group-exercise-row-ge-bench', 'group-exercise-row-ge-old']);
+
+    fireEvent.press(screen.getByTestId('group-exercises-options-button'));
+    expect(screen.getByTestId('group-exercises-sort-review')).toHaveProp('accessibilityState', expect.objectContaining({ checked: true }));
+    fireEvent.press(screen.getByText('Most upvotes'));
+    expect(rowIds()).toEqual(['group-exercise-row-ge-bench', 'group-exercise-row-ge-row', 'group-exercise-row-ge-old']);
+  });
+
+  it('shows the member their vote and switches or clears through the two vote tiles', async () => {
+    api.getGroup.mockResolvedValue(detailFor('member'));
+    mockParams.exerciseId = 'ge-row';
+    renderWithTheme(<EditGroupExerciseRoute />);
+    expect(await screen.findByLabelText('Needs review, 3 downvotes')).toHaveProp('accessibilityState', expect.objectContaining({ selected: true }));
+
+    const switched = { ...rowVotes, keep_count: 9, review_count: 2, my_vote: 'keep' as const };
+    api.setGroupExerciseVote.mockResolvedValueOnce({ contract_version: 4, group_id: GROUP_ID, vote: switched });
+    api.listGroupExerciseVotes.mockResolvedValue({ ...payload, votes: [benchVotes, switched, oldVotes] });
+    fireEvent.press(screen.getByLabelText('Keep in library, 8 upvotes'));
+    expect(await screen.findByLabelText('Keep in library, 9 upvotes')).toHaveProp('accessibilityState', expect.objectContaining({ selected: true }));
+    expect(api.setGroupExerciseVote).toHaveBeenLastCalledWith(GROUP_ID, 'ge-row', 'keep');
+
+    await waitFor(() => expect(screen.getByLabelText('Keep in library, 9 upvotes')).toBeEnabled());
+    const cleared = { ...switched, keep_count: 8, my_vote: null };
+    api.setGroupExerciseVote.mockResolvedValueOnce({ contract_version: 4, group_id: GROUP_ID, vote: cleared });
+    api.listGroupExerciseVotes.mockResolvedValue({ ...payload, votes: [benchVotes, cleared, oldVotes] });
+    fireEvent.press(screen.getByLabelText('Keep in library, 9 upvotes'));
+    expect(await screen.findByLabelText('Keep in library, 8 upvotes')).toHaveProp('accessibilityState', expect.objectContaining({ selected: false }));
+    expect(api.setGroupExerciseVote).toHaveBeenLastCalledWith(GROUP_ID, 'ge-row', null);
+  });
+
+  it('shows the archived tally with voting paused', async () => {
+    mockParams.exerciseId = 'ge-old';
+    renderWithTheme(<EditGroupExerciseRoute />);
+    const vote = await screen.findByLabelText('Needs review, 9 downvotes');
+    expect(vote).toBeDisabled();
+    fireEvent.press(vote);
+    expect(api.setGroupExerciseVote).not.toHaveBeenCalled();
+  });
+
+  it('renders cached tallies offline with voting disabled', async () => {
+    mockInitialOnline = false;
+    mockParams.exerciseId = 'ge-row';
+    seedCache(groupCacheKeys.group(GROUP_ID), detailFor('member'));
+    seedCache(groupCacheKeys.groupExercises(GROUP_ID), LIST);
+    seedCache(groupCacheKeys.exerciseVotes(GROUP_ID), payload);
+    renderWithTheme(<EditGroupExerciseRoute />);
+    const tile = await screen.findByLabelText('Needs review, 3 downvotes');
+    expect(tile).toBeDisabled();
+    expect(screen.getByText('Connect to the internet to vote.')).toBeTruthy();
+    fireEvent.press(tile);
+    expect(api.setGroupExerciseVote).not.toHaveBeenCalled();
+  });
+});
+
 
 describe('Exercise library page (D10)', () => {
   it('holds the group exercises only: no stream or leaderboards', async () => {

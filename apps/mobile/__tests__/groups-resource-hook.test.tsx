@@ -451,6 +451,28 @@ describe('useGroupResource', () => {
     expect(result.current.refreshing).toBe(false);
   });
 
+  it('drops a pre-write read that finishes after a failed post-write refresh', async () => {
+    seedCache(groupCacheKeys.mine, payload('last confirmed'));
+    const existingRead = deferred<Payload>();
+    const fetcher = jest.fn(() => Promise.reject<Payload>(new GroupApiError('NETWORK', 'Network request failed.')))
+      .mockImplementationOnce(() => existingRead.promise);
+    const { result } = renderResource({ fetcher });
+    await flush();
+
+    let writeEpoch = -1;
+    await act(async () => {
+      const read = result.current.refreshAfterWrite();
+      writeEpoch = read.epoch;
+      await read.completed;
+    });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(result.current.offline).toBe(true);
+    await act(async () => { existingRead.resolve(payload('pre-write read')); });
+    expect(result.current.data).toEqual(payload('last confirmed'));
+    expect(result.current.dataReadEpoch).toBeLessThan(writeEpoch);
+    expect(readGroupCache(fixture.database, groupCacheKeys.mine, USER)?.payload).toEqual(payload('last confirmed'));
+  });
+
   it('marks offline from NetInfo, keeps the cache, and skips requests until back online', async () => {
     seedCache(groupCacheKeys.mine, payload('cached'));
     const fetcher = jest.fn(() => new Promise<Payload>(() => undefined));

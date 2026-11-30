@@ -3,9 +3,13 @@ import { Pressable, Text, View, type ViewInstance } from 'react-native';
 
 import { ActionButton, IconButton, Tag, makeStyles, uiBorder, uiGeometry, uiSpace, useUiText, useUiTextTone } from '@/components/ui';
 import type { GroupExerciseRowViewModel } from '@/src/groups';
+import type { GroupExerciseVoteTally } from '@/src/groups/exercise-vote-wire';
+
+import { exerciseVoteSummary, GroupExerciseVoteCounts } from './group-exercise-vote';
 
 type GroupExerciseRowProps = {
   row: GroupExerciseRowViewModel;
+  tally?: GroupExerciseVoteTally;
   /** Opens the exercise page. */
   onOpen: () => void;
   /** Set when one of my active exercises can be linked to it. */
@@ -32,7 +36,7 @@ type GroupExerciseRowProps = {
  * folds an accessible row's children into one.
  */
 export function GroupExerciseRow({
-  row, onOpen, onLink, onUnlink, unlinkPending = false, onArchive, archivePending = false, focusRef, divider = false,
+  row, tally, onOpen, onLink, onUnlink, unlinkPending = false, onArchive, archivePending = false, focusRef, divider = false,
 }: GroupExerciseRowProps) {
   const styles = useStyles();
   const text = useUiText();
@@ -40,7 +44,7 @@ export function GroupExerciseRow({
   const id = row.groupExerciseId;
   const linked = row.personalLinks.length > 0;
   const state = row.linkStatus === null ? null : linked ? 'Linked' : 'Not linked';
-  const label = [row.name, row.archived ? 'archived' : null, state?.toLowerCase()].filter(Boolean).join(', ');
+  const label = [row.name, row.archived ? 'archived' : null, state?.toLowerCase(), tally && exerciseVoteSummary(tally)].filter(Boolean).join(', ');
   return (
     <View style={[styles.row, divider ? styles.divider : null]} testID={`group-exercise-item-${id}`}>
       <Pressable
@@ -55,17 +59,7 @@ export function GroupExerciseRow({
           testID={`group-exercise-name-${id}`}>
           {row.name}
         </Text>
-        {row.archived || state ? (
-          <View style={styles.status}>
-            {row.archived ? <Tag label="Archived" testID={`group-exercise-archived-${id}`} /> : null}
-            {state ? (
-              <Text allowFontScaling={false} numberOfLines={1} style={[text.meta, linked && !row.archived ? tone.ink : tone.muted]}
-                testID={`group-exercise-link-status-${id}`}>
-                {state}
-              </Text>
-            ) : null}
-          </View>
-        ) : null}
+        <GroupExerciseStatus archived={row.archived} state={state} tally={tally} id={id} />
       </Pressable>
       {onUnlink ? (
         <ActionButton accessibilityLabel={`Unlink your exercise from ${row.name}`} disabled={unlinkPending}
@@ -85,6 +79,30 @@ export function GroupExerciseRow({
           tone={row.archived ? 'default' : 'danger'}
         />
       ) : null}
+    </View>
+  );
+}
+
+function GroupExerciseStatus({ archived, state, tally, id }: {
+  archived: boolean;
+  state: 'Linked' | 'Not linked' | null;
+  tally?: GroupExerciseVoteTally;
+  id: string;
+}) {
+  const styles = useStyles();
+  const text = useUiText();
+  const tone = useUiTextTone();
+  if (!archived && !state && !tally) return null;
+  return (
+    <View style={styles.status}>
+      {archived ? <Tag label="Archived" testID={`group-exercise-archived-${id}`} /> : null}
+      {state ? (
+        <Text allowFontScaling={false} numberOfLines={1} style={[text.meta, state === 'Linked' && !archived ? tone.ink : tone.muted]}
+          testID={`group-exercise-link-status-${id}`}>
+          {state}
+        </Text>
+      ) : null}
+      {tally ? <GroupExerciseVoteCounts tally={tally} /> : null}
     </View>
   );
 }

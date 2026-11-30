@@ -304,10 +304,31 @@ appId: com.dinoderek.mobile
     id: "group-exercise-form-submit"
 - extendedWaitUntil:
     visible:
-      text: "Sled Push, not linked"
+      text: "Sled Push, not linked, 0 upvotes, 0 downvotes"
     timeout: 15000
 - waitForAnimationToEnd
 - takeScreenshot: "groups-04b-1-exercises-added"
+# Device evidence for the native options sheet and the rendered raster vote
+# icons. Jest covers the menu order, count changes, selection and clearing.
+- tapOn: { id: "group-exercises-options-button" }
+- extendedWaitUntil:
+    visible: { id: "group-exercises-sort-review" }
+    timeout: 15000
+- takeScreenshot: "groups-04b-2-library-options"
+- tapOn: { id: "group-exercises-sort-review" }
+- tapOn: { text: "Sled Push, not linked, 0 upvotes, 0 downvotes" }
+- extendedWaitUntil:
+    visible: { id: "group-exercise-vote-keep" }
+    timeout: 15000
+- tapOn: { id: "group-exercise-vote-review" }
+- extendedWaitUntil:
+    visible: { text: "Needs review, 1 downvote" }
+    timeout: 15000
+- takeScreenshot: "groups-04b-3-library-vote"
+- tapOn: "Back"
+- extendedWaitUntil:
+    visible: { text: "Sled Push, not linked, 0 upvotes, 1 downvote" }
+    timeout: 15000
 
 # --- 4c. CoW: native picker, next-week publish and stack Back ------------------
 - assertNotVisible: { text: "View CoWs" }

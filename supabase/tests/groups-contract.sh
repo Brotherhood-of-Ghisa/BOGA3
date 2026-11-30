@@ -139,19 +139,19 @@ lower() { printf '%s' "$1" | tr 'A-Z' 'a-z'; }
 echo "[groups-contract] run ${RUN_TAG}: catalog ground rules"
 # =============================================================================
 
-GROUP_TABLES="'groups','group_memberships','group_invites','group_session_shares','group_exercises'"
+GROUP_TABLES="'groups','group_memberships','group_invites','group_session_shares','group_exercises','group_exercise_votes'"
 SYNC_TABLES="'gyms','exercise_definitions','muscle_groups','exercise_tag_definitions','sessions','exercise_muscle_mappings','session_exercises','exercise_sets','session_exercise_tags','exercise_group_links','session_meet_links'"
 
 [[ "$(run_psql "
   select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
    where n.nspname = 'app_public' and c.relname in (${GROUP_TABLES})
-     and c.relkind = 'r' and c.relrowsecurity;")" == "5" ]] ||
-  fail "RLS is not enabled on all five group tables"
+     and c.relkind = 'r' and c.relrowsecurity;")" == "6" ]] ||
+  fail "RLS is not enabled on all six group tables"
 [[ "$(run_psql "select count(*) from pg_policies where schemaname = 'app_public' and tablename in (${GROUP_TABLES});")" == "0" ]] ||
   fail "group tables must have no RLS policies"
 [[ "$(run_psql "
   select count(*) from unnest(array['anon','authenticated']) r(role)
-   cross join unnest(array['groups','group_memberships','group_invites','group_session_shares','group_exercises']) t(name)
+   cross join unnest(array['groups','group_memberships','group_invites','group_session_shares','group_exercises','group_exercise_votes']) t(name)
    where has_table_privilege(r.role, 'app_public.' || t.name, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER');")" == "0" ]] ||
   fail "anon/authenticated hold a direct privilege on a group table"
 [[ "$(run_psql "select count(*) from information_schema.columns
@@ -167,13 +167,14 @@ SYNC_TABLES="'gyms','exercise_definitions','muscle_groups','exercise_tag_definit
   fail "a group table has an FK into a Sync v2 table (ground rule 2)"
 
 RPCS=(group_list_mine group_get group_invite_preview group_invite_get group_create group_update
-  group_invite_regenerate group_join group_leave group_remove_member group_set_role group_transfer_ownership)
+  group_invite_regenerate group_join group_leave group_remove_member group_set_role group_transfer_ownership
+  group_exercise_votes_list group_exercise_vote_set)
 HELPERS=(group_require_app_user group_active_role group_require_member group_require_username
   group_validate_name group_validate_description group_normalize_invite_code group_generate_invite_code
   group_write_invite_code group_summary_json group_members_json group_detail_json group_require_target
   group_share_session group_member_ref_json
   group_exercise_trim group_exercise_validate_name group_exercise_validate_load_input_mode
-  group_exercise_validate_source_id group_exercise_require_manager group_exercise_require)
+  group_exercise_validate_source_id group_exercise_require_manager group_exercise_require group_exercise_vote_tallies)
 rpc_list="$(printf "'%s'," "${RPCS[@]}")"
 helper_list="$(printf "'%s'," "${HELPERS[@]}")"
 [[ "$(run_psql "
@@ -1397,6 +1398,73 @@ check "the round trip restores the active list" \
 pass "archive/unarchive round trip: flagged in the list, read-only while archived, both idempotent"
 
 # =============================================================================
+echo "[groups-contract] exercise library votes"
+# =============================================================================
+
+b_vote() {
+  jq -nc --arg g "$1" --arg e "$2" --arg v "$3"     '{p_group_id: $g, p_exercise_id: $e, p_vote: (if $v == "" then null else $v end)}'
+}
+
+rpc "${OWNER_TOKEN}" group_competition_exercise_create "$(b_gx_create "${GX}" "Bench (comp) ${RUN_TAG}" total_load)"
+expect_ok "a separate comparison can have the same name"
+GX_OTHER_BENCH="$(jq -r '.exercise.group_exercise_id' <<<"${BODY}")"
+
+rpc "${OWNER_TOKEN}" group_exercise_vote_set "$(b_vote "${GX}" "${GX_BENCH}" keep)"
+expect_ok "owner votes keep"
+check "write returns one confirmed vote with both counts"   '.vote == {exercise_id: $e, keep_count: 1, review_count: 0, my_vote: "keep"}' --arg e "${GX_BENCH}"
+
+rpc "${JOINER_TOKEN}" group_join "$(b_code "${CODE_X}")"
+expect_ok "member joins after the exercise was added"
+rpc "${JOINER_TOKEN}" group_exercise_vote_set "$(b_vote "${GX}" "${GX_BENCH}" keep)"
+expect_ok "new member votes immediately"
+rpc "${JOINER_TOKEN}" group_exercise_vote_set "$(b_vote "${GX}" "${GX_BENCH}" review)"
+expect_ok "member switches their vote"
+rpc "${JOINER_TOKEN}" group_exercise_vote_set "$(b_vote "${GX}" "${GX_BENCH}" review)"
+expect_ok "retrying a vote is idempotent"
+check "switch and retry count the member once"   '.vote == {exercise_id: $e, keep_count: 1, review_count: 1, my_vote: "review"}' --arg e "${GX_BENCH}"
+
+rpc "${MEMBER_TOKEN}" group_exercise_votes_list "$(b_group "${GX}")"
+expect_ok "another member reads the tallies"
+check "public counts, own choice only, and independent same-name rows"   'keys == ["contract_version","group_id","votes"] and .group_id == $g
+  and (.votes | map(select(.exercise_id == $e or .exercise_id == $other)) | sort_by(.keep_count)) ==
+  [{exercise_id: $other, keep_count: 0, review_count: 0, my_vote: null},
+   {exercise_id: $e, keep_count: 1, review_count: 1, my_vote: null}]'   --arg g "${GX}" --arg e "${GX_BENCH}" --arg other "${GX_OTHER_BENCH}"
+
+rpc "${JOINER_TOKEN}" group_exercise_vote_set "$(b_vote "${GX}" "${GX_BENCH}" "")"
+expect_ok "member clears their vote"
+check "clear keeps the other member's vote" '.vote.keep_count == 1 and .vote.review_count == 0 and .vote.my_vote == null'
+rpc "${JOINER_TOKEN}" group_exercise_vote_set "$(b_vote "${GX}" "${GX_BENCH}" review)"
+expect_ok "member votes again"
+rpc "${OWNER_TOKEN}" group_competition_exercise_archive "$(b_gx "${GX}" "${GX_BENCH}" true)"
+expect_ok "owner archives the exercise"
+rpc "${JOINER_TOKEN}" group_exercise_vote_set "$(b_vote "${GX}" "${GX_BENCH}" keep)"
+expect_error VALIDATION "archiving pauses votes"
+rpc "${OWNER_TOKEN}" group_competition_exercise_archive "$(b_gx "${GX}" "${GX_BENCH}" false)"
+expect_ok "owner restores the exercise"
+rpc "${JOINER_TOKEN}" group_exercise_votes_list "$(b_group "${GX}")"
+expect_ok "restored exercise retains its tally"
+check "archive did not change the vote" '.votes[] | select(.exercise_id == $e) | .my_vote == "review"' --arg e "${GX_BENCH}"
+
+rpc "${JOINER_TOKEN}" group_leave "$(b_group "${GX}")"
+expect_ok "member leaves the library's group"
+rpc "${OWNER_TOKEN}" group_exercise_votes_list "$(b_group "${GX}")"
+expect_ok "owner reads after member left"
+check "ended membership stops counting at once"   '.votes[] | select(.exercise_id == $e) | .review_count == 0 and .keep_count == 1' --arg e "${GX_BENCH}"
+rpc "${JOINER_TOKEN}" group_exercise_vote_set "$(b_vote "${GX}" "${GX_BENCH}" review)"
+expect_error NOT_FOUND "former member cannot vote"
+[[ "${BODY}" == "${NM_BODY}" ]] || fail "former member must get the same group NOT_FOUND"
+rpc "${JOINER_TOKEN}" group_join "$(b_code "${CODE_X}")"
+expect_ok "member rejoins"
+rpc "${JOINER_TOKEN}" group_exercise_votes_list "$(b_group "${GX}")"
+expect_ok "member reads their fresh ballot"
+check "rejoin does not restore an earlier period's vote"   '.votes[] | select(.exercise_id == $e) | .review_count == 0 and .my_vote == null' --arg e "${GX_BENCH}"
+rpc "${OWNER_TOKEN}" group_exercise_vote_set "$(b_vote "${GX}" "${GV_EXERCISE}" keep)"
+expect_error NOT_FOUND "cannot vote on another group's exercise"
+rpc "${OWNER_TOKEN}" group_exercise_vote_set "$(b_vote "${GX}" "${GX_BENCH}" invalid)"
+expect_error VALIDATION "cannot store an unsupported vote"
+pass "active membership periods, catalogue identity, private choices, archive, and cross-group boundaries"
+
+# =============================================================================
 echo "[groups-contract] AUTH_REQUIRED and AGENT_FORBIDDEN on every membership RPC"
 # =============================================================================
 
@@ -1418,6 +1486,8 @@ RPC_BODIES=(
   "group_remove_member|$(b_target "${G}" "${OWNER_UID}")"
   "group_set_role|$(b_role "${G}" "${OWNER_UID}" admin)"
   "group_transfer_ownership|$(b_target "${G}" "${OWNER_UID}")"
+  "group_exercise_votes_list|$(b_group "${GX}")"
+  "group_exercise_vote_set|$(b_vote "${GX}" "${GX_BENCH}" review)"
 )
 [[ ${#RPC_BODIES[@]} -eq ${#RPCS[@]} ]] || fail "RPC_BODIES must cover every RPC"
 for entry in "${RPC_BODIES[@]}"; do
@@ -1466,7 +1536,7 @@ exercise_rows() {
 EXERCISE_ROWS_BEFORE="$(exercise_rows)"
 for bearer_label in authenticated anon; do
   if [[ "${bearer_label}" == "authenticated" ]]; then bearer="${ATHLETE_TOKEN}"; else bearer="${ANON_KEY}"; fi
-  for table in groups group_memberships group_invites group_session_shares group_exercises; do
+  for table in groups group_memberships group_invites group_session_shares group_exercises group_exercise_votes; do
     rest GET "${bearer}" "${table}" "select=*"
     expect_denied_or_empty "${bearer_label} select ${table}"
     # Every insert/update payload names real columns, so only a privilege
@@ -1493,6 +1563,10 @@ for bearer_label in authenticated anon; do
         row="$(jq -nc --arg g "${GX}" --arg n "Direct ${RUN_TAG}" '{group_id: $g, name: $n, load_input_mode: "total_load"}')"
         patch="$(jq -nc --arg n "Hijack ${RUN_TAG}" '{name: $n}')"
         filter="group_id=eq.${GX}" ;;
+      group_exercise_votes)
+        row="$(jq -nc --arg e "${GX_BENCH}" '{exercise_id: $e, membership_id: $e, vote: "review"}')"
+        patch='{"vote":"review"}'
+        filter="exercise_id=eq.${GX_BENCH}" ;;
     esac
     rest POST "${bearer}" "${table}" "" "${row}"
     [[ ! "${STATUS}" =~ ^2 ]] || fail "${bearer_label} insert into ${table} must be denied"

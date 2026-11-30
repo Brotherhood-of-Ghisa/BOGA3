@@ -67,9 +67,12 @@ export type GroupResourceState<T> = {
   refresh: () => Promise<void>;
 };
 
+type PostWriteRead = { epoch: number; completed: Promise<void> };
+
 type InternalState<T> = {
   identity: string | null;
   generation: number;
+  dataReadEpoch: number;
   data: T | null;
   lastUpdatedAtMs: number | null;
   hydrated: boolean;
@@ -84,6 +87,7 @@ type InternalState<T> = {
 const initialState = <T>(identity: string | null, generation: number): InternalState<T> => ({
   identity,
   generation,
+  dataReadEpoch: -1,
   data: null,
   lastUpdatedAtMs: null,
   hydrated: false,
@@ -110,7 +114,7 @@ export function useGroupResource<T>({
   evictGroupIdOnNotFound = null,
   pollIntervalMs = GROUP_RESOURCE_POLL_INTERVAL_MS,
   active = true,
-}: GroupResourceOptions<T>): GroupResourceState<T> {
+}: GroupResourceOptions<T>): GroupResourceState<T> & { dataReadEpoch: number; refreshAfterWrite: () => PostWriteRead } {
   const online = useNetworkOnline();
   const identity = userId && cacheKey ? `${userId}\u0000${cacheKey}` : null;
   const generation = useSyncExternalStore(subscribeCompetitionCache,
@@ -126,6 +130,7 @@ export function useGroupResource<T>({
   const fetcherRef = useRef(fetcher);
   const onlineRef = useRef(online);
   const inFlightRef = useRef<Promise<void> | null>(null);
+  const readEpoch = useRef(0);
 
   useEffect(() => {
     fetcherRef.current = fetcher;
@@ -197,7 +202,9 @@ export function useGroupResource<T>({
     }
 
     const requestGeneration = getCompetitionCacheGeneration(userId);
-    const isCurrent = () => identityRef.current === identity && getCompetitionCacheGeneration(userId) === requestGeneration;
+    const epoch = readEpoch.current;
+    const isCurrent = () => identityRef.current === identity && readEpoch.current === epoch &&
+      getCompetitionCacheGeneration(userId) === requestGeneration;
 
     const run = (async () => {
       setState((previous) => ({ ...previous, refreshing: true }));
@@ -246,8 +253,8 @@ export function useGroupResource<T>({
         writeGroupCache(database,{ cacheKey,userId,payload,fetchedAtMs });
         const publishedGeneration=getCompetitionCacheGeneration(userId);
         setState(previous => {
-          if (identityRef.current !== identity || getCompetitionCacheGeneration(userId) !== publishedGeneration) return previous;
-          return { ...initialState<T>(identity,publishedGeneration),data: payload,lastUpdatedAtMs: fetchedAtMs,hydrated: true };
+          if (identityRef.current !== identity || readEpoch.current !== epoch || getCompetitionCacheGeneration(userId) !== publishedGeneration) return previous;
+          return { ...initialState<T>(identity,publishedGeneration),data: payload,dataReadEpoch: epoch,lastUpdatedAtMs: fetchedAtMs,hydrated: true };
         });
       } catch (writeCaught) {
         if (!isCurrent()) return;
@@ -262,6 +269,16 @@ export function useGroupResource<T>({
     inFlightRef.current = run;
     return run;
   }, [identity, userId, cacheKey, evictGroupIdOnNotFound]);
+
+  // A read started before the write may finish with stale data.
+  const refreshAfterWrite = useCallback(() => {
+    const epoch = ++readEpoch.current;
+    if (inFlightRef.current) {
+      inFlightRef.current = null;
+      setState(previous => ({ ...previous, refreshing: false }));
+    }
+    return { epoch, completed: refresh() };
+  }, [refresh]);
 
   useFocusEffect(
     useCallback(() => {
@@ -291,5 +308,7 @@ export function useGroupResource<T>({
     error: visible.error,
     lostAccess: visible.lostAccess,
     refresh,
+    dataReadEpoch: visible.dataReadEpoch,
+    refreshAfterWrite,
   };
 }

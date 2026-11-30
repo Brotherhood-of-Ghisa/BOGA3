@@ -18,7 +18,7 @@ import { getPredictionBoard, getPredictionRanking, getPredictionSetting, getPred
   getMeetLeaderboard, getMeetResults, openMeetBallot, setMeetSelection, submitMeetBallot, listMeetTrophies, refreshMeetResults, createMeet, updateMeet, cancelMeet, getMeet, listMeets, saveMeetChallenge, removeMeetChallenge, setMeetJoined, archiveCompetitionExercise,certifyCompetition,createCompetitionExercise,createGroup,endCompetitionCertification,
   getCompetitionBoard,getCompetitionCertification,getCompetitionHistory,getCompetitionPodiums,getCompetitionRecordsHistory,
   getCompetitionPeriodTotals,getCompetitionRevisions,getCompetitionSession,getCompetitionSessionRecords,getCompetitionStream,getCompetitionWeek,getGroup,getGroupInviteCode,
-  joinGroup,listCompetitionExercises,listMyGroups,updateCompetitionExercise,updateGroup,createCoW,getCoWCalendar,getCoWResults,getCoWSummary,getPreviousCoWSummary } from '@/src/groups/api';
+  joinGroup,listCompetitionExercises,listGroupExerciseVotes,setGroupExerciseVote,listMyGroups,updateCompetitionExercise,updateGroup,createCoW,getCoWCalendar,getCoWResults,getCoWSummary,getPreviousCoWSummary } from '@/src/groups/api';
 
 const env=readGroupsLiveEnv();
 let owner: LiveClient;let member: LiveClient;
@@ -77,6 +77,21 @@ async function pushPerformance(groupId: string,exerciseId: string,startedAt: num
   expect(pushed.error).toBeNull();expect(pushed.data).toMatchObject({ ok: true });
   return { sessionId,setId };
 }
+
+it('reads and writes library votes through the typed client', async () => {
+  const { group_id: groupId } = await as(owner, () => createGroup({ name: 'Live library votes', description: null }));
+  const { exercise } = await as(owner, () => createCompetitionExercise({ groupId, name: 'Sled Push', mode: 'total_load' }));
+  const exerciseId = exercise.group_exercise_id;
+  const { code } = await as(owner, () => getGroupInviteCode(groupId));
+  await as(member, () => joinGroup(code));
+  expect(await as(member, () => setGroupExerciseVote(groupId, exerciseId, 'review'))).toEqual({
+    contract_version: 4, group_id: groupId, vote: { exercise_id: exerciseId, keep_count: 0, review_count: 1, my_vote: 'review' },
+  });
+  expect(await as(owner, () => listGroupExerciseVotes(groupId))).toEqual({
+    contract_version: 4, group_id: groupId, votes: [{ exercise_id: exerciseId, keep_count: 0, review_count: 1, my_vote: null }],
+  });
+  expect((await as(member, () => setGroupExerciseVote(groupId, exerciseId, null))).vote.my_vote).toBeNull();
+});
 
 it('matches every safe competition endpoint, normalized disclosure, and certification lifecycle', async () => {
   const { group_id: groupId }=await as(owner,() => createGroup({ name: 'Live competition',description: null }));

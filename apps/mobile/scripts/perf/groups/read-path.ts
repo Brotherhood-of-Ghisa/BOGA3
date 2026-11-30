@@ -157,6 +157,8 @@ export const READ_PATH_RPCS: readonly ReadPathRpc[] = [
   { fn: 'group_get', via: 'member', args: (c) => ({ p_group_id: c.groupId }), budget: { kind: 'budgeted', pages: 30, scoped: true } },
   { fn: 'group_competition_exercise_list', via: 'member', args: (c) => ({ p_group_id: c.groupId }),
     budget: { kind: 'budgeted', pages: 20, scoped: true } },
+  { fn: 'group_exercise_votes_list', via: 'member', args: (c) => ({ p_group_id: c.groupId }),
+    budget: { kind: 'budgeted', pages: 20, scoped: true } },
   { fn: 'group_eval_complete', via: 'cascade', budget: { kind: 'budgeted', pages: 400, scoped: true } },
   { fn: 'group_metric_eval_prepare', via: 'cascade', budget: { kind: 'budgeted', pages: 3_600, scoped: false } },
   { fn: 'group_metric_eval_publish', via: 'cascade', budget: { kind: 'budgeted', pages: 53_000, scoped: false,
@@ -522,6 +524,10 @@ export const plantStatements = (): string[] => [
        'LocalPushToken[perf'||f.tag||m.idx||']','local','${NOTIFICATION_PROJECT}','perf.groups',true,true
      from perf_members m join auth.sessions s on s.user_id=m.uid, perf_fx f`,
   `update app_public.groups set cow_time_zone='UTC' where id=(select group_id from perf_fx)`,
+  `insert into app_public.group_exercise_votes(exercise_id,membership_id,vote)
+     select ge.id,m.id,case when ge.ex % 2=0 then 'keep' else 'review' end
+     from perf_group_exercises ge cross join app_public.group_memberships m
+     where m.group_id=(select group_id from perf_fx) and m.ended_at is null`,
   `insert into app_public.exercise_group_links(owner_user_id,id,exercise_definition_id,group_id,group_exercise_id,
      created_at,updated_at,client_updated_at_ms)
      select m.uid,f.group_id::text||':perf-def-6','perf-def-6',f.group_id::text,ge.id::text,t.at,t.at,t.at
