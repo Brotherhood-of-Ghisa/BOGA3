@@ -94,7 +94,7 @@ describe('Connected agents screen', () => {
     renderWithTheme(<ConnectedAgentsScreen />);
     const input = await screen.findByTestId('connected-agent-name-input-client-a');
     expect(input.props.placeholder).toBe('Coach Agent');
-    expect(screen.getByText('What your group sees when this AI makes predictions. Blank uses Coach Agent.')).toBeTruthy();
+    expect(screen.queryByText(/What your group sees/)).toBeNull();
     fireEvent.changeText(input, '  Squat Oracle\u200b  ');
     await act(async () => { fireEvent(input, 'endEditing'); });
     expect(mockSetAgentName).toHaveBeenCalledWith('client-a', 'Squat Oracle');

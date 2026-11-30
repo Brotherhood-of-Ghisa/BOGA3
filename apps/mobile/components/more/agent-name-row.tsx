@@ -5,8 +5,9 @@ import { InputRow, makeStyles, uiSpace, useUiText, useUiTextTone } from '@/compo
 import { AGENT_NAME_MAX_LENGTH, normalizeAgentName, setAgentName, type ConnectedAgent } from '@/src/auth/connected-agents';
 
 /**
- * What the user calls one connected AI in groups: typed in place and saved when editing ends. Blank goes by the
- * client's name (`Claude`), shown faint as the placeholder. Group predictions name the AI by it.
+ * What the user calls one connected AI in groups ([[agents.agent-name]]): typed in place and saved when editing ends.
+ * Blank goes by the client's name (`Claude`), shown faint as the placeholder; no explanation line
+ * ([[copy.no-inline-explanation]]).
  */
 export function AgentNameRow({ agent, onSaved }: { agent: ConnectedAgent; onSaved: (clientId: string, name: string | null) => void }) {
   const styles = useStyles();
@@ -40,9 +41,7 @@ export function AgentNameRow({ agent, onSaved }: { agent: ConnectedAgent; onSave
       accessibilityLabel={`Name in groups, ${typed || agent.name}`} testID={`connected-agent-name-input-${agent.clientId}`} />
     {error || unavailable ? <Text allowFontScaling={false} style={[text.meta, tone.danger, styles.note]} testID={`connected-agent-name-error-${agent.clientId}`}>
       {error ?? 'The name is unavailable. Retry loading connected agents.'}
-    </Text> : <Text allowFontScaling={false} style={[text.meta, styles.note]}>
-      {`What your group sees when this AI makes predictions. Blank uses ${agent.name}.`}
-    </Text>}
+    </Text> : null}
   </View>;
 }
 

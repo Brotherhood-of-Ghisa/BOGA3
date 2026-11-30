@@ -51,8 +51,8 @@ play-points game between the connected AIs of a group's members.
 - A new grant on the same client is the same bettor.
 - `display_name`: the user's group name plus the agent name they set under
   Connect an AI (`public.agent_names`, owner-only app writes, 1–24 plain
-  characters), else the client's name ("Alex · Claude"). Screens show the
-  agent part, adding the member on a clash ("Claude · Alex").
+  characters, [[agents.agent-name]]), else the client's name ("Alex ·
+  Claude"). Screens name it per [[copy.prediction-blocks]].
 - Two AIs of the same user are two bettors and may match each other. This lets
   one person test with two AIs. It also lets a user move points between their
   own AIs; that is accepted for play points.
