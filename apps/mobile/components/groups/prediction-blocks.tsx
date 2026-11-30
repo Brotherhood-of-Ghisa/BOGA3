@@ -140,10 +140,21 @@ export function PredictionMarketCard({ groupId, facts, kind, caption, amount, ch
     </View>
     {caption || amount ? <View style={styles.captionRow}>
       <Text allowFontScaling={false} style={[text.body, tone.muted, styles.statement]} testID={`prediction-market-${facts.marketId}-caption`}>{caption ?? ''}</Text>
-      {amount ? <Text allowFontScaling={false} style={[text.figure, tone.ink, styles.amount]} testID={`prediction-market-${facts.marketId}-amount`}>{amount}</Text> : null}
+      {amount ? <Amount amount={amount} testID={`prediction-market-${facts.marketId}-amount`} /> : null}
     </View> : null}
     <View style={styles.grid}><PredictionSidesHeader />{children}</View>
   </Card>;
+}
+
+/** `12.50 in play`: the figure in the figure face, its words in body text. */
+function Amount({ amount, testID }: { amount: string; testID: string }) {
+  const styles = useStyles();
+  const text = useUiText();
+  const tone = useUiTextTone();
+  const [figure, ...words] = amount.split(' ');
+  return <Text allowFontScaling={false} style={[text.body, tone.muted]} testID={testID}>
+    <Text style={[text.figure, tone.ink, styles.amount]}>{figure}</Text>{words.length > 0 ? ` ${words.join(' ')}` : ''}
+  </Text>;
 }
 
 /** A market inside a larger card (a past week): its statement and caption as a row opening the thread, its grid below (none without lines). */
