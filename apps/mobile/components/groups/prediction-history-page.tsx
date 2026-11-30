@@ -3,7 +3,7 @@ import { Text, View } from 'react-native';
 import { ActionButton, ListCard, ListCardHeader, ListRow, ScreenScroll, makeStyles, uiSpace, useUiText, useUiTextTone } from '@/components/ui';
 import { PageRefreshControl } from '@/components/ui/page-refresh-control';
 import { predictionBetsCaption, predictionSettledText, predictionWeekLabel, predictionWeekSpoken } from '@/src/groups/prediction-presentation';
-import { buildPredictionHistoryWeek, type PredictionHistoryWeekRow } from '@/src/groups/prediction-view-model';
+import { buildPredictionHistoryWeek, predictionReader, type PredictionHistoryWeekRow } from '@/src/groups/prediction-view-model';
 import { usePredictionHistory } from '@/src/groups/use-predictions';
 import { useDateFormat } from '@/src/preferences/hooks';
 import { GroupInlineError, GroupMissingDataState, GroupStateView, pickInlineError } from './group-state-view';
@@ -20,7 +20,11 @@ export function PredictionHistoryPage({ groupId, userId }: { groupId: string; us
   const tone = useUiTextTone();
   const history = usePredictionHistory(groupId, userId);
   const refresh = usePullToRefresh(async () => { await history.refresh(); });
-  const weeks = useMemo(() => history.items.map(week => buildPredictionHistoryWeek(week, userId)), [history.items, userId]);
+  // One naming rule across every loaded week, so an AI reads the same in each.
+  const weeks = useMemo(() => {
+    const reader = predictionReader(history.items, userId);
+    return history.items.map(week => buildPredictionHistoryWeek(week, reader));
+  }, [history.items, userId]);
   const error = pickInlineError(history.error, history.loadMoreError);
   if (history.lostAccess || history.resourceMissing) {
     return <ScreenScroll testID="prediction-history-screen"><GroupStateView testID="prediction-history-unavailable" title="Predictions aren't available" /></ScreenScroll>;
@@ -54,7 +58,7 @@ function HistoryWeek({ groupId, week }: { groupId: string; week: PredictionHisto
     {week.results.length > 0 ? <Text allowFontScaling={false} style={[text.label, tone.muted, styles.profitHeading]}>Week profit</Text> : null}
     {week.results.map(result => <ListRow key={result.bettor.bettorId} density="compact" own={result.bettor.own} label={result.bettor.name}
       testID={`prediction-history-result-${week.weekStart}-${result.bettor.bettorId}`} accessible
-      accessibilityLabel={`${result.bettor.name}, ${result.profitLabel}, ${result.wins} won, ${result.losses} lost`}
+      accessibilityLabel={`${result.bettor.spokenName}, ${result.profitLabel}, ${result.wins} won, ${result.losses} lost`}
       meta={<View style={styles.result}>
         <Text allowFontScaling={false} style={[text.body, tone.muted]}>{`${result.wins} won · ${result.losses} lost`}</Text>
         <ProfitFigure label={result.profitLabel} tone={result.tone} width={profitWidth} />

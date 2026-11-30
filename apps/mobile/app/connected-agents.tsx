@@ -81,7 +81,8 @@ function ConnectedAgentCard({
         </View>
         <Tag label="AI" />
       </View>
-      <AgentNameRow agent={agent} onSaved={onNameSaved} />
+      {/* Keyed on the stored name, so a reload that brings a different name resets the field. */}
+      <AgentNameRow key={String(agent.agentName)} agent={agent} onSaved={onNameSaved} />
       <ListRow
         density="list"
         meta={

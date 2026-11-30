@@ -80,6 +80,10 @@ export const predictionReader = (payload: unknown, viewerUserId: string): Predic
   return { userId: viewerUserId, clashing: new Set([...counts].filter(([, count]) => count > 1).map(([name]) => name)) };
 };
 
+/** The reader a builder names with: the page's own when given (one rule across everything on screen), else this payload's. */
+const readerOf = (payload: unknown, viewer: string | PredictionReader): PredictionReader =>
+  typeof viewer === 'string' ? predictionReader(payload, viewer) : viewer;
+
 export const toPredictionBettor = (bettor: PredictionBettorWire, reader: PredictionReader | string): PredictionBettor => {
   const { userId, clashing } = typeof reader === 'string' ? { userId: reader, clashing: new Set<string>() } : reader;
   const member = memberName(bettor);
@@ -210,8 +214,8 @@ const thisWeekMarketRow = (row: PredictionThisWeekMarketWire, reader: Prediction
 const betsFirst = (rows: PredictionBoardMarketRow[]): PredictionBoardMarketRow[] =>
   [...rows.filter(row => row.bets.length > 0), ...rows.filter(row => row.bets.length === 0)];
 
-export const buildPredictionBoard = (board: PredictionBoardWire, viewerUserId: string, nowMs: number): PredictionBoardView => {
-  const reader = predictionReader(board, viewerUserId);
+export const buildPredictionBoard = (board: PredictionBoardWire, viewer: string | PredictionReader, nowMs: number): PredictionBoardView => {
+  const reader = readerOf(board, viewer);
   const thisWeekMarkets = board.this_week?.markets.map(row => thisWeekMarketRow(row, reader)) ?? [];
   return {
     timeZone: board.time_zone,
@@ -311,8 +315,8 @@ const byReleased = (a: PredictionOfferWire, b: PredictionOfferWire): number =>
  * withdrawals and expiries, then the result). A partly filled offer keeps its own entry and each take after it its
  * own; one that matched in full as it was posted reads as the take alone.
  */
-export const buildPredictionThread = (thread: PredictionThreadWire, viewerUserId: string): PredictionThreadView => {
-  const reader = predictionReader(thread, viewerUserId);
+export const buildPredictionThread = (thread: PredictionThreadWire, viewer: string | PredictionReader): PredictionThreadView => {
+  const reader = readerOf(thread, viewer);
   const facts = toPredictionMarketFacts(thread.market, thread.figure_so_far);
   const offers = new Map(thread.offers.map(offer => [offer.offer_id, offer]));
   const betRows = thread.matches.map(match => betRow(thread.market, match, reader, facts));
@@ -373,8 +377,8 @@ const rankingRow = (row: PredictionRankingRowWire, rank: number, reader: Predict
 });
 
 /** AIs ranked by all-time profit, then the latest settled week's profit, then matched bets; equal standings share a rank. */
-export const buildPredictionRanking = (ranking: PredictionRankingWire, viewerUserId: string): PredictionRankingView => {
-  const reader = predictionReader(ranking, viewerUserId);
+export const buildPredictionRanking = (ranking: PredictionRankingWire, viewer: string | PredictionReader): PredictionRankingView => {
+  const reader = readerOf(ranking, viewer);
   const sorted = [...ranking.rows].sort(compareRows);
   let rank = 1;
   const rows = sorted.map((row, index) => {
@@ -402,8 +406,8 @@ const historyMarketRow = ({ market, bets }: PredictionMarketBetsWire, reader: Pr
   return { facts, bets: rows, inPlayLabel: formatPredictionPoints(sumPoints(rows.map(bet => bet.yesStake + bet.noStake))), moved, movedLabel: formatPredictionPoints(moved) };
 };
 
-export const buildPredictionHistoryWeek = (week: PredictionHistoryWeekWire, viewerUserId: string): PredictionHistoryWeekRow => {
-  const reader = predictionReader(week, viewerUserId);
+export const buildPredictionHistoryWeek = (week: PredictionHistoryWeekWire, viewer: string | PredictionReader): PredictionHistoryWeekRow => {
+  const reader = readerOf(week, viewer);
   return {
   weekStart: week.week_start, startsAtMs: week.starts_at_ms, endsAtMs: week.ends_at_ms,
   markets: week.markets.map(market => historyMarketRow(market, reader)),

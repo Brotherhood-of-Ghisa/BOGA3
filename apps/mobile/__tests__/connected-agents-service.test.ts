@@ -92,6 +92,9 @@ describe('connected agent service', () => {
     expect(normalizeAgentName('  Coach\u200b Bob\n ')).toBe('Coach Bob');
     expect(normalizeAgentName('x'.repeat(30))).toBe('x'.repeat(24));
     expect(normalizeAgentName(`${'x'.repeat(23)} y`)).toBe('x'.repeat(23));
+    // Counted in characters as the server counts them: a 24th emoji stays whole.
+    expect(normalizeAgentName(`${'x'.repeat(23)}🏋️`)).toBe(`${'x'.repeat(23)}🏋`);
+    expect(Array.from(normalizeAgentName('🏋'.repeat(30)))).toHaveLength(24);
   });
 
   it('binds workout logging to its own permission and exact live grant, independently of plan access', async () => {

@@ -20,8 +20,8 @@ jest.mock('@/src/auth/connected-agents', () => ({
   setAgentPlanPermission: (...args: unknown[]) => mockSetAgentPlanPermission(...args),
   setAgentPlanEditEnabled: (...args: unknown[]) => mockSetAgentPlanEditEnabled(...args),
   setAgentName: (...args: unknown[]) => mockSetAgentName(...args),
-  AGENT_NAME_MAX_LENGTH: 24,
   normalizeAgentName: (typed: string) => jest.requireActual('@/src/auth/connected-agents').normalizeAgentName(typed),
+  clipAgentName: (typed: string) => jest.requireActual('@/src/auth/connected-agents').clipAgentName(typed),
 }));
 
 import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react-native';

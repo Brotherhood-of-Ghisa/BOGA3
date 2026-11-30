@@ -4,7 +4,7 @@ import { Text } from 'react-native';
 import { Card, Icon, ListRow, ScreenScroll, SectionHeader, useUiText, useUiTextTone } from '@/components/ui';
 import { PageRefreshControl } from '@/components/ui/page-refresh-control';
 import { predictionClosesIn, predictionHistoryHref } from '@/src/groups/prediction-presentation';
-import { buildPredictionBoard } from '@/src/groups/prediction-view-model';
+import { buildPredictionBoard, predictionReader } from '@/src/groups/prediction-view-model';
 import { usePredictionBoard, usePredictionClock, usePredictionRanking } from '@/src/groups/use-predictions';
 import { GroupInlineError, GroupMissingDataState, GroupStateView, pickInlineError } from './group-state-view';
 import { GroupOfflineBanner } from './offline-banner';
@@ -27,7 +27,9 @@ export function GroupPredictionsPage({ groupId, userId, embedded = false, onUnav
   const refresh = usePullToRefresh(async () => { await Promise.all([board.refresh(), ranking.refresh()]); });
   const unavailable = board.lostAccess || ranking.lostAccess;
   useEffect(() => { if (unavailable) onUnavailable?.(); }, [unavailable, onUnavailable]);
-  const view = useMemo(() => (board.data ? buildPredictionBoard(board.data, userId, nowMs) : null), [board.data, userId, nowMs]);
+  // One naming rule across the page: a shared agent name in the ranking adds the member on the cards too.
+  const reader = useMemo(() => predictionReader([board.data, ranking.data], userId), [board.data, ranking.data, userId]);
+  const view = useMemo(() => (board.data ? buildPredictionBoard(board.data, reader, nowMs) : null), [board.data, reader, nowMs]);
   const error = pickInlineError(board.error, ranking.error);
   const offline = board.offline || ranking.offline;
   const retry = () => void Promise.all([board.refresh(), ranking.refresh()]);
@@ -43,7 +45,7 @@ export function GroupPredictionsPage({ groupId, userId, embedded = false, onUnav
     {error && (board.data || ranking.data) ? <GroupInlineError testID="predictions-inline-error" error={error} onRetry={retry} /> : null}
     {!view || !ranking.data ? <GroupMissingDataState error={error} offline={offline} onRetry={retry} testIDPrefix="predictions" /> : <>
       <SectionHeader title="Ranking" />
-      <PredictionRankingCard ranking={ranking.data} viewerUserId={userId} />
+      <PredictionRankingCard ranking={ranking.data} reader={reader} />
       <SectionHeader title="This week" />
       <PredictionThisWeekCards groupId={groupId} markets={view.thisWeek?.markets ?? []} />
       <SectionHeader title="Next week" trailing={<NextWeekCaption closesAtMs={view.nextWeek?.closesAtMs ?? null} nowMs={nowMs} state={view.nextWeek?.state ?? 'closed'} />} />

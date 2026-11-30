@@ -90,6 +90,24 @@ describe('the Predictions page', () => {
     expect(screen.queryByTestId('prediction-this-week-empty')).toBeNull();
   });
 
+  it('names AIs by one rule across the page: a name the ranking shares adds the member on the cards too', async () => {
+    // Alone, the board's bettors (Alex's and Blair's Claude) clash among themselves; give Blair's a distinct name on the
+    // board and a clash only through the ranking (Cleo's Gemini) to prove the page counts both payloads together.
+    const gemini = (n: 'alex' | 'cleo') => ({ ...bettorFixture(n, 'Gemini'), display_name: `${n[0].toUpperCase() + n.slice(1)} · Gemini` });
+    const board = boardFixture();
+    api.getPredictionBoard.mockResolvedValue({ ...board, this_week: { ...board.this_week!, markets: [{ ...board.this_week!.markets[0],
+      bets: [matchFixture({ market_id: 'mk-now', yes_bettor: gemini('alex'), no_bettor: bettorFixture('blair', 'Codex') })] }] } });
+    const ranking = rankingFixture();
+    api.getPredictionRanking.mockResolvedValue({ ...ranking, rows: [...ranking.rows, { ...ranking.rows[0], bettor: gemini('cleo'), head_to_head: [] }] });
+    page();
+    const card = within(await screen.findByTestId('prediction-market-mk-now'));
+    expect(card.getByText('Gemini · Alex')).toBeTruthy();
+    expect(card.getByText('Codex')).toBeTruthy();
+    expect(within(screen.getByTestId('prediction-ranking')).getByText('Gemini · Cleo')).toBeTruthy();
+    // VoiceOver hears the lines through the card, each AI in full.
+    expect(screen.getByTestId('prediction-market-mk-now').props.accessibilityLabel).toContain("Yes 60%, Alex's Gemini, stakes 6.00; No 40%, Blair's Codex, stakes 4.00");
+  });
+
   it('shows each section\'s empty state', async () => {
     api.getPredictionBoard.mockResolvedValue(boardFixture({ time_zone: null, this_week: null, next_week: null }));
     api.getPredictionRanking.mockResolvedValue(rankingFixture({ week_start: null, rows: [] }));
@@ -523,7 +541,7 @@ describe('past weeks', () => {
     expect(blair.getByText('+6.00')).toBeTruthy();
     expect(alex.getByText('0 won · 2 lost')).toBeTruthy();
     expect(alex.getByText('−6.00')).toBeTruthy();
-    expect(screen.getByTestId('prediction-history-result-2026-11-23-bet-alex-Claude').props.accessibilityLabel).toBe('Claude · Alex, −6.00, 0 won, 2 lost');
+    expect(screen.getByTestId('prediction-history-result-2026-11-23-bet-alex-Claude').props.accessibilityLabel).toBe("Alex's Claude, −6.00, 0 won, 2 lost");
   });
 
   it('names an e1RM line\'s target, the baseline times the line, beside the figure that settled it', async () => {

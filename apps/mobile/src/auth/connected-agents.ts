@@ -258,10 +258,13 @@ export const AGENT_NAME_MAX_LENGTH = 24;
 
 /**
  * A typed agent name as the server stores it: trimmed, without control, soft-hyphen, zero-width or bidi characters,
- * at most 24 characters. Empty means "use the client's name".
+ * at most 24 characters (code points, as the server counts). Empty means "use the client's name".
  */
 export const normalizeAgentName = (typed: string): string =>
-  typed.replace(/[\p{Cc}\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/gu, '').trim().slice(0, AGENT_NAME_MAX_LENGTH).trim();
+  clipAgentName(typed.replace(/[\p{Cc}\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/gu, '').trim()).trim();
+
+/** At most 24 characters as the server counts them (code points), so an emoji is never cut in half. */
+export const clipAgentName = (typed: string): string => Array.from(typed).slice(0, AGENT_NAME_MAX_LENGTH).join('');
 
 /**
  * Sets what the user calls one connected AI in groups (shown as its name in group predictions), or clears it so the

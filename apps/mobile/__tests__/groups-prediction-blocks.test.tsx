@@ -115,20 +115,22 @@ describe('PredictionMarketCard', () => {
 
   it('titles the card with the statement, shows the caption and amount, and opens the thread from anywhere on it', () => {
     const facts = toPredictionMarketFacts(marketFixture({ market_id: 'mk-9' }));
-    renderWithTheme(<PredictionMarketCard groupId="g1" facts={facts} kind="offer" caption="Best so far 150.0" amount="12.50 in play">
+    renderWithTheme(<PredictionMarketCard groupId="g1" facts={facts} kind="offer" caption="Best so far 150.0" amount="12.50 in play"
+      spokenLines={['Yes 60%, Alex\'s Claude, stakes 6.00', 'No 30%, Blair\'s Codex, stakes 4.00']}>
       <></>
     </PredictionMarketCard>);
     const card = screen.getByTestId('prediction-market-mk-9');
     expect(within(card).getByText('Group sets 3+ records')).toBeTruthy();
     expect(within(card).getByText('Offer')).toBeTruthy();
     expect(screen.getByTestId('prediction-market-mk-9-amount')).toHaveTextContent('12.50 in play');
-    fireEvent.press(screen.getByLabelText('Group sets 3+ records, Offer, Best so far 150.0, 12.50 in play'));
+    // The card is one link to VoiceOver, so its label carries every line it draws.
+    fireEvent.press(screen.getByLabelText("Group sets 3+ records, Offer, Best so far 150.0, 12.50 in play; Yes 60%, Alex's Claude, stakes 6.00; No 30%, Blair's Codex, stakes 4.00"));
     expect(mockPush).toHaveBeenCalledWith('/group/g1/predictions/mk-9');
   });
 
   it('draws no pill without a kind and no caption row with neither caption nor amount', () => {
     const facts = toPredictionMarketFacts(marketFixture({ market_id: 'mk-9' }));
-    renderWithTheme(<PredictionMarketCard groupId="g1" facts={facts} kind={null} caption={null} amount={null}><></></PredictionMarketCard>);
+    renderWithTheme(<PredictionMarketCard groupId="g1" facts={facts} kind={null} caption={null} amount={null} spokenLines={[]}><></></PredictionMarketCard>);
     expect(screen.queryByTestId('prediction-market-mk-9-kind')).toBeNull();
     expect(screen.queryByTestId('prediction-market-mk-9-caption')).toBeNull();
   });

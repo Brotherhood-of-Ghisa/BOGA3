@@ -82,10 +82,18 @@ export function PredictionBetLine({ bet, mode = 'open' }: { bet: PredictionBetRo
     const side = bet.sides[index];
     const settled = mode === 'settled' ? settledFigures(bet, index) : null;
     return { name: side.bettor.name, figure: settled ? settled.figure : side.riskLabel, faint: settled?.faint, resultTone: settled?.tone,
-      testID: `prediction-bet-${bet.matchId}-${side.side}`, spoken: `${predictionSideText(side.side, bet.price)}, ${side.bettor.spokenName}, ${settled ? 'result' : 'stakes'} ${settled ? settled.figure : side.riskLabel}` };
+      testID: `prediction-bet-${bet.matchId}-${side.side}` };
   });
-  return <GridLine price={bet.price} yes={cells[0]} no={cells[1]} accessibilityLabel={cells.map(cell => cell.spoken).join('; ')} testID={`prediction-bet-${bet.matchId}`} />;
+  return <GridLine price={bet.price} yes={cells[0]} no={cells[1]} accessibilityLabel={predictionBetSpoken(bet, mode)} testID={`prediction-bet-${bet.matchId}`} />;
 }
+
+/** What a bet line says to VoiceOver: each side's chance, AI (in full) and stake, or its result once settled. */
+export const predictionBetSpoken = (bet: PredictionBetRow, mode: PredictionFigureMode = 'open'): string =>
+  ([0, 1] as const).map(index => {
+    const side = bet.sides[index];
+    const settled = mode === 'settled' ? settledFigures(bet, index) : null;
+    return `${predictionSideText(side.side, bet.price)}, ${side.bettor.spokenName}, ${settled ? 'result' : 'stakes'} ${settled ? settled.figure : side.riskLabel}`;
+  }).join('; ');
 
 type OfferLike = Pick<PredictionOfferRow, 'offerId' | 'side' | 'price' | 'bettor' | 'riskLabel'> & { winLabel: string | null };
 
@@ -95,11 +103,14 @@ const other = (side: PredictionSide): PredictionSide => (side === 'yes' ? 'no' :
 export function PredictionOfferLine({ offer, faint = false }: { offer: OfferLike; faint?: boolean }) {
   const own: Cell = { name: offer.bettor.name, figure: offer.riskLabel, faint, testID: `prediction-offer-${offer.offerId}-${offer.side}` };
   const seat: Cell = offer.winLabel === null ? null : { name: 'Open', figure: offer.winLabel, faint: true };
-  const spoken = [`${predictionSideText(offer.side, offer.price)}, ${offer.bettor.spokenName}, ${faint ? 'released' : 'stakes'} ${offer.riskLabel}`,
-    offer.winLabel === null ? null : `${predictionSideText(other(offer.side), offer.price)} open, ${offer.winLabel} to take`].filter(Boolean).join('; ');
   return <GridLine price={offer.price} faint={faint} yes={offer.side === 'yes' ? own : seat} no={offer.side === 'no' ? own : seat}
-    accessibilityLabel={spoken} testID={`prediction-offer-${offer.offerId}`} />;
+    accessibilityLabel={predictionOfferSpoken(offer, faint)} testID={`prediction-offer-${offer.offerId}`} />;
 }
+
+/** What an offer line says to VoiceOver: its side, AI (in full) and stake, then the open seat and what a taker stakes. */
+export const predictionOfferSpoken = (offer: OfferLike, released = false): string =>
+  [`${predictionSideText(offer.side, offer.price)}, ${offer.bettor.spokenName}, ${released ? 'released' : 'stakes'} ${offer.riskLabel}`,
+    offer.winLabel === null ? null : `${predictionSideText(other(offer.side), offer.price)} open, ${offer.winLabel} to take`].filter(Boolean).join('; ');
 
 /** A released (withdrawn or expired) offer on the grid, faint, with what it released and no open seat. */
 export function PredictionReleasedOfferLine({ offer }: { offer: PredictionReleasedOfferRow }) {
@@ -121,10 +132,12 @@ const chevron = <Icon name="chevron-right" colorRole="inkMuted" size="sm" />;
 
 /**
  * One market as its own card, the whole card opening its thread: the statement as its title (with the kind pill
- * when given), a caption row (the figure so far on the left, `12.50 in play` on the right), then its grid.
+ * when given), a caption row (the figure so far on the left, `12.50 in play` on the right), then its grid. The card is one
+ * link to VoiceOver, so it speaks its lines too (`spokenLines`: each line's own label, which iOS cannot reach inside it).
  */
-export function PredictionMarketCard({ groupId, facts, kind, caption, amount, children }: {
-  groupId: string; facts: PredictionMarketFacts; kind: PredictionKind | null; caption: string | null; amount: string | null; children: ReactNode;
+export function PredictionMarketCard({ groupId, facts, kind, caption, amount, spokenLines, children }: {
+  groupId: string; facts: PredictionMarketFacts; kind: PredictionKind | null; caption: string | null; amount: string | null;
+  spokenLines: string[]; children: ReactNode;
 }) {
   const router = useRouter();
   const styles = useStyles();
@@ -132,7 +145,7 @@ export function PredictionMarketCard({ groupId, facts, kind, caption, amount, ch
   const tone = useUiTextTone();
   const statement = predictionStatement(facts);
   return <Card testID={`prediction-market-${facts.marketId}`} onPress={() => router.push(predictionMarketHref(groupId, facts.marketId))}
-    accessibilityLabel={[statement, kind ? KIND_LABELS[kind] : null, caption, amount].filter(Boolean).join(', ')} style={styles.card}>
+    accessibilityLabel={[[statement, kind ? KIND_LABELS[kind] : null, caption, amount].filter(Boolean).join(', '), ...spokenLines].join('; ')} style={styles.card}>
     <View style={styles.title}>
       <Text allowFontScaling={false} style={[text.option, tone.ink, styles.statement]}>{statement}</Text>
       {kind ? <View style={styles.centred}><PredictionKindPill kind={kind} testID={`prediction-market-${facts.marketId}-kind`} /></View> : null}

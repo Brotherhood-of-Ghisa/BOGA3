@@ -3,7 +3,7 @@ import { ScrollView, Text, View } from 'react-native';
 import { statsTableColumnWidth } from '@/components/stats/stats-table';
 import { ListCard, ListRow, Sheet, Stat, makeStyles, uiSpace, useUiText, useUiTextTone } from '@/components/ui';
 import { predictionWeekLabel, predictionWeekSpoken } from '@/src/groups/prediction-presentation';
-import { buildPredictionRanking, type PredictionRankingRow } from '@/src/groups/prediction-view-model';
+import { buildPredictionRanking, type PredictionReader, type PredictionRankingRow } from '@/src/groups/prediction-view-model';
 import type { PredictionRankingWire } from '@/src/groups/prediction-wire';
 import { useDateFormat } from '@/src/preferences/hooks';
 import { ProfitFigure } from './prediction-profit';
@@ -14,12 +14,12 @@ const COLUMNS = ['Week', 'All time', 'Bets'] as const;
  * The AI ranking: one row per AI with the latest settled week's profit, all-time profit and matched bets. A
  * row opens that AI's sheet (head-to-head and recent results). Members read only.
  */
-export function PredictionRankingCard({ ranking, viewerUserId }: { ranking: PredictionRankingWire; viewerUserId: string }) {
+export function PredictionRankingCard({ ranking, reader }: { ranking: PredictionRankingWire; reader: PredictionReader }) {
   const styles = useStyles();
   const text = useUiText();
   const tone = useUiTextTone();
   const [selected, setSelected] = useState<string | null>(null);
-  const view = useMemo(() => buildPredictionRanking(ranking, viewerUserId), [ranking, viewerUserId]);
+  const view = useMemo(() => buildPredictionRanking(ranking, reader), [ranking, reader]);
   const widths = [
     statsTableColumnWidth(COLUMNS[0], view.rows.map(row => row.weekProfitLabel)),
     statsTableColumnWidth(COLUMNS[1], view.rows.map(row => row.allTimeProfitLabel)),
@@ -34,7 +34,7 @@ export function PredictionRankingCard({ ranking, viewerUserId }: { ranking: Pred
   return <>
     <ListCard testID="prediction-ranking" header={header}>
       {view.rows.map(row => <ListRow key={row.bettor.bettorId} density="compact" own={row.bettor.own} testID={`prediction-ranking-row-${row.bettor.bettorId}`}
-        accessibilityLabel={`${row.rank}, ${row.bettor.name}, latest week ${row.weekProfitLabel}, all time ${row.allTimeProfitLabel}, ${row.matched} matched bets`}
+        accessibilityLabel={`${row.rank}, ${row.bettor.spokenName}, latest week ${row.weekProfitLabel}, all time ${row.allTimeProfitLabel}, ${row.matched} matched bets`}
         accessibilityHint="Opens their head-to-head and recent results" onPress={() => setSelected(row.bettor.bettorId)}
         leading={<Text allowFontScaling={false} style={[text.figure, tone.muted, { width: rankWidth }]}>{row.rank}</Text>}
         label={row.bettor.name}
@@ -65,7 +65,7 @@ export function PredictionAiSheet({ row, onDismiss }: { row: PredictionRankingRo
       <Text allowFontScaling={false} style={[text.label, tone.muted]}>Head to head</Text>
       {row.headToHead.map(h => <ListRow key={h.opponent.bettorId} density="list" testID={`prediction-ai-h2h-${h.opponent.bettorId}`}
         label={h.opponent.name} description={`${h.wins} won · ${h.losses} lost · ${h.voids} void`} accessible
-        accessibilityLabel={`${h.opponent.name}, ${h.wins} won, ${h.losses} lost, ${h.voids} void, ${h.profitLabel}`}
+        accessibilityLabel={`${h.opponent.spokenName}, ${h.wins} won, ${h.losses} lost, ${h.voids} void, ${h.profitLabel}`}
         meta={<ProfitFigure label={h.profitLabel} tone={h.tone} width={64} />} />)}
       {row.headToHead.length === 0 ? <Text allowFontScaling={false} style={[text.body, tone.muted]} testID="prediction-ai-h2h-empty">No head-to-head yet</Text> : null}
       <Text allowFontScaling={false} style={[text.label, tone.muted]}>Recent results</Text>

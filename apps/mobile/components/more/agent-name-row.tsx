@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { InputRow, makeStyles, uiSpace, useUiText, useUiTextTone } from '@/components/ui';
-import { AGENT_NAME_MAX_LENGTH, normalizeAgentName, setAgentName, type ConnectedAgent } from '@/src/auth/connected-agents';
+import { clipAgentName, normalizeAgentName, setAgentName, type ConnectedAgent } from '@/src/auth/connected-agents';
 
 /**
  * What the user calls one connected AI in groups ([[agents.agent-name]]): typed in place and saved when editing ends.
@@ -36,8 +36,8 @@ export function AgentNameRow({ agent, onSaved }: { agent: ConnectedAgent; onSave
   };
 
   return <View testID={`connected-agent-name-${agent.clientId}`}>
-    <InputRow label="Name in groups" kind="text" maxLength={AGENT_NAME_MAX_LENGTH} value={typed} placeholder={agent.name} editable={!saving && !unavailable}
-      onChangeText={value => setTyped(value.slice(0, AGENT_NAME_MAX_LENGTH))} onEndEditing={save}
+    <InputRow label="Name in groups" kind="text" value={typed} placeholder={agent.name} editable={!saving && !unavailable}
+      onChangeText={value => setTyped(clipAgentName(value))} onEndEditing={save}
       accessibilityLabel={`Name in groups, ${typed || agent.name}`} testID={`connected-agent-name-input-${agent.clientId}`} />
     {error || unavailable ? <Text allowFontScaling={false} style={[text.meta, tone.danger, styles.note]} testID={`connected-agent-name-error-${agent.clientId}`}>
       {error ?? 'The name is unavailable. Retry loading connected agents.'}
