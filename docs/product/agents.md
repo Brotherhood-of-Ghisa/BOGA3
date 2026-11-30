@@ -68,7 +68,7 @@ read the setting; it sees the name only in prediction reads.
 
 Why: one person may connect several AIs and a group many more; the client's
 name alone does not tell them apart, and an AI must not rename itself.
-Code: `supabase/migrations/20261130100000_agent_names.sql`; `apps/mobile/components/more/agent-name-row.tsx`.
+Code: `supabase/migrations/20261130120000_agent_names.sql`; `apps/mobile/components/more/agent-name-row.tsx`.
 
 ### agents.prediction-ranking · calculation · accepted
 
