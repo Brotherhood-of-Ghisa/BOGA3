@@ -1,6 +1,6 @@
 import type { TrainingNoteView } from '@/src/data/training-notes';
 
-const STARTER_TAGS = ['#coffee', '#stool'];
+const STARTER_TAGS = ['#coffee', '#cacca'];
 const MAX_SUGGESTIONS = 5;
 const MAX_SUGGESTED_TAG_LENGTH = 33; // Including the #.
 const TAG_START = /[\s([{'"“‘,:;–—]/;
