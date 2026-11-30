@@ -1,6 +1,6 @@
 import { Stack, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, StyleSheet, View } from 'react-native';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 
 import {
   ActionButton,
@@ -12,6 +12,8 @@ import {
   SearchField,
   Sheet,
   uiSpace,
+  useUiText,
+  useUiTextTone,
 } from '@/components/ui';
 import {
   buildGroupExerciseRows,
@@ -27,7 +29,8 @@ import {
 } from '@/src/groups';
 import { archiveCompetitionExercise } from '@/src/groups/api';
 import { competitionLinkExercise } from '@/src/groups/competition-view-model';
-import { visibleExerciseRows } from '@/src/groups/exercise-view-model';
+import { sortGroupExerciseRows, visibleExerciseRows, type GroupExerciseSort } from '@/src/groups/exercise-view-model';
+import type { GroupExerciseVoteTally } from '@/src/groups/exercise-vote-wire';
 import type { CompetitionExerciseListWire } from '@/src/groups/competition-wire';
 
 import { GroupExerciseRow } from './group-exercise-row';
@@ -41,6 +44,7 @@ type GroupExercisesPageProps = {
   myRole: GroupRole;
   /** The group exercise list through its versioned cache resource, owned by the page. */
   exercises: GroupResourceState<CompetitionExerciseListWire>;
+  votes: GroupExerciseVoteTally[] | undefined;
   offline: boolean;
   error: GroupApiError | null;
   onRetry: () => void;
@@ -54,14 +58,14 @@ const runArchiveWrite = (groupId: string, action: 'archive' | 'unarchive', group
 /**
  * The Exercise library (E0.4; contract): a name filter with owner/admin `Add`
  * beside it, and the group's exercises as one `Card` of one-line rows. A row
- * opens the exercise page; `Link` / `Unlink` act on my links (local, so they
+ * opens the exercise page and shows the tally; `Link` / `Unlink` act on my links (local, so they
  * work offline); the owner and admins archive (confirmed first) or unarchive
- * in place, online only. Archived exercises are hidden until `Show archived`
- * in the header's ⋮ menu.
+ * in place, online only. The header menu selects the order and whether archived rows show.
  */
-export function GroupExercisesPage({ groupId, groupName, myRole, exercises, offline, error, onRetry, refreshGroup }: GroupExercisesPageProps) {
+export function GroupExercisesPage({ groupId, groupName, myRole, exercises, votes, offline, error, onRetry, refreshGroup }: GroupExercisesPageProps) {
   const router = useRouter();
   const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<GroupExerciseSort>('name');
   const [showArchived, setShowArchived] = useState(false);
   const [menuVisible, setMenuVisible] = useState(false);
   const flow = useGroupExerciseLinkFlow({ groupId, groupName, offline });
@@ -110,17 +114,12 @@ export function GroupExercisesPage({ groupId, groupName, myRole, exercises, offl
       ) : null}
     </View>
   );
+  const closeMenu = () => setMenuVisible(false);
   const menu = (
-    <Sheet dismissLabel="Dismiss exercise library options" onDismiss={() => setMenuVisible(false)}
-      testID="group-exercises-options-sheet" title="Exercise library" visible={menuVisible}>
-      <ListRow
-        checked={showArchived}
-        label={showArchived ? 'Hide archived' : 'Show archived'}
-        leading={<Icon colorRole="inkMuted" name="archive" size="md" />}
-        onPress={() => { setShowArchived((value) => !value); setMenuVisible(false); }}
-        testID="group-exercises-toggle-archived"
-      />
-    </Sheet>
+    <ExerciseLibraryOptions visible={menuVisible} sort={sort} canSortVotes={votes !== undefined}
+      showArchived={showArchived} onDismiss={closeMenu}
+      onSort={(value) => { setSort(value); closeMenu(); }}
+      onToggleArchived={() => { setShowArchived(value => !value); closeMenu(); }} />
   );
 
   if (!exercises.data) {
@@ -136,7 +135,8 @@ export function GroupExercisesPage({ groupId, groupName, myRole, exercises, offl
   const presented = exercises.data.exercises.map(competitionLinkExercise);
   const byId = new Map(presented.map((exercise) => [exercise.group_exercise_id, exercise]));
   const allRows = buildGroupExerciseRows(presented, flow.links.links);
-  const rows = visibleExerciseRows(allRows, query, showArchived);
+  const tallies = new Map(votes?.map(tally => [tally.exercise_id, tally]));
+  const rows = sortGroupExerciseRows(visibleExerciseRows(allRows, query, showArchived), tallies, sort);
 
   return (
     <View style={styles.page} testID="group-screen-exercises">
@@ -171,6 +171,7 @@ export function GroupExercisesPage({ groupId, groupName, myRole, exercises, offl
                 onOpen={() => router.push(`/group/${groupId}/exercises/${row.groupExerciseId}/edit`)}
                 onUnlink={row.personalLinks.length > 0 ? () => flow.openUnlink(exercise, row.personalLinks) : undefined}
                 row={row}
+                tally={tallies.get(row.groupExerciseId)}
                 unlinkPending={flow.unlinkPending}
               />
             );
@@ -179,6 +180,44 @@ export function GroupExercisesPage({ groupId, groupName, myRole, exercises, offl
       )}
       {flow.sheets}
     </View>
+  );
+}
+
+const sortOptions = [
+  { value: 'name', label: 'Name' },
+  { value: 'keep', label: 'Most upvotes' },
+  { value: 'review', label: 'Most downvotes' },
+] as const;
+
+function ExerciseLibraryOptions({ visible, sort, canSortVotes, showArchived, onDismiss, onSort, onToggleArchived }: {
+  visible: boolean;
+  sort: GroupExerciseSort;
+  canSortVotes: boolean;
+  showArchived: boolean;
+  onDismiss: () => void;
+  onSort: (sort: GroupExerciseSort) => void;
+  onToggleArchived: () => void;
+}) {
+  const text = useUiText();
+  const tone = useUiTextTone();
+  return (
+    <Sheet dismissLabel="Dismiss exercise library options" onDismiss={onDismiss}
+      testID="group-exercises-options-sheet" title="Exercise library" visible={visible}>
+      <Text allowFontScaling={false} accessibilityRole="header" style={[text.label, tone.muted, styles.sortHeading]}>Sort by</Text>
+      {sortOptions.map(({ value, label }) => (
+        <ListRow key={value} divider checked={sort === value} disabled={value !== 'name' && !canSortVotes}
+          label={label} onPress={() => onSort(value)}
+          trailing={sort === value ? <Icon name="check" size="md" /> : undefined}
+          testID={`group-exercises-sort-${value}`} />
+      ))}
+      <ListRow divider
+        checked={showArchived}
+        label={showArchived ? 'Hide archived' : 'Show archived'}
+        leading={<Icon colorRole="inkMuted" name="archive" size="md" />}
+        onPress={onToggleArchived}
+        testID="group-exercises-toggle-archived"
+      />
+    </Sheet>
   );
 }
 
@@ -206,4 +245,5 @@ const styles = StyleSheet.create({
   // The filter and Add share one bar.
   header: { flexDirection: 'row', alignItems: 'center', gap: uiSpace.sm },
   filter: { flex: 1 },
+  sortHeading: { paddingHorizontal: uiSpace.lg, paddingBottom: uiSpace.sm },
 });

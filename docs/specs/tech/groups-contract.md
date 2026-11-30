@@ -97,6 +97,12 @@ Members import into their catalog in one tap; if linked to a competition exercis
 both create atomically. Authors and admins can soft-delete.
 Links are the member's Sync v2 entity `exercise_group_links`.
 
+**Exercise library votes.** Implements [[library.exercise-vote]].
+`group_exercise_votes_list` returns aggregates and the caller's choice per
+catalogue entry using active membership IDs. `group_exercise_vote_set` sets
+an explicit choice or clears it with null under the group write lock and
+returns the confirmed tally. The account-scoped vote cache is disposable.
+
 ## Authorization
 
 Spec 10 rules 15–19 own the model. Also: execute is granted to `anon` so

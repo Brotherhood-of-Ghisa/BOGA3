@@ -11,6 +11,7 @@ import {
 import { ScreenScroll } from '@/components/ui';
 import { useAuth } from '@/src/auth';
 import { GroupComparisonFormFields,comparisonRulesFromWire,emptyComparisonRules } from '@/components/groups/group-comparison-form';
+import { GroupExerciseVoteSection } from '@/components/groups/group-exercise-vote';
 import { GroupExerciseLinkSection } from '@/components/groups/group-exercise-link-section';
 import { useGroupExerciseLinkFlow } from '@/components/groups/use-group-exercise-link-flow';
 import { competitionLinkExercise } from '@/src/groups/competition-view-model';
@@ -35,7 +36,7 @@ const firstParam = (value: string | string[] | undefined): string | null =>
 /**
  * A group exercise's page, opened from its Exercise library row: `Your link`
  * (which of my exercises is linked, Link / Unlink) for every member, then the
- * comparison rules — edited by the owner and admins through the versioned
+ * vote and comparison rules — rules edited by the owner and admins through the versioned
  * competition writer, read only for members and on an archived exercise.
  */
 export default function EditGroupExerciseRoute() {
@@ -118,6 +119,8 @@ function EditGroupExerciseContent({ userId, groupId, exerciseId }: { userId: str
       <>
         <Stack.Screen options={{ title: exercise.name }} />
         <GroupExerciseLinkSection exercise={competitionLinkExercise(exercise)} flow={flow} />
+        <GroupExerciseVoteSection groupId={groupId} exerciseId={exerciseId} userId={userId} archived={archived}
+          refreshAccess={() => Promise.all([group.refresh(), exercises.refresh()])} />
         {archived ? <GroupStateView testID="group-exercise-edit-archived" title="Archived · read only" /> : null}
         <GroupComparisonFormFields
           draft={draft}

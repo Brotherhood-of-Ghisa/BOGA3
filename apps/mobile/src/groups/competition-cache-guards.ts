@@ -1,3 +1,4 @@
+import { isGroupExerciseVotesWire } from './exercise-vote-wire';
 import { isMeetDetailWire, isMeetListWire } from './meet-wire';
 import { isMeetLeaderboardWire } from './meet-results-wire';
 import { isPredictionBoardWire, isPredictionRankingWire, isPredictionSettingWire, isPredictionThreadWire } from './prediction-wire';
@@ -49,9 +50,10 @@ export function isCompetitionCachePayload(key: string, value: unknown): boolean 
   return false;
 }
 
-/** Kinds whose key scope is `<groupId>:…:v1` (the prediction board and thread: `v2`): meets and group predictions. */
+/** Validate both the payload and its key scope for these resources. */
 const SCOPED_PAYLOADS: Record<string, (kind: string, scope: string[], value: unknown) => boolean> = {
   meets: meetCachePayload, meet: meetCachePayload, 'meet-leaderboard': meetCachePayload,
+  'exercise-votes': (_kind, scope, value) => scope.length === 1 && isGroupExerciseVotesWire(value) && value.group_id === scope[0],
   'prediction-setting': predictionCachePayload, 'prediction-board': predictionCachePayload,
   'prediction-ranking': predictionCachePayload, 'prediction-thread': predictionCachePayload,
 };

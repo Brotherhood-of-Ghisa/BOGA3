@@ -1,3 +1,4 @@
+import { isGroupExerciseVotesWire, isGroupExerciseVoteWriteWire, type GroupExerciseVote } from './exercise-vote-wire';
 import { isMeetLeaderboardWire, isMeetResultsWire, isMeetTrophiesWire } from './meet-results-wire';
 import { isMeetWriteWire, isMeetDetailWire, isMeetListWire, isMeetChallengeWriteWire, isMeetChallengeRemoveWire, isMeetJoinWire, isMeetSelectionWire, type MeetWire, type MeetMetric } from './meet-wire';
 import { isPredictionBoardWire, isPredictionHistoryWire, isPredictionRankingWire, isPredictionSettingWire, isPredictionThreadWire,
@@ -118,6 +119,7 @@ export type GroupRpcName =
   | 'group_competition_board'
   | 'group_competition_podiums'
   | 'group_competition_exercise_list'
+  | 'group_exercise_votes_list' | 'group_exercise_vote_set'
   | 'group_competition_exercise_create'
   | 'group_competition_exercise_update'
   | 'group_competition_exercise_archive'
@@ -323,6 +325,13 @@ const competitionRpc = async <T>(name: GroupRpcName, args: Record<string, unknow
   if (!guard(data) || (matches !== undefined && !matches(data))) throw new GroupApiError('INTERNAL', `${name} returned an unexpected competition payload.`,true);
   return data;
 };
+export const listGroupExerciseVotes = (groupId: string) =>
+  competitionRpc('group_exercise_votes_list', { p_group_id: groupId }, isGroupExerciseVotesWire, result => result.group_id === groupId);
+
+export const setGroupExerciseVote = (groupId: string, exerciseId: string, vote: GroupExerciseVote | null) =>
+  competitionRpc('group_exercise_vote_set', { p_group_id: groupId, p_exercise_id: exerciseId, p_vote: vote },
+    isGroupExerciseVoteWriteWire, result => result.group_id === groupId && result.vote.exercise_id === exerciseId && result.vote.my_vote === vote);
+
 export const listCompetitionExercises = (groupId: string): Promise<CompetitionExerciseListWire> =>
   competitionRpc('group_competition_exercise_list',{ p_group_id: groupId },isCompetitionExerciseListWire);
 export const getCompetitionBoard = ({ groupId, exerciseId, metric, certified = true, limit = 50, cursor = null }: {
