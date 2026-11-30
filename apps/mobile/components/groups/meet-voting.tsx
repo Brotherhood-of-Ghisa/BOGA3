@@ -1,11 +1,12 @@
 import { useCallback, useState } from 'react';
 import { Alert, ScrollView, Text, View } from 'react-native';
-import { ActionButton, ChoiceRow, FormField, FormSection, IconButton, SearchField, SegmentedControl, Sheet, makeStyles, uiSpace, useUiText } from '@/components/ui';
+import { ActionButton, ChoiceRow, FigureText, FormField, FormSection, ListRow, SearchField, SegmentedControl, Sheet, makeStyles, uiSpace, useUiText, useUiTextTone } from '@/components/ui';
 import { CheckRow } from '@/components/ui/form-rows';
 import { listCompetitionExercises, openMeetBallot, setMeetSelection, submitMeetBallot } from '@/src/groups/api';
 import { groupCacheKeys } from '@/src/groups/cache';
+import { meetVotingCutoffFields } from '@/src/groups/meet-draft';
 import { meetDate, meetWriteMessage } from '@/src/groups/meet-presentation';
-import { meetSelectionDraftFrom, meetSelectionSettings, moveMeetPreference, toggleMeetCandidate, type MeetSelectionDraft } from '@/src/groups/meet-selection-draft';
+import { exceedsMeetVoteLimit, meetSelectionDraftFrom, meetSelectionSettings, meetVoteLimitError, toggleMeetCandidate, type MeetCutoffFields, type MeetSelectionDraft } from '@/src/groups/meet-selection-draft';
 import type { MeetBallotWire, MeetDetailWire } from '@/src/groups/meet-wire';
 import { useGroupResource } from '@/src/groups/use-group-resource';
 import { useGroupAction } from '@/src/groups/use-group-action';
@@ -21,8 +22,15 @@ export function MeetSelectionMode({ mode, onChange, disabled }: {
     accessibilityLabel="Exercise selection" testIDPrefix="meet-selection" />;
 }
 
-export function MeetSelectionEditor({ draft, onChange, exercises, disabled, dateFormat, zone }: {
-  draft: MeetSelectionDraft; onChange: (draft: MeetSelectionDraft) => void; disabled: boolean; dateFormat: string; zone: string;
+export function MeetVoteLimitField({ value, onChangeText, disabled }: {
+  value: string; onChangeText: (value: string) => void; disabled: boolean;
+}) {
+  return <FormField accessibilityLabel="Votes per member" label="Votes per member" face="figure" keyboardType="number-pad"
+    editable={!disabled} value={value} onChangeText={onChangeText} placeholder="All" testID="meet-ballot-vote-limit" />;
+}
+
+export function MeetSelectionEditor({ draft, onChange, exercises, disabled, voteLimitLocked = false, defaultCutoff, zone }: {
+  draft: MeetSelectionDraft; onChange: (draft: MeetSelectionDraft) => void; disabled: boolean; voteLimitLocked?: boolean; defaultCutoff: MeetCutoffFields; zone: string;
   exercises: readonly { group_exercise_id: string; name: string; archived_at_ms: number | null }[] | undefined;
 }) {
   const [picking, setPicking] = useState(false);
@@ -35,11 +43,13 @@ export function MeetSelectionEditor({ draft, onChange, exercises, disabled, date
           testID="meet-ballot-candidates" />
         <FormField accessibilityLabel="Number of winners" label="Number of winners" face="figure" keyboardType="number-pad" editable={!disabled}
           value={draft.winners} onChangeText={winners => onChange({ ...draft, winners })} testID="meet-ballot-winner-count" />
+        <MeetVoteLimitField value={draft.votesPerMember} onChangeText={votesPerMember => onChange({ ...draft, votesPerMember })}
+          disabled={disabled || voteLimitLocked} />
         <View style={styles.line}>
-          <FormField accessibilityLabel="Voting cutoff date" label={`Cutoff (${dateFormat})`} face="figure" containerStyle={styles.grow} editable={!disabled}
-            value={draft.date} onChangeText={date => onChange({ ...draft, date, exactCutoff: undefined })} placeholder="Meet date" testID="meet-ballot-cutoff-date" />
-          <FormField accessibilityLabel="Voting cutoff time" label="Time (HH:MM)" face="figure" containerStyle={styles.grow} editable={!disabled}
-            value={draft.time} onChangeText={time => onChange({ ...draft, time, exactCutoff: undefined })} placeholder="Meet start" testID="meet-ballot-cutoff-time" />
+          <FormField accessibilityLabel="Vote end date" label="Vote end date" face="figure" containerStyle={styles.grow} editable={!disabled}
+            value={draft.date} onChangeText={date => onChange({ ...draft, date, exactCutoff: undefined })} placeholder={defaultCutoff.date} testID="meet-ballot-cutoff-date" />
+          <FormField accessibilityLabel="Vote end time" label="Vote end time" face="figure" containerStyle={styles.grow} editable={!disabled}
+            value={draft.time} onChangeText={time => onChange({ ...draft, time, exactCutoff: undefined })} placeholder={defaultCutoff.time} testID="meet-ballot-cutoff-time" />
         </View>
     </View>
     {picking ? <MeetCandidatePicker exercises={exercises ?? []} ids={draft.candidateIds}
@@ -88,7 +98,8 @@ function MeetVoteSetup({ data, userId, zone, now, onChanged }: {
   const [message, setMessage] = useState<string | null>(null);
   const read = useCallback(() => listCompetitionExercises(group_id), [group_id]);
   const exercises = useGroupResource({ userId, cacheKey: groupCacheKeys.groupExercises(group_id), fetcher: read, evictGroupIdOnNotFound: group_id });
-  const settings = meetSelectionSettings(draft, zone, format);
+  const defaultCutoff = meetVotingCutoffFields(starts_at_ms, zone, format);
+  const settings = meetSelectionSettings(draft, zone, format, defaultCutoff);
   const action = useGroupAction(async (launch: boolean) => {
     const saved = await setMeetSelection(group_id, meet_id, version, settings!);
     setVersion(saved.version);
@@ -108,6 +119,10 @@ function MeetVoteSetup({ data, userId, zone, now, onChanged }: {
       setMessage('Select at least as many candidates as winners.');
       return;
     }
+    if (exceedsMeetVoteLimit(settings)) {
+      setMessage(meetVoteLimitError);
+      return;
+    }
     const result = await action.run(launch);
     setMessage(result.ok ? null : meetWriteMessage(result.error.code, action.offline));
     await onChanged();
@@ -120,7 +135,7 @@ function MeetVoteSetup({ data, userId, zone, now, onChanged }: {
   const styles = useStyles();
   return <View style={styles.content} testID="meet-vote-setup">
     <MeetSelectionEditor draft={draft} onChange={setDraft} exercises={exercises.data?.exercises}
-      disabled={action.pending || action.offline} dateFormat={format} zone={zone} />
+      disabled={action.pending || action.offline} defaultCutoff={defaultCutoff} zone={zone} />
     {message ? <GroupWriteNotice message={message} tone="error" testID="meet-vote-error" /> : null}
     {data.selection!.version !== version && action.error?.code === 'CONFLICT' ?
       <ActionButton label="Reload voting settings" variant="outline" onPress={reload} /> : null}
@@ -198,27 +213,26 @@ function RankedBallot({ ballot, ranking, onChange, onSubmit, disabled }: {
   ballot: MeetBallotWire; ranking: string[]; onChange: (ranked: string[]) => void; onSubmit: (ranked: string[], available: number) => void; disabled: boolean;
 }) {
   const text = useUiText();
+  const tones = useUiTextTone();
   const styles = useStyles();
   const candidates = ballot.candidates.filter(c => !c.archived);
-  const active = ranking.filter(id => candidates.some(c => c.exercise_id === id));
+  const available = Math.min(candidates.length, ballot.votes_per_member ?? candidates.length);
+  const active = ranking.filter(id => candidates.some(c => c.exercise_id === id)).slice(0, available);
   return <>
-    <FormSection title="Add preferences in order">
-      {candidates.map((c, i) => <CheckRow key={c.exercise_id} label={c.name} checked={active.includes(c.exercise_id)} divider={i > 0}
-        disabled={disabled} onPress={() => onChange(toggleMeetCandidate(active, c.exercise_id))} testID={`meet-rank-${c.exercise_id}`} />)}
-    </FormSection>
-    {active.length ? <FormSection title="Your ranking">
-      {active.map((id, i) => {
-        const name = candidates.find(c => c.exercise_id === id)!.name;
-        return <View style={[styles.line, styles.row]} key={id}>
-          <Text allowFontScaling={false} style={[text.body, styles.grow]}>{`${i + 1}. ${name}`}</Text>
-          <IconButton framed name="chevron-up" accessibilityLabel={`Move ${name} up`} disabled={disabled || i === 0}
-            onPress={() => onChange(moveMeetPreference(active, i, -1))} />
-          <IconButton framed name="chevron-down" accessibilityLabel={`Move ${name} down`} disabled={disabled || i === active.length - 1}
-            onPress={() => onChange(moveMeetPreference(active, i, 1))} />
-        </View>;
+    <FormSection title="Select your chosen exercises" titleAccessory={ballot.votes_per_member != null ?
+      <Text allowFontScaling={false} accessibilityLabel={`${active.length} of ${available} votes selected`}
+        style={[text.meta, tones.pageMuted, styles.accessory]}><FigureText>{`${active.length}/${available} votes`}</FigureText></Text> : undefined}>
+      {candidates.map((c, i) => {
+        const rank = active.indexOf(c.exercise_id) + 1;
+        const checked = rank > 0;
+        const blocked = disabled || (!checked && active.length >= available);
+        return <ListRow key={c.exercise_id} label={c.name} checked={checked} divider={i > 0} density="list"
+          accessibilityRole="checkbox" accessibilityLabel={checked ? `${c.name}, rank ${rank}` : c.name}
+          trailing={checked ? <Text allowFontScaling={false} style={[text.figure, disabled ? tones.muted : tones.accent]}>{rank}</Text> : null}
+          disabled={blocked} onPress={() => onChange(toggleMeetCandidate(active, c.exercise_id))} testID={`meet-rank-${c.exercise_id}`} />;
       })}
-    </FormSection> : null}
-    <ActionButton label="Submit vote" variant="primary" testID="meet-submit-vote" disabled={disabled} onPress={() => onSubmit(active, candidates.length)} />
+    </FormSection>
+    <ActionButton label="Submit vote" variant="primary" testID="meet-submit-vote" disabled={disabled} onPress={() => onSubmit(active, available)} />
   </>;
 }
 

@@ -13,8 +13,7 @@ sessions this device holds after one sync; one linked only on another device
 counts until left from its own page. Every join and leave closes at the
 [[meets.results]] cutoff.
 
-Why: results must come from deliberate choices, never from whatever a member
-happened to train that day.
+Why: only deliberately joined sessions count.
 Code: `apps/mobile/src/data/session-meet-links.ts`;
 `supabase/migrations/20261127213000_session_meet_links.sql`;
 `supabase/migrations/20261127202908_group_meet_storage.sql` (online Join);
@@ -127,10 +126,11 @@ Code: `apps/mobile/src/groups/meet-today.ts`;
 ### meets.exercise-selection · definition · accepted
 
 Organizers choose a static list or ranked voting. Candidates default to all
-active group exercises. Voting closes at cutoff or when every confirmed athlete
-submits, including partial and empty ballots. Rank counts break ties before a
-saved draw. If no votes count, the organizer chooses.
+active group exercises. The per-voter rank limit defaults to all candidates
+and locks at launch. Voting closes at cutoff or when every confirmed athlete
+submits, including partial and empty ballots. Rank counts break ties before
+a saved draw. With zero counted votes, organizers choose.
 
 Why: Athletes choose the slate.
 Code: `apps/mobile/components/groups/meet-voting.tsx`
-and `supabase/migrations/20261130105550_group_meet_ballots.sql`.
+and `supabase/migrations/20261130210321_group_meet_votes_per_member.sql`.

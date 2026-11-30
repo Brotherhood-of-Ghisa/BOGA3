@@ -15,7 +15,7 @@ export type MeetChallengeWire = { challenge_id: string; meet_id: string; group_e
 export type MeetWriteWire = { meet: MeetWire };
 export type MeetBallotCandidate = { exercise_id: string; name: string; archived: boolean };
 export type MeetBallotWire = {
-  round_id: string; winner_count: number; cutoff_at_ms: number; default_cutoff: boolean; opened_at_ms: number | null; closed_at_ms: number | null;
+  round_id: string; winner_count: number; votes_per_member?: number | null; cutoff_at_ms: number; default_cutoff: boolean; opened_at_ms: number | null; closed_at_ms: number | null;
   no_votes: boolean; winner_ids: string[]; eligible: boolean; ranking: string[] | null; candidates: MeetBallotCandidate[];
 };
 export type MeetSelectionWire = { version: number; ballot: MeetBallotWire | null };
@@ -70,8 +70,13 @@ export const isMeetJoinWire = (v: unknown): v is { meet_id: string; joined: bool
 const ids = (v: unknown): v is string[] => Array.isArray(v) && v.every(id) && new Set(v).size === v.length;
 const optionalInstant = (v: unknown) => v === null || integer(v);
 function isMeetBallotWire(v: unknown): v is MeetBallotWire {
-  return exact(v, ['round_id', 'winner_count', 'cutoff_at_ms', 'default_cutoff', 'opened_at_ms', 'closed_at_ms', 'no_votes', 'winner_ids',
-    'eligible', 'ranking', 'candidates']) && id(v.round_id) && positive(v.winner_count) && v.winner_count <= 20 &&
+  const keys = ['round_id', 'winner_count', 'cutoff_at_ms', 'default_cutoff', 'opened_at_ms', 'closed_at_ms', 'no_votes', 'winner_ids',
+    'eligible', 'ranking', 'candidates'];
+  if (record(v) && Object.hasOwn(v, 'votes_per_member')) {
+    if (v.votes_per_member !== null && !positive(v.votes_per_member)) return false;
+    keys.push('votes_per_member');
+  }
+  return exact(v, keys) && id(v.round_id) && positive(v.winner_count) && v.winner_count <= 20 &&
     integer(v.cutoff_at_ms) && typeof v.default_cutoff === 'boolean' && optionalInstant(v.opened_at_ms) && optionalInstant(v.closed_at_ms) &&
     typeof v.no_votes === 'boolean' && ids(v.winner_ids) && typeof v.eligible === 'boolean' &&
     (v.ranking === null || ids(v.ranking)) && Array.isArray(v.candidates) &&

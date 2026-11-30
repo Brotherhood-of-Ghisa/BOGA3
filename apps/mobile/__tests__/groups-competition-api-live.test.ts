@@ -346,10 +346,11 @@ it('decodes real meet scheduling, roster, challenges and v7 stream through the t
   expect((await as(member, () => getMeetResults(groupId, meetId))).results.state).toBe('cancelled');
 }, 60000);
 
-it('reads a private ranked ballot receipt and the stored exercise selection through the typed client', async () => {
+it('enforces the organizer’s vote limit and reads the private receipt through the typed client', async () => {
   const { group_id: groupId } = await as(owner, () => createGroup({ name: 'Voting wire', description: null, timeZone: 'Europe/London' }));
   const { code } = await as(owner, () => getGroupInviteCode(groupId)); await as(member, () => joinGroup(code));
   const { exercise } = await as(owner, () => createCompetitionExercise({ groupId, name: 'Ballot squat', mode: 'total_load' }));
+  const { exercise: alternate } = await as(owner, () => createCompetitionExercise({ groupId, name: 'Ballot press', mode: 'total_load' }));
   const meetId = randomUUID();
   const start = Date.now() + 86400_000;
   await as(owner, () => createMeet(groupId, meetId, {
@@ -357,16 +358,28 @@ it('reads a private ranked ballot receipt and the stored exercise selection thro
     latitude: null, longitude: null, entry_note: null,
   }));
   expect((await as(owner, () => getMeet(groupId, meetId))).selection).toEqual({ version: 0, ballot: null });
-  const draft = await as(owner, () => setMeetSelection(groupId, meetId, 0, {
-    candidateIds: [exercise.group_exercise_id], winnerCount: 1, cutoffAtMs: null,
-  }));
-  expect(draft.ballot).toMatchObject({ opened_at_ms: null, default_cutoff: true });
+  const settings = {
+    candidateIds: [exercise.group_exercise_id, alternate.group_exercise_id], winnerCount: 1, cutoffAtMs: null, votesPerMember: 1,
+  };
+  await expect(as(member, () => setMeetSelection(groupId, meetId, 0, settings))).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  await expect(as(owner, () => setMeetSelection(groupId, meetId, 0, { ...settings, votesPerMember: 3 })))
+    .rejects.toMatchObject({ code: 'VALIDATION' });
+  const draft = await as(owner, () => setMeetSelection(groupId, meetId, 0, settings));
+  expect(draft.ballot).toMatchObject({ opened_at_ms: null, default_cutoff: true, votes_per_member: 1 });
   await as(owner, () => setMeetJoined(groupId, meetId, true));
   await as(member, () => setMeetJoined(groupId, meetId, true));
-  const { ballot } = await as(owner, () => openMeetBallot(groupId, meetId, draft.version));
-  await as(owner, () => submitMeetBallot(groupId, meetId, ballot!.round_id, [exercise.group_exercise_id]));
+  const { ballot, version } = await as(owner, () => openMeetBallot(groupId, meetId, draft.version));
+  const legacySettings = { ...settings, votesPerMember: undefined };
+  const legacySave = await as(owner, () => setMeetSelection(groupId, meetId, version, legacySettings));
+  expect(legacySave.ballot?.votes_per_member).toBe(1);
+  await expect(as(owner, () => setMeetSelection(groupId, meetId, version, { ...settings, votesPerMember: 2 })))
+    .rejects.toMatchObject({ code: 'CONFLICT' });
+  await expect(as(owner, () => submitMeetBallot(groupId, meetId, ballot!.round_id, settings.candidateIds)))
+    .rejects.toMatchObject({ code: 'VALIDATION' });
+  const receipt = await as(owner, () => submitMeetBallot(groupId, meetId, ballot!.round_id, [exercise.group_exercise_id]));
+  expect(receipt.ballot?.ranking).toEqual([exercise.group_exercise_id]);
   const before = await as(member, () => getMeet(groupId, meetId));
-  expect(before.selection?.ballot).toMatchObject({ ranking: null, closed_at_ms: null });
+  expect(before.selection?.ballot).toMatchObject({ ranking: null, closed_at_ms: null, votes_per_member: 1 });
   await as(member, () => submitMeetBallot(groupId, meetId, ballot!.round_id, []));
   const closed = await as(member, () => getMeet(groupId, meetId));
   expect(closed.selection?.ballot).toMatchObject({ ranking: [], winner_ids: [exercise.group_exercise_id] });

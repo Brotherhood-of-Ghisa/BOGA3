@@ -57,15 +57,15 @@ it('preserves conflict/duplicate tokens and does not retry a failed write', asyn
 
 it('round-trips voting settings, launch and an abstention without accepting another voter’s data', async () => {
   const ballot = {
-    round_id: 'round', winner_count: 1, cutoff_at_ms: 1800000000000, default_cutoff: true,
+    round_id: 'round', winner_count: 1, votes_per_member: 1, cutoff_at_ms: 1800000000000, default_cutoff: true,
     opened_at_ms: null, closed_at_ms: null, no_votes: false, winner_ids: [],
     eligible: true, ranking: null, candidates: [{ exercise_id: 'ge1', name: 'Squat', archived: false }],
   };
   const selection = { version: 1, ballot };
   respond(selection);
-  await api.setMeetSelection('g1', 'm1', 0, { candidateIds: ['ge1'], winnerCount: 1, cutoffAtMs: null });
+  await api.setMeetSelection('g1', 'm1', 0, { candidateIds: ['ge1'], winnerCount: 1, cutoffAtMs: null, votesPerMember: 1 });
   expect(mockRpc).toHaveBeenLastCalledWith('group_meet_ballot_set', {
-    p_group_id: 'g1', p_meet_id: 'm1', p_expected_version: 0, p_candidate_ids: ['ge1'], p_winner_count: 1, p_cutoff_at_ms: null,
+    p_group_id: 'g1', p_meet_id: 'm1', p_expected_version: 0, p_candidate_ids: ['ge1'], p_winner_count: 1, p_cutoff_at_ms: null, p_votes_per_member: 1,
   });
   respond({ version: 1, ballot: { ...ballot, opened_at_ms: 1799999999000 } });
   await api.openMeetBallot('g1', 'm1', 1);
@@ -74,5 +74,6 @@ it('round-trips voting settings, launch and an abstention without accepting anot
   await api.submitMeetBallot('g1', 'm1', 'round', []);
   expect(mockRpc).toHaveBeenLastCalledWith('group_meet_ballot_vote', { p_group_id: 'g1', p_meet_id: 'm1', p_round_id: 'round', p_ranking: [] });
   expect(isMeetDetailWire({ ...meetDetailFixture(), selection })).toBe(true);
+  expect(isMeetDetailWire({ ...meetDetailFixture(), selection: { ...selection, ballot: { ...ballot, votes_per_member: 0 } } })).toBe(false);
   expect(isMeetDetailWire({ ...meetDetailFixture(), selection: { ...selection, ballot: { ...ballot, votes: [{ user: 'other' }] } } })).toBe(false);
 });

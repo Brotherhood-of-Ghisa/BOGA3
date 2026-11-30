@@ -296,3 +296,8 @@ Reads can settle a due ballot immediately. The hourly database sweep settles it 
 a reader. A blank cutoff follows the scheduled meet start until closing. One transaction stores the winners and their ordinary meet challenges.
 The ballot read exposes only the viewer's own ranking and final winners.
 Meet detail opts into the projection via `x-boga-group-meet-ballot: 1`.
+Clients sending `x-boga-group-meet-vote-limit: 1` also receive
+`votes_per_member`, where null means the full candidate slate
+([[meets.exercise-selection]]). Omitting the write parameter keeps the limit, capped at the new candidate count on slate replacement.
+Zero clears the limit on a draft. The vote RPC enforces the stored limit
+regardless of the reader's capability header.

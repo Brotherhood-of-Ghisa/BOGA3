@@ -173,6 +173,7 @@ const callGroupRpc = async (name: GroupRpcName, args: Record<string, unknown>): 
       .setHeader('x-boga-group-seconds','1')
       .setHeader('x-boga-group-added-load','1');
     if (name === 'group_meet_get') request.setHeader('x-boga-group-meet-ballot', '1');
+    if (name === 'group_meet_get' || name.startsWith('group_meet_ballot_')) request.setHeader('x-boga-group-meet-vote-limit', '1');
     response = (await request) as RpcResponse;
   } catch (error) {
     throw new GroupApiError('NETWORK', describeUnknownError(error, 'Network request failed.'));
@@ -499,10 +500,11 @@ export type MeetFields = Pick<MeetWire, 'title' | 'starts_at_ms' | 'ends_at_ms' 
 const meetFieldsArgs = (fields: MeetFields) => Object.fromEntries(Object.entries(fields).map(([key, value]) => [`p_${key}`, value]));
 export const getMeet = (groupId: string, meetId: string) => competitionRpc('group_meet_get',
   { p_group_id: groupId, p_meet_id: meetId }, isMeetDetailWire, p => p.meet.group_id === groupId && p.meet.meet_id === meetId);
-export type MeetSelectionSettings = { candidateIds: string[]; winnerCount: number; cutoffAtMs: number | null };
+export type MeetSelectionSettings = { candidateIds: string[]; winnerCount: number; cutoffAtMs: number | null; votesPerMember?: number | null };
 export const setMeetSelection = (groupId: string, meetId: string, version: number, settings: MeetSelectionSettings) =>
   competitionRpc('group_meet_ballot_set', { p_group_id: groupId, p_meet_id: meetId, p_expected_version: version,
-    p_candidate_ids: settings.candidateIds, p_winner_count: settings.winnerCount, p_cutoff_at_ms: settings.cutoffAtMs }, isMeetSelectionWire);
+    p_candidate_ids: settings.candidateIds, p_winner_count: settings.winnerCount, p_cutoff_at_ms: settings.cutoffAtMs,
+    ...(settings.votesPerMember === undefined ? {} : { p_votes_per_member: settings.votesPerMember ?? 0 }) }, isMeetSelectionWire);
 export const openMeetBallot = (groupId: string, meetId: string, version: number) =>
   competitionRpc('group_meet_ballot_open', { p_group_id: groupId, p_meet_id: meetId, p_expected_version: version }, isMeetSelectionWire);
 export const submitMeetBallot = (groupId: string, meetId: string, roundId: string, ranking: string[]) =>
