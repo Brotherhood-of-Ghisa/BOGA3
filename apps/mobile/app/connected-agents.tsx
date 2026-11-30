@@ -25,6 +25,7 @@ import {
   setAgentWorkoutLoggingEnabled,
   type ConnectedAgent,
 } from '@/src/auth/connected-agents';
+import { AgentNameRow } from '@/components/more/agent-name-row';
 
 const formatTimestamp = (value: string | null, dateFormat: ExerciseDateFormat): string => {
   if (!value) return 'Never';
@@ -39,6 +40,7 @@ type ConnectedAgentCardProps = {
   onTogglePlanAccess: (agent: ConnectedAgent, next: boolean) => void;
   onTogglePlanEdit: (agent: ConnectedAgent, next: boolean) => void;
   onToggleWorkoutLogging: (agent: ConnectedAgent, next: boolean) => void;
+  onNameSaved: (clientId: string, name: string | null) => void;
   revokeDisabled: boolean;
   revoking: boolean;
   savingAccess: boolean;
@@ -52,6 +54,7 @@ function ConnectedAgentCard({
   onTogglePlanAccess,
   onTogglePlanEdit,
   onToggleWorkoutLogging,
+  onNameSaved,
   revokeDisabled,
   revoking,
   savingAccess,
@@ -78,6 +81,8 @@ function ConnectedAgentCard({
         </View>
         <Tag label="AI" />
       </View>
+      {/* Keyed on the stored name, so a reload that brings a different name resets the field. */}
+      <AgentNameRow key={String(agent.agentName)} agent={agent} onSaved={onNameSaved} />
       <ListRow
         density="list"
         meta={
@@ -353,8 +358,12 @@ function useConnectedAgents(userId: string | null) {
     }
   };
 
+  const nameSaved = (clientId: string, name: string | null) =>
+    setAgents(current => current.map(candidate => (candidate.clientId === clientId ? { ...candidate, agentName: name } : candidate)));
+
   return {
     ...workoutLogging,
+    nameSaved,
     agents,
     error,
     isLoading,
@@ -384,6 +393,7 @@ export default function ConnectedAgentsScreen() {
     confirmRevoke,
     togglePlanAccess,
     togglePlanEdit,
+    nameSaved,
   } = useConnectedAgents(userId);
 
   // The native header carries the title (G4).
@@ -435,6 +445,7 @@ export default function ConnectedAgentsScreen() {
           savingEdit={savingEditClientIds.has(agent.clientId)}
           savingWorkoutLogging={savingWorkoutClientIds.has(agent.clientId)}
           onToggleWorkoutLogging={toggleWorkoutLogging}
+          onNameSaved={nameSaved}
         />
       ))}
 

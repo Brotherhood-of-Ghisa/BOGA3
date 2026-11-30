@@ -2,179 +2,202 @@ import { useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import { statsTableColumnWidth } from '@/components/stats/stats-table';
-import { Icon, ListCardHeader, ListRow, Tag, makeStyles, uiGeometry, uiSpace, useUiText, useUiTextTone } from '@/components/ui';
+import { Card, Icon, ListRow, Tag, makeStyles, uiBorder, uiSpace, uiTypography, useUiText, useUiTextTone } from '@/components/ui';
 import { predictionMarketHref, predictionSideText, predictionStatement } from '@/src/groups/prediction-presentation';
 import {
-  formatPredictionProfit, predictionProfitTone, type PredictionBetRow, type PredictionMarketFacts, type PredictionOfferRow, type PredictionReleasedOfferRow, type PredictionSide, type PredictionTone,
+  formatPredictionProfit, predictionProfitTone, type PredictionBetRow, type PredictionMarketFacts, type PredictionOfferRow, type PredictionReleasedOfferRow,
+  type PredictionSide, type PredictionTone,
 } from '@/src/groups/prediction-view-model';
-import { ProfitFigure } from './prediction-profit';
+import { usePredictionToneColour } from './prediction-profit';
 import { PredictionRowText } from './prediction-row-text';
 
-// The blocks every Predictions screen draws a market's money with: a side line, a bet block, an offer block and the
-// card header that names the figure columns once. `open` figures are Risks / Wins; `settled` ones Risked / Result
-// (a signed, coloured result, the losing side drawn faint). Rows never repeat the column words.
+// The blocks every Predictions screen draws a market's money with. A bet always has two sides, so it is one line on a
+// Yes / No grid: the yes chance once, then each side's AI and its stake (what the other side wins). A settled bet puts
+// each side's signed, coloured result in place of its stake, the losing side faint. An offer is a bet with one seat
+// taken: its AI and stake on its side, and on the other `Open` with the stake a taker would put up. Names are one
+// line, clipped; the full name is spoken.
 
 export type PredictionFigureMode = 'open' | 'settled';
+export type PredictionKind = 'bet' | 'offer' | 'counter';
 
-const COLUMN_LABELS: Record<PredictionFigureMode, readonly [string, string]> = { open: ['Risks', 'Wins'], settled: ['Risked', 'Result'] };
-const CHANCE_WIDTH = statsTableColumnWidth('', ['Yes 99%']);
+const CHANCE_WIDTH = statsTableColumnWidth('', ['99%']);
+const KIND_LABELS: Record<PredictionKind, string> = { bet: 'Bet', offer: 'Offer', counter: 'Counter' };
 
-export type PredictionColumnWidths = { risk: number; win: number };
+/** A market's kind as an accent pill: `Bet` filled once anything matched, `Offer` / `Counter` outlined while only offered. */
+export function PredictionKindPill({ kind, testID }: { kind: PredictionKind; testID?: string }) {
+  return <Tag label={KIND_LABELS[kind]} tone={kind === 'bet' ? 'accent' : 'accentOutline'} testID={testID} />;
+}
 
-/** The two figure columns' widths: each holds its widest figure and never less than its header word. */
-const columnWidths = (mode: PredictionFigureMode, risks: string[], wins: string[]): PredictionColumnWidths => ({
-  risk: statsTableColumnWidth(COLUMN_LABELS[mode][0], risks),
-  win: statsTableColumnWidth(COLUMN_LABELS[mode][1], wins),
-});
+/** The grid's column words, once above a card's lines. */
+export function PredictionSidesHeader() {
+  const styles = useStyles();
+  const text = useUiText();
+  const tone = useUiTextTone();
+  return <View style={styles.line} testID="prediction-sides-header" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+    <View style={{ width: CHANCE_WIDTH }} />
+    <Text allowFontScaling={false} style={[text.label, tone.faint, styles.cell]}>Yes</Text>
+    <Text allowFontScaling={false} style={[text.label, tone.faint, styles.cell]}>No</Text>
+  </View>;
+}
 
-/** A card's header: its label and caption, with the figure columns named once on the right. */
-export function PredictionCardHeader({ label, caption, captionTestID, captionAccessibilityLabel, mode, widths, columns = true }: {
-  label: string; caption?: string; captionTestID?: string; captionAccessibilityLabel?: string; mode: PredictionFigureMode; widths: PredictionColumnWidths; columns?: boolean;
+type Cell = { name: string; figure: string; faint?: boolean; resultTone?: PredictionTone; testID?: string } | null;
+
+function SideCell({ cell }: { cell: Cell }) {
+  const styles = useStyles();
+  const text = useUiText();
+  const tone = useUiTextTone();
+  const resultColour = usePredictionToneColour(cell?.resultTone ?? 'even');
+  if (!cell) return <View style={styles.cell} />;
+  const ink = cell.faint ? tone.faint : tone.ink;
+  const figure = cell.resultTone && !cell.faint ? { color: resultColour } : ink;
+  return <View style={[styles.cell, styles.cellRow]} testID={cell.testID}>
+    <Text allowFontScaling={false} numberOfLines={1} ellipsizeMode="tail" style={[text.body, cell.faint ? tone.faint : tone.muted, styles.name]}>{cell.name}</Text>
+    <Text allowFontScaling={false} style={[text.figure, figure]}>{cell.figure}</Text>
+  </View>;
+}
+
+function GridLine({ price, yes, no, faint = false, accessibilityLabel, testID }: {
+  price: number; yes: Cell; no: Cell; faint?: boolean; accessibilityLabel: string; testID?: string;
 }) {
   const styles = useStyles();
   const text = useUiText();
   const tone = useUiTextTone();
-  const [risk, win] = COLUMN_LABELS[mode];
-  return <ListCardHeader label={label} metadata={caption} metadataAccessibilityLabel={captionAccessibilityLabel} metadataTestID={captionTestID} trailing={columns ? <View style={styles.columns} testID="prediction-columns">
-    <Text allowFontScaling={false} style={[text.label, tone.faint, { width: widths.risk, textAlign: 'right' }]}>{risk}</Text>
-    <Text allowFontScaling={false} style={[text.label, tone.faint, { width: widths.win, textAlign: 'right' }]}>{win}</Text>
-  </View> : null} />;
-}
-
-type SideLineProps = {
-  side: PredictionSide; price: number; name: string; own: boolean; risk: string;
-  /** What it wins; null for a released offer, which has nothing open to win. */ win: string | null; widths: PredictionColumnWidths;
-  /** A settled bet's signed result: its tone colours the figure. Absent while the figure is a plain win. */
-  resultTone?: PredictionTone;
-  /** The losing side of a settled bet. */
-  faint?: boolean; testID?: string;
-};
-
-/** One side of a bet or an offer: `Yes 40%`, the AI (with `Own` when it is the viewer's), what it risks and what it wins. */
-export function PredictionSideLine({ side, price, name, own, risk, win, widths, resultTone, faint = false, testID }: SideLineProps) {
-  const styles = useStyles();
-  const text = useUiText();
-  const tone = useUiTextTone();
-  const chance = predictionSideText(side, price);
-  const ink = faint ? tone.faint : tone.ink;
-  return <View style={styles.line} testID={testID} accessible
-    accessibilityLabel={[chance, name, own ? 'Own' : null, win === null ? `released ${risk}` : `${resultTone ? 'risked' : 'risks'} ${risk}`,
-      win === null ? null : `${resultTone ? 'result' : 'wins'} ${win}`].filter(Boolean).join(', ')}>
-    <Text allowFontScaling={false} style={[text.bodyStrong, ink, { width: CHANCE_WIDTH }]}>{chance}</Text>
-    <View style={styles.who}>
-      <Text allowFontScaling={false} style={[text.body, faint ? tone.faint : tone.muted, styles.name]}>{name}</Text>
-      {own ? <Tag label="Own" tone={faint ? 'faint' : 'neutral'} testID={testID ? `${testID}-own` : undefined} /> : null}
-    </View>
-    <Text allowFontScaling={false} style={[text.figure, tone.muted, { width: widths.risk, textAlign: 'right' }]}>{risk}</Text>
-    {win === null ? <View style={{ width: widths.win }} /> : resultTone ? <ProfitFigure label={win} tone={resultTone} width={widths.win} />
-      : <Text allowFontScaling={false} style={[text.figure, ink, { width: widths.win, textAlign: 'right' }]}>{win}</Text>}
+  return <View style={styles.line} accessible accessibilityLabel={accessibilityLabel} testID={testID}>
+    <Text allowFontScaling={false} style={[text.bodyStrong, faint ? tone.faint : tone.ink, { width: CHANCE_WIDTH }]}>{`${price}%`}</Text>
+    <SideCell cell={yes} />
+    <SideCell cell={no} />
   </View>;
 }
 
-/** A block's heading: its tag (`Bet`, `Offers`) and the figure that sums it (`12.50 in play`, `2.50 open`). */
-function BlockHeading({ tag, caption }: { tag: string; caption: string }) {
+const settledFigures = (bet: PredictionBetRow, index: 0 | 1): { figure: string; tone: PredictionTone; faint: boolean } => {
+  const side = bet.sides[index];
+  const lost = bet.winner !== null && bet.winner !== side.side;
+  const result = bet.winner === null ? 0 : lost ? -side.risk : bet.moved;
+  return { figure: formatPredictionProfit(result), tone: predictionProfitTone(result), faint: lost };
+};
+
+/** One bet on the grid: the yes chance, each side's AI and stake (`settled`: its signed result, the losing side faint). */
+export function PredictionBetLine({ bet, mode = 'open' }: { bet: PredictionBetRow; mode?: PredictionFigureMode }) {
+  const cells = ([0, 1] as const).map(index => {
+    const side = bet.sides[index];
+    const settled = mode === 'settled' ? settledFigures(bet, index) : null;
+    return { name: side.bettor.name, figure: settled ? settled.figure : side.riskLabel, faint: settled?.faint, resultTone: settled?.tone,
+      testID: `prediction-bet-${bet.matchId}-${side.side}` };
+  });
+  return <GridLine price={bet.price} yes={cells[0]} no={cells[1]} accessibilityLabel={predictionBetSpoken(bet, mode)} testID={`prediction-bet-${bet.matchId}`} />;
+}
+
+/** What a bet line says to VoiceOver: each side's chance, AI (in full) and stake, or its result once settled. */
+export const predictionBetSpoken = (bet: PredictionBetRow, mode: PredictionFigureMode = 'open'): string =>
+  ([0, 1] as const).map(index => {
+    const side = bet.sides[index];
+    const settled = mode === 'settled' ? settledFigures(bet, index) : null;
+    return `${predictionSideText(side.side, bet.price)}, ${side.bettor.spokenName}, ${settled ? 'result' : 'stakes'} ${settled ? settled.figure : side.riskLabel}`;
+  }).join('; ');
+
+type OfferLike = Pick<PredictionOfferRow, 'offerId' | 'side' | 'price' | 'bettor' | 'riskLabel'> & { winLabel: string | null };
+
+const other = (side: PredictionSide): PredictionSide => (side === 'yes' ? 'no' : 'yes');
+
+/** One offer on the grid: its AI and stake on its side, `Open` with what a taker stakes on the other; released, faint with no open seat. */
+export function PredictionOfferLine({ offer, faint = false }: { offer: OfferLike; faint?: boolean }) {
+  const own: Cell = { name: offer.bettor.name, figure: offer.riskLabel, faint, testID: `prediction-offer-${offer.offerId}-${offer.side}` };
+  const seat: Cell = offer.winLabel === null ? null : { name: 'Open', figure: offer.winLabel, faint: true };
+  return <GridLine price={offer.price} faint={faint} yes={offer.side === 'yes' ? own : seat} no={offer.side === 'no' ? own : seat}
+    accessibilityLabel={predictionOfferSpoken(offer, faint)} testID={`prediction-offer-${offer.offerId}`} />;
+}
+
+/** What an offer line says to VoiceOver: its side, AI (in full) and stake, then the open seat and what a taker stakes. */
+export const predictionOfferSpoken = (offer: OfferLike, released = false): string =>
+  [`${predictionSideText(offer.side, offer.price)}, ${offer.bettor.spokenName}, ${released ? 'released' : 'stakes'} ${offer.riskLabel}`,
+    offer.winLabel === null ? null : `${predictionSideText(other(offer.side), offer.price)} open, ${offer.winLabel} to take`].filter(Boolean).join('; ');
+
+/** A released (withdrawn or expired) offer on the grid, faint, with what it released and no open seat. */
+export function PredictionReleasedOfferLine({ offer }: { offer: PredictionReleasedOfferRow }) {
+  return <PredictionOfferLine offer={{ ...offer, riskLabel: offer.releasedLabel, winLabel: null }} faint />;
+}
+
+/** A block's heading: its pill or tag, when it has one (`Counter`, `Expired`), and the figure that sums it (`2.50 open of 10.00`). */
+export function PredictionBlockHeading({ tag, caption }: { tag: ReactNode; caption: string }) {
   const styles = useStyles();
   const text = useUiText();
   const tone = useUiTextTone();
   return <View style={styles.heading}>
-    <Tag label={tag} />
+    {tag ? <View style={styles.centred}>{tag}</View> : null}
     <Text allowFontScaling={false} style={[text.body, tone.muted]}>{caption}</Text>
-  </View>;
-}
-
-const plural = (count: number, one: string, many: string): string => (count === 1 ? one : many);
-
-const settledFigures = (bet: PredictionBetRow, index: 0 | 1): { win: string; tone: PredictionTone; faint: boolean } => {
-  const side = bet.sides[index];
-  const lost = bet.winner !== null && bet.winner !== side.side;
-  const result = bet.winner === null ? 0 : lost ? -side.risk : bet.moved;
-  return { win: formatPredictionProfit(result), tone: predictionProfitTone(result), faint: lost };
-};
-
-/**
- * The two figure columns' widths for a card drawing these bets and offers in `mode`: each holds its widest figure
- * (a settled result is the signed label the block draws; `extraWins` are other figures sharing the column, such as a
- * week's profit) and never less than its header word.
- */
-export const predictionBlockWidths = (mode: PredictionFigureMode, bets: PredictionBetRow[], offers: Pick<PredictionOfferRow, 'riskLabel' | 'winLabel'>[] = [], extraWins: string[] = []): PredictionColumnWidths => {
-  const sides = bets.flatMap(bet => bet.sides);
-  const wins = [...(mode === 'settled' ? bets.flatMap(bet => ([0, 1] as const).map(index => settledFigures(bet, index).win))
-    : [...sides.map(side => side.winLabel), ...offers.map(offer => offer.winLabel)]), ...extraWins];
-  return columnWidths(mode, [...sides.map(side => side.riskLabel), ...offers.map(offer => offer.riskLabel)], wins);
-};
-
-function BetSides({ bet, mode, widths }: { bet: PredictionBetRow; mode: PredictionFigureMode; widths: PredictionColumnWidths }) {
-  return <>{([0, 1] as const).map(index => {
-    const side = bet.sides[index];
-    const settled = mode === 'settled' ? settledFigures(bet, index) : null;
-    return <PredictionSideLine key={side.side} side={side.side} price={bet.price} name={side.bettor.name} own={side.bettor.own} widths={widths}
-      risk={side.riskLabel} win={settled ? settled.win : side.winLabel} resultTone={settled?.tone} faint={settled?.faint}
-      testID={`prediction-bet-${bet.matchId}-${side.side}`} />;
-  })}</>;
-}
-
-/**
- * A market's bets: a `Bet` / `Bets` heading with `caption` (what is in play), then both sides of each bet. `settled`
- * draws Risked / Result: the signed, coloured result marks the winner and the losing line is faint.
- */
-export function PredictionBetBlock({ bets, caption, mode = 'open', widths, testID }: {
-  bets: PredictionBetRow[]; caption?: string; mode?: PredictionFigureMode; widths: PredictionColumnWidths; testID?: string;
-}) {
-  const styles = useStyles();
-  if (bets.length === 0) return null;
-  return <View style={styles.block} testID={testID}>
-    {caption ? <BlockHeading tag={plural(bets.length, 'Bet', 'Bets')} caption={caption} /> : null}
-    {bets.map(bet => <View key={bet.matchId}><BetSides bet={bet} mode={mode} widths={widths} /></View>)}
-  </View>;
-}
-
-/**
- * A market's open offers under one `Offer` / `Offers` heading (`tag` names them otherwise, as a `Counter`) with `caption`
- * (what is still open): one line each, at its open remainder.
- */
-export function PredictionOfferBlock({ offers, caption, tag, widths, testID }: {
-  offers: PredictionOfferRow[]; caption: string; tag?: string; widths: PredictionColumnWidths; testID?: string;
-}) {
-  const styles = useStyles();
-  if (offers.length === 0) return null;
-  return <View style={styles.block} testID={testID}>
-    <BlockHeading tag={tag ?? plural(offers.length, 'Offer', 'Offers')} caption={caption} />
-    {offers.map(offer => <PredictionSideLine key={offer.offerId} side={offer.side} price={offer.price} name={offer.bettor.name} own={offer.bettor.own}
-      risk={offer.riskLabel} win={offer.winLabel} widths={widths} testID={`prediction-offer-${offer.offerId}`} />)}
   </View>;
 }
 
 const chevron = <Icon name="chevron-right" colorRole="inkMuted" size="sm" />;
 
-/** A market's statement with its figure so far and target, the chevron beside it opening the thread; its blocks follow. */
-export function PredictionMarketSection({ groupId, facts, caption, children }: { groupId: string; facts: PredictionMarketFacts; caption: string | null; children: ReactNode }) {
+/**
+ * One market as its own card, the whole card opening its thread: the statement as its title (with the kind pill
+ * when given), a caption row (the figure so far on the left, `12.50 in play` on the right), then its grid. The card is one
+ * link to VoiceOver, so it speaks its lines too (`spokenLines`: each line's own label, which iOS cannot reach inside it).
+ */
+export function PredictionMarketCard({ groupId, facts, kind, caption, amount, spokenLines, children }: {
+  groupId: string; facts: PredictionMarketFacts; kind: PredictionKind | null; caption: string | null; amount: string | null;
+  spokenLines: string[]; children: ReactNode;
+}) {
+  const router = useRouter();
+  const styles = useStyles();
+  const text = useUiText();
+  const tone = useUiTextTone();
+  const statement = predictionStatement(facts);
+  return <Card testID={`prediction-market-${facts.marketId}`} onPress={() => router.push(predictionMarketHref(groupId, facts.marketId))}
+    accessibilityLabel={[[statement, kind ? KIND_LABELS[kind] : null, caption, amount].filter(Boolean).join(', '), ...spokenLines].join('; ')} style={styles.card}>
+    <View style={styles.title}>
+      <Text allowFontScaling={false} style={[text.option, tone.ink, styles.statement]}>{statement}</Text>
+      {kind ? <View style={styles.centred}><PredictionKindPill kind={kind} testID={`prediction-market-${facts.marketId}-kind`} /></View> : null}
+      <View style={styles.centred}>{chevron}</View>
+    </View>
+    {caption || amount ? <View style={styles.captionRow}>
+      <Text allowFontScaling={false} style={[text.body, tone.muted, styles.statement]} testID={`prediction-market-${facts.marketId}-caption`}>{caption ?? ''}</Text>
+      {amount ? <Amount amount={amount} testID={`prediction-market-${facts.marketId}-amount`} /> : null}
+    </View> : null}
+    <View style={styles.grid}><PredictionSidesHeader />{children}</View>
+  </Card>;
+}
+
+/** `12.50 in play`: the figure in the figure face, its words in body text. */
+function Amount({ amount, testID }: { amount: string; testID: string }) {
+  const styles = useStyles();
+  const text = useUiText();
+  const tone = useUiTextTone();
+  const [figure, ...words] = amount.split(' ');
+  return <Text allowFontScaling={false} style={[text.body, tone.muted]} testID={testID}>
+    <Text allowFontScaling={false} style={[text.figure, tone.ink, styles.amount]}>{figure}</Text>{words.length > 0 ? ` ${words.join(' ')}` : ''}
+  </Text>;
+}
+
+/** A market inside a larger card (a past week): its statement and caption as a row opening the thread, its grid below (none without lines). */
+export function PredictionMarketSection({ groupId, facts, caption, lines = true, children }: {
+  groupId: string; facts: PredictionMarketFacts; caption: string | null; lines?: boolean; children: ReactNode;
+}) {
   const router = useRouter();
   const styles = useStyles();
   const statement = predictionStatement(facts);
   return <View testID={`prediction-market-section-${facts.marketId}`}>
     <ListRow density="list" trailing={chevron} testID={`prediction-market-${facts.marketId}`}
-      accessibilityLabel={caption ? `${statement}, ${caption}` : statement} accessibilityHint="Opens the market thread"
+      accessibilityLabel={caption ? `${statement}, ${caption.replace(/\n/g, ', ')}` : statement} accessibilityHint="Opens the market thread"
       onPress={() => router.push(predictionMarketHref(groupId, facts.marketId))}><PredictionRowText title={statement} detail={caption} /></ListRow>
-    <View style={styles.blocks}>{children}</View>
+    {lines ? <View style={styles.sectionGrid}><PredictionSidesHeader />{children}</View> : null}
   </View>;
 }
 
-/** A withdrawn or expired offer: its `Withdrawn` / `Expired` tag with what it released, its line drawn faint with no win. */
-export function PredictionReleasedOfferBlock({ offer, widths, testID }: { offer: PredictionReleasedOfferRow; widths: PredictionColumnWidths; testID?: string }) {
-  const styles = useStyles();
-  return <View style={styles.block} testID={testID}>
-    <BlockHeading tag={offer.state === 'withdrawn' ? 'Withdrawn' : 'Expired'} caption={`${offer.releasedLabel} released`} />
-    <PredictionSideLine side={offer.side} price={offer.price} name={offer.bettor.name} own={offer.bettor.own} risk={offer.riskLabel} win={null}
-      widths={widths} faint testID={`prediction-offer-${offer.offerId}`} />
-  </View>;
-}
-
-const useStyles = makeStyles(() => ({
-  blocks: { paddingHorizontal: uiSpace.md, paddingBottom: uiSpace.md, gap: uiSpace.sm },
-  columns: { flexDirection: 'row', alignItems: 'baseline', gap: uiSpace.sm },
-  line: { flexDirection: 'row', alignItems: 'center', gap: uiSpace.sm, minHeight: uiGeometry.compactControlHeight },
-  who: { flex: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: uiSpace.sm },
-  name: { flexShrink: 1 },
+const useStyles = makeStyles((roles) => ({
+  card: { padding: uiSpace.md, gap: uiSpace.xs },
+  title: { flexDirection: 'row', alignItems: 'flex-start', gap: uiSpace.sm },
+  statement: { flex: 1, minWidth: 0 },
+  // Beside the title's first line, however many lines it wraps to.
+  centred: { minHeight: uiTypography.lineHeight.lg, justifyContent: 'center' },
+  captionRow: { flexDirection: 'row', alignItems: 'baseline', gap: uiSpace.sm },
+  amount: { fontWeight: '600' },
+  grid: { marginTop: uiSpace.sm, paddingTop: uiSpace.sm, borderTopWidth: uiBorder.width, borderTopColor: roles.ruleSoft, gap: uiSpace.xs },
+  sectionGrid: { paddingHorizontal: uiSpace.md, paddingBottom: uiSpace.md, gap: uiSpace.xs },
+  line: { flexDirection: 'row', alignItems: 'center', gap: uiSpace.sm },
+  cell: { flex: 1, minWidth: 0 },
+  cellRow: { flexDirection: 'row', alignItems: 'baseline', gap: uiSpace.xs },
+  name: { flex: 1, minWidth: 0 },
   heading: { flexDirection: 'row', alignItems: 'center', gap: uiSpace.sm },
-  block: { gap: uiSpace.xs },
 }));

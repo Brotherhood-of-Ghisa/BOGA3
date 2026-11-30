@@ -327,7 +327,7 @@ describe('Session view', () => {
     jest.spyOn(NetInfo, 'fetch').mockResolvedValue({ isConnected: true } as Awaited<ReturnType<typeof NetInfo.fetch>>);
     jest.spyOn(syncCycle, 'runSyncCycle').mockResolvedValue('converged');
     const grant = { clientId: 'coach-one', name: 'Coach One', grantedAt: '2026-11-10T12:00:00Z',
-      lastAccessAt: null, scopes: [], planAccessEnabled: false, planEditEnabled: false, workoutLoggingEnabled: true };
+      agentName: null, lastAccessAt: null, scopes: [], planAccessEnabled: false, planEditEnabled: false, workoutLoggingEnabled: true };
     jest.spyOn(connectedAgents, 'listConnectedAgents').mockResolvedValue([grant, { ...grant, clientId: 'coach-two', name: 'Coach Two' }]);
     const rpc = jest.spyOn(mergeRpc, 'mergeRpc').mockImplementation(async (_name, args) => {
       database.update(sessions).set({ loggingClientId: args.p_client_id as string | null,

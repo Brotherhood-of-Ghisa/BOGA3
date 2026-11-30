@@ -21,7 +21,7 @@ jest.mock('@/src/sync/exercise-merge', () => {
 });
 
 const agent: ConnectedAgent = { clientId: 'coach', grantedAt: '2026-11-10T12:00:00Z', name: 'Coach',
-  lastAccessAt: null, scopes: [], planAccessEnabled: false, planEditEnabled: false, workoutLoggingEnabled: true };
+  agentName: null, lastAccessAt: null, scopes: [], planAccessEnabled: false, planEditEnabled: false, workoutLoggingEnabled: true };
 let fixture: InMemoryDatabaseFixture;
 beforeEach(() => {
   fixture = createInMemoryDatabase(); mockDatabase = fixture.database as unknown as LocalDatabase; mockOwner = 'owner';

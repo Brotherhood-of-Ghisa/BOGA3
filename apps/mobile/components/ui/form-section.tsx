@@ -157,6 +157,9 @@ export type InputRowProps = {
   // The value a blank field falls back to (the app default), faint.
   placeholder?: string;
   keyboardType?: KeyboardTypeOptions;
+  // `figure` (default): a number, in the figure face on the number pad. `text`: a short name, in body text on the
+  // full keyboard (the caller caps its length).
+  kind?: 'figure' | 'text';
   editable?: boolean;
   invalid?: boolean;
   divider?: boolean;
@@ -164,11 +167,12 @@ export type InputRowProps = {
   testID?: string;
 };
 
-/** A short figure typed in place: the label across the row, the input at its end. */
+/** A short figure (or, `kind="text"`, a short name) typed in place: the label across the row, the input at its end. */
 export function InputRow({
-  label, value, onChangeText, onEndEditing, placeholder, keyboardType = 'number-pad', editable = true, invalid = false,
+  label, value, onChangeText, onEndEditing, placeholder, keyboardType, kind = 'figure', editable = true, invalid = false,
   divider = false, accessibilityLabel, testID,
 }: InputRowProps) {
+  const text = kind === 'text';
   const styles = useStyles();
   const roles = useUiRoles();
   const textRoles = useUiText();
@@ -181,13 +185,14 @@ export function InputRow({
         <TextInput
           accessibilityLabel={accessibilityLabel ?? label}
           editable={editable}
-          keyboardType={keyboardType}
+          keyboardType={keyboardType ?? (text ? 'default' : 'number-pad')}
+          autoCorrect={text ? false : undefined}
           onChangeText={onChangeText}
           onEndEditing={onEndEditing}
           placeholder={placeholder}
           placeholderTextColor={roles.inkFaint}
           selectTextOnFocus
-          style={[textRoles.input, textRoles.inlineFigure, styles.input, invalid ? styles.inputInvalid : null]}
+          style={[textRoles.input, text ? null : textRoles.inlineFigure, styles.input, invalid ? styles.inputInvalid : null]}
           testID={testID}
           value={value}
           allowFontScaling={false}

@@ -1,45 +1,51 @@
-import { Text } from 'react-native';
-import { ListCard, makeStyles, uiSpace, useUiText, useUiTextTone } from '@/components/ui';
-import { predictionClosesIn, predictionInPlayCaption } from '@/src/groups/prediction-presentation';
-import type { PredictionBoardMarketRow, PredictionMarketFacts, PredictionThisWeekMarketRow } from '@/src/groups/prediction-view-model';
-import { PredictionBetBlock, PredictionCardHeader, PredictionMarketSection, PredictionOfferBlock, predictionBlockWidths } from './prediction-blocks';
+import type { ReactNode } from 'react';
+import { Text, View } from 'react-native';
+import { Card, makeStyles, uiSpace, useUiText, useUiTextTone } from '@/components/ui';
+import { predictionInPlayCaption } from '@/src/groups/prediction-presentation';
+import type { PredictionBoardMarketRow, PredictionThisWeekMarketRow } from '@/src/groups/prediction-view-model';
+import { PredictionBetLine, PredictionMarketCard, PredictionOfferLine, predictionBetSpoken, predictionOfferSpoken } from './prediction-blocks';
 
-/** `This week`: each in-play market's statement, its figure so far and its bets, each opening its market's thread. */
-export function PredictionThisWeekCard({ groupId, markets }: { groupId: string; markets: PredictionThisWeekMarketRow[] }) {
-  const styles = useStyles();
-  const text = useUiText();
-  const tone = useUiTextTone();
-  const widths = predictionBlockWidths('open', markets.flatMap(market => market.bets));
-  return <ListCard testID="prediction-this-week" header={<PredictionCardHeader label="This week" mode="open" widths={widths} columns={markets.length > 0} />}>
-    {markets.map(market => <PredictionMarketSection key={market.facts.marketId} groupId={groupId} facts={market.facts} caption={predictionInPlayCaption(market.facts)}>
-      <PredictionBetBlock bets={market.bets} caption={`${market.inPlayLabel} in play`} widths={widths} testID={`prediction-bets-${market.facts.marketId}`} />
-    </PredictionMarketSection>)}
-    {markets.length === 0 ? <Text allowFontScaling={false} style={[text.body, tone.muted, styles.empty]} testID="prediction-this-week-empty">No matched bets</Text> : null}
-  </ListCard>;
+/** `This week`: a card per in-play market (everything here is a bet, so no kind pill): its figure so far, what is in play and its bets. */
+export function PredictionThisWeekCards({ groupId, markets }: { groupId: string; markets: PredictionThisWeekMarketRow[] }) {
+  if (markets.length === 0) return <Cards testID="prediction-this-week"><EmptyCard label="No matched bets" testID="prediction-this-week-empty" /></Cards>;
+  return <Cards testID="prediction-this-week">{markets.map(market => <PredictionMarketCard key={market.facts.marketId} groupId={groupId} facts={market.facts} kind={null}
+    caption={predictionInPlayCaption(market.facts)} amount={`${market.inPlayLabel} in play`} spokenLines={market.bets.map(bet => predictionBetSpoken(bet))}>
+    {market.bets.map(bet => <PredictionBetLine key={bet.matchId} bet={bet} />)}
+  </PredictionMarketCard>)}</Cards>;
 }
 
 /**
- * `Next week`: each market's bets, then every open offer under one Offer(s) heading (uncapped), markets with a bet
- * first, under a closes-in caption.
+ * `Next week`: a card per market, markets with a bet first: `Bet` once anything matched (with what is in play), else
+ * `Offer` (with what is open); its bets, then every open offer, uncapped.
  */
-export function PredictionNextWeekCard({ groupId, markets, closesAtMs, nowMs, state }: {
-  groupId: string; markets: PredictionBoardMarketRow[]; closesAtMs: number | null; nowMs: number; state: 'open' | 'closed' | 'settled';
-}) {
+export function PredictionNextWeekCards({ groupId, markets }: { groupId: string; markets: PredictionBoardMarketRow[] }) {
+  if (markets.length === 0) return <Cards testID="prediction-next-week"><EmptyCard label="No offers yet" testID="prediction-next-week-empty" /></Cards>;
+  return <Cards testID="prediction-next-week">{markets.map(market => {
+    const matched = market.bets.length > 0;
+    return <PredictionMarketCard key={market.facts.marketId} groupId={groupId} facts={market.facts} kind={matched ? 'bet' : 'offer'}
+      caption={matched && market.offers.length > 0 ? `${market.openLabel} open` : null}
+      amount={matched ? `${market.inPlayLabel} in play` : `${market.openLabel} open`}
+      spokenLines={[...market.bets.map(bet => predictionBetSpoken(bet)), ...market.offers.map(offer => predictionOfferSpoken(offer))]}>
+      {market.bets.map(bet => <PredictionBetLine key={bet.matchId} bet={bet} />)}
+      {market.offers.map(offer => <PredictionOfferLine key={offer.offerId} offer={offer} />)}
+    </PredictionMarketCard>;
+  })}</Cards>;
+}
+
+/** A section's cards, spaced as the page spaces its cards. */
+function Cards({ testID, children }: { testID: string; children: ReactNode }) {
+  const styles = useStyles();
+  return <View style={styles.cards} testID={testID}>{children}</View>;
+}
+
+function EmptyCard({ label, testID }: { label: string; testID: string }) {
   const styles = useStyles();
   const text = useUiText();
   const tone = useUiTextTone();
-  const caption = closesAtMs === null ? undefined : state === 'open' ? predictionClosesIn(closesAtMs, nowMs) : 'Closed';
-  const widths = predictionBlockWidths('open', markets.flatMap(market => market.bets), markets.flatMap(market => market.offers));
-  return <ListCard testID="prediction-next-week" header={<PredictionCardHeader label="Next week" caption={caption} captionTestID="prediction-next-week-caption"
-    mode="open" widths={widths} columns={markets.length > 0} />}>
-    {markets.map(market => <PredictionMarketSection key={market.facts.marketId} groupId={groupId} facts={market.facts} caption={null}>
-      <PredictionBetBlock bets={market.bets} caption={`${market.inPlayLabel} in play`} widths={widths} testID={`prediction-bets-${market.facts.marketId}`} />
-      <PredictionOfferBlock offers={market.offers} caption={`${market.openLabel} open`} widths={widths} testID={`prediction-offers-${market.facts.marketId}`} />
-    </PredictionMarketSection>)}
-    {markets.length === 0 ? <Text allowFontScaling={false} style={[text.body, tone.muted, styles.empty]} testID="prediction-next-week-empty">No offers yet</Text> : null}
-  </ListCard>;
+  return <Card><Text allowFontScaling={false} style={[text.body, tone.muted, styles.empty]} testID={testID}>{label}</Text></Card>;
 }
 
 const useStyles = makeStyles(() => ({
-  empty: { paddingHorizontal: uiSpace.md, paddingVertical: uiSpace.sm },
+  cards: { gap: uiSpace.md },
+  empty: { padding: uiSpace.md },
 }));

@@ -59,6 +59,17 @@ Code: `supabase/functions/agent-api/group-predictions.ts`;
 `supabase/migrations/20261128120000_group_prediction_agent_receipts.sql`;
 `services/boga-mcp/src/group-tools.ts`; consent copy in `apps/agent-auth-web/src/main.ts`.
 
+### agents.agent-name · definition · accepted
+
+Each connected AI goes by a name its user sets under Connect an AI (1–24 plain
+characters; blank uses the client's name). Members of its groups and their
+coaches see it in predictions, after the user's name. The AI cannot set it or
+read the setting; it sees the name only in prediction reads.
+
+Why: one person may connect several AIs and a group many more; the client's
+name alone does not tell them apart, and an AI must not rename itself.
+Code: `supabase/migrations/20261130120000_agent_names.sql`; `apps/mobile/components/more/agent-name-row.tsx`.
+
 ### agents.prediction-ranking · calculation · accepted
 
 Members see the AIs of a group ranked by all-time profit, then the latest

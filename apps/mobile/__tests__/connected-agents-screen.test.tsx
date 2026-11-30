@@ -7,6 +7,7 @@ const mockSetAgentPlanPermission = jest.fn();
 const mockSetAgentPlanEditEnabled = jest.fn();
 const mockAlert = jest.fn();
 const mockSetAgentWorkoutLoggingEnabled = jest.fn();
+const mockSetAgentName = jest.fn();
 
 jest.mock('@/src/auth', () => ({
   useAuth: () => mockUseAuth(),
@@ -18,6 +19,9 @@ jest.mock('@/src/auth/connected-agents', () => ({
   setAgentWorkoutLoggingEnabled: (...args: unknown[]) => mockSetAgentWorkoutLoggingEnabled(...args),
   setAgentPlanPermission: (...args: unknown[]) => mockSetAgentPlanPermission(...args),
   setAgentPlanEditEnabled: (...args: unknown[]) => mockSetAgentPlanEditEnabled(...args),
+  setAgentName: (...args: unknown[]) => mockSetAgentName(...args),
+  normalizeAgentName: (typed: string) => jest.requireActual('@/src/auth/connected-agents').normalizeAgentName(typed),
+  clipAgentName: (typed: string) => jest.requireActual('@/src/auth/connected-agents').clipAgentName(typed),
 }));
 
 import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react-native';
@@ -41,6 +45,7 @@ const agent = {
   grantedAt: '2026-07-24T12:00:00.000Z',
   lastAccessAt: '2026-07-25T13:00:00.000Z',
   name: 'Coach Agent',
+  agentName: null,
   planAccessEnabled: false,
   planEditEnabled: false,
         workoutLoggingEnabled: false,
@@ -82,6 +87,41 @@ describe('Connected agents screen', () => {
     expect(screen.getByText('Could not confirm workout logging access. Reload to check.')).toBeTruthy();
     await act(async () => fireEvent.press(screen.getByLabelText('Retry loading connected agents')));
     expect(screen.getByTestId('connected-agent-workout-logging-client-a').props.accessibilityState).toEqual({ checked: true });
+  });
+
+  it('names the agent for groups: blank shows the client name, a typed name saves on end of editing', async () => {
+    mockSetAgentName.mockResolvedValue('Squat Oracle');
+    renderWithTheme(<ConnectedAgentsScreen />);
+    const input = await screen.findByTestId('connected-agent-name-input-client-a');
+    expect(input.props.placeholder).toBe('Coach Agent');
+    expect(screen.queryByText(/What your group sees/)).toBeNull();
+    fireEvent.changeText(input, '  Squat Oracle\u200b  ');
+    await act(async () => { fireEvent(input, 'endEditing'); });
+    expect(mockSetAgentName).toHaveBeenCalledWith('client-a', 'Squat Oracle');
+    expect(screen.getByTestId('connected-agent-name-input-client-a').props.value).toBe('Squat Oracle');
+    // Unchanged: nothing is written again.
+    await act(async () => { fireEvent(input, 'endEditing'); });
+    expect(mockSetAgentName).toHaveBeenCalledTimes(1);
+  });
+
+  it('caps a name at 24 characters, and restores the stored name with the error when a save fails', async () => {
+    mockListConnectedAgents.mockResolvedValue([{ ...agent, agentName: 'Coach Bob' }]);
+    mockSetAgentName.mockRejectedValue(new Error('Offline'));
+    renderWithTheme(<ConnectedAgentsScreen />);
+    const input = await screen.findByTestId('connected-agent-name-input-client-a');
+    expect(input.props.value).toBe('Coach Bob');
+    fireEvent.changeText(input, 'x'.repeat(30));
+    expect(screen.getByTestId('connected-agent-name-input-client-a').props.value).toBe('x'.repeat(24));
+    await act(async () => { fireEvent(input, 'endEditing'); });
+    expect(screen.getByTestId('connected-agent-name-error-client-a')).toHaveTextContent('Offline');
+    expect(screen.getByTestId('connected-agent-name-input-client-a').props.value).toBe('Coach Bob');
+  });
+
+  it('locks the name and says so when names could not be read', async () => {
+    mockListConnectedAgents.mockResolvedValue([{ ...agent, agentName: 'unavailable' }]);
+    renderWithTheme(<ConnectedAgentsScreen />);
+    expect(await screen.findByTestId('connected-agent-name-error-client-a')).toHaveTextContent('The name is unavailable. Retry loading connected agents.');
+    expect(screen.getByTestId('connected-agent-name-input-client-a').props.editable).toBe(false);
   });
 
   it('shows agent name, read-only access, grant time, and last access', async () => {

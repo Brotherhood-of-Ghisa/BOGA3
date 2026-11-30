@@ -18,7 +18,11 @@ const mockPermissionSelect = jest.fn(() => ({ in: mockPermissionIn }));
 const mockWorkoutReturns = jest.fn();
 const mockWorkoutSelect = jest.fn(() => ({ in: () => ({ returns: mockWorkoutReturns }) }));
 
+const mockNameReturns = jest.fn();
+const mockNameDeleteEq2 = jest.fn();
+const mockNameDelete = jest.fn(() => ({ eq: () => ({ eq: mockNameDeleteEq2 }) }));
 const mockFrom = jest.fn((table: string) => {
+  if (table === 'agent_names') return { select: () => ({ in: () => ({ returns: mockNameReturns }) }), upsert: mockUpsert, delete: mockNameDelete };
   if (table === 'agent_workout_permissions') return { select: mockWorkoutSelect, upsert: mockUpsert };
   if (table === 'agent_plan_permissions') {
     return { select: mockPermissionSelect, upsert: mockUpsert };
@@ -45,6 +49,8 @@ import {
   setAgentPlanEditEnabled,
   setAgentPlanPermission,
   setAgentWorkoutLoggingEnabled,
+  normalizeAgentName,
+  setAgentName,
 } from '@/src/auth/connected-agents';
 
 describe('connected agent service', () => {
@@ -54,9 +60,41 @@ describe('connected agent service', () => {
     mockAuditReturns.mockResolvedValue({ data: [], error: null });
     mockPermissionReturns.mockResolvedValue({ data: [], error: null });
     mockWorkoutReturns.mockResolvedValue({ data: [], error: null });
+    mockNameReturns.mockResolvedValue({ data: [], error: null });
+    mockNameDeleteEq2.mockResolvedValue({ error: null });
     mockRevokeGrant.mockResolvedValue({ data: {}, error: null });
     mockGetUser.mockResolvedValue({ data: { user: { id: 'user-a' } }, error: null });
     mockUpsert.mockResolvedValue({ error: null });
+  });
+
+  it('reads each agent\'s name for groups, null without one and unavailable when the read fails', async () => {
+    mockListGrants.mockResolvedValue({ data: [{ client: { id: 'client-a', name: 'Claude' }, granted_at: '2026-07-24T12:00:00Z', scopes: [] },
+      { client: { id: 'client-b', name: 'ChatGPT' }, granted_at: '2026-07-23T12:00:00Z', scopes: [] }], error: null });
+    mockNameReturns.mockResolvedValue({ data: [{ client_id: 'client-a', name: 'Squat Oracle' }], error: null });
+    expect((await listConnectedAgents()).map(a => [a.clientId, a.agentName])).toEqual([['client-a', 'Squat Oracle'], ['client-b', null]]);
+    mockNameReturns.mockResolvedValue({ data: null, error: { message: 'Offline' } });
+    expect((await listConnectedAgents()).map(a => a.agentName)).toEqual(['unavailable', 'unavailable']);
+  });
+
+  it('stores a normalized agent name for the signed-in owner, and clears it when blank', async () => {
+    expect(await setAgentName(' client-a ', '  Squat\u202e Oracle  ')).toBe('Squat Oracle');
+    expect(mockUpsert).toHaveBeenCalledWith({ owner_user_id: 'user-a', client_id: 'client-a', name: 'Squat Oracle' }, { onConflict: 'owner_user_id,client_id' });
+    expect(await setAgentName('client-a', ' \t ')).toBeNull();
+    expect(mockNameDelete).toHaveBeenCalled();
+    mockUpsert.mockResolvedValue({ error: { message: 'Offline' } });
+    await expect(setAgentName('client-a', 'Bob')).rejects.toThrow('Offline');
+    await expect(setAgentName('bad id!', 'Bob')).rejects.toThrow('invalid');
+    mockGetUser.mockResolvedValue({ data: { user: null }, error: null });
+    await expect(setAgentName('client-a', 'Bob')).rejects.toThrow('Sign in again');
+  });
+
+  it('normalizes a typed name as the server would accept it', () => {
+    expect(normalizeAgentName('  Coach\u200b Bob\n ')).toBe('Coach Bob');
+    expect(normalizeAgentName('x'.repeat(30))).toBe('x'.repeat(24));
+    expect(normalizeAgentName(`${'x'.repeat(23)} y`)).toBe('x'.repeat(23));
+    // Counted in characters as the server counts them: a 24th emoji stays whole.
+    expect(normalizeAgentName(`${'x'.repeat(23)}🏋️`)).toBe(`${'x'.repeat(23)}🏋`);
+    expect(Array.from(normalizeAgentName('🏋'.repeat(30)))).toHaveLength(24);
   });
 
   it('binds workout logging to its own permission and exact live grant, independently of plan access', async () => {
@@ -119,6 +157,7 @@ describe('connected agent service', () => {
         grantedAt: '2026-07-25T12:00:00.000Z',
         lastAccessAt: null,
         name: 'Coach B',
+        agentName: null,
         planAccessEnabled: false,
         planEditEnabled: false,
         workoutLoggingEnabled: false,
@@ -129,6 +168,7 @@ describe('connected agent service', () => {
         grantedAt: '2026-07-24T12:00:00.000Z',
         lastAccessAt: '2026-07-25T13:00:00.000Z',
         name: 'Coach A',
+        agentName: null,
         planAccessEnabled: false,
         planEditEnabled: false,
         workoutLoggingEnabled: false,

@@ -1,14 +1,15 @@
 import { useMemo } from 'react';
 import { Text, View } from 'react-native';
-import { ActionButton, ListCard, ListRow, ScreenScroll, makeStyles, uiSpace, useUiText, useUiTextTone } from '@/components/ui';
+import { ActionButton, ListCard, ListCardHeader, ListRow, ScreenScroll, makeStyles, uiSpace, useUiText, useUiTextTone } from '@/components/ui';
 import { PageRefreshControl } from '@/components/ui/page-refresh-control';
 import { predictionBetsCaption, predictionSettledText, predictionWeekLabel, predictionWeekSpoken } from '@/src/groups/prediction-presentation';
-import { buildPredictionHistoryWeek, type PredictionHistoryWeekRow } from '@/src/groups/prediction-view-model';
+import { buildPredictionHistoryWeek, predictionReader, type PredictionHistoryWeekRow } from '@/src/groups/prediction-view-model';
 import { usePredictionHistory } from '@/src/groups/use-predictions';
 import { useDateFormat } from '@/src/preferences/hooks';
 import { GroupInlineError, GroupMissingDataState, GroupStateView, pickInlineError } from './group-state-view';
 import { GroupOfflineBanner } from './offline-banner';
-import { PredictionBetBlock, PredictionCardHeader, PredictionMarketSection, predictionBlockWidths } from './prediction-blocks';
+import { statsTableColumnWidth } from '@/components/stats/stats-table';
+import { PredictionBetLine, PredictionMarketSection } from './prediction-blocks';
 import { ProfitFigure } from './prediction-profit';
 import { usePullToRefresh } from './use-pull-to-refresh';
 
@@ -19,7 +20,11 @@ export function PredictionHistoryPage({ groupId, userId }: { groupId: string; us
   const tone = useUiTextTone();
   const history = usePredictionHistory(groupId, userId);
   const refresh = usePullToRefresh(async () => { await history.refresh(); });
-  const weeks = useMemo(() => history.items.map(week => buildPredictionHistoryWeek(week, userId)), [history.items, userId]);
+  // One naming rule across every loaded week, so an AI reads the same in each.
+  const weeks = useMemo(() => {
+    const reader = predictionReader(history.items, userId);
+    return history.items.map(week => buildPredictionHistoryWeek(week, reader));
+  }, [history.items, userId]);
   const error = pickInlineError(history.error, history.loadMoreError);
   if (history.lostAccess || history.resourceMissing) {
     return <ScreenScroll testID="prediction-history-screen"><GroupStateView testID="prediction-history-unavailable" title="Predictions aren't available" /></ScreenScroll>;
@@ -41,20 +46,22 @@ function HistoryWeek({ groupId, week }: { groupId: string; week: PredictionHisto
   const text = useUiText();
   const tone = useUiTextTone();
   const format = useDateFormat();
-  const widths = predictionBlockWidths('settled', week.markets.flatMap(market => market.bets), [], week.results.map(result => result.profitLabel));
+  const profitWidth = statsTableColumnWidth('', week.results.map(result => result.profitLabel));
   return <ListCard testID={`prediction-week-${week.weekStart}`}
-    header={<PredictionCardHeader label="Week" caption={predictionWeekLabel(week.weekStart, format)} captionTestID={`prediction-week-${week.weekStart}-heading`}
-      captionAccessibilityLabel={predictionWeekSpoken(week.weekStart, format)} mode="settled" widths={widths} columns={week.markets.some(market => market.bets.length > 0)} />}>
-    {week.markets.map(market => <PredictionMarketSection key={market.facts.marketId} groupId={groupId} facts={market.facts} caption={predictionSettledText(market.facts)}>
-      <PredictionBetBlock bets={market.bets} mode="settled" caption={predictionBetsCaption(market, true)} widths={widths} testID={`prediction-history-bets-${market.facts.marketId}`} />
+    header={<ListCardHeader label="Week" metadata={predictionWeekLabel(week.weekStart, format)} metadataTestID={`prediction-week-${week.weekStart}-heading`}
+      metadataAccessibilityLabel={predictionWeekSpoken(week.weekStart, format)} />}>
+    {week.markets.map(market => <PredictionMarketSection key={market.facts.marketId} groupId={groupId} facts={market.facts}
+      caption={[predictionSettledText(market.facts), market.bets.length > 0 ? predictionBetsCaption(market, true) : null].filter(Boolean).join('\n')}
+      lines={market.bets.length > 0}>
+      <View testID={`prediction-history-bets-${market.facts.marketId}`}>{market.bets.map(bet => <PredictionBetLine key={bet.matchId} bet={bet} mode="settled" />)}</View>
     </PredictionMarketSection>)}
     {week.results.length > 0 ? <Text allowFontScaling={false} style={[text.label, tone.muted, styles.profitHeading]}>Week profit</Text> : null}
     {week.results.map(result => <ListRow key={result.bettor.bettorId} density="compact" own={result.bettor.own} label={result.bettor.name}
       testID={`prediction-history-result-${week.weekStart}-${result.bettor.bettorId}`} accessible
-      accessibilityLabel={`${result.bettor.name}, ${result.profitLabel}, ${result.wins} won, ${result.losses} lost`}
+      accessibilityLabel={`${result.bettor.spokenName}, ${result.profitLabel}, ${result.wins} won, ${result.losses} lost`}
       meta={<View style={styles.result}>
         <Text allowFontScaling={false} style={[text.body, tone.muted]}>{`${result.wins} won · ${result.losses} lost`}</Text>
-        <ProfitFigure label={result.profitLabel} tone={result.tone} width={widths.win} />
+        <ProfitFigure label={result.profitLabel} tone={result.tone} width={profitWidth} />
       </View>} />)}
   </ListCard>;
 }

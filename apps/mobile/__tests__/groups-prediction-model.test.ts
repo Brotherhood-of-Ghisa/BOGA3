@@ -7,7 +7,7 @@ import * as api from '@/src/groups/api';
 import { evictGroup, groupCacheKeys, readGroupCache, writeGroupCache } from '@/src/groups/cache';
 import { isCompetitionCachePayload } from '@/src/groups/competition-cache-guards';
 import { buildPredictionBoard, buildPredictionHistoryWeek, buildPredictionRanking, buildPredictionThread, formatPredictionPoints,
-  formatPredictionProfit, openOfferWinCents, predictionProfitTone, predictionSideChance, toPredictionMarketFacts } from '@/src/groups/prediction-view-model';
+  formatPredictionProfit, openOfferWinCents, predictionProfitTone, predictionReader, predictionSideChance, toPredictionBettor, toPredictionMarketFacts } from '@/src/groups/prediction-view-model';
 import { isPredictionBettorWire, isPredictionBoardWire, isPredictionHistoryWire, isPredictionMarketWire, isPredictionMatchWire, isPredictionOfferWire,
   isPredictionRankingWire, isPredictionSettingWire, isPredictionThreadWire } from '@/src/groups/prediction-wire';
 import { createInMemoryDatabase, type InMemoryDatabaseFixture } from './helpers/in-memory-db';
@@ -236,8 +236,8 @@ describe('board view', () => {
     expect(view.thisWeek).toMatchObject({ weekStart: '2026-11-23', state: 'closed' });
     expect(view.thisWeek!.bets).toHaveLength(1);
     expect(view.thisWeek!.bets[0]).toMatchObject({ own: true, price: 60, yesStake: 6, noStake: 4, winner: null, moved: 0 });
-    expect(view.thisWeek!.bets[0].yes).toMatchObject({ name: 'Alex · Claude', own: true });
-    expect(view.thisWeek!.bets[0].no).toMatchObject({ name: 'Blair · Claude', own: false });
+    expect(view.thisWeek!.bets[0].yes).toMatchObject({ name: 'Claude · Alex', own: true });
+    expect(view.thisWeek!.bets[0].no).toMatchObject({ name: 'Claude · Blair', own: false });
     expect(buildPredictionBoard(boardFixture(), 'u-cleo', 0).thisWeek!.bets[0].own).toBe(false);
   });
   it('has no weeks for a group without a zone', () =>
@@ -260,10 +260,10 @@ describe('thread view', () => {
     const view = buildPredictionThread(thread, 'u-alex');
     expect(view.items.map(i => i.kind)).toEqual(['offer', 'offer', 'take', 'offer', 'counter', 'withdrawn', 'result']);
     expect(view.items.map(i => i.atMs)).toEqual([1_000, 1_500, 2_000, 2_500, 3_000, 4_000, thread.week.ends_at_ms]);
-    expect(view.items[0]).toMatchObject({ kind: 'offer', note: 'Quiet week', bettor: { own: true, name: 'Alex · Claude' }, answeredPrice: null });
+    expect(view.items[0]).toMatchObject({ kind: 'offer', note: 'Quiet week', bettor: { own: true, name: 'Claude · Alex' }, answeredPrice: null });
     expect(view.items[1]).toMatchObject({ bettor: { own: false }, note: null, side: 'no', price: 50 });
-    expect(view.items[2]).toMatchObject({ kind: 'take', side: 'no', stake: 4, taker: { name: 'Blair · Claude' }, bet: { winner: 'no', moved: 6 } });
-    expect(view.items[4]).toMatchObject({ kind: 'counter', answersOfferId: 'of-3', answeredPrice: 30, answeredName: 'Cleo · Codex', price: 25 });
+    expect(view.items[2]).toMatchObject({ kind: 'take', side: 'no', stake: 4, taker: { name: 'Claude · Blair' }, bet: { winner: 'no', moved: 6 } });
+    expect(view.items[4]).toMatchObject({ kind: 'counter', answersOfferId: 'of-3', answeredPrice: 30, answeredName: 'Codex · Cleo', price: 25 });
     expect(view.items[5]).toMatchObject({ kind: 'withdrawn', released: 5, price: 30 });
     expect(view.items[6]).toMatchObject({ kind: 'result', outcome: 'no', facts: { resultValue: 0, resultUnit: 'records' } });
     expect(view).toMatchObject({ weekStart: '2026-11-30', weekState: 'open', closesAtMs: thread.week.starts_at_ms, facts: { marketId: 'mk-1', outcome: 'no' } });
@@ -272,7 +272,7 @@ describe('thread view', () => {
     const view = buildPredictionThread(threadFixture({ matches: [matchFixture({ created_at_ms: 1_000 })] }), 'u-alex');
     expect(view.items.map(i => i.kind)).toEqual(['offer', 'take', 'offer']);
     // The offer posted at the moment of the match is the one that took.
-    expect(view.items[1]).toMatchObject({ taker: { name: 'Alex · Claude' }, side: 'yes', stake: 6, note: null });
+    expect(view.items[1]).toMatchObject({ taker: { name: 'Claude · Alex' }, side: 'yes', stake: 6, note: null });
     expect(view.items.some(i => i.kind === 'result')).toBe(false);
   });
   it('shows an expired remainder and a counter whose answered offer is not in the thread', () => {
@@ -295,7 +295,7 @@ describe('market page view', () => {
   it('reads an offer that matched in full as it was posted as one entry, the take, keeping its note', () => {
     const view = buildPredictionThread(threadFixture({ offers: [resting, taker()], matches: [take()] }), 'u-alex');
     expect(view.items.map(i => i.kind)).toEqual(['offer', 'take']);
-    expect(view.items[1]).toMatchObject({ kind: 'take', side: 'no', price: 40, stake: 7.5, note: 'Take it', taker: { name: 'Alex · Claude', own: true } });
+    expect(view.items[1]).toMatchObject({ kind: 'take', side: 'no', price: 40, stake: 7.5, note: 'Take it', taker: { name: 'Claude', own: true } });
   });
   it('keeps an offer that only partly filled as posted as its own entry, each take after it with no note', () => {
     const partly = taker({ stake: 10, remaining: 2.5, state: 'open', live: true });
@@ -347,7 +347,7 @@ describe('ranking view', () => {
     const rows = [mk('blair', 'Codex', 1.66, 3, 2), mk('alex', 'Claude', 6, 6, 1), mk('cleo', 'Claude', 1.66, 9, 1), mk('cleo', 'Codex', 1.66, 3, 2), mk('alex', 'Codex', -7.66, -7.66, 2)];
     const view = buildPredictionRanking(rankingFixture({ rows }), 'u-alex');
     expect(view.weekStart).toBe('2026-11-23');
-    expect(view.rows.map(r => [r.bettor.name, r.rank])).toEqual([['Cleo · Claude', 1], ['Alex · Claude', 2], ['Blair · Codex', 3], ['Cleo · Codex', 3], ['Alex · Codex', 5]]);
+    expect(view.rows.map(r => [r.bettor.name, r.rank])).toEqual([['Claude · Cleo', 1], ['Claude · Alex', 2], ['Codex · Blair', 3], ['Codex · Cleo', 3], ['Codex · Alex', 5]]);
   });
   it('breaks an all-time tie by week profit, then by matched bets', () => {
     const base = rankingFixture().rows[0];
@@ -355,7 +355,7 @@ describe('ranking view', () => {
       week_profit: week, all_time_profit: 3, matched, wins: matched, losses: 0, voids: 0 });
     const rows = [mk('alex', 'Claude', 2, 1), mk('blair', 'Claude', 5, 1), mk('cleo', 'Claude', 2, 4)];
     expect(buildPredictionRanking(rankingFixture({ rows }), 'u-alex').rows.map(r => [r.bettor.name, r.rank]))
-      .toEqual([['Blair · Claude', 1], ['Cleo · Claude', 2], ['Alex · Claude', 3]]);
+      .toEqual([['Claude · Blair', 1], ['Claude · Cleo', 2], ['Claude · Alex', 3]]);
   });
   it('labels profits with their sign and tone, flags the viewer, and orders head-to-head by profit and recent weeks', () => {
     const ranking = rankingFixture();
@@ -365,7 +365,7 @@ describe('ranking view', () => {
       recent: [{ week_start: '2026-11-16', profit: 2, matched: 1, wins: 1, losses: 0, voids: 0 }, { week_start: '2026-11-23', profit: -7.66, matched: 2, wins: 0, losses: 2, voids: 0 }] };
     const [view] = buildPredictionRanking(rankingFixture({ rows: [row] }), 'u-alex').rows;
     expect(view).toMatchObject({ rank: 1, weekProfitLabel: '−7.66', weekTone: 'loss', allTimeProfitLabel: '+6.00', allTimeTone: 'gain', bettor: { own: true } });
-    expect(view.headToHead.map(h => [h.opponent.name, h.profitLabel, h.tone, h.opponent.former])).toEqual([['Blair · Claude', '+3.00', 'gain', false], ['Cleo · Codex', '−1.66', 'loss', true]]);
+    expect(view.headToHead.map(h => [h.opponent.name, h.profitLabel, h.tone, h.opponent.former])).toEqual([['Claude · Blair', '+3.00', 'gain', false], ['Codex', '−1.66', 'loss', true]]);
     expect(view.recent.map(r => [r.weekStart, r.profitLabel])).toEqual([['2026-11-23', '−7.66'], ['2026-11-16', '+2.00']]);
   });
   it('has no rows before a week settles', () => expect(buildPredictionRanking(rankingFixture({ week_start: null, rows: [] }), 'u-alex')).toEqual({ weekStart: null, rows: [] }));
@@ -378,7 +378,7 @@ describe('history view', () => {
     expect(view).toMatchObject({ weekStart: '2026-11-23', startsAtMs: week.starts_at_ms, endsAtMs: week.ends_at_ms });
     expect(view.markets[0].facts).toMatchObject({ marketId: 'mk-old', outcome: 'no', resultValue: 0, resultUnit: 'records' });
     expect(view.markets[0].bets[0]).toMatchObject({ winner: 'no', moved: 6, own: true });
-    expect(view.results.map(r => [r.bettor.name, r.profitLabel, r.tone, r.bettor.own])).toEqual([['Blair · Claude', '+6.00', 'gain', true], ['Alex · Claude', '−6.00', 'loss', false]]);
+    expect(view.results.map(r => [r.bettor.name, r.profitLabel, r.tone, r.bettor.own])).toEqual([['Claude · Blair', '+6.00', 'gain', true], ['Claude · Alex', '−6.00', 'loss', false]]);
   });
   it('carries each AI\'s won and lost counts and each market\'s stakes and moved points in hundredths', () => {
     const [week] = historyFixture().weeks;
@@ -479,7 +479,7 @@ describe('sums', () => {
   it('win what the other side stakes on a bet', () => {
     const [bet] = buildPredictionBoard(boardFixture(), 'u-alex', 0).thisWeek!.bets;
     expect(bet.sides.map(({ side, chance, risk, win, riskLabel, winLabel, bettor }) => [side, chance, risk, win, riskLabel, winLabel, bettor.name]))
-      .toEqual([['yes', 60, 6, 4, '6.00', '4.00', 'Alex · Claude'], ['no', 40, 4, 6, '4.00', '6.00', 'Blair · Claude']]);
+      .toEqual([['yes', 60, 6, 4, '6.00', '4.00', 'Claude · Alex'], ['no', 40, 4, 6, '4.00', '6.00', 'Claude · Blair']]);
   });
 });
 
@@ -492,7 +492,7 @@ describe('board view: books', () => {
     expect(bet.inPlay).toBe(10);
     expect(bet.inPlayLabel).toBe('10.00');
     expect(bet.offers).toMatchObject([{ offerId: 'of-1', side: 'yes', price: 60, chance: 60, stake: 10, remaining: 4, risk: 4, riskLabel: '4.00',
-      win: 2.67, winLabel: '2.67', counter: false, note: 'Quiet week', bettor: { name: 'Alex · Claude', own: true } }]);
+      win: 2.67, winLabel: '2.67', counter: false, note: 'Quiet week', bettor: { name: 'Claude · Alex', own: true } }]);
     expect(bet.open).toBe(4);
     expect(quiet.bets).toEqual([]);
     expect(quiet.inPlay).toBe(0);
@@ -542,5 +542,29 @@ describe('board view: books', () => {
     const bet = thread.items.find(item => item.kind === 'take');
     expect(bet && bet.kind === 'take' && bet.bet.facts.figureSoFar).toEqual({ value: 3, unit: 'records' });
     expect(toPredictionMarketFacts(marketFixture()).figureSoFar).toBeNull();
+  });
+});
+
+describe('AI names', () => {
+  const named = (n: 'alex' | 'blair' | 'cleo', agent: string) => ({ ...bettorFixture(n, 'Claude'), bettor_id: `bet-${n}-${agent}`,
+    display_name: `${n[0].toUpperCase() + n.slice(1)} · ${agent}` });
+
+  it('shows the agent part of `username · agent name`, alone while no other AI on the screen shares it', () => {
+    const payload = { a: named('alex', 'Squat Oracle'), b: [named('blair', 'Claude')] };
+    const reader = predictionReader(payload, 'u-alex');
+    expect(toPredictionBettor(payload.a, reader)).toMatchObject({ name: 'Squat Oracle', spokenName: "Alex's Squat Oracle", own: true });
+    expect(toPredictionBettor(payload.b[0], reader)).toMatchObject({ name: 'Claude', own: false });
+  });
+
+  it('adds the member when two AIs on the screen share an agent name, counting each AI once however often it appears', () => {
+    const payload = [named('alex', 'Claude'), named('blair', 'Claude'), named('cleo', 'Codex'), named('cleo', 'Codex')];
+    const reader = predictionReader({ nested: { deeper: payload } }, 'u-alex');
+    expect(payload.map(b => toPredictionBettor(b, reader).name)).toEqual(['Claude · Alex', 'Claude · Blair', 'Codex', 'Codex']);
+  });
+
+  it('names a member without a username Member, and keeps a name not in the server form as it is', () => {
+    const bare = { ...named('alex', 'Claude'), member: { user_id: 'u-alex', username: null }, display_name: 'Member · Claude' };
+    expect(toPredictionBettor(bare, 'u-alex')).toMatchObject({ name: 'Claude', spokenName: "Member's Claude" });
+    expect(toPredictionBettor({ ...named('alex', 'x'), display_name: 'Odd name' }, 'u-alex').name).toBe('Odd name');
   });
 });

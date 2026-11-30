@@ -93,7 +93,7 @@ Code: `apps/mobile/components/exercise-page/set-entry-fields.tsx`; `apps/mobile/
 
 ### copy.prediction-sides · presentation · accepted
 
-A prediction side is named by its own chance, never decimal odds or a bare price: a price of 40 is `Yes 40%` and `No 60%`. No string uses a gendered pronoun for a member.
+A prediction side is named by its own chance, never decimal odds: a price of 40 is `Yes 40%` and `No 60%`; a Yes / No grid line shows `40%` once and speaks both. No string uses a gendered pronoun for a member.
 
 Why: one wording on every screen, so a chance is never mistaken for odds.
 Code: `apps/mobile/src/groups/prediction-presentation.ts`.
@@ -107,14 +107,14 @@ Code: `apps/mobile/src/groups/prediction-presentation.ts`.
 
 ### copy.prediction-blocks · presentation · accepted
 
-A market's money reads under Risks and Wins columns named once in the card header (settled: Risked and Result). On Past weeks each AI's week sits under `Week profit`, `2 won · 0 lost` with its profit. A market's bets sit under `Bet` / `Bets` with `12.50 in play`, its open offers under `Offer` / `Offers` with `2.50 open`; an offer shows what is still open and what that would win. The viewer's own AI carries `Own`.
+A bet is one Yes / No grid line: each side's AI and stake (settled: signed result). An offer's empty side reads `Open`, a taker's stake. An AI shows its agent name (Connect an AI; default the client's), plus its member on a clash; never `Own`. Each market is a card titled by its statement, with `12.50 in play` (offers only: `2.50 open`); under `Next week` an accent pill says `Bet` once matched, else `Offer`. Past weeks: `Week profit`, `2 won · 0 lost`.
 
-Why: one reading of every bet and offer, with the figures named once, not on each line.
+Why: each figure shown once, not per side.
 Code: `apps/mobile/components/groups/prediction-blocks.tsx`.
 
 ### copy.prediction-market-page · presentation · accepted
 
-A market's page leads with its statement and one figure line: the result once settled (`No won · 38 sets`, an e1RM line with its target), `so far` while in play, else an e1RM line's target. A tag names the week (`Open`, `In play`, `Closed` once over, `Settled`) beside `Closes in 1d 4h` or the dates. Bets read `12.50 in play` (settled: `12.50 · 5.00 moved`); an offer `2.50 open of 10.00` (a counter is tagged `Counter`), a released one `Expired` or `Withdrawn` with `2.50 released`. Thread entries read `Blair · ChatGPT took Yes 40% · 5.00`, `offered`, `countered with`, `Expired: 2.50 of Alex · Claude's No 60%` and `Result: No won · 38 sets`; an offer that matched in full as it was posted is its take alone.
+A market's page leads with its statement and `Bet` / `Offer` pill, then one figure line: the result once settled (`No won · 38 sets`, an e1RM line with its target), `so far` while in play, else an e1RM line's target. A tag names the week (`Open`, `In play`, `Closed`, `Settled`) beside `Closes in 1d 4h` or the dates. Bets read `12.50 in play` (settled: `12.50 · 5.00 moved`); an offer `2.50 open of 10.00` (a counter pills `Counter`), a released one `Expired` or `Withdrawn` with `2.50 released`. Thread entries carry a time (`30 Nov 14:05`) and read `ChatGPT took Yes 40% · 5.00`, `offered`, `countered with`, `Expired: …` and `Result: No won · 38 sets`; an offer matched in full on posting is its take alone.
 
 Why: the same side wording, figures and captions on the overview and the market page.
 Code: `apps/mobile/components/groups/prediction-thread-page.tsx`; `apps/mobile/src/groups/prediction-presentation.ts`.

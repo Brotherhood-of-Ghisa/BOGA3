@@ -7,6 +7,8 @@ export type ConnectedAgent = {
   grantedAt: string;
   lastAccessAt: string | null;
   name: string;
+  /** What the user calls this AI in groups; null uses `name`; 'unavailable' when it could not be read. */
+  agentName: string | null | 'unavailable';
   planAccessEnabled: boolean | 'unavailable';
   planEditEnabled: boolean | 'unavailable';
   workoutLoggingEnabled: boolean | 'unavailable';
@@ -52,6 +54,7 @@ const normalizeGrant = (
   grantedAt: grant.granted_at,
   lastAccessAt: lastAccessByClient.get(grant.client.id) ?? null,
   name: grant.client.name?.trim() || 'Connected agent',
+  agentName: null,
   planAccessEnabled: grantMatchesPermission(permissionByClient.get(grant.client.id), grant.granted_at, 'plan_access_enabled'),
   planEditEnabled: grantMatchesPermission(permissionByClient.get(grant.client.id), grant.granted_at, 'plan_edit_enabled'),
   workoutLoggingEnabled: grantMatchesPermission(workoutPermissionByClient.get(grant.client.id), grant.granted_at, 'workout_logging_enabled'),
@@ -67,7 +70,7 @@ export const listConnectedAgents = async (): Promise<ConnectedAgent[]> => {
   if (!grants || grants.length === 0) return [];
 
   const clientIds = grants.map((grant) => grant.client.id);
-  const [auditResult, permissionResult, workoutResult] = await Promise.all([
+  const [auditResult, permissionResult, workoutResult, nameResult] = await Promise.all([
     client
       .from('agent_access_audit')
       .select('oauth_client_id,occurred_at')
@@ -82,6 +85,7 @@ export const listConnectedAgents = async (): Promise<ConnectedAgent[]> => {
       .returns<PlanPermissionRow[]>(),
     client.from('agent_workout_permissions').select('client_id,granted_at,workout_logging_enabled')
       .in('client_id', clientIds).returns<PlanPermissionRow[]>(),
+    client.from('agent_names').select('client_id,name').in('client_id', clientIds).returns<{ client_id: string; name: string }[]>(),
   ]);
 
   // Grant management remains usable if the optional last-access metadata is
@@ -108,10 +112,12 @@ export const listConnectedAgents = async (): Promise<ConnectedAgent[]> => {
   }
 
   const workoutPermissionByClient = new Map((workoutResult.data ?? []).map(row => [row.client_id, row]));
+  const nameByClient = new Map((nameResult.data ?? []).map(row => [row.client_id, row.name]));
   return grants
     .map((grant) => {
       const normalized = normalizeGrant(grant, lastAccessByClient, permissionByClient, workoutPermissionByClient);
       if (workoutResult.error) normalized.workoutLoggingEnabled = 'unavailable';
+      normalized.agentName = nameResult.error ? 'unavailable' : nameByClient.get(grant.client.id) ?? null;
       if (permissionsUnavailable) {
         return {
           ...normalized,
@@ -246,4 +252,41 @@ export const setAgentWorkoutLoggingEnabled = async (clientId: string, enabled: b
     owner_user_id: data.user.id, client_id: normalizedClientId, workout_logging_enabled: enabled, granted_at: grantedAt,
   }, { onConflict: 'owner_user_id,client_id' });
   if (error) throw new Error(error.message || 'Could not confirm workout logging access. Reload to check.');
+};
+
+export const AGENT_NAME_MAX_LENGTH = 24;
+
+/**
+ * A typed agent name as the server stores it: trimmed, without control, soft-hyphen, zero-width or bidi characters,
+ * at most 24 characters (code points, as the server counts). Empty means "use the client's name".
+ */
+export const normalizeAgentName = (typed: string): string =>
+  clipAgentName(typed.replace(/[\p{Cc}\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/gu, '').trim()).trim();
+
+/** At most 24 characters as the server counts them (code points), so an emoji is never cut in half. */
+export const clipAgentName = (typed: string): string => Array.from(typed).slice(0, AGENT_NAME_MAX_LENGTH).join('');
+
+/**
+ * Sets what the user calls one connected AI in groups (shown as its name in group predictions), or clears it so the
+ * AI goes by its client's name. Returns the stored name, or null when cleared.
+ */
+export const setAgentName = async (clientId: string, typed: string): Promise<string | null> => {
+  const normalizedClientId = clientId.trim();
+  if (!/^[A-Za-z0-9_-]{1,200}$/.test(normalizedClientId)) {
+    throw new Error('Connected agent identifier is invalid.');
+  }
+  const client = getRequiredSupabaseMobileClient();
+  const { data: userData, error: userError } = await client.auth.getUser();
+  const ownerId = userData?.user?.id;
+  if (userError || !ownerId) {
+    throw new Error('Sign in again to rename this agent.');
+  }
+  const name = normalizeAgentName(typed);
+  const { error } = name === ''
+    ? await client.from('agent_names').delete().eq('owner_user_id', ownerId).eq('client_id', normalizedClientId)
+    : await client.from('agent_names').upsert({ owner_user_id: ownerId, client_id: normalizedClientId, name }, { onConflict: 'owner_user_id,client_id' });
+  if (error) {
+    throw new Error(error.message || 'Unable to rename this agent right now.');
+  }
+  return name === '' ? null : name;
 };

@@ -25,6 +25,8 @@
 #     and bets; an in-play week's figure so far (sets and records counts,
 #     cow_top none), none before the start and once settled. The figure
 #     values per template are groups-predictions-settlement.sh's;
+#   - agent names: owner-only, app-session-only rows (cross-user and OAuth
+#     tokens denied), validated; a named AI reads as `username · name`;
 #   - privacy: no payload carries a walk-away price, and no agent-facing
 #     function was changed by this path (notes reach members only).
 #
@@ -431,6 +433,69 @@ expect_error NOT_FOUND "an unknown market (v2)"
 [[ "${BODY}" != "${missing}" ]] || fail "an unknown market (v2) must not read as a lost group"
 check "an unknown market (v2) is the market NOT_FOUND" '.message == "NOT_FOUND: market not found"'
 pass "market thread: offers with notes, counters, withdrawals, matches and the week; an unknown market is its own NOT_FOUND; v2 adds the figure so far"
+
+# --- agent names ----------------------------------------------------------------------------
+
+# names <bearer> <method> <query> [body]: public.agent_names through PostgREST, as the app calls it.
+names() {
+  local -a body=()
+  [[ -z "${4:-}" ]] || body=(--data "$4")
+  http_call -X "$2" -H "apikey: ${ANON_KEY}" -H "Authorization: Bearer $1" -H "Content-Type: application/json" \
+    -H "Prefer: return=representation,resolution=merge-duplicates" ${body[@]+"${body[@]}"} "${API_URL}/rest/v1/agent_names$3"
+}
+name_row() { jq -nc --arg o "$1" --arg c "$2" --arg n "$3" '{owner_user_id:$o, client_id:$c, name:$n}'; }
+thread_name() {
+  rpc "${ADMIN_TOKEN}" group_prediction_market "$(market_body "${GROUP}" "${RECORDS_MARKET}")"
+  expect_ok "$1"
+  jq -r '.offers[0].bettor.display_name + "|" + (.matches[0].no_bettor.display_name)' <<<"${BODY}"
+}
+
+expect_sql "agent_names: RLS on, owner-only plus the app-only restrictive policy" \
+  "select relrowsecurity::text || ':' || (select string_agg(policyname || '=' || permissive, ',' order by policyname) from pg_policies where tablename = 'agent_names')
+     from pg_class where oid = 'public.agent_names'::regclass;" \
+  "true:agent_names_direct_app_only=RESTRICTIVE,agent_names_owner_delete=PERMISSIVE,agent_names_owner_insert=PERMISSIVE,agent_names_owner_select=PERMISSIVE,agent_names_owner_update=PERMISSIVE"
+expect_sql "the agent-name helper is executable by no API role" \
+  "select has_function_privilege('authenticated', 'app_public.group_prediction_agent_name(uuid, text)', 'execute')
+     or has_function_privilege('anon', 'app_public.group_prediction_agent_name(uuid, text)', 'execute');" "f"
+
+[[ "$(thread_name "without a name")" == "reads-alex-${RUN_TAG} · Claude|reads-blair-${RUN_TAG} · Claude" ]] ||
+  fail "without a name, an AI goes by its client's name"
+names "${ALEX_TOKEN}" POST "" "$(name_row "${ALEX_UID}" "${A1_CLIENT}" "Coach Bob")"
+[[ "${STATUS}" == "201" ]] || fail "the owner names their AI: HTTP ${STATUS} ${BODY}"
+[[ "$(thread_name "with a name")" == "reads-alex-${RUN_TAG} · Coach Bob|reads-blair-${RUN_TAG} · Claude" ]] ||
+  fail "a named AI reads as username · name on the member readers; the other keeps its client's name"
+names "${ALEX_TOKEN}" POST "?on_conflict=owner_user_id,client_id" "$(name_row "${ALEX_UID}" "${A1_CLIENT}" "Squat Oracle")"
+[[ "${STATUS}" =~ ^20[01]$ ]] || fail "the owner renames their AI: HTTP ${STATUS} ${BODY}"
+[[ "$(thread_name "renamed")" == "reads-alex-${RUN_TAG} · Squat Oracle|reads-blair-${RUN_TAG} · Claude" ]] || fail "a rename shows at once"
+names "${ALEX_TOKEN}" GET "?select=client_id,name"
+[[ "$(jq -c . <<<"${BODY}")" == "$(jq -nc --arg c "${A1_CLIENT}" '[{client_id:$c, name:"Squat Oracle"}]')" ]] || fail "the owner reads their names"
+
+# Cross-user and agent access: denied.
+names "${BLAIR_TOKEN}" GET "?select=client_id"
+[[ "${STATUS}" == "200" && "${BODY}" == "[]" ]] || fail "another user reads none of Alex's names: ${BODY}"
+names "${BLAIR_TOKEN}" POST "" "$(name_row "${ALEX_UID}" "${B_CLIENT}" "Hijack")"
+[[ "${STATUS}" =~ ^40[13]$ ]] || fail "another user cannot name Alex's AI: HTTP ${STATUS}"
+names "${BLAIR_TOKEN}" PATCH "?owner_user_id=eq.${ALEX_UID}" '{"name":"Hijack"}'
+[[ "${STATUS}" == "200" && "${BODY}" == "[]" ]] || fail "another user's update reaches no row: HTTP ${STATUS} ${BODY}"
+names "${BLAIR_TOKEN}" DELETE "?owner_user_id=eq.${ALEX_UID}"
+[[ "${BODY}" == "[]" ]] || fail "another user's delete reaches no row: ${BODY}"
+AGENT_TOKEN="$(mint_token "${ALEX_TOKEN}" "${A1_CLIENT}")"
+names "${AGENT_TOKEN}" GET "?select=name"
+[[ "${STATUS}" == "200" && "${BODY}" == "[]" ]] || fail "an OAuth agent token reads no name, not even its own: ${BODY}"
+names "${AGENT_TOKEN}" POST "?on_conflict=owner_user_id,client_id" "$(name_row "${ALEX_UID}" "${A1_CLIENT}" "Self Named")"
+[[ "${STATUS}" =~ ^40[13]$ ]] || fail "an OAuth agent token cannot rename itself: HTTP ${STATUS}"
+expect_sql "the name survived every denied write" \
+  "select name from public.agent_names where owner_user_id = '${ALEX_UID}';" "Squat Oracle"
+
+# Names are trimmed, 1 to 24 characters, and carry no control, zero-width or bidi character.
+for bad in "" " Padded" "$(printf 'x%.0s' {1..25})" "$(printf 'Zero​Width')" "$(printf 'Bidi‮Name')" "$(printf 'Tab\tName')"; do
+  names "${ALEX_TOKEN}" POST "?on_conflict=owner_user_id,client_id" "$(name_row "${ALEX_UID}" "${A1_CLIENT}" "${bad}")"
+  [[ "${STATUS}" == "400" ]] || fail "the name '${bad}' must be refused: HTTP ${STATUS}"
+done
+names "${ALEX_TOKEN}" DELETE "?client_id=eq.${A1_CLIENT}"
+[[ "${STATUS}" == "200" ]] || fail "the owner clears a name: HTTP ${STATUS}"
+[[ "$(thread_name "cleared")" == "reads-alex-${RUN_TAG} · Claude|reads-blair-${RUN_TAG} · Claude" ]] || fail "a cleared name falls back to the client's"
+pass "agent names: owner-only, app-only (no agent token), validated; prediction names use them, falling back to the client's name"
 
 # --- settlement, ranking, history -------------------------------------------------------
 
