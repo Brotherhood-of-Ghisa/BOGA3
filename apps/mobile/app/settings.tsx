@@ -74,7 +74,6 @@ function SettingsScreen() {
           divider icon="refresh" label="Data & sync" route={SETTINGS_SUB_PAGES.dataSync} testID="settings-data-sync-row"
           value={syncStatus(syncSnapshot, { isSignedIn: Boolean(user), preferenceError: preferences.error })}
         />
-        <DestinationRow divider icon="drill" label="Tools" route="/tools" testID="settings-tools-row" />
         <DestinationRow
           divider icon="settings" label="Everything else" route={SETTINGS_SUB_PAGES.everythingElse}
           testID="settings-everything-else-row" value={values.dateFormat}
@@ -92,7 +91,7 @@ function DestinationRow({ divider = false, icon, label, route, testID, value }: 
   label: string;
   route: Href;
   testID: string;
-  value?: string;
+  value: string | undefined;
 }) {
   const router = useRouter();
   return (

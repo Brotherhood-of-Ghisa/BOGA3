@@ -166,8 +166,7 @@ Only the transitions below navigate; other routes never navigate on their own.
 | `/completed-session/<id>` | `/train` | ⋮ `Resume session` in either section, after reopening the same workout; another active workout blocks it and offers `Open current session`. Deleted/missing targets cannot resume |
 | `/completed-session/<id>?presentation=completion` | `/progress` | Done, Android system back, or an unavailable target (`dismissTo`) |
 | `/completed-session/<id>` | its originating screen | Back pops once, else `replace('/progress')` with no history. `Summary` / `Sets` switch locally, legacy `presentation=summary` included |
-| `/more` | `/planner`, `/exercise-catalog`, `/gyms`, `/notes`, `/connected-agents`, `/settings`, `/tools` (iOS) | hub rows (`push`); `Connect an AI` only with an agent connected |
-| `/settings` | `/tools` | push |
+| `/more` | `/planner`, `/exercise-catalog`, `/gyms`, `/notes`, `/tools`, `/connected-agents`, `/settings` | hub rows (`push`); `Connect an AI` only with an agent connected |
 | `/tools` | `/bench-angle`; timer modals | Bench angle pushes. Dismissing a timer returns to Tools |
 | `/exercise-catalog`, `/settings`, `/tools`, `/bench-angle`, `/notes` (all notes), `/exercise-history`, `/session/<id>` | a tab | `MainTabBar` (unanimated `dismissTo`, reusing the tabs) |
 | `/more` | the first-party `/connect` page, system browser | `Connect an AI` with no agent connected (or signed out); launch failure stays inline. OAuth begins later, in the user's own MCP client |

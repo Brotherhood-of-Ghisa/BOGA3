@@ -31,7 +31,7 @@ jest.mock('@/src/utils/agent-connect', () => ({
 
 import { fireEvent, renderHook, screen, waitFor } from '@testing-library/react-native';
 
-import { StyleSheet } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 
 import { Icon } from '@/components/ui';
 import { useUiText } from '@/components/ui/text-roles';
@@ -48,6 +48,12 @@ import MoreScreen from '../app/(tabs)/more';
 const agent = (name: string) => ({ clientId: name, grantedAt: '', lastAccessAt: null, name, planAccessEnabled: false, scopes: [] });
 
 describe('More screen', () => {
+  const originalPlatform = Platform.OS;
+
+  afterEach(() => {
+    Platform.OS = originalPlatform;
+  });
+
   beforeEach(() => {
     mockPush.mockReset();
     mockOpenURL.mockReset().mockResolvedValue(undefined);
@@ -55,7 +61,8 @@ describe('More screen', () => {
     mockListConnectedAgents.mockReset().mockResolvedValue([]);
   });
 
-  it('shows two untitled cards in order, with no page title', async () => {
+  it.each(['ios', 'android'] as const)('shows two untitled cards in order on %s', async (platform) => {
+    Platform.OS = platform;
     renderWithTheme(<MoreScreen />);
 
     const rowsOf = (testID: string) =>
@@ -69,13 +76,15 @@ describe('More screen', () => {
     expect(screen.queryByText('More')).toBeNull();
     expect(screen.queryByRole('header')).toBeNull();
     await waitFor(() => expect(mockListConnectedAgents).toHaveBeenCalled());
+
+    fireEvent.press(screen.getByTestId('more-tools-row'));
+    expect(mockPush).toHaveBeenCalledWith('/tools');
   });
 
   it.each([
     ['more-planner-row', '/planner'],
     ['more-gyms-row', '/gyms'],
     ['more-notes-row', '/notes'],
-    ['more-tools-row', '/tools'],
     ['more-exercises-row', '/exercise-catalog'],
     ['more-settings-row', '/settings'],
   ])('opens %s at its route', async (testID, route) => {

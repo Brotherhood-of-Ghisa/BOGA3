@@ -7,17 +7,18 @@ appId: com.dinoderek.mobile
 #   2. Train, Progress and More each open from the persistent tab bar;
 #   3. Train's Start opens an empty session view, and the tab bar stays on it.
 #   4. iOS Tools opens the motion tool under a native header and Back returns to Tools.
-#   5. Settings opens Tools and both timers present fullscreen, cover the tabs, and Close returns to Tools.
+#   5. More opens Tools on both platforms. On iOS both timers cover the tabs and Close returns to Tools.
 # Why device:
 #   1. the dev-client boot and the root layout;
 #   2. real tab navigation;
 #   3. the root-stack push over the tabs.
 #   4. native stack push and Back over the tabs, with the rebuilt motion module on a sensorless simulator.
-#   5. React Native Modal presentation and the accessibility of the underlying native stack cannot be observed in Jest.
+#   5. The native stack push and fullscreen modal presentation cannot be observed in Jest.
 # Jest counterpart: __tests__/main-tabs.test.tsx (tabs and the one bottom
 #   bar), __tests__/today-screen.test.tsx (the Progress card),
 #   __tests__/today-group-card.test.tsx (the Groups cards) and
 #   __tests__/train-screen.test.tsx (leading with the active session),
+#   __tests__/more-screen.test.tsx (Tools destination on both platforms),
 #   __tests__/bench-angle-screen.test.tsx (route, measurement and sensor outcomes).
 #
 # No per-openLink Open/Continue/Close dismissal taps: the URL-scheme trust dialog
@@ -82,13 +83,13 @@ appId: com.dinoderek.mobile
 - waitForAnimationToEnd:
     timeout: 4000
 - takeScreenshot: "04-m26-more"
+- tapOn: { id: "more-tools-row" }
+- assertVisible: { id: "tools-screen" }
+- waitForAnimationToEnd
+- takeScreenshot: "04a-tools"
 - runFlow:
     when: { platform: iOS }
     commands:
-      - tapOn: { id: "more-tools-row" }
-      - assertVisible: { id: "tools-screen" }
-      - waitForAnimationToEnd
-      - takeScreenshot: "04a-tools"
       - tapOn: { id: "tools-bench-angle-row" }
       - extendedWaitUntil:
           visible: { id: "bench-angle-sensor-notice" }
@@ -97,14 +98,6 @@ appId: com.dinoderek.mobile
       - waitForAnimationToEnd
       - takeScreenshot: "04b-bench-angle-sensor-notice"
       - tapOn: { id: "BackButton" }
-      - assertVisible: { id: "tools-screen" }
-      - tapOn: { id: "BackButton" }
-      - tapOn: { id: "more-settings-row" }
-      - assertVisible: { id: "settings-screen" }
-      - scrollUntilVisible:
-          element: { id: "settings-tools-row" }
-          direction: DOWN
-      - tapOn: { id: "settings-tools-row" }
       - assertVisible: { id: "tools-screen" }
       - tapOn: { id: "tools-repeat-timer-row" }
       - assertVisible: { id: "tool-repeat-timer-focus" }
@@ -128,7 +121,13 @@ appId: com.dinoderek.mobile
       - tapOn: "Close countdown timer"
       - assertVisible: { id: "tools-screen" }
       - tapOn: { id: "BackButton" }
+      - assertVisible: { id: "more-screen" }
+      - tapOn: { id: "more-settings-row" }
       - assertVisible: { id: "settings-screen" }
+      - scrollUntilVisible:
+          element: { id: "settings-everything-else-row" }
+          direction: DOWN
+      - takeScreenshot: "04g-settings"
 - tapOn:
     id: "top-level-tab-today"
 - assertVisible:

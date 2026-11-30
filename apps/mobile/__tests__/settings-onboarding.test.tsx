@@ -101,7 +101,6 @@ const ROW_ORDER = [
   'settings-appearance-row',
   'settings-notifications-row',
   'settings-data-sync-row',
-  'settings-tools-row',
   'settings-everything-else-row',
   'settings-about-version',
   'settings-about-release',
@@ -140,6 +139,7 @@ describe('the Settings home', () => {
     // Connecting an AI coach moved to More.
     expect(screen.queryByTestId('settings-connect-agent-row')).toBeNull();
     expect(screen.queryByTestId('settings-connected-agents-row')).toBeNull();
+    expect(screen.queryByText('Tools')).toBeNull();
     await waitFor(() => expect(statusOf('settings-data-sync-row')).toBe('Data & sync, Up to date'));
   });
 
@@ -161,7 +161,6 @@ describe('the Settings home', () => {
     ['settings-muscles-row', '/settings-muscles'],
     ['settings-effort-row', '/settings-effort'],
     ['settings-data-sync-row', '/settings-data-sync'],
-    ['settings-tools-row', '/tools'],
     ['settings-everything-else-row', '/settings-everything-else'],
   ])('%s opens %s', async (testID, route) => {
     await renderSettings();

@@ -1,7 +1,7 @@
 import * as Linking from 'expo-linking';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { useConnectedAgentNames } from '@/components/more/use-connected-agent-names';
 import {
@@ -51,7 +51,7 @@ export default function MoreScreen() {
       testID="more-screen">
       {MORE_GROUPS.map((destinations, groupIndex) => (
         <Card key={groupIndex} testID={`more-group-${groupIndex + 1}`}>
-          {destinations.filter(({ key }) => key !== 'tools' || Platform.OS === 'ios').map((destination, index) => {
+          {destinations.map((destination, index) => {
             const isConnect = destination.action.type === 'connect-ai';
             const external = isConnect && connectsExternally;
             const description = isConnect && agentNames?.length ? agentNames.join(', ') : undefined;
