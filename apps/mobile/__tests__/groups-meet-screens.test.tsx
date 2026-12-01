@@ -4,7 +4,7 @@ import { act, fireEvent, fireEventAsync, screen, waitFor, within } from '@testin
 import { Alert, Modal } from 'react-native';
 import { createInMemoryDatabase, type InMemoryDatabaseFixture } from './helpers/in-memory-db';
 import { competitionGroupDetail, competitionExercise } from './helpers/competition-fixtures';
-import { meetDetailFixture, meetFixture, meetStreamFixture } from './helpers/meet-fixtures';
+import { meetDetailFixture, meetFixture, meetResultsFixture, meetStreamFixture } from './helpers/meet-fixtures';
 let mockFixture: InMemoryDatabaseFixture;
 let mockParams: Record<string, string> = { groupId: 'g1', meetId: 'm1' };
 let mockOnline = true;
@@ -19,7 +19,7 @@ const mockScreenTitles: (string | undefined)[] = [];
 jest.mock('expo-router', () => ({ useRouter: () => mockRouter, useLocalSearchParams: () => mockParams, Stack: { Screen: ({ options }: { options?: { title?: string; headerRight?: () => unknown } }) => { mockScreenTitles.push(options?.title); return options?.headerRight?.() ?? null; } }, useFocusEffect: (callback: () => void | (() => void)) => mockReact.useEffect(callback, [callback]) }));
 jest.mock('expo-location', () => ({ geocodeAsync: jest.fn(), reverseGeocodeAsync: jest.fn(), getForegroundPermissionsAsync: jest.fn() }));
 jest.mock('@/src/groups/api', () => ({ ...jest.requireActual('@/src/groups/api'), getGroup: jest.fn(), listMeets: jest.fn(), getMeet: jest.fn(), getCoWCalendar: jest.fn(),
-  listCompetitionExercises: jest.fn(), createMeet: jest.fn(), updateMeet: jest.fn(), cancelMeet: jest.fn(), setMeetJoined: jest.fn(), saveMeetChallenge: jest.fn(), removeMeetChallenge: jest.fn(), setMeetSelection: jest.fn(), openMeetBallot: jest.fn(), submitMeetBallot: jest.fn() }));
+  getMeetResults: jest.fn(), listCompetitionExercises: jest.fn(), createMeet: jest.fn(), updateMeet: jest.fn(), cancelMeet: jest.fn(), setMeetJoined: jest.fn(), saveMeetChallenge: jest.fn(), removeMeetChallenge: jest.fn(), setMeetSelection: jest.fn(), openMeetBallot: jest.fn(), submitMeetBallot: jest.fn() }));
 const mockRunSyncCycle = jest.fn();
 jest.mock('@/src/sync/cycle', () => ({ runSyncCycle: () => mockRunSyncCycle() }));
 jest.mock('@/src/sync/write-nudge', () => ({ notifyLocalWrite: jest.fn() }));
@@ -38,6 +38,7 @@ const online = (value: boolean) => act(() => { mockOnline = value; mockListeners
 beforeEach(() => {
   mockFixture = createInMemoryDatabase(); forgetGroupCacheMemory(); jest.clearAllMocks(); mockRunSyncCycle.mockReset().mockResolvedValue('converged'); mockListeners.clear(); mockOnline = true; mockParams = { groupId: 'g1', meetId: 'm1' };
   api.getGroup.mockResolvedValue({ ...competitionGroupDetail, group: { ...competitionGroupDetail.group, my_role: 'owner' } }); api.getMeet.mockResolvedValue(meetDetailFixture());
+  api.getMeetResults.mockResolvedValue({ ...meetResultsFixture({ state: 'scheduled' }), challenges: [], sessions: [], records: [] });
   api.listMeets.mockResolvedValue({ upcoming: [meetFixture()], past: [], next_cursor: null });
   api.getCoWCalendar.mockResolvedValue({ time_zone: 'Europe/London', revision: 1, next_week_start: '2027-01-04' });
   api.listCompetitionExercises.mockResolvedValue({ contract_version: 4, exercises: [competitionExercise] });
@@ -93,12 +94,13 @@ it('reads each meet card title first, then its device-time window, then venue, n
 it('joins online and refuses the write when offline', async () => {
   const detail = meetDetailFixture(); detail.viewer.joined = false; api.getMeet.mockResolvedValue(detail);
   renderWithTheme(<MeetRoute />);
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Join meet' })).toBeEnabled());
-  await fireEventAsync.press(screen.getByRole('button', { name: 'Join meet' }));
+  const join = await screen.findByRole('button', { name: 'Join meet' });
+  expect(join).toBeEnabled();
+  await fireEventAsync.press(join);
   expect(api.setMeetJoined).toHaveBeenCalledWith('g1', 'm1', true);
 
   online(false);
-  await fireEventAsync.press(screen.getByRole('button', { name: 'Join meet' }));
+  await fireEventAsync.press(await screen.findByRole('button', { name: 'Join meet' }));
   await screen.findByText(/Connect to the internet/);
   expect(api.setMeetJoined).toHaveBeenCalledTimes(1);
 });
