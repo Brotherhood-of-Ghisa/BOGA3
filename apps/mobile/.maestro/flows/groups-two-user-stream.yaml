@@ -304,30 +304,32 @@ appId: com.dinoderek.mobile
     id: "group-exercise-form-submit"
 - extendedWaitUntil:
     visible:
-      text: "Sled Push, not linked, 0 upvotes, 0 downvotes"
+      text: "Upvote Sled Push, 0 upvotes"
     timeout: 15000
 - waitForAnimationToEnd
 - takeScreenshot: "groups-04b-1-exercises-added"
-# Device evidence for the native options sheet and the rendered raster vote
-# icons. Jest covers the menu order, count changes, selection and clearing.
+# Proves the native options sheet, independent row vote targets, and the
+# confirmed roster tally shown read-only on detail. Jest covers reordering.
 - tapOn: { id: "group-exercises-options-button" }
 - extendedWaitUntil:
-    visible: { id: "group-exercises-sort-review" }
+    visible: { id: "group-exercises-sort-most-fav" }
     timeout: 15000
 - takeScreenshot: "groups-04b-2-library-options"
-- tapOn: { id: "group-exercises-sort-review" }
-- tapOn: { text: "Sled Push, not linked, 0 upvotes, 0 downvotes" }
+- tapOn: { id: "group-exercises-sort-most-fav" }
+- tapOn: { text: "Downvote Sled Push, 0 downvotes" }
 - extendedWaitUntil:
-    visible: { id: "group-exercise-vote-keep" }
-    timeout: 15000
-- tapOn: { id: "group-exercise-vote-review" }
-- extendedWaitUntil:
-    visible: { text: "Needs review, 1 downvote" }
+    visible: { text: "Downvote Sled Push, 1 downvote" }
     timeout: 15000
 - takeScreenshot: "groups-04b-3-library-vote"
+- tapOn: { text: "Sled Push, not linked" }
+- extendedWaitUntil:
+    visible: { text: "0 upvotes, 1 downvote" }
+    timeout: 15000
+- assertNotVisible: { text: "Downvote Sled Push, 1 downvote" }
+- takeScreenshot: "groups-04b-4-library-detail"
 - tapOn: "Back"
 - extendedWaitUntil:
-    visible: { text: "Sled Push, not linked, 0 upvotes, 1 downvote" }
+    visible: { text: "Downvote Sled Push, 1 downvote" }
     timeout: 15000
 
 # --- 4c. CoW: native picker, next-week publish and stack Back ------------------

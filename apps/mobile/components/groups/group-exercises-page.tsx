@@ -30,7 +30,7 @@ import {
 import { archiveCompetitionExercise } from '@/src/groups/api';
 import { competitionLinkExercise } from '@/src/groups/competition-view-model';
 import { sortGroupExerciseRows, visibleExerciseRows, type GroupExerciseSort } from '@/src/groups/exercise-view-model';
-import type { GroupExerciseVoteTally } from '@/src/groups/exercise-vote-wire';
+import type { GroupExerciseVoting } from '@/src/groups/use-group-exercise-votes';
 import type { CompetitionExerciseListWire } from '@/src/groups/competition-wire';
 
 import { GroupExerciseRow } from './group-exercise-row';
@@ -44,7 +44,7 @@ type GroupExercisesPageProps = {
   myRole: GroupRole;
   /** The group exercise list through its versioned cache resource, owned by the page. */
   exercises: GroupResourceState<CompetitionExerciseListWire>;
-  votes: GroupExerciseVoteTally[] | undefined;
+  voting: GroupExerciseVoting;
   offline: boolean;
   error: GroupApiError | null;
   onRetry: () => void;
@@ -57,12 +57,12 @@ const runArchiveWrite = (groupId: string, action: 'archive' | 'unarchive', group
 
 /**
  * The Exercise library (E0.4; contract): a name filter with owner/admin `Add`
- * beside it, and the group's exercises as one `Card` of one-line rows. A row
- * opens the exercise page and shows the tally; `Link` / `Unlink` act on my links (local, so they
+ * beside it, and the group's exercises in one `Card`. Each row
+ * opens the exercise page and offers inline voting; `Link` / `Unlink` act on my links (local, so they
  * work offline); the owner and admins archive (confirmed first) or unarchive
  * in place, online only. The header menu selects the order and whether archived rows show.
  */
-export function GroupExercisesPage({ groupId, groupName, myRole, exercises, votes, offline, error, onRetry, refreshGroup }: GroupExercisesPageProps) {
+export function GroupExercisesPage({ groupId, groupName, myRole, exercises, voting, offline, error, onRetry, refreshGroup }: GroupExercisesPageProps) {
   const router = useRouter();
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<GroupExerciseSort>('name');
@@ -116,7 +116,7 @@ export function GroupExercisesPage({ groupId, groupName, myRole, exercises, vote
   );
   const closeMenu = () => setMenuVisible(false);
   const menu = (
-    <ExerciseLibraryOptions visible={menuVisible} sort={sort} canSortVotes={votes !== undefined}
+    <ExerciseLibraryOptions visible={menuVisible} sort={sort} canSortVotes={voting.tallies !== undefined}
       showArchived={showArchived} onDismiss={closeMenu}
       onSort={(value) => { setSort(value); closeMenu(); }}
       onToggleArchived={() => { setShowArchived(value => !value); closeMenu(); }} />
@@ -135,14 +135,15 @@ export function GroupExercisesPage({ groupId, groupName, myRole, exercises, vote
   const presented = exercises.data.exercises.map(competitionLinkExercise);
   const byId = new Map(presented.map((exercise) => [exercise.group_exercise_id, exercise]));
   const allRows = buildGroupExerciseRows(presented, flow.links.links);
-  const tallies = new Map(votes?.map(tally => [tally.exercise_id, tally]));
-  const rows = sortGroupExerciseRows(visibleExerciseRows(allRows, query, showArchived), tallies, sort);
+  const visibleRows = visibleExerciseRows(allRows, query, showArchived);
+  const rows = voting.tallies ? sortGroupExerciseRows(visibleRows, voting.tallies, sort) : visibleRows;
 
   return (
     <View style={styles.page} testID="group-screen-exercises">
       {header}
       {menu}
       {flow.feedback ? <GroupWriteNotice message={flow.feedback.message} testID="group-exercises-action-feedback" tone={flow.feedback.tone} /> : null}
+      {voting.message ? <GroupWriteNotice message={voting.message} testID="group-exercise-vote-error" tone="error" /> : null}
       {flow.links.failed ? (
         <Notice
           action={<ActionButton accessibilityLabel="Retry reading links" label="Retry" onPress={() => void flow.links.reload()}
@@ -160,6 +161,9 @@ export function GroupExercisesPage({ groupId, groupName, myRole, exercises, vote
           {rows.map((row, index) => {
             const exercise = byId.get(row.groupExerciseId) ?? null;
             if (!exercise) return null;
+            const tally = voting.tallies?.get(row.groupExerciseId);
+            // Delay opening detail until its first read cannot race this row's vote.
+            const votePending = voting.pendingExerciseId === row.groupExerciseId;
             return (
               <GroupExerciseRow
                 archivePending={archiveWrite.pending}
@@ -169,9 +173,12 @@ export function GroupExercisesPage({ groupId, groupName, myRole, exercises, vote
                 onArchive={canManage ? () => archiveOrRestore(exercise) : undefined}
                 onLink={row.linkable && !flow.unlinkPending ? () => flow.openLink(exercise) : undefined}
                 onOpen={() => router.push(`/group/${groupId}/exercises/${row.groupExerciseId}/edit`)}
+                openDisabled={votePending}
                 onUnlink={row.personalLinks.length > 0 ? () => flow.openUnlink(exercise, row.personalLinks) : undefined}
                 row={row}
-                tally={tallies.get(row.groupExerciseId)}
+                tally={tally}
+                onVote={tally && !row.archived ? direction => void voting.submit(tally, direction) : undefined}
+                voteDisabled={offline || voting.disabled}
                 unlinkPending={flow.unlinkPending}
               />
             );
@@ -184,9 +191,8 @@ export function GroupExercisesPage({ groupId, groupName, myRole, exercises, vote
 }
 
 const sortOptions = [
-  { value: 'name', label: 'Name' },
-  { value: 'keep', label: 'Most upvotes' },
-  { value: 'review', label: 'Most downvotes' },
+  { value: 'name', label: 'Alphabetical' },
+  { value: 'most-fav', label: 'Most fav' },
 ] as const;
 
 function ExerciseLibraryOptions({ visible, sort, canSortVotes, showArchived, onDismiss, onSort, onToggleArchived }: {

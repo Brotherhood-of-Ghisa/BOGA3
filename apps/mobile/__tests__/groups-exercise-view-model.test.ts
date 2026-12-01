@@ -20,6 +20,7 @@ import {
   type GroupRole,
 } from '@/src/groups';
 import { SYSTEM_MUSCLE_GROUP_SEEDS } from '@/src/data/exercise-catalog-seeds';
+import { sortGroupExerciseRows } from '@/src/groups/exercise-view-model';
 import { BROAD_COMBINED_MUSCLES, broadTemplateKeyOf } from '@/src/data/combined-muscles';
 import { EMPTY_MUSCLE_SETUP, buildMuscleSetup } from '@/src/exercise-catalog/muscle-setup';
 
@@ -116,6 +117,20 @@ describe('visibleExerciseRows (the Exercise library filter)', () => {
     expect(ids(visibleExerciseRows(rows, 'bench', true))).toEqual(['ge-bench', 'ge-old']);
     expect(ids(visibleExerciseRows(rows, 'squat', true))).toEqual([]);
   });
+});
+
+it('ranks a zero net score ahead of a negative score and an unavailable tally', () => {
+  const rows = buildGroupExerciseRows([
+    exercise('ge-negative', 'Bench Press'),
+    exercise('ge-missing', 'Cable Row'),
+    exercise('ge-zero', 'Deadlift'),
+  ], []);
+  const tallies = new Map([
+    ['ge-negative', { exercise_id: 'ge-negative', keep_count: 12, review_count: 14, my_vote: null }],
+    ['ge-zero', { exercise_id: 'ge-zero', keep_count: 2, review_count: 2, my_vote: null }],
+  ]);
+  expect(sortGroupExerciseRows(rows, tallies, 'most-fav').map(row => row.groupExerciseId))
+    .toEqual(['ge-zero', 'ge-negative', 'ge-missing']);
 });
 
 describe('exercise write wording', () => {

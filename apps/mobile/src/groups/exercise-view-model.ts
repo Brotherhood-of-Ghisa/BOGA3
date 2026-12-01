@@ -15,7 +15,7 @@ import {
 import type { MuscleSetup } from '@/src/exercise-catalog/muscle-setup';
 
 import type { GroupApiError } from './api';
-import type { GroupExerciseVote, GroupExerciseVoteTally } from './exercise-vote-wire';
+import type { GroupExerciseVoteTally } from './exercise-vote-wire';
 import type { GroupExercise, GroupRole } from './types';
 import { canManageGroup, describeGroupWriteError } from './write-view-model';
 
@@ -119,7 +119,7 @@ export const visibleExerciseRows = (rows: GroupExerciseRowViewModel[], query: st
   return rows.filter((row) => (showArchived || !row.archived) && (needle === '' || row.name.toLowerCase().includes(needle)));
 };
 
-export type GroupExerciseSort = 'name' | GroupExerciseVote;
+export type GroupExerciseSort = 'name' | 'most-fav';
 
 /** Active rows stay first. Stable ties keep the catalogue's name order. */
 export const sortGroupExerciseRows = (
@@ -128,9 +128,11 @@ export const sortGroupExerciseRows = (
   sort: GroupExerciseSort,
 ): GroupExerciseRowViewModel[] => {
   if (sort === 'name') return rows;
-  const countKey = sort === 'keep' ? 'keep_count' : 'review_count';
-  const countFor = (row: GroupExerciseRowViewModel) => tallies.get(row.groupExerciseId)?.[countKey] ?? -1;
-  return [...rows].sort((a, b) => Number(a.archived) - Number(b.archived) || countFor(b) - countFor(a));
+  const scoreFor = (row: GroupExerciseRowViewModel) => {
+    const tally = tallies.get(row.groupExerciseId);
+    return tally ? tally.keep_count - tally.review_count : -Infinity;
+  };
+  return [...rows].sort((a, b) => Number(a.archived) - Number(b.archived) || scoreFor(b) - scoreFor(a) || 0);
 };
 
 /** The notice after "Link your exercise" links one of mine (a local write). */
