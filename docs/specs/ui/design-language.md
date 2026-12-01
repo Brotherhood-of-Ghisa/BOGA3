@@ -268,15 +268,16 @@ Controls governing multiple cards stay outside the tile.
 
 ## 5. Emphasis
 
-**One primary action per screen**, in `accent`. Everything else is an
+**One primary action per screen**, in `accent`; a commit tick is an `accent`
+ring until done. Everything else is an
 outline (`accent-wash` fill, 35% `accent` hairline, `accent` label) or a plain
 text button. Two saturated buttons is a bug. A list row's own action (a
 record's Certify / Withdraw) is a compact outline (`compactControlHeight` 28), its tap target kept at 44 by hit
 slop.
 
 **One superlative: `record`.** A figure that beats the lifter's all-time best is
-bold `record`, and earns a band on the containing card where the screen has one
-(the session view's cards, the exercise page's set list). Every other figure
+bold `record`, and earns a band on the containing card where the screen has one.
+Every other figure
 takes its row's colour and weight — **no screen bolds the best value in the
 current context**; `Stat` offers no `best` emphasis. Which sets are highlighted is [[set.row-figures]]: the exercise
 page's set list and the session cards draw one band line per record. What
@@ -284,7 +285,7 @@ beats a record is `tech/training-metrics-contract.md` §3.
 
 **State is carried by a control glyph**, not by a word: a filled check means
 done, an `accent` ring means current, a dashed ring means planned. Planned items
-additionally render faded ([[set.row-figures]], §6).
+render faded ([[set.row-figures]], §6).
 
 ## 6. Presenting data
 

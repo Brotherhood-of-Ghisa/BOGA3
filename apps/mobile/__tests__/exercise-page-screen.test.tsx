@@ -617,6 +617,33 @@ describe('ExercisePageScreen', () => {
     expect(await setStates()).toEqual(before);
   });
 
+  // The tick's shape carries the open set's state, like the row glyph: a ring
+  // until the set is performed, a filled disc once it is, a faint ring while invalid.
+  it('draws the tick as an accent ring, a filled disc once performed, a faint ring while invalid', async () => {
+    await openPage();
+    const tick = () => StyleSheet.flatten(screen.getByTestId('exercise-set-logger-commit').props.style);
+    // The check's stroke: it must stay visible on each ground.
+    const checkColour = () =>
+      screen.getByTestId('exercise-set-logger-commit-icon', { includeHiddenElements: true }).findAll((node) => node.props.d !== undefined && node.props.stroke !== undefined)[0]?.props.stroke;
+
+    // Set 3 is not performed yet.
+    expect(tick()).toMatchObject({ borderColor: themeRoles.accent, borderWidth: 2 });
+    expect(tick().backgroundColor).toBeUndefined();
+    expect(checkColour()).toBe(themeRoles.accent);
+
+    fireEvent.changeText(screen.getByTestId('exercise-set-logger-reps'), '');
+    expect(tick()).toMatchObject({ borderColor: themeRoles.inkFaint, borderWidth: 2 });
+    expect(tick().backgroundColor).toBeUndefined();
+    expect(checkColour()).toBe(themeRoles.inkFaint);
+
+    // Set 1 is performed: reopening it shows the filled disc.
+    fireEvent.press(screen.getByTestId('exercise-set-1-open'));
+    expect(within(screen.getByTestId('exercise-set-logger')).getByText('Set 1')).toBeTruthy();
+    expect(tick()).toMatchObject({ backgroundColor: themeRoles.accent });
+    expect(tick().borderWidth).toBeUndefined();
+    expect(checkColour()).toBe(themeRoles.onAccent);
+  });
+
   it('picks an effort from the sheet', async () => {
     await openPage();
 

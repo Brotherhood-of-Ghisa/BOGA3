@@ -86,6 +86,7 @@ export function ExerciseSetRowItem({
           onCycleEffort={() => onCycleEffort(nextSessionSetType(loggerValues.setType))}
           onDrop={onDrop}
           onOpenEffort={onOpenEffort}
+          performed={row.kind === 'performed'}
           ref={weightInputRef}
           repsValue={loggerValues.repsValue}
           recordingMode={loggerValues.recordingMode}
