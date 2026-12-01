@@ -16,7 +16,7 @@ import {
 } from '@/components/groups';
 import { useAuth } from '@/src/auth';
 import type { CompetitionExerciseListWire } from '@/src/groups/competition-wire';
-import { useGroupExerciseVotes } from '@/src/groups/use-group-exercise-votes';
+import { useGroupExerciseVoting } from '@/src/groups/use-group-exercise-votes';
 import {
   getGroup,
   groupCacheKeys,
@@ -30,7 +30,7 @@ const firstParam = (value: string | string[] | undefined): string | null =>
 
 /**
  * The group's Exercise library, opened from the group page: the group's
- * exercises with vote counts, sorting, and link / unlink for every member, and
+ * exercises with inline voting, sorting, and link / unlink for every member, and
  * owner/admin Add exercise and Archive / Unarchive. The Shared library is its own page.
  */
 export default function GroupExerciseLibraryRoute() {
@@ -62,10 +62,12 @@ function GroupExerciseLibraryContent({ userId, groupId }: { userId: string; grou
   const exercises = useGroupResource<CompetitionExerciseListWire>({
     userId, cacheKey: groupCacheKeys.groupExercises(groupId), fetcher: exercisesFetcher, evictGroupIdOnNotFound: groupId,
   });
-  const votes = useGroupExerciseVotes(groupId, userId);
-  const refreshVotes = votes.refresh;
   const refreshGroup = group.refresh;
   const refreshExercises = exercises.refresh;
+  const refreshAccess = useCallback(() => Promise.all([refreshGroup(), refreshExercises()]), [refreshGroup, refreshExercises]);
+  const voting = useGroupExerciseVoting(groupId, userId, refreshAccess);
+  const { resource: votes } = voting;
+  const refreshVotes = votes.refresh;
   const refreshAll = useCallback(() => Promise.all([refreshGroup(), refreshExercises(), refreshVotes()]), [refreshGroup, refreshExercises, refreshVotes]);
   const { pulling, onRefresh } = usePullToRefresh(refreshAll);
 
@@ -77,7 +79,7 @@ function GroupExerciseLibraryContent({ userId, groupId }: { userId: string; grou
   const summary = group.data?.group ?? null;
 
   return (
-    <ScrollView contentContainerStyle={groupScreenStyles.content} refreshControl={refreshControl} style={groupScreenStyles.screen}
+    <ScrollView contentContainerStyle={groupScreenStyles.content} keyboardShouldPersistTaps="handled" refreshControl={refreshControl} style={groupScreenStyles.screen}
       testID="group-library-screen">
       {offline ? <GroupOfflineBanner lastUpdatedAtMs={exercises.lastUpdatedAtMs ?? group.lastUpdatedAtMs} /> : null}
       {summary && inlineError ? <GroupInlineError error={inlineError} onRetry={onRefresh} testID="group-library-inline-error" /> : null}
@@ -91,7 +93,7 @@ function GroupExerciseLibraryContent({ userId, groupId }: { userId: string; grou
           offline={offline}
           onRetry={onRefresh}
           refreshGroup={refreshGroup}
-          votes={votes.data?.votes}
+          voting={voting}
         />
       ) : (
         <GroupMissingDataState error={inlineError} offline={offline} onRetry={onRefresh} testIDPrefix="group-library" />
