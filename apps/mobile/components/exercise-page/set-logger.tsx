@@ -68,9 +68,10 @@ const actionsHint = (canConfirm: boolean, canDrop: boolean): string | undefined 
  * The Effort control leads the row, aligned to the set viewer's effort column;
  * it is followed by the narrower weight input, reps, and the commit tick. The
  * tick is the screen's one `accent` primary; it is disabled until the
- * values are a valid set. Its shape carries the set's state, like the row
- * glyph (`design-language.md` §5): an `accent` ring while the set is not yet
- * performed, a filled `accent` disc once it is, a faint ring while disabled.
+ * values are a valid set. Its shape carries the set's state (ring = not yet,
+ * filled = done, `design-language.md` §5): an `accent` ring while the set is
+ * not yet performed, a filled `accent` disc once it is, a faint ring while
+ * disabled.
  */
 export const SetLogger = forwardRef<TextInputInstance, SetLoggerProps>(function SetLogger(
   { number, performed = false, weightValue, repsValue, setType, onChangeWeight, onChangeReps, onCycleEffort, onOpenEffort, onCommit, onConfirm, onDrop, loadContext, recordingMode, durationSec, onChangeDuration },
@@ -130,7 +131,7 @@ export const SetLogger = forwardRef<TextInputInstance, SetLoggerProps>(function 
             onPress={onCommit}
             style={styles[tickStyle(canCommit, performed)]}
             testID="exercise-set-logger-commit">
-            <Icon colorRole={tickIconRole(canCommit, performed)} name="check" />
+            <Icon colorRole={tickIconRole(canCommit, performed)} name="check" testID="exercise-set-logger-commit-icon" />
           </Pressable>
         </View>
       </SetEntryFields>
