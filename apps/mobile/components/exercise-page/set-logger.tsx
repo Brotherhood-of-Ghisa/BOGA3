@@ -30,6 +30,8 @@ type SetLoggerProps = {
   onChangeDuration?: (value: number | null) => void;
   loadContext: LoadContext;
   number: number;
+  /** The open set is already performed: the tick draws filled, not as a ring. */
+  performed?: boolean;
   weightValue: string;
   repsValue: string;
   setType: SessionSetTypeValue;
@@ -66,10 +68,12 @@ const actionsHint = (canConfirm: boolean, canDrop: boolean): string | undefined 
  * The Effort control leads the row, aligned to the set viewer's effort column;
  * it is followed by the narrower weight input, reps, and the commit tick. The
  * tick is the screen's one `accent` primary; it is disabled until the
- * values are a valid set.
+ * values are a valid set. Its shape carries the set's state, like the row
+ * glyph (`design-language.md` §5): an `accent` ring while the set is not yet
+ * performed, a filled `accent` disc once it is, a faint ring while disabled.
  */
 export const SetLogger = forwardRef<TextInputInstance, SetLoggerProps>(function SetLogger(
-  { number, weightValue, repsValue, setType, onChangeWeight, onChangeReps, onCycleEffort, onOpenEffort, onCommit, onConfirm, onDrop, loadContext, recordingMode, durationSec, onChangeDuration },
+  { number, performed = false, weightValue, repsValue, setType, onChangeWeight, onChangeReps, onCycleEffort, onOpenEffort, onCommit, onConfirm, onDrop, loadContext, recordingMode, durationSec, onChangeDuration },
   weightInputRef
 ) {
   const styles = useStyles();
@@ -124,9 +128,9 @@ export const SetLogger = forwardRef<TextInputInstance, SetLoggerProps>(function 
             accessibilityState={{ disabled: !canCommit }}
             disabled={!canCommit}
             onPress={onCommit}
-            style={[styles.tick, canCommit ? null : styles.tickDisabled]}
+            style={styles[tickStyle(canCommit, performed)]}
             testID="exercise-set-logger-commit">
-            <Icon colorRole="onAccent" name="check" />
+            <Icon colorRole={tickIconRole(canCommit, performed)} name="check" />
           </Pressable>
         </View>
       </SetEntryFields>
@@ -134,6 +138,20 @@ export const SetLogger = forwardRef<TextInputInstance, SetLoggerProps>(function 
     </View>
   );
 });
+
+type TickStyle = 'tickDisabled' | 'tickPerformed' | 'tickOpen';
+
+const tickStyle = (canCommit: boolean, performed: boolean): TickStyle => {
+  if (!canCommit) return 'tickDisabled';
+  return performed ? 'tickPerformed' : 'tickOpen';
+};
+
+const tickIconRole = (canCommit: boolean, performed: boolean) => {
+  if (!canCommit) return 'inkFaint' as const;
+  return performed ? ('onAccent' as const) : ('accent' as const);
+};
+
+const TICK_RING_WIDTH = uiBorder.width * 2;
 
 const useStyles = makeStyles((roles) => ({
   // The row being edited: `accent-wash` ground with an `accent` stripe on its
@@ -171,13 +189,22 @@ const useStyles = makeStyles((roles) => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tick: {
+  // Filled: the open set is already performed.
+  tickPerformed: {
     ...uiMark.round(uiGeometry.tapTarget),
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: roles.accent,
   },
+  // Ring: the open set is not performed yet; still the screen's primary.
+  tickOpen: {
+    ...uiMark.ring(roles.accent, uiGeometry.tapTarget, TICK_RING_WIDTH),
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   tickDisabled: {
-    backgroundColor: roles.inkFaint,
+    ...uiMark.ring(roles.inkFaint, uiGeometry.tapTarget, TICK_RING_WIDTH),
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 }));

@@ -115,7 +115,7 @@ Use this section as the single source of truth for reusable UX patterns.
 12. In-place row logger pattern
    - Intent: log the next item of a list without leaving it, one-handed, mid-set.
    - Usage: the exercise page's set list (`components/exercise-page/set-logger.tsx`).
-   - Rules: the open row expands in place into its editor (labelled fields of one height, the commit control on the list's control axis); it opens on the first unfinished row by default, or on a row the user taps, one at a time; entered values are kept as typed (autosave) and stay unconfirmed until the commit control, which is the screen's one primary and is disabled until the values are valid; committing moves the editor to the next unfinished row; a row's state stays in its glyph, which the user can also toggle directly without opening the editor.
+   - Rules: the open row expands in place into its editor (labelled fields of one height, the commit control on the list's control axis); it opens on the first unfinished row by default, or on a row the user taps, one at a time; entered values are kept as typed (autosave) and stay unconfirmed until the commit control, which is the screen's one primary and is disabled until the values are valid, and whose shape mirrors the row glyph (an `accent` ring until the row is performed, filled once it is, a faint ring while invalid); committing moves the editor to the next unfinished row; a row's state stays in its glyph, which the user can also toggle directly without opening the editor.
 
 13. Read-only link card pattern
    - Intent: summarise one item of a working set (an exercise in the session) and open it, without editing in place.
