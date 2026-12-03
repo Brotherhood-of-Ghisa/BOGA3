@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -43,7 +43,8 @@ export type SwipePagesProps = {
   onPageChange: (index: number) => void;
   /** Drawn between the tabs and the pages, full width (an offline banner). */
   banner?: ReactNode;
-  wrapTabs?: boolean;
+  /** Let a long tab row scroll independently of the pages beneath it. */
+  scrollTabs?: boolean;
   testID: string;
 };
 
@@ -53,7 +54,7 @@ export type SwipePagesProps = {
  * page gets the width between the gutters and the height between the tabs
  * and the bottom of the screen.
  */
-export function SwipePages({ pages, page, onPageChange, banner, testID, wrapTabs = false }: SwipePagesProps) {
+export function SwipePages({ pages, page, onPageChange, banner, testID, scrollTabs = false }: SwipePagesProps) {
   const styles = useStyles();
   const window = useWindowDimensions();
   const [width, setWidth] = useState(window.width);
@@ -64,7 +65,6 @@ export function SwipePages({ pages, page, onPageChange, banner, testID, wrapTabs
   const scroller = useRef<ScrollViewInstance>(null);
   const pageWidth = Math.max(0, width - 2 * uiSpace.lg);
   const interval = pageWidth + PAGE_GAP;
-  const wrapped = wrapTabs && pageWidth < pages.length * (uiGeometry.tapTarget + uiSpace.md);
   const [initialPage] = useState(page);
 
   const onLayout = (event: LayoutChangeEvent) => {
@@ -98,23 +98,8 @@ export function SwipePages({ pages, page, onPageChange, banner, testID, wrapTabs
 
   return (
     <View onLayout={onLayout} style={styles.screen} testID={testID}>
-      <View style={styles.header}>
-        <View accessibilityRole="tablist" style={[styles.tabs, pages.length > 3 ? styles.compactTabs : null, wrapped && styles.wrappedTabs]}>
-          {pages.map((candidate, index) => (
-            <Tab
-              compact={pages.length > 3}
-              wrapped={wrapped}
-              key={candidate.key}
-              label={candidate.label}
-              onPress={() => {
-                if (index !== page) onPageChange(index);
-              }}
-              selected={index === page}
-              testID={candidate.tabTestID}
-            />
-          ))}
-        </View>
-      </View>
+      <PageTabs pages={pages} page={page} onPageChange={onPageChange} scrollable={scrollTabs}
+        viewportWidth={pageWidth} testID={`${testID}-tabs`} />
       {banner}
       <ScrollView
         contentContainerStyle={styles.track}
@@ -138,7 +123,79 @@ export function SwipePages({ pages, page, onPageChange, banner, testID, wrapTabs
   );
 }
 
-function Tab({ label, selected, onPress, testID, compact, wrapped }: { label: string; selected: boolean; onPress: () => void; testID: string; compact: boolean; wrapped: boolean }) {
+function PageTabs({ pages, page, onPageChange, scrollable, viewportWidth, testID }: {
+  pages: SwipePage[];
+  page: number;
+  onPageChange: (index: number) => void;
+  scrollable: boolean;
+  viewportWidth: number;
+  testID: string;
+}) {
+  const styles = useStyles();
+  const scroller = useRef<ScrollViewInstance>(null);
+  const frames = useRef(new Map<string, { x: number; width: number }>());
+  const offset = useRef(0);
+  const selectedKey = scrollable ? pages[page]?.key : undefined;
+
+  const reveal = useCallback(() => {
+    const frame = selectedKey ? frames.current.get(selectedKey) : undefined;
+    if (!frame || viewportWidth <= 0) return;
+    const right = frame.x + frame.width;
+    if (frame.x < offset.current) {
+      scroller.current?.scrollTo({ x: frame.x, animated: true });
+    } else if (right > offset.current + viewportWidth) {
+      scroller.current?.scrollTo({ x: right - viewportWidth, animated: true });
+    }
+  }, [selectedKey, viewportWidth]);
+
+  useEffect(reveal, [reveal]);
+
+  const recordTab = (key: string, event: LayoutChangeEvent) => {
+    frames.current.set(key, event.nativeEvent.layout);
+    if (key === selectedKey) reveal();
+  };
+  const compact = pages.length > 3;
+  const row = (
+    <View accessibilityRole="tablist" style={[styles.tabs, compact && styles.compactTabs]}>
+      {pages.map((candidate, index) => (
+        <Tab
+          compact={compact && !scrollable}
+          key={candidate.key}
+          label={candidate.label}
+          onLayout={scrollable ? event => recordTab(candidate.key, event) : undefined}
+          onPress={() => {
+            if (index !== page) onPageChange(index);
+          }}
+          scrollable={scrollable}
+          selected={index === page}
+          testID={candidate.tabTestID}
+        />
+      ))}
+    </View>
+  );
+
+  return (
+    <View style={styles.header}>
+      {scrollable ? (
+        <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false}
+          onScroll={event => { offset.current = event.nativeEvent.contentOffset.x; }}
+          scrollEventThrottle={16} ref={scroller} testID={testID}>
+          {row}
+        </ScrollView>
+      ) : row}
+    </View>
+  );
+}
+
+function Tab({ label, selected, onLayout, onPress, testID, compact, scrollable }: {
+  label: string;
+  selected: boolean;
+  onLayout?: (event: LayoutChangeEvent) => void;
+  onPress: () => void;
+  testID: string;
+  compact: boolean;
+  scrollable: boolean;
+}) {
   const styles = useStyles();
   const textRoles = useUiText();
   const textTones = useUiTextTone();
@@ -146,8 +203,9 @@ function Tab({ label, selected, onPress, testID, compact, wrapped }: { label: st
     <Pressable
       accessibilityRole="tab"
       accessibilityState={{ selected }}
+      onLayout={onLayout}
       onPress={onPress}
-      style={[styles.tab, wrapped && styles.wrappedTab]}
+      style={[styles.tab, scrollable && styles.scrollableTab]}
       testID={testID}>
       <Text
         allowFontScaling={false}
@@ -186,8 +244,6 @@ const useStyles = makeStyles((roles) => ({
     gap: uiSpace.xl,
   },
   compactTabs: { gap: uiSpace.md },
-  wrappedTabs: { flex: 1, flexWrap: 'wrap', gap: 0 },
-  wrappedTab: { width: '25%', minHeight: uiGeometry.tapTarget },
   tab: {
     flexShrink: 1,
     minWidth: uiGeometry.tapTarget,
@@ -195,6 +251,7 @@ const useStyles = makeStyles((roles) => ({
     gap: uiSpace.xs,
     paddingTop: uiSpace.sm,
   },
+  scrollableTab: { flexShrink: 0, minHeight: uiGeometry.tapTarget },
   tabMark: {
     height: TAB_MARK,
     borderRadius: TAB_MARK / 2,
