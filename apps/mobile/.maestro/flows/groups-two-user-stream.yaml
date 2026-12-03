@@ -259,12 +259,48 @@ appId: com.dinoderek.mobile
       text: "Members, 2 members"
     timeout: 15000
 
-# --- 4. A custom group exercise through the form -----------------------------
-# The group's exercises live on the Exercises tab.
+# --- 4. Groups navigation and a custom exercise ------------------------------
+# Enable the optional last tab so the native strip overflows at this width.
+- scrollUntilVisible:
+    element: { id: "group-settings-predictions" }
+    direction: DOWN
+    timeout: 15000
+- tapOn: { id: "group-settings-predictions" }
+- waitForAnimationToEnd
 - openLink: "boga3://groups?groupId=${output.groupsGroupId}&section=glance"
 - extendedWaitUntil:
     visible: { id: "groups-tab-exercises" }
     timeout: 15000
+- tapOn: { id: "groups-tab-exercises" }
+- extendedWaitUntil:
+    visible: { id: "group-library-add" }
+    timeout: 15000
+# Jest checks the selected index. Only the native pager can prove that the
+# two horizontal scroll views respond to gestures in their own regions.
+- takeScreenshot: "groups-tabs-before-strip-swipe"
+- swipe:
+    from: { id: "groups-screen-tabs" }
+    direction: LEFT
+    duration: 500
+- waitForAnimationToEnd
+- assertVisible: { id: "groups-tab-exercises", selected: true }
+- assertVisible: { id: "groups-tab-predictions" }
+- takeScreenshot: "groups-tabs-after-strip-swipe"
+- swipe:
+    start: "20%,70%"
+    end: "80%,70%"
+    duration: 350
+- extendedWaitUntil:
+    visible: { id: "groups-tab-glance", selected: true }
+    timeout: 15000
+- swipe:
+    start: "20%,70%"
+    end: "80%,70%"
+    duration: 350
+- extendedWaitUntil:
+    visible: { id: "groups-tab-stream", selected: true }
+    timeout: 15000
+- takeScreenshot: "groups-tabs-after-page-swipe"
 - tapOn: { id: "groups-tab-exercises" }
 - extendedWaitUntil:
     visible: { id: "group-library-add" }
@@ -562,7 +598,7 @@ appId: com.dinoderek.mobile
     visible: { id: "group-mine-list" }
     timeout: 15000
 - openLink: "boga3://groups?groupId=${output.groupsGroupId}"
-# A link opens the Stream; the Leaderboards tab is two pages to its right.
+# A link opens the Stream; swipe the tab row or tap Boards to reach its page.
 - extendedWaitUntil:
     visible: { id: "groups-tab-leaderboards" }
     timeout: 15000

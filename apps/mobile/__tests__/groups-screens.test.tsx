@@ -9,7 +9,7 @@
  */
 
 import * as mockReact from 'react';
-import { Alert } from 'react-native';
+import { Alert, ScrollView } from 'react-native';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 
 import { createInMemoryDatabase, type InMemoryDatabaseFixture } from './helpers/in-memory-db';
@@ -465,14 +465,30 @@ describe('Groups tab', () => {
     expect(shownGroupName()).toHaveTextContent('Lunch Lifters');
   });
 
-  it('opens CoWs when swiping to its pager position', async () => {
+  it('scrolls the tab row independently and reveals the tab selected by a page swipe', async () => {
     render(<GroupsTabRoute />);
-    await screen.findByTestId('groups-tab-cows');
-    const pager = screen.getByTestId('groups-screen-pager');
-    fireEvent(pager, 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 4 * pager.props.snapToInterval } } });
-    expect(await screen.findByText('Nothing scheduled')).toBeTruthy();
-    expect(sectionLabel()).toBe('CoWs');
-    expect(mockPush).not.toHaveBeenCalled();
+    const cowTab = await screen.findByTestId('groups-tab-cows');
+    const tabStrip = screen.getByTestId('groups-screen-tabs');
+    expect(tabStrip.props.horizontal).toBe(true);
+    expect(tabStrip.props.keyboardShouldPersistTaps).toBe('handled');
+    expect(within(tabStrip).getAllByRole('tab')).toHaveLength(6);
+
+    const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
+    try {
+      fireEvent(screen.getByTestId('groups-screen'), 'layout', { nativeEvent: { layout: { width: 232 } } });
+      fireEvent(cowTab, 'layout', { nativeEvent: { layout: { x: 282, width: 66 } } });
+      fireEvent.scroll(tabStrip, { nativeEvent: { contentOffset: { x: 24 } } });
+      expect(screen.getByTestId('groups-tab-glance').props.accessibilityState.selected).toBe(true);
+
+      const pager = screen.getByTestId('groups-screen-pager');
+      fireEvent(pager, 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 4 * pager.props.snapToInterval } } });
+      expect(await screen.findByText('Nothing scheduled')).toBeTruthy();
+      expect(sectionLabel()).toBe('CoWs');
+      expect(scrollTo).toHaveBeenLastCalledWith({ x: 148, animated: true });
+      expect(mockPush).not.toHaveBeenCalled();
+    } finally {
+      scrollTo.mockRestore();
+    }
   });
 
   describe('the Predictions page', () => {

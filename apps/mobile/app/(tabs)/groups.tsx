@@ -316,7 +316,7 @@ function GroupsPager({ notices, renderPage, sections, segment, showSection }: {
       tabTestID: `groups-tab-${section}`,
     }))}
     testID="groups-screen"
-    wrapTabs
+    scrollTabs
   />;
 }
 
