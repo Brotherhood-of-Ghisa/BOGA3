@@ -6,7 +6,6 @@ export { GroupActionSheet, type GroupActionSheetItem } from './group-action-shee
 export { GroupBoardRow } from './group-board-row';
 export { GroupCertificationStatus } from './certification-status';
 export { GroupExercisePickSheet, type GroupExercisePickTarget } from './group-exercise-pick-sheet';
-export { GroupExerciseRow } from './group-exercise-row';
 export { GroupExercisesPage } from './group-exercises-page';
 export { GroupFilterChips } from './group-filter-chips';
 export { GroupHeaderCard } from './group-header-card';

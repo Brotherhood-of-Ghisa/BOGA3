@@ -33,7 +33,7 @@ function TechniqueVideoList({ target, userId }: LibraryProps) {
     const result = await removeTechniqueVideo(target, id);
     playback?.stop?.(target.groupId, id);
     try {
-      refreshRemovedTechniqueClip(await bootstrapLocalDataLayer(), userId, groupCacheKeys.techniqueVideos(target.groupId, target.exerciseId));
+      refreshRemovedTechniqueClip(await bootstrapLocalDataLayer(), userId, groupCacheKeys.techniqueVideos(target.groupId, target.exerciseId, target.shared));
     } catch { /* The resource below refreshes the list from the server. */ }
     await library.refreshAfterWrite().completed;
     return result;

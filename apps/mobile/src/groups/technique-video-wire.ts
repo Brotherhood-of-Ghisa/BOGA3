@@ -15,6 +15,7 @@ export type TechniqueVideoVote = 'up' | 'down' | null;
 export type TechniqueVideoTarget = {
   groupId: string;
   exerciseId: string;
+  shared?: boolean;
 };
 
 export type TechniqueVideoSettings = {

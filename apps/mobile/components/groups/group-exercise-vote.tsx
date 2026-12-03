@@ -72,12 +72,13 @@ export function GroupExerciseRowVotes({ name, tally, disabled, onVote }: {
   );
 }
 
-export function GroupExerciseVoteSection({ groupId, exerciseId, userId }: {
+export function GroupExerciseVoteSection({ groupId, exerciseId, userId, shared = false }: {
   groupId: string;
   exerciseId: string;
   userId: string;
+  shared?: boolean;
 }) {
-  const resource = useGroupExerciseVotes(groupId, userId);
+  const resource = useGroupExerciseVotes(groupId, userId, shared);
   const styles = useStyles();
   const text = useUiText();
   const tone = useUiTextTone();

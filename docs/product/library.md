@@ -1,36 +1,55 @@
 # Group exercises
 
+### library.exercise-scope · definition · accepted
+
+Active Group exercises define the comparisons eligible for Boards, CoW and
+Meet challenges. A member explicitly links a personal exercise to participate
+under the event's eligibility rules. Shared exercises are catalogue snapshots.
+Add copies into the personal catalogue. Stream also offers Customize. In the
+Shared table, Add opens the editor when the snapshot needs local setup. A share’s author
+and group managers can delete it and review deleted entries.
+
+Owners and admins can Adopt a share into a separate Group exercise. Adoption
+copies the name and weight entry, uses zero bodyweight contribution, and
+defaults to Seconds for a known hold or 1RM otherwise. The share retains its
+votes and clips. A known Group counterpart opens for browsing. A name match
+prompts review. Retrying adoption returns the same Group exercise.
+
+Why: catalogue recommendations are useful independently of scoring.
+Code: `supabase/migrations/20261203191200_group_exercise_libraries.sql`;
+`apps/mobile/src/groups/shared-exercise-import.ts`.
+
 ### library.exercise-vote · definition · accepted
 
-A vote expresses whether an existing exercise belongs in the group's Exercise
-library. Each current member can vote up, vote down or clear their choice
-from the list. The exercise detail shows a read-only tally.
-The tally belongs to the catalogue entry and counts only active membership
-periods. Rejoining starts a fresh vote. Every current member can see both
-counts and their own choice in the list. Most fav ranks exercises by net vote
-score, with alphabetical ties. Alphabetical is the default. Archiving pauses voting and preserves votes for
-restore. Editing keeps the vote attached to the entry. The owner and admins
-decide whether to edit or archive it.
+A Group vote signals whether an exercise belongs in the group's Exercise
+library. A Shared vote signals whether the recommendation is helpful.
+Each current member can upvote, downvote or tap their selected thumb to clear
+it. Each tally belongs to its exercise and counts active membership periods.
+Rejoining starts a fresh vote. Members can see both counts and their own
+choice. Rating sorts by net votes within the current library, with alphabetical
+ties and unrated items after rated ones. Alphabetical is the default.
+Archiving pauses voting and preserves votes for restore. Editing keeps votes
+attached to the entry. Owners and admins manage the Group library.
 
-Why: surface disagreement about which comparisons belong in the library.
-Code: `apps/mobile/components/groups/group-exercises-page.tsx`;
-`apps/mobile/src/groups/exercise-view-model.ts`;
-`supabase/migrations/20261130163653_group_exercise_votes.sql`.
+Why: members can express preferences about each library independently.
+Code: `apps/mobile/components/groups/group-library-menu.tsx`;
+`apps/mobile/src/groups/library-sort.ts`.
 
 ### library.technique-videos · definition · accepted
 
-Owners and admins can enable shared technique videos. The library starts off.
-Each member can share up to five clips per group exercise. Existing clips stay
-if a member already shared more than five. Disabling hides clips and votes until
-re-enabled. Clips survive departure and count toward the same member’s limit
-when they rejoin. The sharer, owners and admins can remove clips.
+Owners and admins can enable technique videos for both exercise libraries.
+The setting starts off. Each member can share up to five clips per exercise.
+Disabling hides clips and votes until re-enabled. Clips survive departure
+and count toward the same member's limit on rejoin. Clip authors and managers
+can remove clips.
 
 Clips store absolute YouTube times. Duplicate ranges on the same video and
-exercise are rejected. Active members can vote up, vote down or clear. Rank by
+exercise are rejected. Active members can upvote, downvote or clear. Rank by
 net votes, share time ascending, then clip ID. Rejoining starts a fresh vote.
-Archived exercises allow reading and removal. Offline, only cached lists and
-tallies are available.
+Archived Group exercises allow reading and removal. Offline, only cached lists
+and tallies are available. Shared clips play from their exercise detail.
+The set logger resolves clips through Group exercise links.
 
-Why: share the most helpful demonstration for the exercise while logging sets.
-Code: `apps/mobile/components/groups/group-technique-video-library.tsx`,
-`supabase/migrations/20261203114139_group_technique_video_limit.sql`.
+Why: members can find useful demonstrations while browsing or logging sets.
+Code: `apps/mobile/components/groups/group-technique-video-library.tsx`;
+`supabase/migrations/20261203191200_group_exercise_libraries.sql`.

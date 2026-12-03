@@ -46,7 +46,7 @@ jest.mock('@/src/auth', () => ({
 jest.mock('@/src/groups/api', () => ({
   ...jest.requireActual('@/src/groups/api'),
   listMyGroups: jest.fn(),
-  createGroupSharedExercise: jest.fn(),
+  publishGroupSharedExercise: jest.fn(),
 }));
 
 import * as groupsApi from '@/src/groups/api';
@@ -96,7 +96,7 @@ beforeEach(() => {
   __resetExerciseListPreferencesForTests();
   jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   (groupsApi.listMyGroups as jest.Mock).mockResolvedValue({ groups: [GROUP_A] });
-  (groupsApi.createGroupSharedExercise as jest.Mock).mockResolvedValue({
+  (groupsApi.publishGroupSharedExercise as jest.Mock).mockResolvedValue({
     contract_version: 4,
     group_id: 'grp-a',
     shared_exercise: { id: 'sh-1' },
@@ -136,7 +136,7 @@ describe('catalogue ⋮ Share with group…', () => {
       'No groups found',
       'You must be a member of a group to share an exercise.'
     );
-    expect(groupsApi.createGroupSharedExercise).not.toHaveBeenCalled();
+    expect(groupsApi.publishGroupSharedExercise).not.toHaveBeenCalled();
   });
 
   it('shares directly in-app when user belongs to exactly one group', async () => {
@@ -149,7 +149,7 @@ describe('catalogue ⋮ Share with group…', () => {
       fireEvent.press(screen.getByLabelText('Share exercise with group from actions'));
     });
 
-    expect(groupsApi.createGroupSharedExercise).toHaveBeenCalledWith(
+    expect(groupsApi.publishGroupSharedExercise).toHaveBeenCalledWith(
       expect.objectContaining({
         groupId: 'grp-a',
         name: 'Barbell Bench Press',
@@ -176,7 +176,7 @@ describe('catalogue ⋮ Share with group…', () => {
       fireEvent.press(screen.getByLabelText('Share exercise with Iron Club'));
     });
 
-    expect(groupsApi.createGroupSharedExercise).toHaveBeenCalledWith(
+    expect(groupsApi.publishGroupSharedExercise).toHaveBeenCalledWith(
       expect.objectContaining({
         groupId: 'grp-b',
         name: 'Barbell Bench Press',

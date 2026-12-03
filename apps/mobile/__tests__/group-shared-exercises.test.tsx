@@ -2,7 +2,7 @@
 
 import * as mockReact from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { Alert } from 'react-native';
+import { Alert, Modal } from 'react-native';
 
 import { createInMemoryDatabase, type InMemoryDatabaseFixture } from './helpers/in-memory-db';
 
@@ -36,8 +36,12 @@ jest.mock('expo-router', () => ({
 
 jest.mock('@/src/groups/api', () => ({
   ...jest.requireActual('@/src/groups/api'),
-  listGroupSharedExercises: jest.fn(),
-  createGroupSharedExercise: jest.fn(),
+  listGroupSharedLibrary: jest.fn(),
+  listCompetitionExercises: jest.fn(async () => ({ contract_version: 4, exercises: [] })),
+  adoptGroupSharedExercise: jest.fn(),
+  listGroupExerciseVotes: jest.fn(),
+  setGroupExerciseVote: jest.fn(),
+  publishGroupSharedExercise: jest.fn(),
   deleteGroupSharedExercise: jest.fn(),
 }));
 
@@ -47,11 +51,11 @@ import { StreamSharedExerciseCard } from '@/components/groups/stream-shared-exer
 import { GroupSharedExercisesList } from '@/components/groups/group-shared-exercises-list';
 import { seedSystemExerciseCatalog } from '@/src/data/exercise-catalog-seeds';
 import { __resetExerciseCatalogCacheForTests } from '@/src/exercise-catalog/cache';
-import { linkExercise, listLinks } from '@/src/data/exercise-group-links';
+import { listLinks } from '@/src/data/exercise-group-links';
 import { saveExerciseCatalogExercise, listExerciseCatalogExercises } from '@/src/data/exercise-catalog';
 import { applyBroadTemplate, setMuscleTracked } from '@/src/data/muscle-report-settings';
 import { invalidateExerciseCatalogCache } from '@/src/exercise-catalog/invalidation';
-import type { CompetitionStreamSharedExerciseWire, GroupSharedExerciseItemWire } from '@/src/groups/competition-wire';
+import type { CompetitionStreamSharedExerciseWire, GroupSharedLibraryItem } from '@/src/groups/competition-wire';
 
 const SAMPLE_SHARED_ITEM: CompetitionStreamSharedExerciseWire = {
   kind: 'shared_exercise',
@@ -83,10 +87,10 @@ describe('StreamSharedExerciseCard', () => {
     fixture.close();
   });
 
-  it('renders who shared the exercise, name, tags and handles direct add with linking', async () => {
+  it('imports a timed share from Stream without copying its legacy competition association', async () => {
     render(
       <StreamSharedExerciseCard
-        item={SAMPLE_SHARED_ITEM}
+        item={{ ...SAMPLE_SHARED_ITEM, exercise: { ...SAMPLE_SHARED_ITEM.exercise, recording_mode: 'hold' } }}
         onAdded={jest.fn()}
         showGroupName={false}
         userId="user-me"
@@ -95,105 +99,20 @@ describe('StreamSharedExerciseCard', () => {
 
     expect(screen.getByText('lifter_joe shared an exercise')).toBeTruthy();
     expect(screen.getByText('Paused Bench Press')).toBeTruthy();
-    expect(screen.getByText('Leaderboard: Bench Press (Competition)')).toBeTruthy();
-
-    const addBtn = screen.getByTestId('group-stream-shared-exercise-shared-ex-1-add-btn');
-    await act(async () => {
-      fireEvent.press(addBtn);
-    });
-
-    await waitFor(() => {
-      expect(screen.getByText('Added "Paused Bench Press" to your exercises.')).toBeTruthy();
-    });
-
-    // Verify it was created in SQLite and linked
-    const exercises = await listExerciseCatalogExercises();
-    const created = exercises.find((e) => e.name === 'Paused Bench Press');
-    expect(created).toBeDefined();
-
-    const links = await listLinks();
-    const link = links.find((l) => l.groupId === 'group-1' && l.exerciseDefinitionId === created?.id);
-    expect(link).toBeDefined();
-    expect(link?.groupExerciseId).toBe('ge-1');
+    fireEvent.press(screen.getByTestId('group-stream-shared-exercise-shared-ex-1-add-btn'));
+    await screen.findByTestId('group-stream-shared-exercise-shared-ex-1-feedback');
+    expect(await listExerciseCatalogExercises()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: 'Paused Bench Press', recordingMode: 'hold' }),
+    ]));
+    expect(await listLinks()).toEqual([]);
   });
 
-  it('shows link option when an exercise with matching name already exists unlinked', async () => {
-    // Save matching exercise in catalog
-    const saved = await saveExerciseCatalogExercise({
-      name: 'Paused Bench Press',
-      loadInputMode: 'total_load',
-      mappings: [{ muscleGroupId: 'chest', weight: 1, role: 'primary' }],
-    });
-
-    render(
-      <StreamSharedExerciseCard
-        item={SAMPLE_SHARED_ITEM}
-        onAdded={jest.fn()}
-        showGroupName={false}
-        userId="user-me"
-      />,
-    );
-
-    await waitFor(() => {
-      expect(screen.getByTestId('group-stream-shared-exercise-shared-ex-1-link-existing-btn')).toBeTruthy();
-    });
-
-    const linkBtn = screen.getByTestId('group-stream-shared-exercise-shared-ex-1-link-existing-btn');
-    await act(async () => {
-      fireEvent.press(linkBtn);
-    });
-
-    await waitFor(() => {
-      expect(screen.getByText('Linked "Paused Bench Press" to Bench Press (Competition).')).toBeTruthy();
-    });
-
-    const links = await listLinks();
-    expect(links.some((l) => l.exerciseDefinitionId === saved.id && l.groupExerciseId === 'ge-1')).toBe(true);
-  });
-
-  it('does not offer linking and offers Add as new when matching exercise is already linked elsewhere in this group', async () => {
-    // Save matching exercise in catalog and link it to a different comparison in this group
-    const saved = await saveExerciseCatalogExercise({
-      name: 'Paused Bench Press',
-      loadInputMode: 'total_load',
-      mappings: [{ muscleGroupId: 'chest', weight: 1, role: 'primary' }],
-    });
-    await linkExercise(saved.id, 'group-1', 'ge-other');
-
-    render(
-      <StreamSharedExerciseCard
-        item={SAMPLE_SHARED_ITEM}
-        onAdded={jest.fn()}
-        showGroupName={false}
-        userId="user-me"
-      />,
-    );
-
-    // Link existing button should NOT be rendered because it's already linked to ge-other
-    await waitFor(() => {
-      expect(screen.getByTestId('group-stream-shared-exercise-shared-ex-1-status-exists')).toBeTruthy();
-    });
-    expect(screen.queryByTestId('group-stream-shared-exercise-shared-ex-1-link-existing-btn')).toBeNull();
-
-    // "Add as new" button should be offered
-    const addNewBtn = screen.getByTestId('group-stream-shared-exercise-shared-ex-1-add-new-btn');
-    expect(addNewBtn).toBeTruthy();
-
-    await act(async () => {
-      fireEvent.press(addNewBtn);
-    });
-
-    await waitFor(() => {
-      expect(screen.getByText('Added "Paused Bench Press" to your exercises.')).toBeTruthy();
-    });
-
-    // Verify existing exercise retained its link to ge-other and new exercise is linked to ge-1
-    const links = await listLinks();
-    expect(links.some((l) => l.exerciseDefinitionId === saved.id && l.groupExerciseId === 'ge-other')).toBe(true);
-    const exercises = await listExerciseCatalogExercises();
-    const created = exercises.find((e) => e.id !== saved.id && e.name === 'Paused Bench Press');
-    expect(created).toBeDefined();
-    expect(links.some((l) => l.exerciseDefinitionId === created?.id && l.groupExerciseId === 'ge-1')).toBe(true);
+  it('keeps an already owned exercise out of the Stream import actions, even with a legacy association', async () => {
+    await saveExerciseCatalogExercise({ name: SAMPLE_SHARED_ITEM.exercise.name, mappings: [{ muscleGroupId: 'chest', weight: 1, role: 'primary' }] });
+    render(<StreamSharedExerciseCard item={SAMPLE_SHARED_ITEM} showGroupName={false} userId="user-me" />);
+    expect(await screen.findByText('Already in your exercises')).toBeTruthy();
+    expect(screen.queryByText('Link to leaderboard')).toBeNull();
+    expect(await listLinks()).toEqual([]);
   });
 
   it('projects muscles through user muscle setup: merges broad entries and hides untracked muscles', async () => {
@@ -302,12 +221,29 @@ describe('StreamSharedExerciseCard', () => {
   });
 });
 
-describe('GroupSharedExercisesList', () => {
-  const itemWire: GroupSharedExerciseItemWire = {
-    id: SAMPLE_SHARED_ITEM.id,
-    group_id: SAMPLE_SHARED_ITEM.group_id,
-    shared_by: SAMPLE_SHARED_ITEM.shared_by,
-    exercise: SAMPLE_SHARED_ITEM.exercise,
+describe('Shared library', () => {
+  const api = jest.mocked(groupsApi);
+  const item: GroupSharedLibraryItem = {
+    id: SAMPLE_SHARED_ITEM.id, group_id: SAMPLE_SHARED_ITEM.group_id, shared_by: SAMPLE_SHARED_ITEM.shared_by,
+    exercise: SAMPLE_SHARED_ITEM.exercise, recording_mode: 'hold', deleted_at_ms: null,
+  };
+  const payload = { contract_version: 4 as const, group_id: 'group-1', shared_exercises: [item] };
+  const tally = { exercise_id: item.id, keep_count: 3, review_count: 1, my_vote: null };
+  const onShareDismiss = jest.fn();
+  const options = {
+    query: '', sort: { field: 'name' as const, descending: false }, setSort: jest.fn(),
+    inactive: false, active: true, offline: false, refreshGroup: jest.fn(async () => {}), registerRefresh: jest.fn<void, [(() => Promise<void>) | null]>(),
+  };
+  const mount = (role: 'owner' | 'admin' | 'member' = 'member', inactive = false, shareOpen = false) =>
+    render(<GroupSharedExercisesList userId="user-me" summary={{ group_id: 'group-1', name: 'Gym', description: null,
+      member_count: 2, my_role: role, bodyweight_calculations_enabled: false }}
+      options={{ ...options, inactive }} shareOpen={shareOpen} onShareDismiss={onShareDismiss} />);
+
+  const openMenu = async () => fireEvent.press(await screen.findByTestId('group-shared-exercise-shared-ex-1-options'));
+  const choose = (label: string) => {
+    const modal = screen.UNSAFE_getAllByType(Modal).find(node => node.props.testID === 'group-library-row-menu-modal' && node.props.visible);
+    fireEvent.press(screen.getByText(label));
+    act(() => modal?.props.onDismiss?.());
   };
 
   beforeEach(async () => {
@@ -315,237 +251,95 @@ describe('GroupSharedExercisesList', () => {
     await seedSystemExerciseCatalog(fixture.database as unknown as LocalDatabase);
     __resetExerciseCatalogCacheForTests();
     jest.clearAllMocks();
-
-    (groupsApi.listGroupSharedExercises as jest.Mock).mockResolvedValue({
-      contract_version: 4,
-      group_id: 'group-1',
-      shared_exercises: [itemWire],
-    });
+    api.listGroupSharedLibrary.mockResolvedValue(payload);
+    api.listGroupExerciseVotes.mockResolvedValue({ contract_version: 4, group_id: 'group-1', votes: [tally] });
   });
 
-  afterEach(() => {
-    fixture.close();
-  });
+  afterEach(() => fixture.close());
 
-  it('renders shared exercises and handles share button to open picker', async () => {
-    render(
-      <GroupSharedExercisesList
-        groupId="group-1"
-        groupName="Powerlifting Club"
-        myRole="member"
-        offline={false}
-        userId="user-me"
-      />,
-    );
-
-    await waitFor(() => {
-      expect(screen.getByText('Paused Bench Press')).toBeTruthy();
-    });
-
-    // Open share picker
-    const shareBtn = screen.getByTestId('group-shared-exercises-share-btn');
-    fireEvent.press(shareBtn);
-
-    expect(screen.getByTestId('group-share-exercise-sheet')).toBeTruthy();
-  });
-
-  it('allows owner or author to delete a shared exercise', async () => {
-    const alertSpy = jest.spyOn(Alert, 'alert');
-    (groupsApi.deleteGroupSharedExercise as jest.Mock).mockResolvedValue({
-      contract_version: 4,
-      group_id: 'group-1',
-      shared_exercise_id: 'shared-ex-1',
-      deleted: true,
-    });
-
-    render(
-      <GroupSharedExercisesList
-        groupId="group-1"
-        groupName="Powerlifting Club"
-        myRole="admin"
-        offline={false}
-        userId="user-me"
-      />,
-    );
-
-    await waitFor(() => {
-      expect(screen.getByTestId('group-shared-exercise-shared-ex-1-delete-btn')).toBeTruthy();
-    });
-
-    fireEvent.press(screen.getByTestId('group-shared-exercise-shared-ex-1-delete-btn'));
-
-    expect(alertSpy).toHaveBeenCalledWith(
-      'Remove shared exercise',
-      expect.stringContaining('Paused Bench Press'),
-      expect.any(Array),
-    );
-
-    const buttons = alertSpy.mock.calls[0][2];
-    const confirmBtn = buttons?.find((b) => b.text === 'Remove');
-    await act(async () => {
-      confirmBtn?.onPress?.();
-    });
-
-    expect(groupsApi.deleteGroupSharedExercise).toHaveBeenCalledWith('group-1', 'shared-ex-1');
-  });
-
-  it('does not offer linking and offers Add as new when matching exercise is already linked to another comparison', async () => {
-    const saved = await saveExerciseCatalogExercise({
-      name: 'Paused Bench Press',
-      loadInputMode: 'total_load',
-      mappings: [{ muscleGroupId: 'chest', weight: 1, role: 'primary' }],
-    });
-    await linkExercise(saved.id, 'group-1', 'ge-other');
-
-    render(
-      <GroupSharedExercisesList
-        groupId="group-1"
-        groupName="Powerlifting Club"
-        myRole="member"
-        offline={false}
-        userId="user-me"
-      />,
-    );
-
-    await waitFor(() => {
-      expect(screen.getByTestId('group-shared-exercise-shared-ex-1-status-exists')).toBeTruthy();
-    });
-    expect(screen.queryByTestId('group-shared-exercise-shared-ex-1-link-btn')).toBeNull();
-
-    // Add as new lives in the row's details sheet.
-    fireEvent.press(screen.getByTestId('group-shared-exercise-shared-ex-1-open'));
-    const addNewBtn = screen.getByTestId('group-shared-exercise-shared-ex-1-add-new-btn');
-    expect(addNewBtn).toBeTruthy();
-
-    await act(async () => {
-      fireEvent.press(addNewBtn);
-    });
-
-    await waitFor(() => {
-      expect(screen.getByText('Added "Paused Bench Press" to your exercises.')).toBeTruthy();
-    });
-
-    const links = await listLinks();
-    expect(links.some((l) => l.exerciseDefinitionId === saved.id && l.groupExerciseId === 'ge-other')).toBe(true);
-    const exercises = await listExerciseCatalogExercises();
-    const created = exercises.find((e) => e.id !== saved.id && e.name === 'Paused Bench Press');
-    expect(created).toBeDefined();
-    expect(links.some((l) => l.exerciseDefinitionId === created?.id && l.groupExerciseId === 'ge-1')).toBe(true);
-  });
-
-  it('renders no actions and allows delete when viewer is the author', async () => {
-    // Save matching exercise in catalog as it naturally exists for the author
-    await saveExerciseCatalogExercise({
-      name: 'Paused Bench Press',
-      loadInputMode: 'total_load',
-      mappings: [{ muscleGroupId: 'chest', weight: 1, role: 'primary' }],
-    });
-
-    render(
-      <GroupSharedExercisesList
-        groupId="group-1"
-        groupName="Powerlifting Club"
-        myRole="member"
-        offline={false}
-        userId="user-other" // Same as itemWire.shared_by.user_id
-      />,
-    );
-
-    await waitFor(() => {
-      expect(screen.getByText('Paused Bench Press')).toBeTruthy();
-    });
-
-    // Header should say "You · ..."
-    expect(screen.getByText(/You ·/)).toBeTruthy();
-
-    // Author should see delete button (author can delete their own share)
-    expect(screen.getByTestId('group-shared-exercise-shared-ex-1-delete-btn')).toBeTruthy();
-
-    // Author should NOT see any import/add/link action buttons
-    expect(screen.queryByTestId('group-shared-exercise-shared-ex-1-add-btn')).toBeNull();
-    expect(screen.queryByTestId('group-shared-exercise-shared-ex-1-add-new-btn')).toBeNull();
-    expect(screen.queryByTestId('group-shared-exercise-shared-ex-1-link-btn')).toBeNull();
-    expect(screen.queryByTestId('group-shared-exercise-shared-ex-1-customize-btn')).toBeNull();
-    expect(screen.queryByTestId('group-shared-exercise-shared-ex-1-status-exists')).toBeNull();
-  });
-
-  it('shows Already in your exercises and no Add button when matching exercise exists and there is no leaderboard', async () => {
-    await saveExerciseCatalogExercise({
-      name: 'Standalone Press',
-      loadInputMode: 'total_load',
-      mappings: [{ muscleGroupId: 'chest', weight: 1, role: 'primary' }],
-    });
-
-    const standaloneWire: GroupSharedExerciseItemWire = {
-      ...itemWire,
-      id: 'shared-standalone-1',
-      exercise: {
-        ...itemWire.exercise,
-        name: 'Standalone Press',
-        group_exercise_id: null,
-        group_exercise_name: null,
-      },
-    };
-
-    (groupsApi.listGroupSharedExercises as jest.Mock).mockResolvedValue({
-      contract_version: 4,
-      group_id: 'group-1',
-      shared_exercises: [standaloneWire],
-    });
-
-    render(
-      <GroupSharedExercisesList
-        groupId="group-1"
-        groupName="Powerlifting Club"
-        myRole="member"
-        offline={false}
-        userId="user-me"
-      />,
-    );
-
-    await waitFor(() => {
-      expect(screen.getByTestId('group-shared-exercise-shared-standalone-1-status-exists')).toBeTruthy();
-    });
-
-    // Should NOT offer "Add another" or "Add as new" or "Add to my exercises"
-    expect(screen.queryByTestId('group-shared-exercise-shared-standalone-1-add-btn')).toBeNull();
-    expect(screen.queryByTestId('group-shared-exercise-shared-standalone-1-add-new-btn')).toBeNull();
-    expect(screen.queryByTestId('group-shared-exercise-shared-standalone-1-add-another-btn')).toBeNull();
-  });
-
-  const renderList = (role: 'member' | 'admin' = 'member') => render(
-    <GroupSharedExercisesList groupId="group-1" groupName="Powerlifting Club" myRole={role} offline={false} userId="user-me" />,
-  );
-
-  it('draws one-line rows: name, who shared it, one quick Add, and no accent button', async () => {
-    renderList();
-    await screen.findByTestId('group-shared-exercise-shared-ex-1-open');
-    expect(screen.getByTestId('group-shared-exercise-shared-ex-1-meta')).toHaveTextContent(/^lifter_joe · /);
-    expect(screen.getByTestId('group-shared-exercise-shared-ex-1-add-btn')).toHaveTextContent('Add');
-    // Customize… and the details are in the sheet, not on the row.
-    expect(screen.queryByTestId('group-shared-exercise-shared-ex-1-customize-btn')).toBeNull();
-    expect(screen.queryByText(/Leaderboard:/)).toBeNull();
-    // A member cannot remove someone else's share.
-    expect(screen.queryByTestId('group-shared-exercise-shared-ex-1-delete-btn')).toBeNull();
-  });
-
-  it('opens the details sheet: weight entry, leaderboard and every action', async () => {
-    renderList();
+  it('opens read-only details from the name and imports a personal copy from the menu', async () => {
+    mount();
     fireEvent.press(await screen.findByTestId('group-shared-exercise-shared-ex-1-open'));
-    const sheet = screen.getByTestId('group-shared-exercise-sheet');
-    expect(sheet).toHaveTextContent(/Weight entry/);
-    expect(sheet).toHaveTextContent(/Bench Press \(Competition\)/);
-    expect(screen.getByTestId('group-shared-exercise-shared-ex-1-sheet-add')).toBeTruthy();
-    expect(screen.getByTestId('group-shared-exercise-shared-ex-1-customize-btn')).toBeTruthy();
+    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/group/[groupId]/shared/[exerciseId]',
+      params: { groupId: 'group-1', exerciseId: item.id } });
+    await openMenu();
+    choose('Add');
+    await screen.findByTestId('group-shared-exercises-feedback');
+    expect(await listExerciseCatalogExercises()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: item.exercise.name, recordingMode: 'hold' }),
+    ]));
+    expect(await listLinks()).toEqual([]);
   });
 
-  it('filters the rows by name, ignoring case, and says when nothing matches', async () => {
-    renderList();
-    await screen.findByTestId('group-shared-exercise-shared-ex-1-open');
-    fireEvent.changeText(screen.getByTestId('group-shared-exercises-filter'), 'PAUSED');
-    expect(screen.getByTestId('group-shared-exercise-shared-ex-1-open')).toBeTruthy();
-    fireEvent.changeText(screen.getByTestId('group-shared-exercises-filter'), 'squat');
+  it('shows the shared tally and sends the shared vote directly from the menu', async () => {
+    mount();
+    await openMenu();
+    const vote = { ...tally, keep_count: 4, my_vote: 'keep' as const };
+    api.setGroupExerciseVote.mockResolvedValue({ contract_version: 4, group_id: 'group-1', vote });
+    api.listGroupExerciseVotes.mockResolvedValue({ contract_version: 4, group_id: 'group-1', votes: [vote] });
+    fireEvent.press(await screen.findByLabelText(`Upvote ${item.exercise.name}, 3 upvotes`));
+    expect(await screen.findByLabelText(`Upvote ${item.exercise.name}, 4 upvotes`)).toHaveProp('accessibilityState',
+      expect.objectContaining({ selected: true }));
+    expect(api.setGroupExerciseVote).toHaveBeenCalledWith('group-1', item.id, 'keep', true);
+  });
+
+  it('offers adoption of a new share to managers and reviews name collisions', async () => {
+    api.listGroupSharedLibrary.mockResolvedValue({ ...payload, shared_exercises: [
+      { ...item, exercise: { ...item.exercise, group_exercise_id: null, group_exercise_name: null } },
+    ] });
+    api.adoptGroupSharedExercise.mockRejectedValue(new groupsApi.GroupApiError('DUPLICATE', 'a group exercise already uses this name'));
+    mount('admin');
+    await openMenu();
+    choose('Adopt');
+    expect(await screen.findByText('Name already in Group')).toBeTruthy();
+    expect(api.adoptGroupSharedExercise).toHaveBeenCalledWith('group-1', item.id, undefined);
+  });
+
+  it('lets a manager inspect a deleted share without permitting new actions', async () => {
+    api.listGroupSharedLibrary.mockResolvedValue({ ...payload, shared_exercises: [{ ...item, deleted_at_ms: Date.now() }] });
+    mount('owner', true);
+    await openMenu();
+    expect(screen.getByText('Details')).toBeTruthy();
+    expect(screen.queryByText('Adopt')).toBeNull();
+    expect(screen.queryByText('Vote')).toBeNull();
+    expect(screen.queryByText('Add')).toBeNull();
+  });
+
+  it('confirms deletion of an active shared item', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    mount('owner');
+    await openMenu();
+    choose('Delete');
+    expect(alert).toHaveBeenCalledWith('Delete shared exercise?', item.exercise.name, expect.any(Array));
+    expect(api.deleteGroupSharedExercise).not.toHaveBeenCalled();
+    alert.mockRestore();
+  });
+
+  it('does not restore a deleted share when a pre-delete library read finishes later', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    mount('owner');
+    await openMenu();
+    let resolveOldRead: (value: typeof payload) => void = () => {};
+    api.listGroupSharedLibrary.mockImplementationOnce(() => new Promise(resolve => { resolveOldRead = resolve; }));
+    const refresh = options.registerRefresh.mock.lastCall?.[0];
+    act(() => { void refresh?.(); });
+    expect(api.listGroupSharedLibrary).toHaveBeenCalledTimes(2);
+    api.listGroupSharedLibrary.mockResolvedValue({ ...payload, shared_exercises: [] });
+    api.deleteGroupSharedExercise.mockResolvedValue({
+      contract_version: 4, group_id: 'group-1', shared_exercise_id: item.id, deleted: true,
+    });
+    choose('Delete');
+    const buttons = alert.mock.lastCall?.[2];
+    await act(async () => { buttons?.find(button => button.text === 'Delete')?.onPress?.(); });
+    expect(await screen.findByText('No shared exercises yet')).toBeTruthy();
+    await act(async () => { resolveOldRead(payload); });
     expect(screen.queryByTestId('group-shared-exercise-shared-ex-1-open')).toBeNull();
-    expect(screen.getByTestId('group-shared-exercises-no-match')).toBeTruthy();
+    alert.mockRestore();
+  });
+
+  it('opens the personal share picker', async () => {
+    mount('member', false, true);
+    expect(await screen.findByTestId('group-share-exercise-sheet')).toBeTruthy();
+    expect(await screen.findByLabelText('Filter personal exercises')).toBeTruthy();
   });
 });

@@ -88,20 +88,17 @@ CoW lifecycle uses a dedicated Stream family; load
 Meet items (kind `meet`) are owned by
 [group-meet-contract.md](group-meet-contract.md); load it when changing them.
 
-**Group exercises & shared library.** A comparison identity that members link
-their exercises to. Shares `ExerciseCore` with personal exercises; SQL trims with
-`group_exercise_trim`, held by `exercise-core-vectors.json`. Archiving keeps
-links and a frozen board. Members can also share exercises into the group library
-(`app_public.group_shared_exercises`), emitting a `shared_exercise` stream event.
-Members import into their catalog in one tap; if linked to a competition exercise,
-both create atomically. Authors and admins can soft-delete.
-Links are the member's Sync v2 entity `exercise_group_links`.
+**Exercise libraries.** [[library.exercise-scope]] owns adoption and scoring
+eligibility. Shared snapshots emit `shared_exercise` Stream events. The
+legacy projection masks the comparison ID. The library reader exposes the
+related comparison and uses the fact’s permissions for soft-deleted entries.
+Links remain the member's Sync v2 entity
+`exercise_group_links`.
 
-**Exercise library votes.** Implements [[library.exercise-vote]].
-`group_exercise_votes_list` returns aggregates and the caller's choice per
-catalogue entry using active membership IDs. `group_exercise_vote_set` sets
-an explicit choice or clears it with null under the group write lock and
-returns the confirmed tally. The account-scoped vote cache is disposable.
+**Votes and clips.** [[library.exercise-vote]] and [[library.technique-videos]]
+own the user-facing rules. Each library uses scoped membership tallies and
+the same disposable cache model. Clip targets have separate foreign keys for
+Group and Shared exercises.
 
 ## Authorization
 
@@ -341,7 +338,7 @@ integration.
 | P1, D8 | Owners/admins add, rename, archive group exercises; archive keeps links read-only |
 | P2, P4, D17 | Sets count only through a link (one per exercise per group); links are retroactive, offline, inactive while away |
 | P3, D9, D13 | Group exercises only in picker search, the Link screen and the group's Exercise library |
-| P5, D10, D14 | Group page: settings only (details, Members, membership, settings, Exercise library); Groups screen: one group's Stream · At a glance · Leaderboards |
+| P5, D10, D14 | Group page: settings and membership; Groups screen: group activity, comparisons and Exercises |
 | P6–P9, D11, D12 | Metric × Certified/All boards ([[groups.certification]], [[groups.hold-ranking]]); one row per member; history logs new bests |
 | P10–P13, D3–D5 | Certification lifecycle: [[groups.certification]] |
 | P14–P17, D1, D2, D15, D16 | Records (first set too, provisional while active), one card per set; links make none; a voided GR shows once, at withdrawal (`· GR withdrawn`) |

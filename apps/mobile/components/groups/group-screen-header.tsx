@@ -10,9 +10,9 @@ import { uiSpace } from '@/components/ui/tokens';
 import { GroupSwitchSheet, type GroupSwitchOption } from './group-switch-sheet';
 
 /** The Groups screen's views of one group, in page order. `predictions` joins only when the group has it on. */
-export type GroupsSection = 'stream' | 'glance' | 'leaderboards' | 'cows' | 'meets' | 'predictions';
+export type GroupsSection = 'stream' | 'glance' | 'exercises' | 'leaderboards' | 'cows' | 'meets' | 'predictions';
 
-export const GROUP_SECTIONS: readonly GroupsSection[] = ['stream', 'glance', 'leaderboards', 'cows', 'meets', 'predictions'];
+export const GROUP_SECTIONS: readonly GroupsSection[] = ['stream', 'glance', 'exercises', 'leaderboards', 'cows', 'meets', 'predictions'];
 
 /** The pages a group shows: all but `Predictions` unless the group's Predictions setting is on. */
 export const groupSectionsFor = (predictionsOn: boolean): readonly GroupsSection[] =>
@@ -20,6 +20,7 @@ export const groupSectionsFor = (predictionsOn: boolean): readonly GroupsSection
 
 export const GROUP_SECTION_LABELS: Record<GroupsSection, string> = {
   glance: 'Home',
+  exercises: 'Exercises',
   stream: 'Stream',
   leaderboards: 'Boards',
   cows: 'CoW',

@@ -98,7 +98,7 @@ one access level. Screens never redirect to gate themselves:
 | `/exercise-catalog` | `source=session` | a save returns by `router.back()` |
 | | `intent` | `add` auto-opens the create editor once on first load; the session picker passes `manage` |
 | `/groups` | `groupId` | selects that group when it is in My groups, else the one last shown this app session, else the first by name |
-| | `section=stream\|glance\|leaderboards\|cows` | selects a group's page; absent opens Stream |
+| | `section`, `library=shared` | selects the group page and Exercises view; absent opens Stream |
 | `/group/join` | `code` | prefills the code field and runs the preview once the username gate is satisfied |
 | `/group-session/[memberId]/[sessionId]` | `groupId` | required authorised scope, read through the group-scoped safe reader/cache; missing renders generic session unavailable |
 | `/session-plan/new` | `edit` | edits that plan: prefill, guarded ordinary edits or atomic version-checked Routine intent; back returns to the plan detail |
@@ -179,9 +179,9 @@ Only the transitions below navigate; other routes never navigate on their own.
 | `/group/mine` | `/group/<groupId>` | a row tap — the only way to the group page (stream membership items do not navigate) |
 | `/groups`, `/group/mine` | `/group/new`, `/group/join` | `Join group` / `Create group` and the empty-state actions (`push`) |
 | `/group/new`, `/group/join` | `/group/<groupId>` | after create, join, or `Open group` when already a member (`replace`, so Back returns to where the flow started) |
-| `/group/<groupId>` | `/group/<groupId>/members`, `/exercises`, `/shared` | the `Members`, `Exercise library` and `Shared library` rows (`push`) |
+| `/group/<groupId>` | `/group/<groupId>/members` | `Members` (`push`) |
 | `/group/<groupId>/members` | `/group/<groupId>/invite` | owner/admin `Invite` (`push`) |
-| `/group/<groupId>/exercises` | `/exercises/new`, `/exercises/<exerciseId>/edit` | owner/admin `Add exercise`, and any member's row tap (`push`); each `back()` after saving |
+| Exercises in `/groups` | Group or Shared exercise detail, Group create or edit | row tap or role-gated action (`push`) |
 | `/group/<groupId>` | `/groups` | after a successful leave from `Your membership` (`dismissTo('/groups')`); the tab's focus refresh drops the group from the chips |
 | `/groups` | `/group/<groupId>/leaderboards/<exerciseId>` | a podium card on the Leaderboards page (`push`, no query: opens on All) |
 | `…/leaderboards/<exerciseId>` | `…/history?metric=&scope=` | the header `History`, passing the current toggles and rules revision |

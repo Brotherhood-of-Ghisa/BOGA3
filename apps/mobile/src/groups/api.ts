@@ -11,11 +11,11 @@ import { isCompetitionBoardWire } from './competition-wire-guards';
 import { isCompetitionCertificationResultWire, isCompetitionCertifyResultWire, isCompetitionExerciseListWire,
   isCompetitionExerciseWriteWire, isCompetitionHistoryWire, isCompetitionRecordsHistoryWire, isCompetitionPodiumsWire, isCompetitionRevisionsWire,
   isCompetitionSessionDetailWire, isCompetitionSessionRecordsWire, isCompetitionPeriodTotalsWire, isCompetitionStreamWire, isCompetitionWeekSummaryWire,
-  isGroupSharedExerciseDeleteWire, isGroupSharedExercisesListWire, isGroupSharedExerciseWriteWire } from './competition-reader-guards';
+  isGroupSharedExerciseDeleteWire, isGroupSharedExercisesListWire, isGroupSharedExerciseWriteWire, isGroupSharedLibraryWire } from './competition-reader-guards';
 import type { CompetitionBoardWire, CompetitionCertifyResultWire, CompetitionCertificationResultWire,
   CompetitionExerciseListWire, CompetitionExerciseWriteWire, CompetitionHistoricalMetric, CompetitionHistoryWire, CompetitionRecordsHistoryWire,
   CompetitionPodiumsWire, CompetitionRevisionsWire, CompetitionSessionDetailWire, CompetitionSessionRecordsWire, CompetitionPeriodTotalsWire, CompetitionStreamWire, CompetitionWeekSummaryWire,
-  GroupSharedExerciseDeleteWire, GroupSharedExercisesListWire, GroupSharedExerciseWriteWire } from './competition-wire';
+  GroupSharedExerciseDeleteWire, GroupSharedExercisesListWire, GroupSharedExerciseWriteWire, GroupSharedLibraryWire } from './competition-wire';
 import type { CompetitionMetric } from './competition-contract';
 import type { CoWMetric } from './cow-scoring';
 import { isCoWCalendarWire, isCoWListWire, isCoWWriteWire, isCoWResultWire, isCoWSummaryWire,
@@ -123,6 +123,10 @@ export type GroupRpcName =
   | 'group_competition_podiums'
   | 'group_competition_exercise_list'
   | 'group_exercise_votes_list' | 'group_exercise_vote_set'
+  | 'group_shared_exercise_votes_list' | 'group_shared_exercise_vote_set'
+  | 'group_shared_exercise_publish' | 'group_shared_library_list' | 'group_shared_exercise_adopt'
+  | 'group_shared_technique_videos_list' | 'group_shared_technique_video_add'
+  | 'group_shared_technique_video_vote_set' | 'group_shared_technique_video_remove'
   | 'group_technique_settings_get' | 'group_technique_settings_set' | 'group_technique_videos_list'
   | 'group_technique_video_add' | 'group_technique_video_vote_set' | 'group_technique_video_remove'
   | 'group_competition_exercise_create'
@@ -178,6 +182,7 @@ const callGroupRpc = async (name: GroupRpcName, args: Record<string, unknown>): 
       .setHeader('x-boga-group-set-metrics','1')
       .setHeader('x-boga-group-seconds','1')
       .setHeader('x-boga-group-added-load','1');
+    if (name.startsWith('group_competition_stream_')) request.setHeader('x-boga-shared-recording-mode', '1');
     if (name === 'group_meet_get') request.setHeader('x-boga-group-meet-ballot', '1');
     if (name === 'group_meet_get' || name.startsWith('group_meet_ballot_')) request.setHeader('x-boga-group-meet-vote-limit', '1');
     response = (await request) as RpcResponse;
@@ -318,7 +323,7 @@ const isNotFoundMessage = (error: unknown, message: string): boolean =>
  * group) as opposed to `NOT_FOUND: group not found` (access lost,
  * order). Only the latter may evict the group.
  */
-export const isGroupExerciseNotFound = (error: unknown): boolean => isNotFoundMessage(error, 'group exercise not found');
+export const isGroupExerciseNotFound = (error: unknown): boolean => isNotFoundMessage(error, 'group exercise not found') || isNotFoundMessage(error, 'shared exercise not found');
 export const isCoWNotFound = (error: unknown): boolean => isNotFoundMessage(error, 'cow not found');
 
 /** `NOT_FOUND: group not found`: the caller is not (or no longer) a member. The only `NOT_FOUND` that evicts. */
@@ -343,11 +348,11 @@ export function updateWorkoutWatch(scope: WorkoutWatchScope, action: 'join' | 'r
 export const getWorkoutAudience = (sessionId: string) =>
   competitionRpc('group_workout_watch_audience', { p_session_id: sessionId }, isWorkoutAudience);
 
-export const listGroupExerciseVotes = (groupId: string) =>
-  competitionRpc('group_exercise_votes_list', { p_group_id: groupId }, isGroupExerciseVotesWire, result => result.group_id === groupId);
+export const listGroupExerciseVotes = (groupId: string, shared = false) =>
+  competitionRpc(shared ? 'group_shared_exercise_votes_list' : 'group_exercise_votes_list', { p_group_id: groupId }, isGroupExerciseVotesWire, result => result.group_id === groupId);
 
-export const setGroupExerciseVote = (groupId: string, exerciseId: string, vote: GroupExerciseVote | null) =>
-  competitionRpc('group_exercise_vote_set', { p_group_id: groupId, p_exercise_id: exerciseId, p_vote: vote },
+export const setGroupExerciseVote = (groupId: string, exerciseId: string, vote: GroupExerciseVote | null, shared = false) =>
+  competitionRpc(shared ? 'group_shared_exercise_vote_set' : 'group_exercise_vote_set', { p_group_id: groupId, p_exercise_id: exerciseId, p_vote: vote },
     isGroupExerciseVoteWriteWire, result => result.group_id === groupId && result.vote.exercise_id === exerciseId && result.vote.my_vote === vote);
 
 export const getTechniqueVideoSettings = (groupId: string) =>
@@ -365,21 +370,21 @@ const matchesTechniqueTarget = (target: TechniqueVideoTarget, result: { group_id
   result.group_id === target.groupId && result.exercise_id === target.exerciseId;
 
 export const listTechniqueVideos = (target: TechniqueVideoTarget) =>
-  competitionRpc('group_technique_videos_list', techniqueVideoArgs(target), isGroupTechniqueLibrary,
+  competitionRpc(target.shared ? 'group_shared_technique_videos_list' : 'group_technique_videos_list', techniqueVideoArgs(target), isGroupTechniqueLibrary,
     result => matchesTechniqueTarget(target, result));
 
 export const addTechniqueVideo = (target: TechniqueVideoTarget, source: TechniqueVideoSource, title: string | null) =>
-  competitionRpc('group_technique_video_add', { ...techniqueVideoArgs(target), p_youtube_id: source.videoId,
+  competitionRpc(target.shared ? 'group_shared_technique_video_add' : 'group_technique_video_add', { ...techniqueVideoArgs(target), p_youtube_id: source.videoId,
     p_start_seconds: source.startSeconds, p_end_seconds: source.endSeconds ?? null, p_title: title },
     isTechniqueVideoReceipt, result => matchesTechniqueTarget(target, result));
 
 export const voteOnTechniqueVideo = (target: TechniqueVideoTarget, clipId: string, vote: TechniqueVideoVote) =>
-  competitionRpc('group_technique_video_vote_set', { ...techniqueVideoArgs(target), p_clip_id: clipId, p_vote: vote },
+  competitionRpc(target.shared ? 'group_shared_technique_video_vote_set' : 'group_technique_video_vote_set', { ...techniqueVideoArgs(target), p_clip_id: clipId, p_vote: vote },
     isTechniqueVideoVoteResult, result => matchesTechniqueTarget(target, result) &&
       result.clip.id === clipId && result.clip.my_vote === vote);
 
 export const removeTechniqueVideo = (target: TechniqueVideoTarget, clipId: string) =>
-  competitionRpc('group_technique_video_remove', { ...techniqueVideoArgs(target), p_clip_id: clipId },
+  competitionRpc(target.shared ? 'group_shared_technique_video_remove' : 'group_technique_video_remove', { ...techniqueVideoArgs(target), p_clip_id: clipId },
     isTechniqueVideoReceipt, result => matchesTechniqueTarget(target, result) && result.clip_id === clipId);
 
 export const listCompetitionExercises = (groupId: string): Promise<CompetitionExerciseListWire> =>
@@ -474,6 +479,20 @@ export const createGroupSharedExercise = ({
     isGroupSharedExerciseWriteWire,
     (p) => p.group_id === groupId && p.shared_exercise.exercise.name === name.trim(),
   );
+
+export const publishGroupSharedExercise = ({ groupId, name, mode, contribution, mappings, recordingMode }:
+  Omit<Parameters<typeof createGroupSharedExercise>[0], 'groupExerciseId'> & { recordingMode: 'reps' | 'hold' }) =>
+  competitionRpc('group_shared_exercise_publish', {
+    p_group_id: groupId, p_name: name, p_load_input_mode: mode, p_bodyweight_contribution: contribution ?? 0,
+    p_mappings: mappings ?? [], p_recording_mode: recordingMode,
+  }, isGroupSharedExerciseWriteWire, result => result.group_id === groupId);
+
+export const listGroupSharedLibrary = (groupId: string): Promise<GroupSharedLibraryWire> =>
+  competitionRpc('group_shared_library_list', { p_group_id: groupId }, isGroupSharedLibraryWire, p => p.group_id === groupId);
+
+export const adoptGroupSharedExercise = (groupId: string, exerciseId: string, name?: string) =>
+  competitionRpc('group_shared_exercise_adopt', { p_group_id: groupId, p_shared_exercise_id: exerciseId, p_name: name ?? null },
+    isCompetitionExerciseWriteWire);
 
 export const listGroupSharedExercises = (groupId: string): Promise<GroupSharedExercisesListWire> =>
   competitionRpc(

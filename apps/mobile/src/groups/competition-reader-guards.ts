@@ -9,7 +9,7 @@ import type { CompetitionCertifyResultWire, CompetitionCertificationResultWire, 
   CompetitionExerciseListWire, CompetitionExerciseWriteWire, CompetitionHistoryWire,
   CompetitionPodiumsWire, CompetitionRecordsHistoryWire, CompetitionRevisionWire, CompetitionRevisionsWire, CompetitionSessionDetailWire,
   CompetitionPeriodTotalsWire, CompetitionSessionRecordsWire, CompetitionSessionWire, CompetitionStreamWire, CompetitionWeekSummaryWire,
-  GroupSharedExerciseDeleteWire, GroupSharedExerciseItemWire, GroupSharedExercisesListWire, GroupSharedExerciseWriteWire } from './competition-wire.ts';
+  GroupSharedExerciseDeleteWire, GroupSharedExerciseItemWire, GroupSharedExercisesListWire, GroupSharedExerciseWriteWire, GroupSharedLibraryWire } from './competition-wire.ts';
 
 export { isCompetitionExerciseWire } from './competition-wire-guards.ts';
 
@@ -203,7 +203,10 @@ function sharedExerciseMapping(v: unknown): boolean {
     (v.role === null || ['primary','secondary','stabilizer'].includes(String(v.role)));
 }
 function sharedExerciseDetails(v: unknown): boolean {
-  return exact(v,['group_exercise_id','group_exercise_name','name','load_input_mode','bodyweight_contribution','mappings','created_at_ms']) &&
+  const keys = ['group_exercise_id','group_exercise_name','name','load_input_mode','bodyweight_contribution','mappings','created_at_ms'];
+  if (v && typeof v === 'object' && 'recording_mode' in v) keys.push('recording_mode');
+  return exact(v, keys) && (v.recording_mode === undefined || v.recording_mode === null ||
+    v.recording_mode === 'reps' || v.recording_mode === 'hold') &&
     (v.group_exercise_id === null || id(v.group_exercise_id)) &&
     (v.group_exercise_name === null || id(v.group_exercise_name)) &&
     id(v.name) && mode(v.load_input_mode) &&
@@ -219,6 +222,13 @@ export function isGroupSharedExerciseItemWire(v: unknown): v is GroupSharedExerc
 export function isGroupSharedExercisesListWire(v: unknown): v is GroupSharedExercisesListWire {
   return exact(v,['contract_version','group_id','shared_exercises']) &&
     v.contract_version === 4 && id(v.group_id) && arrayOf(v.shared_exercises,isGroupSharedExerciseItemWire);
+}
+export function isGroupSharedLibraryWire(v: unknown): v is GroupSharedLibraryWire {
+  return exact(v,['contract_version','group_id','shared_exercises']) && v.contract_version === 4 && id(v.group_id) &&
+    arrayOf(v.shared_exercises, item => exact(item, ['id','group_id','shared_by','exercise','recording_mode','deleted_at_ms']) &&
+      item.group_id === v.group_id && id(item.id) && member(item.shared_by) && sharedExerciseDetails(item.exercise) &&
+      (item.deleted_at_ms === null || integer(item.deleted_at_ms)) &&
+      (item.recording_mode === null || item.recording_mode === 'reps' || item.recording_mode === 'hold'));
 }
 export function isGroupSharedExerciseWriteWire(v: unknown): v is GroupSharedExerciseWriteWire {
   return exact(v,['contract_version','group_id','shared_exercise']) &&

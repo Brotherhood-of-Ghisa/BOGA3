@@ -42,19 +42,20 @@ const firstParam = (value: string | string[] | undefined): string | null =>
  */
 export default function EditGroupExerciseRoute() {
   const { isConfigured, user } = useAuth();
-  const params = useLocalSearchParams<{ groupId?: string | string[]; exerciseId?: string | string[] }>();
+  const params = useLocalSearchParams<{ groupId?: string | string[]; exerciseId?: string | string[]; mode?: string | string[] }>();
   const groupId = firstParam(params.groupId);
   const exerciseId = firstParam(params.exerciseId);
+  const browse = firstParam(params.mode) === 'detail';
   if (!isConfigured || !user) {
     return <GroupsSignInRequired isConfigured={isConfigured} />;
   }
   if (!groupId || !exerciseId) {
     return null;
   }
-  return <EditGroupExerciseContent key={`${user.id}:${groupId}:${exerciseId}`} exerciseId={exerciseId} groupId={groupId} userId={user.id} />;
+  return <EditGroupExerciseContent key={`${user.id}:${groupId}:${exerciseId}`} browse={browse} exerciseId={exerciseId} groupId={groupId} userId={user.id} />;
 }
 
-function EditGroupExerciseContent({ userId, groupId, exerciseId }: { userId: string; groupId: string; exerciseId: string }) {
+function EditGroupExerciseContent({ userId, groupId, exerciseId, browse }: { userId: string; groupId: string; exerciseId: string; browse: boolean }) {
   const router = useRouter();
   const groupFetcher = useCallback(() => getGroup(groupId), [groupId]);
   const group = useGroupResource<GroupGetResult>({
@@ -115,13 +116,15 @@ function EditGroupExerciseContent({ userId, groupId, exerciseId }: { userId: str
     body = <GroupStateView testID="group-exercise-edit-missing" title="This exercise is no longer available" />;
   } else {
     const archived = exercise.archived_at_ms !== null;
-    const editable = canManageGroup(group.data.group.my_role) && !archived;
+    const editable = !browse && canManageGroup(group.data.group.my_role) && !archived;
     body = (
       <>
-        <Stack.Screen options={{ title: exercise.name }} />
-        <GroupExerciseLinkSection exercise={competitionLinkExercise(exercise)} flow={flow} />
-        <GroupExerciseVoteSection groupId={groupId} exerciseId={exerciseId} userId={userId} />
-        <GroupTechniqueVideoLibrary target={{ groupId, exerciseId }} userId={userId} />
+        <Stack.Screen options={{ title: editable ? 'Edit rules' : exercise.name }} />
+        {!editable ? <>
+          <GroupExerciseLinkSection exercise={competitionLinkExercise(exercise)} flow={flow} />
+          <GroupExerciseVoteSection groupId={groupId} exerciseId={exerciseId} userId={userId} />
+          <GroupTechniqueVideoLibrary target={{ groupId, exerciseId }} userId={userId} />
+        </> : null}
         {archived ? <GroupStateView testID="group-exercise-edit-archived" title="Archived" /> : null}
         <GroupComparisonFormFields
           draft={draft}

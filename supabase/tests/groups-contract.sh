@@ -139,19 +139,19 @@ lower() { printf '%s' "$1" | tr 'A-Z' 'a-z'; }
 echo "[groups-contract] run ${RUN_TAG}: catalog ground rules"
 # =============================================================================
 
-GROUP_TABLES="'groups','group_memberships','group_invites','group_session_shares','group_exercises','group_exercise_votes','group_technique_videos','group_technique_video_votes','group_workout_watches'"
+GROUP_TABLES="'groups','group_memberships','group_invites','group_session_shares','group_exercises','group_exercise_votes','group_shared_exercises','group_shared_exercise_votes','group_technique_videos','group_technique_video_votes','group_workout_watches'"
 SYNC_TABLES="'gyms','exercise_definitions','muscle_groups','exercise_tag_definitions','sessions','exercise_muscle_mappings','session_exercises','exercise_sets','session_exercise_tags','exercise_group_links','session_meet_links'"
 
 [[ "$(run_psql "
   select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
    where n.nspname = 'app_public' and c.relname in (${GROUP_TABLES})
-     and c.relkind = 'r' and c.relrowsecurity;")" == "9" ]] ||
+     and c.relkind = 'r' and c.relrowsecurity;")" == "11" ]] ||
   fail "RLS is not enabled on all listed group tables"
 [[ "$(run_psql "select count(*) from pg_policies where schemaname = 'app_public' and tablename in (${GROUP_TABLES});")" == "0" ]] ||
   fail "group tables must have no RLS policies"
 [[ "$(run_psql "
   select count(*) from unnest(array['anon','authenticated']) r(role)
-   cross join unnest(array['groups','group_memberships','group_invites','group_session_shares','group_exercises','group_exercise_votes','group_technique_videos','group_technique_video_votes','group_workout_watches']) t(name)
+   cross join unnest(array['groups','group_memberships','group_invites','group_session_shares','group_exercises','group_exercise_votes','group_shared_exercises','group_shared_exercise_votes','group_technique_videos','group_technique_video_votes','group_workout_watches']) t(name)
    where has_table_privilege(r.role, 'app_public.' || t.name, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER');")" == "0" ]] ||
   fail "anon/authenticated hold a direct privilege on a group table"
 [[ "$(run_psql "select count(*) from information_schema.columns
@@ -169,6 +169,10 @@ SYNC_TABLES="'gyms','exercise_definitions','muscle_groups','exercise_tag_definit
 RPCS=(group_list_mine group_get group_invite_preview group_invite_get group_create group_update
   group_invite_regenerate group_join group_leave group_remove_member group_set_role group_transfer_ownership
   group_exercise_votes_list group_exercise_vote_set
+  group_shared_exercise_publish group_shared_library_list group_shared_exercise_adopt
+  group_shared_exercise_votes_list group_shared_exercise_vote_set
+  group_shared_technique_videos_list group_shared_technique_video_add
+  group_shared_technique_video_vote_set group_shared_technique_video_remove
   group_technique_settings_get group_technique_settings_set group_technique_videos_list
   group_technique_video_add group_technique_video_vote_set group_technique_video_remove
   group_workout_watch group_workout_watch_audience)
@@ -179,7 +183,8 @@ HELPERS=(group_require_app_user group_active_role group_require_member group_req
   group_exercise_trim group_exercise_validate_name group_exercise_validate_load_input_mode
   group_exercise_validate_source_id group_exercise_require_manager group_exercise_require group_exercise_vote_tallies
   group_technique_settings_json group_technique_access group_technique_clip_rows group_technique_video_insert
-  group_technique_video_limit group_workout_watch_snapshot group_workout_watch_end)
+  group_shared_exercise_vote_tallies group_shared_technique_access group_shared_technique_clip_rows
+  group_shared_technique_video_insert group_technique_video_limit group_workout_watch_snapshot group_workout_watch_end)
 rpc_list="$(printf "'%s'," "${RPCS[@]}")"
 helper_list="$(printf "'%s'," "${HELPERS[@]}")"
 [[ "$(run_psql "
@@ -1660,6 +1665,10 @@ AGENT_TOKEN="$(mint_token "${ADMIN_TOKEN}" "groups-contract-agent-${RUN_TAG}")"
 rpc "${CONTROL_TOKEN}" group_get "$(b_group "${G}")"
 expect_ok "positive control: a locally minted token without client_id is accepted"
 
+SHARED_PUBLISH="$(b_group "${GX}" | jq -c '. + {p_name:"Timed library hold",p_load_input_mode:"total_load",p_bodyweight_contribution:0.5,p_mappings:[],p_recording_mode:"hold"}')"
+SHARED_AUTH_ITEM="$(b_group "${GX}" | jq -c --arg id "${MISSING_GROUP}" '. + {p_shared_exercise_id:$id}')"
+SHARED_AUTH_CLIP="$(technique_scope "${MISSING_GROUP}" | jq -c --arg id "${MISSING_GROUP}" '. + {p_clip_id:$id}')"
+
 RPC_BODIES=(
   "group_list_mine|{}"
   "group_get|$(b_group "${G}")"
@@ -1675,6 +1684,15 @@ RPC_BODIES=(
   "group_transfer_ownership|$(b_target "${G}" "${OWNER_UID}")"
   "group_exercise_votes_list|$(b_group "${GX}")"
   "group_exercise_vote_set|$(b_vote "${GX}" "${GX_BENCH}" review)"
+  "group_shared_exercise_publish|${SHARED_PUBLISH}"
+  "group_shared_library_list|$(b_group "${GX}")"
+  "group_shared_exercise_adopt|${SHARED_AUTH_ITEM}"
+  "group_shared_exercise_votes_list|$(b_group "${GX}")"
+  "group_shared_exercise_vote_set|$(b_vote "${GX}" "${MISSING_GROUP}" keep)"
+  "group_shared_technique_videos_list|$(technique_scope "${MISSING_GROUP}")"
+  "group_shared_technique_video_add|$(technique_add "${MISSING_GROUP}" 0)"
+  "group_shared_technique_video_vote_set|$(jq -c '. + {p_vote:"up"}' <<<"${SHARED_AUTH_CLIP}")"
+  "group_shared_technique_video_remove|${SHARED_AUTH_CLIP}"
   "group_technique_settings_get|$(b_group "${GX}")"
   "group_technique_settings_set|${TECHNIQUE_ON}"
   "group_technique_videos_list|${TECHNIQUE_SCOPE}"
@@ -2091,6 +2109,76 @@ source "${SUPABASE_DIR}/tests/lib/groups-cow-cases.sh"
 run_cow_contract_cases
 source "${SUPABASE_DIR}/tests/lib/groups-cow-publication-cases.sh"
 run_cow_publication_cases
+
+# Publish after the session and membership backfill probes so those probes
+# compare only the event kinds that the historical backfill reconstructs.
+# =============================================================================
+echo "[groups-contract] shared exercise library"
+# =============================================================================
+rpc "${MEMBER_TOKEN}" group_shared_exercise_publish "${SHARED_PUBLISH}"
+expect_ok "members publish a personal exercise snapshot"
+SHARED_ID="$(jq -er .shared_exercise.id <<<"${BODY}")"
+SHARED_ITEM="$(b_group "${GX}" | jq -c --arg id "${SHARED_ID}" '. + {p_shared_exercise_id:$id}')"
+SHARED_TARGET="$(technique_scope "${SHARED_ID}")"
+rpc "${MEMBER_TOKEN}" group_shared_library_list "$(b_group "${GX}")"
+expect_ok "members browse shares"
+check "snapshot keeps its recording mode and no group association"   '.shared_exercises[] | select(.id == $id) | .recording_mode == "hold" and .exercise.group_exercise_id == null' --arg id "${SHARED_ID}"
+
+rpc "${MEMBER_TOKEN}" group_shared_exercise_vote_set "$(b_vote "${GX}" "${SHARED_ID}" keep)"
+expect_ok "member votes for the share"
+check "exact shared tally" '.vote.keep_count == 1 and .vote.review_count == 0 and .vote.my_vote == "keep"'
+rpc "${OWNER_TOKEN}" group_shared_exercise_votes_list "$(b_group "${GX}")"
+check "only the caller sees their own choice" '.votes[] | select(.exercise_id == $id) | .keep_count == 1 and .my_vote == null' --arg id "${SHARED_ID}"
+rpc "${MEMBER_TOKEN}" group_shared_exercise_vote_set "$(b_vote "${GX}" "${SHARED_ID}" review)"
+expect_ok "member switches their one vote"
+check "other side replaces the original vote" '.vote.keep_count == 0 and .vote.review_count == 1'
+rpc "${MEMBER_TOKEN}" group_shared_exercise_vote_set "$(b_vote "${GX}" "${SHARED_ID}" keep | jq -c '.p_vote = null')"
+expect_ok "member clears their vote"
+check "both counts clear" '.vote.keep_count == 0 and .vote.review_count == 0 and .vote.my_vote == null'
+
+rpc "${MEMBER_TOKEN}" group_shared_exercise_adopt "${SHARED_ITEM}"
+expect_error FORBIDDEN "ordinary member cannot adopt"
+rpc "${OWNER_TOKEN}" group_shared_exercise_adopt "$(jq -c --arg name "$(run_psql "select name from app_public.group_exercises where id = '${GX_BENCH}';")" '. + {p_name:$name}' <<<"${SHARED_ITEM}")"
+expect_error DUPLICATE "an existing name asks the admin to review the comparison"
+GROUP_SECONDS_DISPLAY=1 rpc "${OWNER_TOKEN}" group_shared_exercise_adopt "${SHARED_ITEM}"
+expect_ok "manager adopts the share"
+GROUP_SECONDS_DISPLAY=1
+ADOPTED_ID="$(jq -er .exercise.group_exercise_id <<<"${BODY}")"
+check "Hold adopts Seconds and inherits the group's ordinary defaults"   '.exercise.rules.default_metric == "seconds" and .exercise.rules.bodyweight_contribution == 0'
+GROUP_SECONDS_DISPLAY=1 rpc "${OWNER_TOKEN}" group_shared_exercise_adopt "${SHARED_ITEM}"
+expect_ok "adoption retry is idempotent"
+check "retry returns the original comparison" '.exercise.group_exercise_id == $id' --arg id "${ADOPTED_ID}"
+rpc "${MEMBER_TOKEN}" group_shared_exercises_list "$(b_group "${GX}")"
+check "legacy import reader cannot see an auto-link target"   '.shared_exercises[] | select(.id == $id) | .exercise.group_exercise_id == null and .exercise.group_exercise_name == null' --arg id "${SHARED_ID}"
+
+rpc "${MEMBER_TOKEN}" group_shared_technique_video_add "$(technique_add "${SHARED_ID}" 0)"
+expect_ok "a share accepts its own technique clip"
+SHARED_CLIP="$(jq -er .clip_id <<<"${BODY}")"
+SHARED_CLIP_TARGET="$(jq -c --arg clip "${SHARED_CLIP}" '. + {p_clip_id:$clip}' <<<"${SHARED_TARGET}")"
+rpc "${OWNER_TOKEN}" group_technique_video_vote_set "$(jq -c --arg clip "${SHARED_CLIP}" '. + {p_clip_id:$clip,p_vote:"up"}' <<<"${TECHNIQUE_SCOPE}")"
+expect_error NOT_FOUND "a Group target cannot address a Shared clip"
+rpc "${OWNER_TOKEN}" group_shared_technique_video_vote_set "$(jq -c '. + {p_vote:"up"}' <<<"${SHARED_CLIP_TARGET}")"
+expect_ok "members can vote on the share's clip"
+check "the shared clip earns a vote" '.clip.up_count == 1 and .clip.my_vote == "up"'
+rpc "${OWNER_TOKEN}" group_shared_technique_video_add "$(technique_add "${SHARED_ID}" 0)"
+expect_error DUPLICATE "duplicate range within a share is refused"
+rpc "${OWNER_TOKEN}" group_technique_settings_set "$(jq -c '.p_enabled = false' <<<"${TECHNIQUE_ON}")"
+expect_ok "owner disables technique videos"
+rpc "${OWNER_TOKEN}" group_shared_technique_videos_list "${SHARED_TARGET}"
+expect_error FORBIDDEN "the same setting gates the Shared reader"
+rpc "${OWNER_TOKEN}" group_technique_settings_set "${TECHNIQUE_ON}"
+expect_ok "owner re-enables technique videos"
+rpc "${OWNER_TOKEN}" group_shared_exercise_delete "${SHARED_ITEM}"
+expect_ok "owner deletes the share"
+rpc "${OWNER_TOKEN}" group_shared_technique_videos_list "${SHARED_TARGET}"
+expect_error NOT_FOUND "deleted share clips are unavailable"
+rpc "${OWNER_TOKEN}" group_shared_library_list "$(b_group "${GX}")"
+expect_ok "manager reads the library after deletion"
+check "manager can browse deleted metadata" '.shared_exercises[] | select(.id == $id) | .deleted_at_ms != null' --arg id "${SHARED_ID}"
+rpc "${JOINER_TOKEN}" group_shared_library_list "$(b_group "${GX}")"
+expect_ok "another member reads the library after deletion"
+check "another member cannot read a deleted share" 'any(.shared_exercises[]; .id == $id) | not' --arg id "${SHARED_ID}"
+pass "shares remain informational after adoption; membership, voting, moderation and video target boundaries"
 
 COMPLETED=1
 echo "[groups-contract] PASS (run ${RUN_TAG})"

@@ -109,7 +109,7 @@ import type { CompetitionExerciseWire, CompetitionExerciseListWire } from '@/src
 
 import EditGroupExerciseRoute from '../app/group/[groupId]/exercises/[exerciseId]/edit';
 import NewGroupExerciseRoute from '../app/group/[groupId]/exercises/new';
-import GroupExerciseLibraryRoute from '../app/group/[groupId]/exercises/index';
+import { GroupExerciseLibrary } from '@/components/groups/group-exercise-library';
 import { DEFAULT_APPEARANCE } from '@/components/ui/theme-presets';
 
 import { renderWithTheme, rolesFor } from './helpers/theme';
@@ -175,10 +175,10 @@ const pressAlertButton = async (spy: jest.SpyInstance, text: string) => {
 const openGroupAs = async (role: GroupRole) => {
   api.getGroup.mockResolvedValue(detailFor(role));
   // The exercise editor page opens over the library page (Add as new).
-  renderWithTheme(<WithExerciseEditorPage><GroupExerciseLibraryRoute /></WithExerciseEditorPage>);
+  renderWithTheme(<WithExerciseEditorPage><GroupExerciseLibrary groupId={GROUP_ID} userId={USER_ID} /></WithExerciseEditorPage>);
   // Without a jest cache, CI runs this file first, so its first render also
   // pays the process's cold start; the 1 s default can expire before it lands.
-  await screen.findByTestId('group-exercises-filter', {}, { timeout: 10_000 });
+  await screen.findByTestId('group-library-search', {}, { timeout: 10_000 });
 };
 
 const openExercisesAs = async (role: GroupRole) => {
@@ -186,7 +186,7 @@ const openExercisesAs = async (role: GroupRole) => {
   await screen.findByTestId('group-exercises-list');
 };
 
-const rowIds = () => screen.getAllByTestId(/^group-exercise-row-/).map((node) => node.props.testID as string);
+const rowIds = () => screen.getAllByTestId(/^group-exercise-row-ge-[a-z]+$/).map((node) => node.props.testID as string);
 
 type TestNode = typeof screen.UNSAFE_root;
 
@@ -200,11 +200,35 @@ const primaryGrounds = (): string[] =>
     })
     .map((node: TestNode) => String(node.props.testID));
 
-/** Shows archived exercises through the header's ⋮ menu. */
-const showArchived = () => {
-  fireEvent.press(screen.getByTestId('group-exercises-options-button'));
-  fireEvent.press(screen.getByTestId('group-exercises-toggle-archived'));
-};
+function showArchived() {
+  fireEvent.press(screen.getByTestId('group-library-filters'));
+  fireEvent.press(screen.getByTestId('group-library-toggle-history'));
+  act(() => { modalWith('group-library-filter-sheet-modal')?.props.onRequestClose(); });
+}
+
+const modalWith = (name: string) => screen.UNSAFE_getAllByType(Modal).find(modal => modal.props.testID === name && modal.props.visible);
+function openRowMenu(id: string) {
+  const modal = modalWith('group-library-row-menu-modal');
+  if (modal) {
+    fireEvent.press(screen.getByLabelText('Dismiss exercise options'));
+    act(() => modal.props.onDismiss?.());
+  }
+  fireEvent.press(screen.getByTestId(`group-exercise-row-${id}-options`));
+}
+
+function rowAction(testID: string) {
+  const id = testID.replace(/^group-exercise-\w+-button-/, '');
+  const modal = modalWith('group-library-row-menu-modal');
+  if (!modal || !screen.queryByTestId(testID)) openRowMenu(id);
+  return screen.getByTestId(testID);
+}
+
+function pressRowAction(testID: string) {
+  const button = rowAction(testID);
+  const modal = modalWith('group-library-row-menu-modal');
+  fireEvent.press(button);
+  act(() => modal?.props.onDismiss?.());
+}
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -232,52 +256,39 @@ describe('Exercise library voting', () => {
   const payload = { contract_version: 4 as const, group_id: GROUP_ID, votes: [benchVotes, rowVotes, oldVotes] };
   const up = 'group-exercise-vote-keep-ge-row';
   const down = 'group-exercise-vote-review-ge-row';
-  const openOptions = () => fireEvent.press(screen.getByTestId('group-exercises-options-button'));
 
   beforeEach(() => api.listGroupExerciseVotes.mockResolvedValue(payload));
 
-  it('defaults to Alphabetical and lets a member switch to Most fav in the options sheet', async () => {
+  it('defaults to name order, sorts both ways by rating, and keeps archived rows last', async () => {
     await openExercisesAs('member');
-    expect(await screen.findByLabelText('Upvote Cable Row, 8 upvotes')).toBeEnabled();
-    expect(screen.getByLabelText('Downvote Cable Row, 3 downvotes')).toBeEnabled();
     expect(rowIds()).toEqual(['group-exercise-row-ge-bench', 'group-exercise-row-ge-row']);
-
+    fireEvent.press(screen.getByTestId('group-library-sort-rating'));
+    fireEvent.press(screen.getByTestId('group-library-sort-rating'));
+    expect(rowIds()).toEqual(['group-exercise-row-ge-row', 'group-exercise-row-ge-bench']);
     showArchived();
-    expect(screen.getByLabelText('30 upvotes, 9 downvotes, you voted up')).toBeTruthy();
+    expect(rowIds()).toEqual(['group-exercise-row-ge-row', 'group-exercise-row-ge-bench', 'group-exercise-row-ge-old']);
+    openRowMenu('ge-old');
     expect(screen.queryByTestId('group-exercise-vote-keep-ge-old')).toBeNull();
-
-    openOptions();
-    expect(screen.getByTestId('group-exercises-sort-name')).toHaveProp('accessibilityState', expect.objectContaining({ checked: true }));
-    fireEvent.press(screen.getByText('Most fav'));
-    expect(rowIds()).toEqual(['group-exercise-row-ge-bench', 'group-exercise-row-ge-row', 'group-exercise-row-ge-old']);
-
-    openOptions();
-    expect(screen.getByTestId('group-exercises-sort-most-fav')).toHaveProp('accessibilityState', expect.objectContaining({ checked: true }));
-    fireEvent.press(screen.getByText('Alphabetical'));
   });
 
-  it('switches and clears a member’s inline vote, reordering by net score with alphabetical ties', async () => {
+  it('switches and clears a member’s row-menu vote, reordering by net score with alphabetical ties', async () => {
     await openExercisesAs('member');
+    fireEvent.press(screen.getByTestId('group-library-sort-rating'));
+    openRowMenu('ge-row');
     expect(await screen.findByTestId(down)).toHaveProp('accessibilityState', expect.objectContaining({ selected: true }));
-    openOptions();
-    fireEvent.press(screen.getByText('Most fav'));
 
     const switched = { ...rowVotes, keep_count: 9, review_count: 2, my_vote: 'keep' as const };
     let acceptVote!: (receipt: Awaited<ReturnType<typeof api.setGroupExerciseVote>>) => void;
     api.setGroupExerciseVote.mockReturnValueOnce(new Promise(resolve => { acceptVote = resolve; }));
     fireEvent.press(screen.getByTestId(up));
-    const rowLink = screen.getByLabelText('Cable Row, not linked');
-    expect(rowLink).toBeDisabled();
-    expect(screen.getByLabelText('Bench Press, not linked')).toBeEnabled();
-    fireEvent.press(rowLink);
-    expect(mockRouter.push).not.toHaveBeenCalled();
+    expect(screen.getByTestId(up)).toBeDisabled();
 
     api.listGroupExerciseVotes.mockResolvedValue({ ...payload, votes: [benchVotes, switched, oldVotes] });
     await act(async () => acceptVote({ contract_version: 4, group_id: GROUP_ID, vote: switched }));
     expect(await screen.findByLabelText('Upvote Cable Row, 9 upvotes')).toHaveProp('accessibilityState', expect.objectContaining({ selected: true }));
     expect(screen.getByLabelText('Downvote Cable Row, 2 downvotes')).toBeTruthy();
     expect(rowIds()).toEqual(['group-exercise-row-ge-row', 'group-exercise-row-ge-bench']);
-    expect(api.setGroupExerciseVote).toHaveBeenLastCalledWith(GROUP_ID, 'ge-row', 'keep');
+    expect(api.setGroupExerciseVote).toHaveBeenLastCalledWith(GROUP_ID, 'ge-row', 'keep', false);
     expect(mockRouter.push).not.toHaveBeenCalled();
 
     await waitFor(() => expect(screen.getByTestId(up)).toBeEnabled());
@@ -287,15 +298,14 @@ describe('Exercise library voting', () => {
     fireEvent.press(screen.getByTestId(up));
     expect(await screen.findByLabelText('Upvote Cable Row, 8 upvotes')).toHaveProp('accessibilityState', expect.objectContaining({ selected: false }));
     expect(rowIds()).toEqual(['group-exercise-row-ge-bench', 'group-exercise-row-ge-row']);
-    expect(api.setGroupExerciseVote).toHaveBeenLastCalledWith(GROUP_ID, 'ge-row', null);
+    expect(api.setGroupExerciseVote).toHaveBeenLastCalledWith(GROUP_ID, 'ge-row', null, false);
 
-    await waitFor(() => expect(screen.getByLabelText('Cable Row, not linked')).toBeEnabled());
-    fireEvent.press(screen.getByLabelText('Cable Row, not linked'));
-    expect(mockRouter.push).toHaveBeenCalledWith(`/group/${GROUP_ID}/exercises/ge-row/edit`);
+    expect(mockRouter.push).not.toHaveBeenCalled();
   });
 
   it('shows both counts with no vote actions on the exercise detail', async () => {
     mockParams.exerciseId = 'ge-row';
+    mockParams.mode = 'detail';
     renderWithTheme(<EditGroupExerciseRoute />);
     const tally = within(await screen.findByTestId('group-exercise-vote'));
     expect(await tally.findByLabelText('8 upvotes, 3 downvotes')).toBeTruthy();
@@ -308,6 +318,7 @@ describe('Exercise library voting', () => {
     seedCache(groupCacheKeys.groupExercises(GROUP_ID), LIST);
     seedCache(groupCacheKeys.exerciseVotes(GROUP_ID), payload);
     await openExercisesAs('member');
+    openRowMenu('ge-row');
     const button = await screen.findByLabelText('Downvote Cable Row, 3 downvotes');
     expect(button).toBeDisabled();
     fireEvent.press(button);
@@ -316,12 +327,13 @@ describe('Exercise library voting', () => {
 
   it('reports a vote it could not confirm and re-reads the tally', async () => {
     await openExercisesAs('member');
+    openRowMenu('ge-row');
     const button = await screen.findByTestId(down);
     api.setGroupExerciseVote.mockRejectedValueOnce(new GroupApiError('NETWORK', 'Network request failed.'));
     api.listGroupExerciseVotes.mockClear();
     fireEvent.press(button);
     expect(await screen.findByText('Could not confirm your vote.')).toBeTruthy();
-    expect(api.listGroupExerciseVotes).toHaveBeenCalledWith(GROUP_ID);
+    expect(api.listGroupExerciseVotes).toHaveBeenCalledWith(GROUP_ID, false);
     expect(screen.getByTestId(down)).toHaveProp('accessibilityState', expect.objectContaining({ selected: true }));
   });
 });
@@ -336,17 +348,16 @@ describe('Exercise library page (D10)', () => {
     expect(screen.queryByText('Shared library')).toBeNull();
   });
 
-  // G6: Add exercise, in the list or the empty state, is a secondary: the page has no accent.
-  it.each<GroupRole>(['owner', 'admin', 'member'])('%s: no accent on the page', async (role) => {
+  it.each<GroupRole>(['owner', 'admin', 'member'])('%s: the toolbar contributes the single primary button', async (role) => {
     await openExercisesAs(role);
-    expect(primaryGrounds()).toEqual([]);
+    expect(primaryGrounds()).toEqual(['group-library-add']);
   });
 
-  it('owner with no exercises: the empty state adds no accent', async () => {
+  it('the empty state keeps the single toolbar primary', async () => {
     api.listCompetitionExercises.mockResolvedValue({ contract_version: 4,exercises: [] });
     await openGroupAs('owner');
     await screen.findByTestId('group-exercises-empty');
-    expect(primaryGrounds()).toEqual([]);
+    expect(primaryGrounds()).toEqual(['group-library-add']);
   });
 });
 
@@ -364,16 +375,15 @@ describe('Exercises page (E0.4)', () => {
 
     await openExercisesAs('member');
     expect(rowIds()).toEqual(['group-exercise-row-ge-bench', 'group-exercise-row-ge-row']);
-    expect(await screen.findByTestId('group-exercise-link-status-ge-bench')).toHaveTextContent(/^Linked$/);
-    expect(screen.getByTestId('group-exercise-link-status-ge-row')).toHaveTextContent('Not linked');
+    expect(await screen.findByTestId('group-exercise-row-ge-bench-description')).toHaveTextContent(/^Linked$/);
+    expect(screen.getByTestId('group-exercise-row-ge-row-description')).toHaveTextContent('Not linked');
     // Which of mine is linked, and the weight entry, are the exercise page's.
     expect(screen.queryByText(/Bench \(comp grip\)/)).toBeNull();
     expect(screen.queryByText('Per side')).toBeNull();
 
     showArchived();
     expect(rowIds()).toEqual(['group-exercise-row-ge-bench', 'group-exercise-row-ge-row', 'group-exercise-row-ge-old']);
-    expect(screen.getByTestId('group-exercise-archived-ge-old')).toHaveTextContent('Archived');
-    expect(screen.getByTestId('group-exercise-link-status-ge-old')).toHaveTextContent('Not linked');
+    expect(screen.getByTestId('group-exercise-row-ge-old-status')).toHaveTextContent('Archived');
     showArchived();
     expect(rowIds()).toEqual(['group-exercise-row-ge-bench', 'group-exercise-row-ge-row']);
     await waitFor(() => expect(readGroupCache(fixture.database, groupCacheKeys.groupExercises(GROUP_ID), USER_ID)).not.toBeNull());
@@ -381,18 +391,19 @@ describe('Exercises page (E0.4)', () => {
 
   it('filters the rows by name, ignoring case, and says when nothing matches', async () => {
     await openExercisesAs('member');
-    fireEvent.changeText(screen.getByTestId('group-exercises-filter'), 'CABLE');
+    fireEvent.changeText(screen.getByTestId('group-library-search'), 'CABLE');
     expect(rowIds()).toEqual(['group-exercise-row-ge-row']);
-    fireEvent.changeText(screen.getByTestId('group-exercises-filter'), 'old squat');
-    expect(screen.getByTestId('group-exercises-no-match')).toHaveTextContent(/Archived exercises are hidden/);
+    fireEvent.changeText(screen.getByTestId('group-library-search'), 'old squat');
+    expect(screen.getByTestId('group-exercises-no-match')).toHaveTextContent('No exercises match');
     showArchived();
     expect(rowIds()).toEqual(['group-exercise-row-ge-old']);
   });
 
   it.each<GroupRole>(['owner', 'admin', 'member'])('%s: a row opens the exercise page', async (role) => {
     await openExercisesAs(role);
-    fireEvent.press(screen.getByTestId('group-exercise-row-ge-row'));
-    expect(mockRouter.push).toHaveBeenLastCalledWith(`/group/${GROUP_ID}/exercises/ge-row/edit`);
+    fireEvent.press(screen.getByTestId('group-exercise-row-ge-row-open'));
+    expect(mockRouter.push).toHaveBeenLastCalledWith({ pathname: '/group/[groupId]/exercises/[exerciseId]/edit',
+      params: { groupId: GROUP_ID, exerciseId: 'ge-row', mode: 'detail' } });
   });
 
   it('member: no Add exercise and no Archive', async () => {
@@ -402,37 +413,28 @@ describe('Exercises page (E0.4)', () => {
     expect(screen.queryAllByTestId(/^group-exercise-archive-button-/)).toEqual([]);
   });
 
-  it.each<GroupRole>(['owner', 'admin'])('%s: Add exercise, Archive on active rows, Unarchive on archived ones', async (role) => {
+  it.each<GroupRole>(['owner', 'admin'])('%s: creates from the toolbar and opens Edit rules from the row menu', async (role) => {
     await openExercisesAs(role);
-    // Add sits beside the filter, in one bar.
+    fireEvent.press(screen.getByTestId('group-library-add'));
     const add = screen.getByTestId('group-exercises-add-button');
-    expect(add).toHaveTextContent('Add');
-    expect(add).toHaveProp('accessibilityLabel', 'Add exercise');
-    let bar = add.parent;
-    while (bar && (StyleSheet.flatten(bar.props.style) as ViewStyle | undefined)?.flexDirection !== 'row') bar = bar.parent;
-    expect(bar).toBeTruthy();
-    expect(within(bar!).getByTestId('group-exercises-filter')).toBeTruthy();
-    fireEvent.press(screen.getByTestId('group-exercises-add-button'));
+    const modal = screen.UNSAFE_getAllByType(Modal).find(node => node.props.visible);
+    fireEvent.press(add);
+    act(() => modal?.props.onDismiss?.());
     expect(mockRouter.push).toHaveBeenLastCalledWith(`/group/${GROUP_ID}/exercises/new`);
-    showArchived();
-    expect(screen.getByTestId('group-exercise-archive-button-ge-row')).toHaveProp('accessibilityLabel', 'Archive Cable Row');
-    expect(screen.getByTestId('group-exercise-archive-button-ge-old')).toHaveProp('accessibilityLabel', 'Unarchive Old Squat');
+
+    openRowMenu('ge-row');
+    const editModal = modalWith('group-library-row-menu-modal');
+    fireEvent.press(screen.getByText('Edit rules'));
+    act(() => editModal?.props.onDismiss?.());
+    expect(mockRouter.push).toHaveBeenLastCalledWith({ pathname: '/group/[groupId]/exercises/[exerciseId]/edit',
+      params: { groupId: GROUP_ID, exerciseId: 'ge-row' } });
   });
 
-  it('empty list: admins see Add exercise, members are told admins add them', async () => {
-    api.listCompetitionExercises.mockResolvedValue({ contract_version: 4,exercises: [] });
-    await openGroupAs('member');
-    expect(await screen.findByTestId('group-exercises-empty')).toHaveTextContent(/Admins add exercises here/);
-    expect(screen.queryByTestId('group-exercises-add-button')).toBeNull();
-  });
-
-  it('empty list as owner: the empty state, with Add exercise in the section header', async () => {
-    api.listCompetitionExercises.mockResolvedValue({ contract_version: 4,exercises: [] });
+  it('shows the library toolbar and empty state together', async () => {
+    api.listCompetitionExercises.mockResolvedValue({ contract_version: 4, exercises: [] });
     await openGroupAs('owner');
-    const empty = await screen.findByTestId('group-exercises-empty');
-    // One Add exercise, an outline beside the section's micro-label, not repeated in the panel.
-    expect(within(empty).queryByTestId('group-exercises-add-button')).toBeNull();
-    expect(screen.getAllByTestId('group-exercises-add-button')).toHaveLength(1);
+    expect(await screen.findByTestId('group-exercises-empty')).toHaveTextContent('No group exercises yet');
+    expect(screen.getByTestId('group-library-add')).toBeTruthy();
   });
 
   it('renders the cached list under the offline marker when offline', async () => {
@@ -441,7 +443,7 @@ describe('Exercises page (E0.4)', () => {
     mockInitialOnline = false;
     api.getGroup.mockRejectedValue(new GroupApiError('NETWORK', 'Network request failed.'));
     api.listCompetitionExercises.mockRejectedValue(new GroupApiError('NETWORK', 'Network request failed.'));
-    renderWithTheme(<GroupExerciseLibraryRoute />);
+    renderWithTheme(<GroupExerciseLibrary groupId={GROUP_ID} userId={USER_ID} />);
     await screen.findByTestId('group-exercises-list');
     expect(await screen.findByText(/Offline · last updated 09:05/)).toBeTruthy();
   });
@@ -458,7 +460,7 @@ describe('Exercises page (E0.4)', () => {
     seedCache(groupCacheKeys.groupExercises(GROUP_ID), LIST);
     api.listCompetitionExercises.mockRejectedValue(new GroupApiError('NOT_FOUND', 'group not found'));
     api.getGroup.mockResolvedValue(detailFor('owner'));
-    renderWithTheme(<GroupExerciseLibraryRoute />);
+    renderWithTheme(<GroupExerciseLibrary groupId={GROUP_ID} userId={USER_ID} />);
     expect(await screen.findByTestId('group-library-lost-access')).toBeTruthy();
     await waitFor(() => expect(readGroupCache(fixture.database, groupCacheKeys.groupExercises(GROUP_ID), USER_ID)).toBeNull());
   });
@@ -470,13 +472,13 @@ describe('Exercises page: archive and unarchive (owner, admin)', () => {
     api.archiveCompetitionExercise.mockResolvedValue({ contract_version: 4,exercise: { ...ROW, archived_at_ms: T0 } });
     await openExercisesAs('owner');
 
-    fireEvent.press(screen.getByTestId('group-exercise-archive-button-ge-row'));
+    pressRowAction('group-exercise-archive-button-ge-row');
     expect(alert).toHaveBeenLastCalledWith('Archive Cable Row?', expect.stringMatching(/read-only/), expect.any(Array));
     await pressAlertButton(alert, 'Cancel');
     expect(api.archiveCompetitionExercise).not.toHaveBeenCalled();
 
     const reads = api.listCompetitionExercises.mock.calls.length;
-    fireEvent.press(screen.getByTestId('group-exercise-archive-button-ge-row'));
+    pressRowAction('group-exercise-archive-button-ge-row');
     await pressAlertButton(alert, 'Archive');
     expect(api.archiveCompetitionExercise).toHaveBeenCalledWith(GROUP_ID, 'ge-row',true);
     expect(screen.getByTestId('group-exercises-action-feedback')).toHaveTextContent('Cable Row was archived.');
@@ -488,9 +490,8 @@ describe('Exercises page: archive and unarchive (owner, admin)', () => {
     api.archiveCompetitionExercise.mockResolvedValue({ contract_version: 4,exercise: { ...OLD, archived_at_ms: null } });
     await openExercisesAs('admin');
     showArchived();
-    await act(async () => {
-      fireEvent.press(screen.getByTestId('group-exercise-archive-button-ge-old'));
-    });
+    openRowMenu('ge-old');
+    await act(async () => { pressRowAction('group-exercise-archive-button-ge-old'); });
     expect(alert).not.toHaveBeenCalled();
     expect(api.archiveCompetitionExercise).toHaveBeenCalledWith(GROUP_ID, 'ge-old',false);
     expect(screen.getByTestId('group-exercises-action-feedback')).toHaveTextContent('Old Squat is active again.');
@@ -500,7 +501,7 @@ describe('Exercises page: archive and unarchive (owner, admin)', () => {
     const alert = alertSpy();
     await openExercisesAs('owner');
     emitNetInfo(false);
-    fireEvent.press(screen.getByTestId('group-exercise-archive-button-ge-row'));
+    pressRowAction('group-exercise-archive-button-ge-row');
     await pressAlertButton(alert, 'Archive');
     expect(api.archiveCompetitionExercise).not.toHaveBeenCalled();
     expect(screen.getByTestId('group-exercises-action-feedback')).toHaveTextContent(GROUP_OFFLINE_ACTION_MESSAGE);
@@ -512,9 +513,8 @@ describe('Exercises page: archive and unarchive (owner, admin)', () => {
     const groupReads = api.getGroup.mock.calls.length;
     const listReads = api.listCompetitionExercises.mock.calls.length;
     showArchived();
-    await act(async () => {
-      fireEvent.press(screen.getByTestId('group-exercise-archive-button-ge-old'));
-    });
+    openRowMenu('ge-old');
+    await act(async () => { pressRowAction('group-exercise-archive-button-ge-old'); });
     expect(screen.getByTestId('group-exercises-action-feedback')).toHaveTextContent(/not allowed to do that any more/);
     await waitFor(() => expect(api.getGroup.mock.calls.length).toBeGreaterThan(groupReads));
     await waitFor(() => expect(api.listCompetitionExercises.mock.calls.length).toBeGreaterThan(listReads));
@@ -758,7 +758,7 @@ describe('Edit exercise route', () => {
   });
 
   const renderEdit = (exerciseId: string) => {
-    mockParams = { groupId: GROUP_ID, exerciseId };
+    mockParams = { ...mockParams, groupId: GROUP_ID, exerciseId };
     renderWithTheme(<EditGroupExerciseRoute />);
   };
 
@@ -845,6 +845,7 @@ describe('Edit exercise route', () => {
     const alert = alertSpy();
     addMyExercise('def-comp', 'Bench (comp grip)');
     addLink(GROUP_ID, 'def-comp', 'ge-bench');
+    mockParams.mode = 'detail';
     renderEdit('ge-bench');
     const linked = await screen.findByTestId('group-exercise-linked-def-comp');
     expect(linked).toHaveTextContent(/Bench \(comp grip\)/);
@@ -858,6 +859,7 @@ describe('Edit exercise route', () => {
 
   it('offers Link on an active exercise none of mine is linked to, opening the pick sheet', async () => {
     addMyExercise('seed_barbell_bench_press', 'Barbell Bench Press');
+    mockParams.mode = 'detail';
     renderEdit('ge-bench');
     fireEvent.press(await screen.findByTestId('group-exercise-link-button'));
     expect(await screen.findByTestId('group-pick-sheet')).toBeTruthy();
@@ -881,20 +883,19 @@ describe('Every exercise write: offline refusal and server failure', () => {
     const alert = alertSpy();
     api.archiveCompetitionExercise.mockRejectedValue(new GroupApiError('NETWORK', 'Network request failed.'));
     await openExercisesAs('owner');
-    fireEvent.press(screen.getByTestId('group-exercise-archive-button-ge-row'));
+    pressRowAction('group-exercise-archive-button-ge-row');
     await pressAlertButton(alert, 'Archive');
     expect(api.archiveCompetitionExercise).toHaveBeenCalledWith(GROUP_ID, 'ge-row',true);
     expect(screen.getByTestId('group-exercises-action-feedback')).toHaveTextContent(GROUP_WRITE_UNREACHABLE_MESSAGE);
-    expect(screen.getByTestId('group-exercise-link-status-ge-row')).not.toHaveTextContent(/Archived/);
+    expect(screen.getByTestId('group-exercise-row-ge-row-description')).not.toHaveTextContent(/Archived/);
   });
 
   it('unarchive: refused offline with no RPC', async () => {
     await openExercisesAs('owner');
     emitNetInfo(false);
     showArchived();
-    await act(async () => {
-      fireEvent.press(screen.getByTestId('group-exercise-archive-button-ge-old'));
-    });
+    openRowMenu('ge-old');
+    await act(async () => { pressRowAction('group-exercise-archive-button-ge-old'); });
     expect(api.archiveCompetitionExercise).not.toHaveBeenCalled();
     expect(screen.getByTestId('group-exercises-action-feedback')).toHaveTextContent(GROUP_OFFLINE_ACTION_MESSAGE);
   });
@@ -905,10 +906,10 @@ describe('Every exercise write: offline refusal and server failure', () => {
     // Demoted on the server meanwhile: the refresh after the refusal returns a member.
     api.getGroup.mockResolvedValue(detailFor('member'));
     showArchived();
-    await act(async () => {
-      fireEvent.press(screen.getByTestId('group-exercise-archive-button-ge-old'));
-    });
-    await waitFor(() => expect(screen.queryByTestId('group-exercises-add-button')).toBeNull());
+    openRowMenu('ge-old');
+    await act(async () => { pressRowAction('group-exercise-archive-button-ge-old'); });
+    await waitFor(() => expect(screen.getByTestId('group-library-add')).toHaveProp('accessibilityLabel', 'Share exercise'));
+    openRowMenu('ge-old');
     expect(screen.queryAllByTestId(/^group-exercise-archive-button-/)).toEqual([]);
   });
 
@@ -976,7 +977,7 @@ describe('Link your exercise (E0.4, link-only pick sheet)', () => {
       addMyExercise('def-comp', 'Bench (comp grip)');
       addLink(GROUP_ID, 'def-comp', 'ge-bench');
       await openExercisesAs(role);
-      expect(await screen.findByTestId('group-exercise-link-button-ge-row')).toBeTruthy();
+      expect(rowAction('group-exercise-link-button-ge-row')).toBeTruthy();
       expect(screen.queryByTestId('group-exercise-link-button-ge-bench')).toBeNull();
       expect(screen.queryByTestId('group-exercise-link-button-ge-old')).toBeNull();
     },
@@ -985,7 +986,7 @@ describe('Link your exercise (E0.4, link-only pick sheet)', () => {
   it('links my suggested exercise with "Link", starts no session, and the row reads Linked', async () => {
     addMyExercise('seed_barbell_bench_press', 'Barbell Bench Press');
     await openExercisesAs('member');
-    fireEvent.press(await screen.findByTestId('group-exercise-link-button-ge-bench'));
+    pressRowAction('group-exercise-link-button-ge-bench');
     expect(await screen.findByTestId('group-pick-sheet')).toBeTruthy();
     // The copy's source seed is my exercise: suggested and preselected.
     expect(screen.getByTestId('group-pick-sheet-option-suggested').props.accessibilityState).toMatchObject({ checked: true });
@@ -1001,7 +1002,7 @@ describe('Link your exercise (E0.4, link-only pick sheet)', () => {
     expect(fixture.database.select().from(sessions).all()).toHaveLength(0);
     expect(screen.queryByTestId('group-pick-sheet')).toBeNull();
     await waitFor(() =>
-      expect(screen.getByTestId('group-exercise-link-status-ge-bench')).toHaveTextContent(/^Linked$/),
+      expect(screen.getByTestId('group-exercise-row-ge-bench-description')).toHaveTextContent(/^Linked$/),
     );
     expect(screen.queryByTestId('group-exercise-link-button-ge-bench')).toBeNull();
     expect(screen.getByTestId('group-exercises-action-feedback')).toHaveTextContent('Linked Barbell Bench Press to Bench Press.');
@@ -1011,13 +1012,13 @@ describe('Link your exercise (E0.4, link-only pick sheet)', () => {
     addMyExercise('seed_barbell_bench_press', 'Barbell Bench Press');
     await openExercisesAs('member');
     emitNetInfo(false);
-    fireEvent.press(await screen.findByTestId('group-exercise-link-button-ge-bench'));
+    pressRowAction('group-exercise-link-button-ge-bench');
     await act(async () => {
       fireEvent.press(screen.getByTestId('group-pick-sheet-confirm'));
     });
     expect(liveLinks()).toHaveLength(1);
     await waitFor(() =>
-      expect(screen.getByTestId('group-exercise-link-status-ge-bench')).toHaveTextContent(/^Linked$/),
+      expect(screen.getByTestId('group-exercise-row-ge-bench-description')).toHaveTextContent(/^Linked$/),
     );
   });
 
@@ -1028,7 +1029,7 @@ describe('Link your exercise (E0.4, link-only pick sheet)', () => {
       link: {} as never,
     });
     await openExercisesAs('member');
-    fireEvent.press(await screen.findByTestId('group-exercise-link-button-ge-bench'));
+    pressRowAction('group-exercise-link-button-ge-bench');
     // None of my exercises matches, so Add as new is preselected.
     expect(screen.getByTestId('group-pick-sheet-option-add-new').props.accessibilityState).toMatchObject({ checked: true });
     mockRouter.push.mockImplementationOnce((href: unknown) => exerciseEditorPage.push(href));
@@ -1071,7 +1072,7 @@ describe('Link your exercise: failure and "Choose another" (review follow-up)', 
     addMyExercise('seed_barbell_bench_press', 'Barbell Bench Press');
     jest.spyOn(linksRepo, 'linkExercise').mockRejectedValueOnce(new Error('Disk is full.'));
     await openExercisesAs('member');
-    fireEvent.press(await screen.findByTestId('group-exercise-link-button-ge-bench'));
+    pressRowAction('group-exercise-link-button-ge-bench');
     await act(async () => {
       fireEvent.press(screen.getByTestId('group-pick-sheet-confirm'));
     });
@@ -1079,7 +1080,7 @@ describe('Link your exercise: failure and "Choose another" (review follow-up)', 
     expect(screen.getByTestId('group-pick-sheet')).toBeTruthy();
     expect(liveLinks()).toHaveLength(0);
     expect(screen.queryByTestId('group-exercises-action-feedback')).toBeNull();
-    expect(screen.getByTestId('group-exercise-link-button-ge-bench')).toBeTruthy();
+    expect(rowAction('group-exercise-link-button-ge-bench')).toBeTruthy();
   });
 
   it('Choose another: my exercise already linked in this group is unavailable; another links, and the first stays put', async () => {
@@ -1087,7 +1088,7 @@ describe('Link your exercise: failure and "Choose another" (review follow-up)', 
     addMyExercise('def-b', 'Sled B');
     addLink(GROUP_ID, 'def-a', 'ge-bench');
     await openExercisesAs('member');
-    fireEvent.press(await screen.findByTestId('group-exercise-link-button-ge-row'));
+    pressRowAction('group-exercise-link-button-ge-row');
     fireEvent.press(screen.getByTestId('group-pick-sheet-option-other'));
     const taken = screen.getByTestId('group-pick-sheet-choice-def-a');
     expect(taken.props.accessibilityState).toMatchObject({ disabled: true });
@@ -1210,10 +1211,10 @@ describe('Unlink from the group exercise list', () => {
     addMyExercise('def-a', 'My Bench');
     addLink(GROUP_ID, 'def-a', 'ge-bench');
   };
-  const unlinkButton = () => screen.getByTestId('group-exercise-unlink-button-ge-bench');
+  const unlinkButton = () => rowAction('group-exercise-unlink-button-ge-bench');
   const openConfirmation = async () => {
     const spy = alertSpy();
-    fireEvent.press(unlinkButton());
+    pressRowAction('group-exercise-unlink-button-ge-bench');
     return spy;
   };
   const dismissChooser = () => screen.UNSAFE_getAllByType(Modal).find((node) => node.props.testID === 'group-unlink-chooser-modal')!.props.onDismiss;
@@ -1228,17 +1229,17 @@ describe('Unlink from the group exercise list', () => {
     prepare();
     addLink('another-group', 'def-a', 'ge-bench');
     await openExercisesAs(role);
-    await screen.findByTestId('group-exercise-unlink-button-ge-bench');
+    rowAction('group-exercise-unlink-button-ge-bench');
     const spy = await openConfirmation();
     expect(spy.mock.calls[0][0]).toBe('Unlink “My Bench”?');
     expect(spy.mock.calls[0][1]).toContain('both All and Certified leaderboards');
     expect(spy.mock.calls[0][1]).toContain('Past activity and existing certifications will be kept.');
     await pressAlertButton(spy, 'Cancel');
     expect(await linksRepo.listLinks()).toHaveLength(2);
-    fireEvent.press(unlinkButton());
+    pressRowAction('group-exercise-unlink-button-ge-bench');
     await pressAlertButton(spy, 'Unlink');
-    await waitFor(() => expect(screen.getByTestId('group-exercise-link-status-ge-bench')).toHaveTextContent('Not linked'));
-    expect(screen.getByTestId('group-exercise-link-button-ge-bench')).toBeTruthy();
+    await waitFor(() => expect(screen.getByTestId('group-exercise-row-ge-bench-description')).toHaveTextContent('Not linked'));
+    expect(rowAction('group-exercise-link-button-ge-bench')).toBeTruthy();
     expect(screen.getByTestId('group-exercises-action-feedback')).toHaveTextContent('Unlinked “My Bench” from “Bench Press”.');
     expect((await linksRepo.listLinks()).map((link) => link.groupId)).toEqual(['another-group']);
     expect(mockRouter.push).not.toHaveBeenCalled();
@@ -1256,9 +1257,9 @@ describe('Unlink from the group exercise list', () => {
     addLink(GROUP_ID, 'missing-id', 'ge-bench');
     fixture.database.update(exerciseDefinitions).set({ deletedAt: new Date(T0) }).run();
     await openExercisesAs('member');
-    await screen.findByTestId('group-exercise-unlink-button-ge-bench');
+    rowAction('group-exercise-unlink-button-ge-bench');
     const spy = alertSpy();
-    fireEvent.press(unlinkButton());
+    pressRowAction('group-exercise-unlink-button-ge-bench');
     expect(screen.getByText('Your linked exercises')).toBeTruthy();
     expect(screen.getByText('Bench Press · Garage Gym')).toBeTruthy();
     expect(screen.getByText(/Unnamed personal exercise/)).toBeTruthy();
@@ -1267,11 +1268,11 @@ describe('Unlink from the group exercise list', () => {
     choose('def-b');
     await pressAlertButton(spy, 'Cancel');
     expect(await linksRepo.listLinks()).toHaveLength(3);
-    fireEvent.press(unlinkButton());
+    pressRowAction('group-exercise-unlink-button-ge-bench');
     choose('def-b');
     await pressAlertButton(spy, 'Unlink');
     expect((await linksRepo.listLinks()).map((link) => link.exerciseDefinitionId)).toEqual(['def-a', 'missing-id']);
-    fireEvent.press(unlinkButton());
+    pressRowAction('group-exercise-unlink-button-ge-bench');
     expect(screen.queryByTestId('group-unlink-choice-def-b')).toBeNull();
     choose('missing-id');
     expect(spy.mock.calls.at(-1)?.[0]).toMatch(/Unnamed personal exercise/);
@@ -1287,10 +1288,10 @@ describe('Unlink from the group exercise list', () => {
     addLink(GROUP_ID, 'def-a', 'ge-bench');
     await openExercisesAs('member');
     const spy = alertSpy();
-    fireEvent.press(await screen.findByTestId('group-exercise-unlink-button-ge-bench'));
+    pressRowAction('group-exercise-unlink-button-ge-bench');
     await pressAlertButton(spy, 'Unlink');
     await waitFor(() => expect(focus).toHaveBeenCalledWith(101));
-    expect(await screen.findByTestId('group-exercise-link-button-ge-bench')).toBeTruthy();
+    expect(rowAction('group-exercise-link-button-ge-bench')).toBeTruthy();
     handle.mockRestore();
   });
 
@@ -1299,9 +1300,9 @@ describe('Unlink from the group exercise list', () => {
     addMyExercise('def-b', 'Other');
     addLink(GROUP_ID, 'def-b', 'ge-bench');
     await openExercisesAs('owner');
-    await screen.findByTestId('group-exercise-unlink-button-ge-bench');
+    rowAction('group-exercise-unlink-button-ge-bench');
     const spy = alertSpy();
-    fireEvent.press(unlinkButton());
+    pressRowAction('group-exercise-unlink-button-ge-bench');
     const dismiss = dismissChooser();
     // No Cancel (G5): the backdrop dismisses the chooser.
     fireEvent.press(screen.getByTestId('group-unlink-chooser-backdrop', { includeHiddenElements: true }));
@@ -1313,25 +1314,25 @@ describe('Unlink from the group exercise list', () => {
   it('stale confirmation cannot remove a retargeted mapping', async () => {
     prepare();
     await openExercisesAs('member');
-    await screen.findByTestId('group-exercise-unlink-button-ge-bench');
+    rowAction('group-exercise-unlink-button-ge-bench');
     const spy = await openConfirmation();
     await linksRepo.linkExercise('def-a', GROUP_ID, 'ge-row');
     await pressAlertButton(spy, 'Unlink');
     expect(await linksRepo.listLinks()).toEqual([expect.objectContaining({ groupExerciseId: 'ge-row' })]);
     expect(screen.getByTestId('group-exercises-action-feedback')).toHaveTextContent(/link changed.*Nothing was unlinked/i);
-    expect(screen.getByTestId('group-exercise-link-status-ge-row')).toHaveTextContent(/^Linked$/);
+    expect(screen.getByTestId('group-exercise-row-ge-row-description')).toHaveTextContent(/^Linked$/);
   });
 
   it('a failed write leaves the link visible and can be retried from its control', async () => {
     prepare();
     await openExercisesAs('member');
-    await screen.findByTestId('group-exercise-unlink-button-ge-bench');
+    rowAction('group-exercise-unlink-button-ge-bench');
     const write = jest.spyOn(linksRepo, 'unlinkExercise').mockRejectedValueOnce(new Error('Disk unavailable'));
     const spy = await openConfirmation();
     await pressAlertButton(spy, 'Unlink');
     expect(screen.getByTestId('group-exercises-action-feedback')).toHaveTextContent(/Couldn't unlink.*Try again/);
     expect(await linksRepo.listLinks()).toHaveLength(1);
-    fireEvent.press(unlinkButton());
+    pressRowAction('group-exercise-unlink-button-ge-bench');
     await pressAlertButton(spy, 'Unlink');
     expect(write).toHaveBeenCalledTimes(2);
     expect(await linksRepo.listLinks()).toEqual([]);
@@ -1340,14 +1341,14 @@ describe('Unlink from the group exercise list', () => {
   it('pending submission disables repeat taps, including a duplicate native alert callback', async () => {
     prepare();
     await openExercisesAs('member');
-    await screen.findByTestId('group-exercise-unlink-button-ge-bench');
+    rowAction('group-exercise-unlink-button-ge-bench');
     const pending = deferred<boolean>();
     const write = jest.spyOn(linksRepo, 'unlinkExercise').mockReturnValue(pending.promise);
     const spy = await openConfirmation();
     await pressAlertButton(spy, 'Unlink');
     expect(unlinkButton()).toBeDisabled();
     await pressAlertButton(spy, 'Unlink');
-    fireEvent.press(unlinkButton());
+    pressRowAction('group-exercise-unlink-button-ge-bench');
     expect(write).toHaveBeenCalledTimes(1);
     await act(async () => pending.resolve(true));
   });
@@ -1361,22 +1362,22 @@ describe('Unlink from the group exercise list', () => {
     expect(screen.queryByTestId('group-exercise-link-button-ge-bench')).toBeNull();
     await act(async () => pending.reject(new Error('Read failed')));
     expect(screen.getByTestId('group-exercises-links-error')).toBeTruthy();
-    expect(screen.queryByTestId('group-exercise-link-status-ge-bench')).toBeNull();
+    expect(screen.queryByTestId('group-exercise-row-ge-bench-description')).toBeNull();
     await act(async () => fireEvent.press(screen.getByTestId('group-exercises-links-retry')));
-    expect(await screen.findByTestId('group-exercise-unlink-button-ge-bench')).toBeTruthy();
+    expect(rowAction('group-exercise-unlink-button-ge-bench')).toBeTruthy();
     expect(read).toHaveBeenCalledTimes(2);
   });
 
   it('a read failure after a committed unlink keeps success and a separate unknown-status error', async () => {
     prepare();
     await openExercisesAs('member');
-    await screen.findByTestId('group-exercise-unlink-button-ge-bench');
+    rowAction('group-exercise-unlink-button-ge-bench');
     const spy = await openConfirmation();
     jest.spyOn(linksRepo, 'listLinks').mockRejectedValueOnce(new Error('Read failed'));
     await pressAlertButton(spy, 'Unlink');
     expect(screen.getByTestId('group-exercises-action-feedback')).toHaveTextContent(/Unlinked “My Bench”/);
     expect(screen.getByTestId('group-exercises-links-error')).toBeTruthy();
-    expect(screen.queryByTestId('group-exercise-link-status-ge-bench')).toBeNull();
+    expect(screen.queryByTestId('group-exercise-row-ge-bench-description')).toBeNull();
     expect(await linksRepo.listLinks()).toEqual([]);
   });
 
@@ -1388,7 +1389,7 @@ describe('Unlink from the group exercise list', () => {
     api.getGroup.mockRejectedValue(new GroupApiError('NETWORK', 'offline'));
     api.listCompetitionExercises.mockRejectedValue(new GroupApiError('NETWORK', 'offline'));
     await openExercisesAs('member');
-    await screen.findByTestId('group-exercise-unlink-button-ge-bench');
+    rowAction('group-exercise-unlink-button-ge-bench');
     const spy = await openConfirmation();
     await pressAlertButton(spy, 'Unlink');
     expect(await linksRepo.listLinks()).toEqual([]);
@@ -1401,9 +1402,8 @@ describe('Unlink from the group exercise list', () => {
     addLink(GROUP_ID, 'def-a', 'ge-old');
     await openExercisesAs('member');
     showArchived();
-    const button = await screen.findByTestId('group-exercise-unlink-button-ge-old');
     const spy = alertSpy();
-    fireEvent.press(button);
+    pressRowAction('group-exercise-unlink-button-ge-old');
     expect(spy.mock.calls[0][1]).toContain('Archived leaderboards stay unchanged');
     await pressAlertButton(spy, 'Unlink');
     expect(await linksRepo.listLinks()).toEqual([]);
@@ -1420,22 +1420,17 @@ describe('Design language', () => {
       .filter((node: TestNode) => (StyleSheet.flatten(node.props.style) as ViewStyle | undefined)?.backgroundColor === roles.accent)
       .map((node: TestNode) => String(node.props.testID));
 
-  it('the Exercises section draws no accent: Add exercise is a tinted outline, Archived a Tag', async () => {
+  it('draws the toolbar add button as the primary and styles archived entries as a Tag', async () => {
     await openExercisesAs('owner');
-    const section = screen.getByTestId('group-screen-exercises');
-    expect(accentGrounds(section)).toEqual([]);
-    // The secondary: an accent tint, never the accent ground itself.
-    expect(StyleSheet.flatten(screen.getByTestId('group-exercises-add-button').props.style)).toMatchObject({
-      backgroundColor: roles.accentWash,
-    });
     showArchived();
-    expect(screen.getByTestId('group-exercise-archived-ge-old')).toHaveTextContent('Archived');
+    expect(primaryGrounds()).toContain('group-library-add');
+    expect(screen.getByTestId('group-exercise-row-ge-old-status')).toHaveTextContent('Archived');
   });
 
   it('the pick sheet has one accent, its confirm, and radio rows with no ground change', async () => {
     addMyExercise('seed_barbell_bench_press', 'Barbell Bench Press');
     await openExercisesAs('member');
-    fireEvent.press(await screen.findByTestId('group-exercise-link-button-ge-bench'));
+    pressRowAction('group-exercise-link-button-ge-bench');
     const sheet = await screen.findByTestId('group-pick-sheet');
     expect(accentGrounds(sheet)).toEqual(['group-pick-sheet-confirm']);
     const suggested = screen.getByTestId('group-pick-sheet-option-suggested');

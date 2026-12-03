@@ -50,7 +50,7 @@ import {
   transferGroupOwnership,
   updateGroup,
   getCoWResults, getCoWSummary, getPreviousCoWSummary, getCoWCalendar, setCoWCalendar, createCoW, updateCoW, cancelCoW, getCoW, listCoWs,
-  createCompetitionExercise,
+  adoptGroupSharedExercise, createCompetitionExercise, getCompetitionStream, listGroupSharedLibrary, publishGroupSharedExercise,
   addTechniqueVideo, getTechniqueVideoSettings, listTechniqueVideos, removeTechniqueVideo,
   setTechniqueVideoSettings, voteOnTechniqueVideo,
 } from '@/src/groups/api';
@@ -118,6 +118,29 @@ describe('groups client against the live server', () => {
     await as(member, () => removeTechniqueVideo(target, clipId));
     expect((await as(member, () => listTechniqueVideos(target))).clips.some(clip => clip.id === clipId)).toBe(false);
     await shareFrom(50);
+  });
+
+  it('reads a Shared hold through the library and Stream, then adopts it as a Group hold', async () => {
+    const { groupId } = await groupWithMember('Shared holds');
+    const { shared_exercise } = await as(member, () => publishGroupSharedExercise({
+      groupId, name: 'Hanging hold', mode: 'total_load', contribution: 0,
+      mappings: [{ muscle_group_id: 'lats', weight: 1, role: 'primary' }], recordingMode: 'hold',
+    }));
+    const { id: exerciseId } = shared_exercise;
+    expect((await as(member, () => listGroupSharedLibrary(groupId))).shared_exercises).toMatchObject([
+      { id: exerciseId, recording_mode: 'hold', exercise: { group_exercise_id: null } },
+    ]);
+    expect((await as(member, () => getCompetitionStream(groupId))).items).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: 'shared_exercise', id: exerciseId,
+        exercise: expect.objectContaining({ recording_mode: 'hold', group_exercise_id: null }) }),
+    ]));
+    const { exercise } = await as(owner, () => adoptGroupSharedExercise(groupId, exerciseId));
+    expect(exercise.rules.default_metric).toBe('seconds');
+    expect(exercise.group_exercise_id).not.toBe(exerciseId);
+    await as(owner, () => setTechniqueVideoSettings(groupId, true));
+    expect(await as(member, () => listTechniqueVideos({ groupId, exerciseId, shared: true }))).toMatchObject({
+      group_id: groupId, exercise_id: exerciseId, clips: [],
+    });
   });
 
   it('round-trips every CoW definition/calendar RPC through the real client guards', async () => {

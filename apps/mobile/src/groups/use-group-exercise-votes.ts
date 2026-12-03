@@ -7,15 +7,15 @@ import { useGroupAction } from './use-group-action';
 import { useGroupResource } from './use-group-resource';
 import { useMountedRef } from './use-mounted-ref';
 
-export function useGroupExerciseVotes(groupId: string, userId: string) {
-  const fetcher = useCallback(() => listGroupExerciseVotes(groupId), [groupId]);
-  return useGroupResource({ userId, cacheKey: groupCacheKeys.exerciseVotes(groupId), fetcher, evictGroupIdOnNotFound: groupId });
+export function useGroupExerciseVotes(groupId: string, userId: string, shared = false, active = true) {
+  const fetcher = useCallback(() => listGroupExerciseVotes(groupId, shared), [groupId, shared]);
+  return useGroupResource({ userId, cacheKey: groupCacheKeys.exerciseVotes(groupId, shared), fetcher, evictGroupIdOnNotFound: groupId, active });
 }
 
 type VoteReceipt = { epoch: number; tally: GroupExerciseVoteTally };
 
-export function useGroupExerciseVoting(groupId: string, userId: string, refreshAccess: () => Promise<unknown>) {
-  const resource = useGroupExerciseVotes(groupId, userId);
+export function useGroupExerciseVoting(groupId: string, userId: string, refreshAccess: () => Promise<unknown>, shared = false, active = true) {
+  const resource = useGroupExerciseVotes(groupId, userId, shared, active);
   const mounted = useMountedRef();
   const inFlight = useRef(false);
   const [pendingExerciseId, setPendingExerciseId] = useState<string | null>(null);
@@ -31,7 +31,7 @@ export function useGroupExerciseVoting(groupId: string, userId: string, refreshA
     const isCurrent = () => mounted.current && getCompetitionCacheGeneration(userId) === generation;
     let result;
     try {
-      result = await setGroupExerciseVote(groupId, tally.exercise_id, tally.my_vote === direction ? null : direction);
+      result = await setGroupExerciseVote(groupId, tally.exercise_id, tally.my_vote === direction ? null : direction, shared);
     } catch (error) {
       if (isCurrent()) await Promise.all([resource.refreshAfterWrite().completed, refreshAccess()]);
       throw error;

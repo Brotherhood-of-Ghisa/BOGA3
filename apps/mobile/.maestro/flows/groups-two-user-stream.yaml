@@ -19,8 +19,8 @@ appId: com.dinoderek.mobile
 #      screen;
 #   3. the counterparty joins with that code, and the device shows `joined` and
 #      two members after a refresh on focus;
-#   4. a custom group exercise is added through the form (keyboard dismissed
-#      by a content drag);
+#   4. the Exercises tab adds a Group exercise, votes in its native row sheet,
+#      opens details, and publishes a Shared exercise from the picker;
 #   5. the counterparty's active session reaches the device as a `Training now`
 #      card. The device joins Watch before seeing the counterparty's live sets,
 #      sends a cheer, leaves, and uses native Back. Completed detail is read-only.
@@ -44,7 +44,8 @@ appId: com.dinoderek.mobile
 #   9. removing the counterparty through the native confirmation alert shows
 #      `was removed` and one member.
 # Why device: two real users and real round trips through the app; 1 the cold
-#   boot, real sign-in and keyboard; 3 the focus refresh; 4 the keyboard;
+#   boot, real sign-in and keyboard; 3 the focus refresh; 4 nested modal
+#   dismissal and native back restore the table after a real publication;
 #   7 the searchable native Modal/keyboard, stack Back and server refresh;
 #   8 the new form keyboard, scrolling native challenge Modal, replacement
 #     route/native Back and fifth-tab fit;
@@ -76,8 +77,8 @@ appId: com.dinoderek.mobile
 # prompts and repeated runs in one slot need no Supabase reset.
 #
 # The stream and leaderboards live on the Groups screen
-# (boga3://groups?groupId=<id>, Stream · Leaderboards); the group page
-# (boga3://group/<id>) is management only: members, invite, exercises. Every
+# (boga3://groups?groupId=<id>); the group page
+# (boga3://group/<id>) is management only: members and invite. Every
 # "after a refresh" below leaves the Groups screen for My groups and returns,
 # so the screen re-reads on focus (a synthetic swipe does not reliably fire
 # pull-to-refresh on iOS 26); the counterparty script logs the sync_push ->
@@ -259,16 +260,17 @@ appId: com.dinoderek.mobile
     timeout: 15000
 
 # --- 4. A custom group exercise through the form -----------------------------
-# The group's exercises live on the Exercise library page.
-- openLink: "boga3://group/${output.groupsGroupId}/exercises"
-# An owner's row is one pressable element, found by its joined accessibility
-# label ("<name>, <link state>").
+# The group's exercises live on the Exercises tab.
+- openLink: "boga3://groups?groupId=${output.groupsGroupId}&section=glance"
 - extendedWaitUntil:
-    visible:
-      id: "group-exercises-add-button"
+    visible: { id: "groups-tab-exercises" }
     timeout: 15000
-- tapOn:
-    id: "group-exercises-add-button"
+- tapOn: { id: "groups-tab-exercises" }
+- extendedWaitUntil:
+    visible: { id: "group-library-add" }
+    timeout: 15000
+- tapOn: { id: "group-library-add" }
+- tapOn: { id: "group-exercises-add-button" }
 - extendedWaitUntil:
     visible:
       id: "group-exercise-source-custom"
@@ -305,25 +307,25 @@ appId: com.dinoderek.mobile
 - tapOn:
     id: "group-exercise-form-submit"
 - extendedWaitUntil:
-    visible:
-      text: "Upvote Sled Push, 0 upvotes"
+    visible: { text: "Sled Push options" }
     timeout: 15000
 - waitForAnimationToEnd
 - takeScreenshot: "groups-04b-1-exercises-added"
-# Proves the native options sheet, independent row vote targets, and the
-# confirmed roster tally shown read-only on detail. Jest covers reordering.
-- tapOn: { id: "group-exercises-options-button" }
+# Proves the native row menu, direct vote, and the confirmed tally on detail.
+- tapOn: { id: "group-library-sort-rating" }
+- tapOn: { text: "Sled Push options" }
 - extendedWaitUntil:
-    visible: { id: "group-exercises-sort-most-fav" }
+    visible: { text: "Downvote Sled Push, 0 downvotes" }
     timeout: 15000
 - takeScreenshot: "groups-04b-2-library-options"
-- tapOn: { id: "group-exercises-sort-most-fav" }
 - tapOn: { text: "Downvote Sled Push, 0 downvotes" }
 - extendedWaitUntil:
     visible: { text: "Downvote Sled Push, 1 downvote" }
     timeout: 15000
 - takeScreenshot: "groups-04b-3-library-vote"
-- tapOn: { text: "Sled Push, not linked" }
+# The backdrop is outside the accessible modal. Tap the visible upper scrim.
+- tapOn: { point: "50%,25%" }
+- tapOn: { text: "Sled Push, Not linked, Rating -1" }
 - extendedWaitUntil:
     visible: { text: "0 upvotes, 1 downvote" }
     timeout: 15000
@@ -331,8 +333,37 @@ appId: com.dinoderek.mobile
 - takeScreenshot: "groups-04b-4-library-detail"
 - tapOn: "Back"
 - extendedWaitUntil:
-    visible: { text: "Downvote Sled Push, 1 downvote" }
+    visible: { text: "Sled Push options" }
     timeout: 15000
+
+# Publish from the real personal catalogue and reopen the Shared detail route.
+- tapOn: { id: "group-library-filters" }
+- assertVisible: "Show archived"
+- takeScreenshot: "groups-04b-5-library-filters"
+- tapOn: { point: "50%,25%" }
+- tapOn: { id: "group-library-add" }
+- takeScreenshot: "groups-04b-6-library-add"
+- tapOn: { id: "group-library-share" }
+- extendedWaitUntil:
+    visible: { id: "group-share-exercise-search" }
+    timeout: 15000
+- tapOn: { id: "group-share-exercise-search" }
+- inputText: "Barbell Bench Press"
+- waitForAnimationToEnd
+- tapOn: { id: "group-share-exercise-option-seed_barbell_bench_press" }
+- extendedWaitUntil:
+    visible: { text: "Barbell Bench Press options" }
+    timeout: 15000
+- takeScreenshot: "groups-04b-7-library-shared"
+- tapOn: { text: "Barbell Bench Press, In your exercises, No rating" }
+- extendedWaitUntil:
+    visible: { id: "group-shared-exercise-details" }
+    timeout: 15000
+- extendedWaitUntil:
+    visible: { text: "0 upvotes, 0 downvotes" }
+    timeout: 15000
+- takeScreenshot: "groups-04b-8-library-shared-detail"
+- tapOn: "Back"
 
 # --- 4c. CoW: native picker, next-week publish and stack Back ------------------
 - assertNotVisible: { text: "View CoWs" }

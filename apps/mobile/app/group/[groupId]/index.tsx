@@ -42,7 +42,7 @@ const firstParam = (value: string | string[] | undefined): string | null =>
  * saved on leaving the field by an owner or admin); Members (→ the member list,
  * with Invite) and Your membership (role, Leave); the settings card —
  * notifications, Predictions and Bodyweight calculations (owner/admin), the
- * calendar's Time zone; then Exercise library and Shared library (each its own page). The stream,
+ * calendar's Time zone. The exercises, stream,
  * leaderboards, CoWs and meets live on the Groups tab.
  */
 export default function GroupScreenRoute() {
@@ -136,19 +136,6 @@ function GroupSettings({ groupId, userId, summary, offline, refreshGroup }: {
         {canManage ? <TechniqueVideoSettingRow groupId={groupId} userId={userId} /> : null}
         {canManage ? <GroupBodyweightRow divider summary={summary} writer={writer} /> : null}
         <GroupTimeZoneRow canEdit={canManage} divider groupId={groupId} onAccessChange={() => void refreshGroup()} userId={userId} />
-      </FormSection>
-      <FormSection testID="group-screen-library">
-        <ChoiceRow
-          label="Exercise library"
-          onPress={() => router.push(`/group/${groupId}/exercises`)}
-          testID="group-screen-exercise-library-link"
-        />
-        <ChoiceRow
-          divider
-          label="Shared library"
-          onPress={() => router.push(`/group/${groupId}/shared`)}
-          testID="group-screen-shared-library-link"
-        />
       </FormSection>
     </>
   );

@@ -627,13 +627,12 @@ describe('Group page: Members, Your membership and Exercise library', () => {
     await screen.findByTestId('group-membership-row');
   };
 
-  it('opens the member list and the exercise library', async () => {
+  it('opens the member list from settings', async () => {
     await renderAs('member');
     expect(screen.getByTestId('group-screen-members-link')).toHaveTextContent(/4 members/);
     fireEvent.press(screen.getByTestId('group-screen-members-link'));
     expect(mockRouter.push).toHaveBeenLastCalledWith(`/group/${GROUP_ID}/members`);
-    fireEvent.press(screen.getByTestId('group-screen-exercise-library-link'));
-    expect(mockRouter.push).toHaveBeenLastCalledWith(`/group/${GROUP_ID}/exercises`);
+    expect(screen.queryByTestId('group-screen-exercise-library-link')).toBeNull();
   });
 
   it.each<[GroupRole, string]>([['owner', 'Owner'], ['admin', 'Admin'], ['member', 'Member']])('%s: shows the role', async (role, label) => {
