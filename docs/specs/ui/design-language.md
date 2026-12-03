@@ -269,10 +269,10 @@ Controls governing multiple cards stay outside the tile.
 ## 5. Emphasis
 
 **One primary action per screen**, in `accent`; a commit tick is an `accent`
-ring until done, and shows the other state while pressed. Everything else is an
+ring until done; pressing flips it. Everything else is an
 outline (`accent-wash` fill, 35% `accent` hairline, `accent` label) or a plain
-text button. Two saturated buttons is a bug. A list row's own action (a
-record's Certify / Withdraw) is a compact outline (`compactControlHeight` 28), its tap target kept at 44 by hit
+text button. Two saturated buttons is a bug. A list row's own action (Certify /
+Withdraw) is a compact outline (`compactControlHeight` 28), its tap target 44 by hit
 slop.
 
 **One superlative: `record`.** A figure that beats the lifter's all-time best is
