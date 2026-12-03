@@ -29,8 +29,8 @@ export const groupCacheKeys = {
   predictionRanking: (groupId: string) => `prediction-ranking:v10:${groupId}:v1`,
   predictionThread: (groupId: string, marketId: string) => `prediction-thread:v10:${groupId}:${marketId}:v2`,
   group: (groupId: string) => `group:v10:${groupId}`,
-  stream: (groupId: string) => `stream:v10:${groupId}:meets-v1`,
-  session: (groupId: string, memberUserId: string, sessionId: string) => `session:v10:${groupId}:${memberUserId}:${sessionId}`,
+  stream: (groupId: string) => `stream:v10:${groupId}:watch-v1`,
+  session: (groupId: string, memberUserId: string, sessionId: string) => `session:v10:${groupId}:watch-v1:${memberUserId}:${sessionId}`,
   /** Versioned comparison catalogue; v1 cache entries are not reused. */
   groupExercises: (groupId: string) => `group-exercises:v10:${groupId}`,
   exerciseVotes: (groupId: string) => `exercise-votes:v10:${groupId}`,
@@ -297,7 +297,9 @@ export const subscribeCompetitionCache = (listener: () => void): (() => void) =>
 export const evictObsoleteGroupCache = (database: GroupCacheDatabase,userId: string): void => {
   database.delete(groupCache).where(and(eq(groupCache.userId,userId),notLike(groupCache.cacheKey,'%:v10:%'))).run();
   database.delete(groupCache).where(and(eq(groupCache.userId,userId),like(groupCache.cacheKey,'stream:v10:%'),
-    notLike(groupCache.cacheKey,'%:meets-v1'))).run();
+    notLike(groupCache.cacheKey,'%:watch-v1'))).run();
+  database.delete(groupCache).where(and(eq(groupCache.userId,userId),like(groupCache.cacheKey,'session:v10:%'),
+    notLike(groupCache.cacheKey,'session:v10:%:watch-v1:%'))).run();
 };
 
 export function invalidateCompetitionMemory(userId: string): void {

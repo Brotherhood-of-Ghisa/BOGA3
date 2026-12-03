@@ -18,7 +18,7 @@ import { getPredictionBoard, getPredictionRanking, getPredictionSetting, getPred
   getMeetLeaderboard, getMeetResults, openMeetBallot, setMeetSelection, submitMeetBallot, listMeetTrophies, refreshMeetResults, createMeet, updateMeet, cancelMeet, getMeet, listMeets, saveMeetChallenge, removeMeetChallenge, setMeetJoined, archiveCompetitionExercise,certifyCompetition,createCompetitionExercise,createGroup,endCompetitionCertification,
   getCompetitionBoard,getCompetitionCertification,getCompetitionHistory,getCompetitionPodiums,getCompetitionRecordsHistory,
   getCompetitionPeriodTotals,getCompetitionRevisions,getCompetitionSession,getCompetitionSessionRecords,getCompetitionStream,getCompetitionWeek,getGroup,getGroupInviteCode,
-  joinGroup,listCompetitionExercises,listGroupExerciseVotes,setGroupExerciseVote,listMyGroups,updateCompetitionExercise,updateGroup,createCoW,getCoWCalendar,getCoWResults,getCoWSummary,getPreviousCoWSummary } from '@/src/groups/api';
+  getWorkoutAudience,updateWorkoutWatch,joinGroup,listCompetitionExercises,listGroupExerciseVotes,setGroupExerciseVote,listMyGroups,updateCompetitionExercise,updateGroup,createCoW,getCoWCalendar,getCoWResults,getCoWSummary,getPreviousCoWSummary } from '@/src/groups/api';
 
 const env=readGroupsLiveEnv();
 let owner: LiveClient;let member: LiveClient;
@@ -56,7 +56,7 @@ it('reuses capture graphs without accepting stale sources or exposing private he
 },60000);
 
 async function pushPerformance(groupId: string,exerciseId: string,startedAt: number, hold = false,
-  options: { suffix?: string; lifter?: LiveClient; seconds?: number; weight?: string; noReading?: boolean } = {}) {
+  options: { suffix?: string; lifter?: LiveClient; seconds?: number; weight?: string; noReading?: boolean; active?: boolean } = {}) {
   const stamp=Date.now();const sessionId=`competition-live-${env.runTag}${options.suffix ?? (hold ? '-hold' : '')}`;
   const definitionId=`${sessionId}-def`;const sessionExerciseId=`${sessionId}-ex`;const setId=`${sessionId}-set`;
   const entity=(type: string,id: string,fields: Record<string,unknown>) => ({ type,id,client_updated_at_ms: stamp,
@@ -66,8 +66,8 @@ async function pushPerformance(groupId: string,exerciseId: string,startedAt: num
     ...options.noReading ? [] : [entity('body_weight_measurements',`${sessionId}-reading`,{ weight_kg: 80,measured_at: startedAt-1 })],
     entity('exercise_group_links',`${groupId}:${definitionId}`,{ exercise_definition_id: definitionId,
       group_id: groupId,group_exercise_id: exerciseId }),
-    entity('sessions',sessionId,{ gym_id: null,status: 'completed',started_at: startedAt,
-      completed_at: startedAt+60_000,duration_sec: 60 }),
+    entity('sessions',sessionId,{ gym_id: null,status: options.active ? 'active' : 'completed',started_at: startedAt,
+      completed_at: options.active ? null : startedAt+60_000,duration_sec: options.active ? null : 60 }),
     entity('session_exercises',sessionExerciseId,{ session_id: sessionId,exercise_definition_id: definitionId,
       order_index: 0,name: 'Pull-up',machine_name: null }),
     entity('exercise_sets',setId,{ session_exercise_id: sessionExerciseId,order_index: 0,weight_value: options.weight ?? (hold ? '5' : '20'),reps_value: hold ? '' : '5',
@@ -77,6 +77,37 @@ async function pushPerformance(groupId: string,exerciseId: string,startedAt: num
   expect(pushed.error).toBeNull();expect(pushed.data).toMatchObject({ ok: true });
   return { sessionId,setId };
 }
+
+it('watches an active workout through the client and sends the clown cheer to its lifter', async () => {
+  const { group_id: groupId } = await as(owner, () => createGroup({ name: 'Live watch', description: null }));
+  const { exercise } = await as(owner, () => createCompetitionExercise({ groupId, name: 'Pull-up', mode: 'total_load' }));
+  const { code } = await as(owner, () => getGroupInviteCode(groupId));
+  await as(member, () => joinGroup(code));
+  const joined = (await as(owner, () => getCompetitionStream(groupId))).items.find(
+    item => item.kind === 'membership' && item.member.user_id === member.userId);
+  if (!joined) throw new Error('Member join missing');
+  const { sessionId, setId } = await pushPerformance(groupId, exercise.group_exercise_id, joined.sort_at_ms + 1, false,
+    { suffix: '-watch', active: true, noReading: true });
+  const scope = { groupId, memberId: member.userId, sessionId };
+  const detail = await as(owner, () => getCompetitionSession(groupId, member.userId, sessionId));
+  expect(detail.session.exercises).toEqual([]);
+  const watch = await as(owner, () => updateWorkoutWatch(scope, 'join'));
+  if (!watch) throw new Error('Expected a watch lease');
+  expect(watch.session.exercises[0].sets[0]).toMatchObject({ set_id: setId });
+
+  const observed = await poll(
+    () => as(owner, () => updateWorkoutWatch(scope, 'refresh', watch.watch_id)),
+    result => result?.records.some(({ event }) => event.set_id === setId) === true);
+  expect(observed?.records[0].event.provisional).toBe(true);
+  await as(owner, () => updateWorkoutWatch(scope, 'cheer', watch.watch_id, '🤡'));
+  const audience = await as(member, () => getWorkoutAudience(sessionId));
+  expect(audience.viewers).toEqual([expect.objectContaining({ id: owner.userId })]);
+  expect(audience.cheers).toEqual([expect.objectContaining({ emoji: '🤡' })]);
+
+  await as(owner, () => updateWorkoutWatch(scope, 'leave', watch.watch_id));
+  expect(await as(owner, () => updateWorkoutWatch(scope, 'refresh', watch.watch_id))).toBeNull();
+  expect((await as(member, () => getWorkoutAudience(sessionId))).viewers).toEqual([]);
+}, 365000);
 
 it('reads and writes library votes through the typed client', async () => {
   const { group_id: groupId } = await as(owner, () => createGroup({ name: 'Live library votes', description: null }));

@@ -793,8 +793,14 @@ drain "a4 edit (still active)"
 expect_centry A volume "" "no Certified entry after the void"
 expect_csince "certification:volume@A,certification:e1rm@A" "the active-session void moves #1"
 stream "${ATHLETE_TOKEN}"
-check_args "the provisional record reads uncertified after the void" --arg s "${T}-a4" \
-  "${RECORDS}"' | length == 1 and all(.[]; .event.record_context.metrics | length == 2 and all(.[]; .certification == null))'
+check_args "the ordinary stream hides the active provisional record" --arg s "${T}-a4" \
+  "${RECORDS}"' | length == 0'
+rpc "${CERTIFIER_TOKEN}" group_workout_watch "$(jq -nc --arg g "${GID}" --arg m "${ATHLETE_UID}" --arg s "${T}-s3" \
+  '{p_group_id:$g,p_member_user_id:$m,p_session_id:$s,p_action:"join"}')"
+expect_ok "open Watch after the active certification was voided"
+check_args "the provisional record reads uncertified in Watch" --arg s "${T}-a4" \
+  '.records | map(select(.event.set_id==$s)) | length == 1 and
+    all(.[]; .event.record_context.metrics | length == 2 and all(.[]; .certification == null))'
 pass "void on edit: completed and active sessions, lead_change{certification}, reads"
 
 # =============================================================================

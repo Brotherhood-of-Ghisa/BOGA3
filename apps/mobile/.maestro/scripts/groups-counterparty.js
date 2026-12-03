@@ -386,6 +386,29 @@ var steps = {
   // The real edit RPC with seeded times: no test-only server path. The join
   // time is the server's, so the start is past on both clocks whatever the
   // host/VM skew.
+  'watch-device': function () {
+    var deadline = Date.now() + POLL_DEADLINE_MS;
+    var session;
+    do {
+      var stream = rpcOk(output.groupsToken, 'group_competition_stream_v7', { p_group_id: output.groupsGroupId });
+      session = stream.items.find(function (item) {
+        return item.kind === 'session' && item.session.status === 'active' &&
+          item.session.member.user_id === output.groupsDeviceUserId;
+      });
+      if (!session) pause(POLL_INTERVAL_MS);
+    } while (!session && Date.now() < deadline);
+    if (!session) fail('the device workout never appeared in the group');
+    var args = { p_group_id: output.groupsGroupId, p_member_user_id: output.groupsDeviceUserId,
+      p_session_id: session.session.session_id, p_action: 'join' };
+    var watch = rpcOk(output.groupsToken, 'group_workout_watch', args);
+    if (!watch || !watch.watch_id) fail('the counterparty could not watch the device');
+    args.p_action = 'cheer';
+    args.p_watch_id = watch.watch_id;
+    args.p_emoji = '🤡';
+    var result = rpc(output.groupsToken, 'group_workout_watch', args);
+    if (result.status !== 200 && result.status !== 204) fail('the counterparty could not send its cheer');
+  },
+
   'meet-live': function () {
     var startsAt = Math.min(Date.now(), output.groupsSessionStartedAt, output.groupsJoinedAtMs) - 60 * 1000;
     var written = updateMeetElsewhere({ starts_at_ms: startsAt, ends_at_ms: Date.now() + 2 * 3600 * 1000 });

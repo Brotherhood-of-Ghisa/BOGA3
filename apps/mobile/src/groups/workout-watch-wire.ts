@@ -1,0 +1,59 @@
+import { isCompetitionMetric, type CompetitionMetric } from './competition-contract';
+import { isCompetitionEventWire, isCompetitionSessionWire } from './competition-reader-guards';
+import type { CompetitionEventWire, CompetitionSessionWire } from './competition-wire';
+
+export const WORKOUT_CHEERS = [
+  { emoji: '🙌', label: 'Raise hands', id: 'raise' },
+  { emoji: '💪', label: 'Flex', id: 'flex' },
+  { emoji: '🔥', label: 'Fire', id: 'fire' },
+  { emoji: '🤡', label: 'Clown', id: 'clown' },
+] as const;
+export type WorkoutCheer = typeof WORKOUT_CHEERS[number]['emoji'];
+export type WorkoutWatchScope = { groupId: string; memberId: string; sessionId: string };
+export type WorkoutWatchRecord = {
+  event: CompetitionEventWire;
+  group_record_metrics: CompetitionMetric[];
+};
+export type WorkoutWatch = {
+  watch_id: string;
+  session: CompetitionSessionWire;
+  records: WorkoutWatchRecord[];
+};
+type Watcher = { id: string; name: string };
+export type WorkoutAudience = { viewers: Watcher[]; cheers: (Watcher & { emoji: WorkoutCheer })[] };
+
+const exact = (value: unknown, keys: string[]): value is Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value) &&
+  Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
+const text = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '';
+
+function isWatchRecord(value: unknown): value is WorkoutWatchRecord {
+  return exact(value, ['event', 'group_record_metrics']) && isCompetitionEventWire(value.event) &&
+    value.event.kind === 'record' && value.event.provisional && !value.event.voided &&
+    Array.isArray(value.group_record_metrics) && value.group_record_metrics.every(isCompetitionMetric);
+}
+
+export function isWorkoutWatch(value: unknown): value is WorkoutWatch | null {
+  return value === null || (exact(value, ['watch_id', 'session', 'records']) && text(value.watch_id) &&
+    isCompetitionSessionWire(value.session) && value.session.status === 'active' &&
+    Array.isArray(value.records) && value.records.every(isWatchRecord));
+}
+
+export function matchesWorkoutWatch(watch: WorkoutWatch | null, scope: WorkoutWatchScope, watchId: string | null): boolean {
+  return !watch || ((watchId === null || watch.watch_id === watchId) &&
+    watch.session.member.user_id === scope.memberId && watch.session.session_id === scope.sessionId &&
+    watch.records.every(({ event }) => event.group.group_id === scope.groupId &&
+      event.member?.user_id === scope.memberId && event.session_id === scope.sessionId));
+}
+
+const isWatcher = (value: unknown): value is Watcher =>
+  exact(value, ['id', 'name']) && text(value.id) && text(value.name);
+
+const isCheer = (value: unknown): boolean =>
+  exact(value, ['id', 'name', 'emoji']) && text(value.id) && text(value.name) &&
+  WORKOUT_CHEERS.some(({ emoji }) => emoji === value.emoji);
+
+export function isWorkoutAudience(value: unknown): value is WorkoutAudience {
+  return exact(value, ['viewers', 'cheers']) && Array.isArray(value.viewers) && value.viewers.every(isWatcher) &&
+    Array.isArray(value.cheers) && value.cheers.every(isCheer);
+}

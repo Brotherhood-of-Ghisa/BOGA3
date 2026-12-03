@@ -53,10 +53,12 @@ export function GroupStreamSessionCard({ card, showGroupNames, onPress, onPressR
   const testID = `group-stream-session-card-${card.key}`;
   const context = [card.startedAtLabel, card.gymName?.trim() || null].filter(Boolean).join(' · ');
   const records = card.records;
+  const showMetrics = !card.isTrainingNow || card.hasExerciseDetail !== false;
 
   return (
     <CompactCard
-      accessibilityLabel={[card.memberName, card.statusLabel, context, card.setsLabel, card.exercisesLabel,
+      accessibilityLabel={[card.memberName, card.statusLabel, context, showMetrics ? card.setsLabel : null,
+        showMetrics ? card.exercisesLabel : null,
         card.personalRecordCount > 0 ? formatPersonalRecordCount(card.personalRecordCount) : null,
         card.groupRecordCount > 0 ? spokenGroupRecordCount(card.groupRecordCount) : null].filter(Boolean).join(', ')}
       onPress={() => onPress(card)}
@@ -72,7 +74,7 @@ export function GroupStreamSessionCard({ card, showGroupNames, onPress, onPressR
       <Text allowFontScaling={false} numberOfLines={1} style={[text.bodyStrong, styles.member]} testID={`${testID}-member`}>
         {card.memberName}
       </Text>
-      <Text allowFontScaling={false} style={[text.meta, tone.ink]} testID={`${testID}-metrics`}>
+      {showMetrics ? <Text allowFontScaling={false} style={[text.meta, tone.ink]} testID={`${testID}-metrics`}>
         <FigureText>{[card.setsLabel, card.exercisesLabel,
           card.personalRecordCount > 0 ? formatPersonalRecordCount(card.personalRecordCount) : null].filter(Boolean).join(' · ')}</FigureText>
         {card.groupRecordCount > 0 ? (
@@ -83,7 +85,7 @@ export function GroupStreamSessionCard({ card, showGroupNames, onPress, onPressR
             </Text>
           </>
         ) : null}
-      </Text>
+      </Text> : null}
       {records.length > 0 ? (
         <View style={styles.records} testID={`${testID}-records`}>
           {records.map((line) => (

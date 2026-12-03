@@ -3,6 +3,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Alert, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { WorkoutWatchAudience } from '@/components/groups/workout-watch-audience';
 import { MainTabBar } from '@/components/navigation/main-tab-bar';
 import { statusStripGround } from '@/components/navigation/navigation-theme';
 import { useOpenMainTabFromPage } from '@/components/navigation/use-open-main-tab';
@@ -170,6 +171,7 @@ function SessionViewBody({ state, sessionId, model, times, control, reload, endW
     const data = state.data;
     body = (
       <ScreenScroll keyboardShouldPersistTaps="handled" testID="session-view-scroll">
+          {data.status === 'active' ? <WorkoutWatchAudience key={data.sessionId} sessionId={data.sessionId} /> : null}
         <SessionSummaryCard
           exerciseCount={model.cards.length}
           gymName={data.gymName}
