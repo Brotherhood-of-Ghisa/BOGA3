@@ -22,8 +22,9 @@ appId: com.dinoderek.mobile
 #   4. a custom group exercise is added through the form (keyboard dismissed
 #      by a content drag);
 #   5. the counterparty's active session reaches the device as a `Training now`
-#      card; its friend view is read-only, and the native back returns to the
-#      stream on every visit;
+#      card. The device joins Watch before seeing the counterparty's live sets,
+#      sends a cheer, leaves, and uses native Back. Completed detail is read-only.
+#      The device lifter sees a counterparty’s cheer and opens the watchers sheet;
 #   6. on Leaderboards, the counterparty's linked set opens from its board row
 #      in a sheet, certifying it there writes `Certified by <user_c>`, and the
 #      sheet closes on its backdrop;
@@ -60,7 +61,8 @@ appId: com.dinoderek.mobile
 #   groups-write-screens.test.tsx (username gate, create, invite, remove),
 #   groups-exercise-screens.test.tsx, groups-exercise-link-screen.test.tsx,
 #   exercise-picker.test.tsx (linked group rows), groups-screens.test.tsx
-#   (cards, friend view), groups-leaderboards-screens.test.tsx,
+#   (cards, friend view), workout-watch-audience.test.tsx (lifter’s sheet),
+#   groups-leaderboards-screens.test.tsx,
 #   groups-metric-screens.test.tsx, groups-record-set-sheet.test.tsx,
 #   groups-comparison-form.test.tsx, groups-cow-screens.test.tsx, groups-meet-screens.test.tsx,
 #   groups-meet-results-screens.test.tsx, session-meet-ui.test.tsx. Server rules: supabase/tests/groups-*.sh
@@ -403,7 +405,7 @@ appId: com.dinoderek.mobile
     visible: { id: "groups-stream-list" }
     timeout: 10000
 
-# --- 5. Active session -> one "Training now" card with its metrics ---------------
+# --- 5. Active session -> Training now -> Watch -> leave -------------------------
 - runScript:
     file: ../scripts/groups-counterparty.js
     env:
@@ -434,11 +436,32 @@ appId: com.dinoderek.mobile
 - assertVisible:
     id: "group-stream-session-card-${output.groupsCardKey}-member"
     text: "${MAESTRO_GROUPS_COUNTERPARTY_USERNAME}"
-- assertVisible:
+- assertNotVisible:
     id: "group-stream-session-card-${output.groupsCardKey}-metrics"
-    text: "3 sets · 2 exercises"
-- waitForAnimationToEnd
 - takeScreenshot: "groups-05-training-now-card"
+- tapOn:
+    id: "^group-stream-session-card-${output.groupsCardKey}$"
+- extendedWaitUntil:
+    visible: { id: "group-watch-join" }
+    timeout: 15000
+- assertNotVisible: "Bench Press"
+- takeScreenshot: "groups-watch-summary"
+- tapOn: { id: "group-watch-join" }
+- extendedWaitUntil:
+    visible: { id: "group-watch-live" }
+    timeout: 15000
+- assertVisible: "Bench Press"
+- assertVisible: { id: "group-watch-cheer-clown" }
+- takeScreenshot: "groups-watch-live"
+- tapOn: { id: "group-watch-cheer-clown" }
+- assertNotVisible: { id: "group-watch-error" }
+- tapOn: { id: "group-watch-leave" }
+- assertVisible: { id: "group-watch-join" }
+- assertNotVisible: "Bench Press"
+- tapOn: { id: "BackButton" }
+- extendedWaitUntil:
+    visible: { id: "groups-stream-list" }
+    timeout: 10000
 
 # --- 5b. The friend's view: read-only, and the native back on every visit -----
 # The counterparty completes the session (and edits a set) first, so the view
@@ -757,6 +780,33 @@ appId: com.dinoderek.mobile
 - assertVisible: { id: "meet-going-${output.groupsCounterpartyUserId}" }
 - assertNotVisible: { id: "meet-going-${output.groupsDeviceUserId}" }
 - takeScreenshot: "meet-left"
+
+# --- 8e. The device lifter sees a real visitor and opens the watcher sheet ----
+- openLink: "boga3://train"
+- extendedWaitUntil:
+    visible: { id: "train-start-empty-button" }
+    timeout: 15000
+- tapOn: { id: "train-start-empty-button" }
+- extendedWaitUntil:
+    visible: { id: "session-view-add-exercise" }
+    timeout: 15000
+- runScript:
+    file: ../scripts/groups-counterparty.js
+    env:
+      STEP: watch-device
+- extendedWaitUntil:
+    visible: { id: "workout-watch-received-cheer" }
+    timeout: 7000
+- takeScreenshot: "groups-watch-lifter"
+- tapOn: { id: "workout-watch-audience" }
+- extendedWaitUntil:
+    visible: { id: "workout-watch-audience-sheet" }
+    timeout: 8000
+- assertVisible: "${MAESTRO_GROUPS_COUNTERPARTY_USERNAME}"
+- takeScreenshot: "groups-watch-who-is-watching"
+# UIKit omits the backdrop from the modal's accessibility hierarchy.
+- tapOn: { point: "50%,8%" }
+- assertNotVisible: { id: "workout-watch-audience-sheet" }
 
 # --- 9. The device removes the counterparty -> "was removed" -------------------
 - openLink: "boga3://group/${output.groupsGroupId}"

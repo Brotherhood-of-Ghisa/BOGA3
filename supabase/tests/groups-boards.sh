@@ -943,6 +943,19 @@ sess "${ATHLETE_TOKEN}" "${T}-spa" active "${DAP}" "pa1:100:5"
 drain "T8 provisional record"
 expect_since "${GXP}" "record@A,lead_change:record:volume@A,lead_change:record:e1rm@A" "T8 record cards appear mid-session (D2)"
 PREC="$(latest "${GXP}" record "id")"
+WATCH_SCOPE="$(jq -nc --arg g "${GID}" --arg m "${ATHLETE_UID}" --arg s "${T}-spa" \
+  '{p_group_id:$g,p_member_user_id:$m,p_session_id:$s}')"
+rpc "${RIVAL_TOKEN}" group_competition_session_records "${WATCH_SCOPE}"
+expect_ok "basic active session records"
+check "provisional records are hidden in Basic" '.records == []'
+rpc "${RIVAL_TOKEN}" group_competition_stream_v7 "$(jq -nc --arg g "${GID}" '{p_group_id:$g}')"
+expect_ok "ordinary stream while a record is provisional"
+check_args "the provisional record is absent from the group stream" --arg id "${PREC}" \
+  '.items | all(.key != $id)'
+rpc "${RIVAL_TOKEN}" group_workout_watch "$(jq -c '. + {p_action:"join"}' <<<"${WATCH_SCOPE}")"
+expect_ok "read the provisional record in Watch"
+check_args "Watch denotes a group record while the set is #1" --arg id "${PREC}" \
+  '.records | any(.event.event_id == $id and .event.provisional and (.group_record_metrics | index("e1rm") != null))'
 
 # record_volume: the provisional record's Volume board as `value:previous`,
 # then its Volume lead change's leader value (empty when it has none).
@@ -974,6 +987,12 @@ expect_sql "T8 the record stays; its lead changes are retracted" \
           || (select count(*) from app_public.group_events where related_event_id = '${PREC}');" "1:0"
 [[ "$(latest "${GXP}" lead_change "payload -> 'leader' ->> 'member_user_id'")" == "${RIVAL_UID}" ]] ||
   fail "T8 a retracted lead change leaves history ending with the rival's lead"
+rpc "${RIVAL_TOKEN}" group_workout_watch "$(jq -c '. + {p_action:"join"}' <<<"${WATCH_SCOPE}")"
+expect_ok "read the provisional personal best after the lead is retracted"
+check_args "Watch denotes the improved personal best below first place" --arg id "${PREC}" \
+  '.records | any(.event.event_id == $id and .event.provisional
+    and (.group_record_metrics | index("e1rm") == null)
+    and (.event.values | any(.role == "record" and .metric == "e1rm")))'
 
 set_edit "${ATHLETE_TOKEN}" "${T}-spa" pa1 0 70 5
 drain "T8 typo fixed below the previous best"

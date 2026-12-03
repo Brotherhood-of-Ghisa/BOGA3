@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { WorkoutWatchAudience } from '@/components/groups/workout-watch-audience';
 import { EMPTY_SESSION_WEIGHT, isValidSessionWeight } from '@/src/bodyweight/weight-entry';
 import { useBodyweightCalculationsEnabled } from '@/src/bodyweight/calculation-preference';
 import { useOpenExerciseEditor } from '@/components/exercise-catalog/exercise-editor-request';
@@ -650,6 +651,7 @@ export function ExercisePageScreen({
         {/* Page gutter: the target's 14 snaps to `md` 12, the same inset as a
             card's content, so page and card share one rhythm. */}
         <ScreenScroll gutter="md" keyboardShouldPersistTaps="handled" testID="exercise-page-scroll">
+          {!isCompletedSession ? <WorkoutWatchAudience key={sessionId} sessionId={sessionId} /> : null}
           {!(sets.length > 0 ? sets.every(set => set.recordingMode === 'hold') :
             (editingExercise?.recordingMode ?? exercise.recordingMode) === 'hold') ? <RecordsPanel
             dateFormat={listPreferences.dateFormat}

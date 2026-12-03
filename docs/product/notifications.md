@@ -37,6 +37,18 @@ sent as separate alerts.
 Why: limits are logical; external push providers may still show one twice.
 Code: `supabase/migrations/20261014133141_notification_workout_events.sql`.
 
+### notifications.workout-watch · definition · accepted
+
+Current members of a group sharing an active workout can choose to watch it.
+Joining makes synced sets and provisional group PRs and GRs available for the
+live watch. Other members see the workout summary. The lifter can see who is
+watching and receive emoji cheers in the app. Leaving or finishing ends the
+live watch. Group members can open the usual completed session after it ends.
+Watch is independent of push preferences.
+
+Why: let members follow and encourage a workout they choose.
+Code: `supabase/migrations/20261203160704_group_workout_watch.sql`; `apps/mobile/components/groups/active-friend-workout.tsx`.
+
 ### notifications.achievements · definition · accepted
 
 The summary's bests are improvements to a member's own best on a linked group

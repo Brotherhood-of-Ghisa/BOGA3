@@ -17,7 +17,7 @@ facts as needed. Authoring: load `docs/procedures/product-facts-authoring.md`.
 | `groups.md` | medals, certification, CoW and kg disclosure rules |
 | `library.md` | Exercise library voting and technique videos |
 | `meets.md` | group meets: joining a session to a meet, roster, results cutoff and snapshot, challenges, meet leaderboard |
-| `notifications.md` | which notifications are sent, to whom, with what counts |
+| `notifications.md` | which notifications are sent, to whom, with what counts; live workout watches |
 | `timer.md` | rest and standalone timers |
 | `agents.md` | what a coaching agent (MCP) may read or change, including acting in groups with predictions on |
 | `planner.md` | session plans, programmes, block completion or consumption |

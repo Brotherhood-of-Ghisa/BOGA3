@@ -30,7 +30,7 @@
 | `/group/[groupId]/exercises/[exerciseId]/edit` | The exercise page: `Your link` (my linked exercise and its weight entry, Link / Unlink), a read-only exercise vote tally ([[library.exercise-vote]]), the ranked `Technique videos` library when enabled ([[library.technique-videos]]), and comparison rules editable by owners and admins on active exercises | `group/[groupId]/exercises/[exerciseId]/edit.tsx` |
 | `/group/[groupId]/leaderboards/[exerciseId]` | A group exercise's full board: tap-to-cycle metric and sets filters, ranked rows, row detail sheet; options menu: History, Exercise rules (admins) | `group/[groupId]/leaderboards/[exerciseId]/index.tsx` |
 | `/group/[groupId]/leaderboards/[exerciseId]/history` | That board's records log, newest first, same filters: new bests and linked #1s (Certified: new #1s); rules changes divide, older entries dimmed | `group/[groupId]/leaderboards/[exerciseId]/history.tsx` |
-| `/group-session/[memberId]/[sessionId]` | A member's shared session as the group sees it, drawn with View Session's cards, View Session's facts card (an `In progress` mark while it runs), its #1 group 1RM records (row → leaderboard); my own adds a full-session action | `group-session/[memberId]/[sessionId].tsx` |
+| `/group-session/[memberId]/[sessionId]` | Shared session detail. An active friend's workout shows a summary and `Watch workout`; Watch shows read-only sets, record bands and cheers under [[notifications.workout-watch]]. Completed detail shows View Session's cards and group records (row → leaderboard). My own adds a full-session action | `group-session/[memberId]/[sessionId].tsx` |
 
 ## Screen rules
 

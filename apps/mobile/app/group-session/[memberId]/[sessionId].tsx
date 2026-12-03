@@ -1,6 +1,7 @@
 import { useDateFormat } from '@/src/preferences/hooks';
 import { Stack, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useCallback } from 'react';
+import { ActiveFriendWorkout } from '@/components/groups/active-friend-workout';
 import { PageRefreshControl } from '@/components/ui/page-refresh-control';
 
 import {
@@ -60,7 +61,7 @@ export default function GroupSessionRoute() {
   if (!groupId || !memberId || !sessionId) {
     return <UnavailableState />;
   }
-  return <GroupSessionContent groupId={groupId} memberId={memberId} sessionId={sessionId} userId={user.id} />;
+  return <GroupSessionContent key={JSON.stringify([user.id, groupId, memberId, sessionId])} groupId={groupId} memberId={memberId} sessionId={sessionId} userId={user.id} />;
 }
 
 function UnavailableState() {
@@ -117,16 +118,28 @@ function GroupSessionContent({ userId, groupId, memberId, sessionId }: { userId:
   });
   const groupFetcher = useCallback(() => getGroup(groupId), [groupId]);
   const group = useGroupResource<GroupGetResult>({ userId, cacheKey: groupCacheKeys.group(groupId), fetcher: groupFetcher, evictGroupIdOnNotFound: groupId });
+  const session = detail.data?.session ?? null;
+  const activeFriend = session?.status === 'active' && session.member.user_id !== userId;
   const fetchRecords = useCallback(() => getCompetitionSessionRecords(groupId,memberId,sessionId), [groupId,memberId,sessionId]);
   const records = useGroupOnlinePages<CompetitionSessionRecordsWire, CompetitionSessionRecordWire, null>({ userId, groupId,
-    viewKey: `${memberId}|${sessionId}`, fetchPage: fetchRecords, selectItems: selectRecords, selectCursor: noCursor,
+    viewKey: session?.status === 'completed' ? `${memberId}|${sessionId}` : null, fetchPage: fetchRecords, selectItems: selectRecords, selectCursor: noCursor,
     selectHasMore: noMore, itemKey: recordKey });
   const refreshAll = useCallback(async () => { await Promise.all([detail.refresh(), records.refresh()]); }, [detail, records]);
   const { pulling, onRefresh } = usePullToRefresh(refreshAll);
-  const session = detail.data?.session ?? null;
   const inlineError = pickInlineError(detail.error);
   // A failed records read says so; it never passes for a session without records.
   const recordsError = session && !inlineError ? pickInlineError(records.error) : null;
+
+  if (session && activeFriend && !detail.lostAccess) return (
+    <>
+      <GroupSessionHeader groupName={group.data?.group.name ?? null} session={session} userId={userId} />
+      <ActiveFriendWorkout groupId={groupId} session={session} online={online !== false && !detail.offline}
+        reloadSummary={detail.refresh} refreshControl={<PageRefreshControl onRefresh={onRefresh} refreshing={pulling} />}>
+        {detail.offline ? <GroupOfflineBanner lastUpdatedAtMs={detail.lastUpdatedAtMs} /> : null}
+        {inlineError ? <GroupInlineError error={inlineError} onRetry={onRefresh} testID="group-session-inline-error" /> : null}
+      </ActiveFriendWorkout>
+    </>
+  );
 
   return (
     <ScreenScroll

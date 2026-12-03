@@ -55,13 +55,12 @@ Signature: `n of m sets done`
 
 ### set.row-figures · presentation · accepted
 
-Repetition rows show every computable figure (Weight, reps, 1RM, Volume),
-planned and warm-up rows included; unrealised figures are faded. A warm-up
-row's 1RM and Volume describe that row only; [[set.eligibility]] decides
-which sets can be records, never what a row shows. The only highlights on a set
-list are the session's record sets (`docs/specs/tech/training-metrics-contract.md`
-§3). The group session view highlights sets that took #1 on a group
-1RM or Seconds board: one `GR` band per set.
+Repetition rows show computable Weight, reps, 1RM and Volume, including
+planned and warm-up rows. Unrealised figures fade. Warm-up figures describe
+only their row. [[set.eligibility]] governs records. Highlight only session record sets (`docs/specs/tech/training-metrics-contract.md`
+§3). Completed group sessions highlight sets that took #1 on a group
+1RM or Seconds board: one `GR` band per set. Live Watch shows provisional
+PR and GR bands ([[notifications.workout-watch]]).
 Hold rows show entered Weight and seconds, with no derived columns or hold
 record panel. Group rankings follow [[groups.hold-ranking]]. Hold-only aggregates report unavailable Volume. Shared normalized
 holds show seconds without hidden Weight.

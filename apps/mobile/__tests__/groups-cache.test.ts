@@ -80,7 +80,7 @@ it('withholds a disabled technique library when SQLite eviction fails', () => {
 it('uses generation eight and binds sessions to the authorized group', () => {
   expect(groupCacheKeys).toBe(competitionCacheKeys);
   expect(groupCacheKeys.mine).toBe('groups:v10:mine');
-  expect(groupCacheKeys.session('g1','other','s1')).toBe('session:v10:g1:other:s1');
+  expect(groupCacheKeys.session('g1','other','s1')).toBe('session:v10:g1:watch-v1:other:s1');
   expect(groupCacheKeys.session('g2','other','s1')).not.toBe(groupCacheKeys.session('g1','other','s1'));
   expect(groupCacheKeys).not.toHaveProperty('streamAll');
 });
@@ -289,6 +289,8 @@ it('round-trips safe normalized projections and rejects a private nested counter
   const poisoned = { ...payload, session: { ...payload.session, exercises: [{ ...payload.session.exercises[0],
     sets: exercise.sets.map(set => ({ ...set, normalized_metrics: { ...metrics, body_weight_kg: 80 } })) }] } };
   expect(() => put(key, poisoned)).toThrow('Unsafe group cache payload.');
+  raw('session:v10:g1:other:s1', { ...payload, session: { ...payload.session, status: 'active' } });
+  expect(readGroupCache(fixture.database, 'session:v10:g1:other:s1', 'u1')).toBeNull();
   raw('session:v6:g1:other:old', payload);
   expect(readGroupCache(fixture.database, 'session:v6:g1:other:old', 'u1')).toBeNull();
 });

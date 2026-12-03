@@ -1,3 +1,4 @@
+import { isWorkoutAudience, isWorkoutWatch, matchesWorkoutWatch, type WorkoutCheer, type WorkoutWatchScope } from './workout-watch-wire';
 import { isGroupExerciseVotesWire, isGroupExerciseVoteWriteWire, type GroupExerciseVote } from './exercise-vote-wire';
 import { isMeetLeaderboardWire, isMeetResultsWire, isMeetTrophiesWire } from './meet-results-wire';
 import { isMeetWriteWire, isMeetDetailWire, isMeetListWire, isMeetChallengeWriteWire, isMeetChallengeRemoveWire, isMeetJoinWire, isMeetSelectionWire, type MeetWire, type MeetMetric } from './meet-wire';
@@ -136,6 +137,7 @@ export type GroupRpcName =
   | 'group_competition_stream_v6'
   | 'group_competition_session_detail_v2'
   | 'group_competition_session_records'
+  | 'group_workout_watch' | 'group_workout_watch_audience'
   | 'group_competition_week_summary'
   | 'group_competition_period_totals'
   | 'group_shared_exercise_create'
@@ -330,6 +332,17 @@ const competitionRpc = async <T>(name: GroupRpcName, args: Record<string, unknow
   if (!guard(data) || (matches !== undefined && !matches(data))) throw new GroupApiError('INTERNAL', `${name} returned an unexpected competition payload.`,true);
   return data;
 };
+export function updateWorkoutWatch(scope: WorkoutWatchScope, action: 'join' | 'refresh' | 'leave' | 'cheer',
+  watchId: string | null = null, emoji: WorkoutCheer | null = null) {
+  return competitionRpc('group_workout_watch', {
+    p_group_id: scope.groupId, p_member_user_id: scope.memberId, p_session_id: scope.sessionId,
+    p_action: action, p_watch_id: watchId, p_emoji: emoji,
+  }, isWorkoutWatch, value => matchesWorkoutWatch(value, scope, watchId));
+}
+
+export const getWorkoutAudience = (sessionId: string) =>
+  competitionRpc('group_workout_watch_audience', { p_session_id: sessionId }, isWorkoutAudience);
+
 export const listGroupExerciseVotes = (groupId: string) =>
   competitionRpc('group_exercise_votes_list', { p_group_id: groupId }, isGroupExerciseVotesWire, result => result.group_id === groupId);
 

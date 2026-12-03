@@ -46,6 +46,10 @@ jest.mock('expo-router', () => {
 
 // Signed out unless a test signs in: the ⋮ Link item is signed-in only.
 let mockLinkingUserId: string | null = null;
+jest.mock('@react-native-community/netinfo', () => ({
+  __esModule: true, default: { addEventListener: () => () => undefined },
+}));
+
 jest.mock('@/src/groups/use-group-exercise-linking', () => ({
   ...jest.requireActual('@/src/groups/use-group-exercise-linking'),
   useGroupLinkingUserId: () => mockLinkingUserId,

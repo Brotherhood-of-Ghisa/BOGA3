@@ -62,6 +62,7 @@ jest.mock('@/src/groups/api', () => {
   getCompetitionStream: streamRead,
   getCompetitionSession: jest.fn(),
   getCompetitionSessionRecords: jest.fn(),
+  updateWorkoutWatch: jest.fn(),
   certifyCompetition: jest.fn(),
   getCompetitionCertification: jest.fn(),
   endCompetitionCertification: jest.fn(),
@@ -1211,22 +1212,53 @@ describe("Friend's session view", () => {
     fireEvent.press(await screen.findByTestId('group-session-full-view'));
     expect(mockDismissTo).toHaveBeenCalledWith('/train');
     expect(mockPush).not.toHaveBeenCalled();
-    await waitFor(() => expect(api.getCompetitionSessionRecords).toHaveBeenCalled());
+    expect(api.getCompetitionSessionRecords).not.toHaveBeenCalled();
     expect(screen.queryByTestId('group-session-records')).toBeNull();
     expect(screen.queryByText(/GR/)).toBeNull();
   });
 
-  it('marks an active session In progress with its elapsed Duration, and pull-to-refresh updates it', async () => {
+  it('opens with Basic summary, joins Watch explicitly, cheers, and leaves without caching live sets', async () => {
+    const live = sessionDetail({ status: 'active', started_at_ms: Date.now() - 32 * 60_000, completed_at_ms: null, duration_sec: null });
+    api.getCompetitionSession.mockResolvedValue({ ...live, session: { ...live.session, exercises: [] } });
+    const record = sessionRecords({ provisional: true }).records[0].event;
+    api.updateWorkoutWatch.mockImplementation(async (_scope, action) => action === 'join' ? {
+      watch_id: 'watch-1', session: live.session, records: [{ event: record, group_record_metrics: ['e1rm'] }],
+    } : null);
+
+    render(<GroupSessionRoute />);
+    const join = await screen.findByTestId('group-watch-join');
+    expect(screen.getByText('Training now')).toBeTruthy();
+    expect(screen.queryByText('Bench Press')).toBeNull();
+    expect(api.updateWorkoutWatch).not.toHaveBeenCalled();
+
+    fireEvent.press(join);
+    expect(await screen.findByTestId('group-watch-live')).toBeTruthy();
+    expect(screen.getByText('Bench Press')).toBeTruthy();
+    expect(screen.getByText('GR · New 1RM')).toBeTruthy();
+    expect(screen.queryByText('👏')).toBeNull();
+    const scope = { groupId: 'group-a', memberId: 'friend-1', sessionId: 's-1' };
+    await act(async () => fireEvent.press(screen.getByTestId('group-watch-cheer-clown')));
+    expect(api.updateWorkoutWatch).toHaveBeenCalledWith(scope, 'cheer', 'watch-1', '🤡');
+    expect(cached(groupCacheKeys.session('group-a', 'friend-1', 's-1'))?.payload).toEqual({
+      ...live, session: { ...live.session, exercises: [] },
+    });
+
+    fireEvent.press(screen.getByTestId('group-watch-leave'));
+    expect(screen.getByTestId('group-watch-join')).toBeTruthy();
+    expect(screen.queryByText('Bench Press')).toBeNull();
+    expect(api.updateWorkoutWatch).toHaveBeenCalledWith(scope, 'leave', 'watch-1');
+  });
+
+  it('shows the usual completed detail when an active friend session finishes', async () => {
     api.getCompetitionSession
-      .mockResolvedValueOnce(sessionDetail({ status: 'active', started_at_ms: Date.now() - 32 * 60_000, completed_at_ms: null, duration_sec: null }))
+      .mockResolvedValueOnce(sessionDetail({ status: 'active', completed_at_ms: null, duration_sec: null, exercises: [] }))
       .mockResolvedValue(sessionDetail());
     render(<GroupSessionRoute />);
-    expect(await screen.findByText('In progress')).toBeTruthy();
-    expect(screen.getByTestId('group-session-times-duration').props.accessibilityLabel).toBe('Duration 32m');
+    expect(await screen.findByTestId('group-watch-summary')).toBeTruthy();
 
     await pullToRefresh('group-session-screen');
-    await waitFor(() => expect(screen.getByTestId('group-session-times-duration').props.accessibilityLabel).toBe('Duration 1h 5m'));
-    expect(screen.queryByText('In progress')).toBeNull();
+    expect(await screen.findByTestId('group-session-times-duration')).toHaveProp('accessibilityLabel', 'Duration 1h 5m');
+    expect(screen.queryByTestId('group-watch-join')).toBeNull();
   });
 
   it('shows "This session is no longer available" on NOT_FOUND and evicts the cached detail', async () => {

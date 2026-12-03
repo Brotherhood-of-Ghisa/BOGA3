@@ -131,9 +131,10 @@ retry), `UPDATE_REQUIRED` (client contract too old). Client-only: `NETWORK`,
 - **Cursors** are keyset, sent back verbatim (`next_cursor`); malformed is
   `VALIDATION`, JSON `null` is none. Keys compare in `"C"` collation, the same
   in SQL and TS.
-- **Raw sets:** reads return a shared session's live sets as synced (planned,
-  skipped, blank included; tombstones omitted; never GPS). Performed-only is a
-  device display rule.
+- **Raw sets:** shared session reads keep synced set shapes. For another
+  member's active workout, only an uncached Watch lease returns sets and
+  provisional record detail ([[notifications.workout-watch]]). Ordinary
+  leaderboard reads retain ranked evidence.
 - **Stream** order: `sort_at_ms desc, kind, key desc`. A late sync sorts at
   its `started_at`; a record sorts at its session's start, just above the card.
   The All stream (`p_group_id` null) is server-only; the app reads one group.

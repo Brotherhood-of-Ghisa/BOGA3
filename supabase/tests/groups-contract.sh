@@ -139,19 +139,19 @@ lower() { printf '%s' "$1" | tr 'A-Z' 'a-z'; }
 echo "[groups-contract] run ${RUN_TAG}: catalog ground rules"
 # =============================================================================
 
-GROUP_TABLES="'groups','group_memberships','group_invites','group_session_shares','group_exercises','group_exercise_votes','group_technique_videos','group_technique_video_votes'"
+GROUP_TABLES="'groups','group_memberships','group_invites','group_session_shares','group_exercises','group_exercise_votes','group_technique_videos','group_technique_video_votes','group_workout_watches'"
 SYNC_TABLES="'gyms','exercise_definitions','muscle_groups','exercise_tag_definitions','sessions','exercise_muscle_mappings','session_exercises','exercise_sets','session_exercise_tags','exercise_group_links','session_meet_links'"
 
 [[ "$(run_psql "
   select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
    where n.nspname = 'app_public' and c.relname in (${GROUP_TABLES})
-     and c.relkind = 'r' and c.relrowsecurity;")" == "8" ]] ||
-  fail "RLS is not enabled on all eight group tables"
+     and c.relkind = 'r' and c.relrowsecurity;")" == "9" ]] ||
+  fail "RLS is not enabled on all listed group tables"
 [[ "$(run_psql "select count(*) from pg_policies where schemaname = 'app_public' and tablename in (${GROUP_TABLES});")" == "0" ]] ||
   fail "group tables must have no RLS policies"
 [[ "$(run_psql "
   select count(*) from unnest(array['anon','authenticated']) r(role)
-   cross join unnest(array['groups','group_memberships','group_invites','group_session_shares','group_exercises','group_exercise_votes','group_technique_videos','group_technique_video_votes']) t(name)
+   cross join unnest(array['groups','group_memberships','group_invites','group_session_shares','group_exercises','group_exercise_votes','group_technique_videos','group_technique_video_votes','group_workout_watches']) t(name)
    where has_table_privilege(r.role, 'app_public.' || t.name, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER');")" == "0" ]] ||
   fail "anon/authenticated hold a direct privilege on a group table"
 [[ "$(run_psql "select count(*) from information_schema.columns
@@ -170,7 +170,8 @@ RPCS=(group_list_mine group_get group_invite_preview group_invite_get group_crea
   group_invite_regenerate group_join group_leave group_remove_member group_set_role group_transfer_ownership
   group_exercise_votes_list group_exercise_vote_set
   group_technique_settings_get group_technique_settings_set group_technique_videos_list
-  group_technique_video_add group_technique_video_vote_set group_technique_video_remove)
+  group_technique_video_add group_technique_video_vote_set group_technique_video_remove
+  group_workout_watch group_workout_watch_audience)
 HELPERS=(group_require_app_user group_active_role group_require_member group_require_username
   group_validate_name group_validate_description group_normalize_invite_code group_generate_invite_code
   group_write_invite_code group_summary_json group_members_json group_detail_json group_require_target
@@ -178,7 +179,7 @@ HELPERS=(group_require_app_user group_active_role group_require_member group_req
   group_exercise_trim group_exercise_validate_name group_exercise_validate_load_input_mode
   group_exercise_validate_source_id group_exercise_require_manager group_exercise_require group_exercise_vote_tallies
   group_technique_settings_json group_technique_access group_technique_clip_rows group_technique_video_insert
-  group_technique_video_limit)
+  group_technique_video_limit group_workout_watch_snapshot group_workout_watch_end)
 rpc_list="$(printf "'%s'," "${RPCS[@]}")"
 helper_list="$(printf "'%s'," "${HELPERS[@]}")"
 [[ "$(run_psql "
@@ -763,17 +764,53 @@ card() {
     --arg k "${S1_KEY}" "$@"
 }
 
-card "active card: training now, its one live set as raw synced text" \
+card "active card: training now with metadata only" \
   '.status == "active" and .completed_at_ms == null and .duration_sec == null
    and .started_at_ms == $s and .sort_at_ms == $s and .session_id == $sid
-   and .member == {user_id: $u, username: $un} and .gym_name == $gym
-   and .exercises == [{session_exercise_id: ($sid + "-a"), name: $bench, machine_name: ("Machine " + $bench),
-                       exercise_definition_id: $def, load_input_mode: "total_load",
-                       order_index: 0, visibility: "ordinary",
-                       sets: [{set_id: ($sid + "-a1"), order_index: 0, weight_value: "100", reps_value: "5",
-                               set_type: "working", performance_status: null}]}]' \
-  --arg def "${DEF_A}" --argjson s "${S1_START}" --arg sid "${S1}" --arg u "${ATHLETE_UID}" \
-  --arg un "athlete-${RUN_TAG}" --arg gym "${GYM_NAME}" --arg bench "Athlete Bench ${RUN_TAG}"
+   and .member == {user_id: $u, username: $un} and .gym_name == $gym and .exercises == []' \
+  --argjson s "${S1_START}" --arg sid "${S1}" --arg u "${ATHLETE_UID}" \
+  --arg un "athlete-${RUN_TAG}" --arg gym "${GYM_NAME}"
+
+WATCH_SCOPE="$(jq -nc --arg g "${GA}" --arg m "${ATHLETE_UID}" --arg s "${S1}" \
+  '{p_group_id:$g,p_member_user_id:$m,p_session_id:$s}')"
+AUDIENCE_SCOPE="$(jq -nc --arg s "${S1}" '{p_session_id:$s}')"
+WATCH_JOIN="$(jq -c '. + {p_action:"join"}' <<<"${WATCH_SCOPE}")"
+rpc "${ANON_KEY}" group_workout_watch "${WATCH_JOIN}"
+expect_error AUTH_REQUIRED "a live watch requires app authentication"
+rpc "${OUTSIDER_TOKEN}" group_workout_watch "${WATCH_JOIN}"
+expect_error NOT_FOUND "a non-member cannot join the watch"
+rpc "${ATHLETE_TOKEN}" group_workout_watch "${WATCH_JOIN}"
+expect_error FORBIDDEN "the lifter cannot watch their own session"
+rpc "${VIEWER_TOKEN}" group_competition_session_detail_v2 "${WATCH_SCOPE}"
+expect_ok "read the active summary before joining"
+check "active summary hides exercises" '.session.status=="active" and .session.exercises==[]'
+
+rpc "${VIEWER_TOKEN}" group_workout_watch "${WATCH_JOIN}"
+expect_ok "a viewer explicitly joins the active watch"
+check "watch carries live set detail" '.watch_id and .session.exercises[0].sets[0].weight_value=="100" and .records==[]'
+WATCH_ID="$(jq -r '.watch_id' <<<"${BODY}")"
+WATCH_ACTION="$(jq -c --arg id "${WATCH_ID}" '. + {p_watch_id:$id}' <<<"${WATCH_SCOPE}")"
+WATCH_REFRESH="$(jq -c '. + {p_action:"refresh"}' <<<"${WATCH_ACTION}")"
+WATCH_CHEER="$(jq -c '. + {p_action:"cheer",p_emoji:"🤡"}' <<<"${WATCH_ACTION}")"
+WATCH_LEAVE="$(jq -c '. + {p_action:"leave"}' <<<"${WATCH_ACTION}")"
+
+rpc "${OWNER_TOKEN}" group_workout_watch "${WATCH_REFRESH}"
+[[ "${STATUS}" == 204 || ( "${STATUS}" == 200 && "${BODY}" == null ) ]] || fail "another member used the viewer's lease"
+rpc "${VIEWER_TOKEN}" group_workout_watch_audience "${AUDIENCE_SCOPE}"
+expect_ok "another member can only ask for the audience of their own session"
+check "another member learns no lifter audience" '.viewers==[] and .cheers==[]'
+rpc "${VIEWER_TOKEN}" group_workout_watch "$(jq -c '.p_emoji="👏"' <<<"${WATCH_CHEER}")"
+expect_error VALIDATION "unsupported cheers are refused"
+rpc "${VIEWER_TOKEN}" group_workout_watch "${WATCH_CHEER}"
+[[ "${STATUS}" == 204 || ( "${STATUS}" == 200 && "${BODY}" == null ) ]] || fail "clown cheer did not send"
+rpc "${ATHLETE_TOKEN}" group_workout_watch_audience "${AUDIENCE_SCOPE}"
+expect_ok "lifter reads live viewers and cheers"
+check "lifter sees the viewer and their clown cheer" \
+  '.viewers == [{id:$u,name:$name}] and (.cheers | length)==1 and .cheers[0].emoji=="🤡" and .cheers[0].name==$name' \
+  --arg u "${VIEWER_UID}" --arg name "viewer-${RUN_TAG}"
+rpc "${VIEWER_TOKEN}" group_competition_session_detail_v2 "${WATCH_SCOPE}"
+expect_ok "ordinary detail remains a summary during the watch"
+check "active set detail lives on the watch reader" '.session.exercises==[]'
 
 next_cuam
 push "${ATHLETE_TOKEN}" "S1 more sets" \
@@ -790,16 +827,26 @@ push "${ATHLETE_TOKEN}" "S1 more sets" \
   "$(e_set "${S1}-e1" "${S1}-e" 0 50 5 unperformed "${CUAM}")" \
   "$(e_se "${S1}-t" "${S1}" "${DEF_B}" 5 "Athlete Removed" "${CUAM}" "${CUAM}")" \
   "$(e_set "${S1}-t1" "${S1}-t" 0 300 5 "" "${CUAM}")"
-card "more sets: every live set raw (planned/blank/unperformed kept; tombstoned set and exercise omitted)" \
-  '.status == "active"
-   and (.exercises | map(.session_exercise_id)) == [$sid + "-a", $sid + "-b", $sid + "-c", $sid + "-n", $sid + "-e"]
-   and (.exercises | map(.sets | map(.set_id))) ==
+card "live changes are still hidden in Basic" '.status=="active" and .exercises==[]'
+rpc "${VIEWER_TOKEN}" group_workout_watch "${WATCH_REFRESH}"
+expect_ok "refresh reads newly uploaded live sets"
+check "watch reads the updated graph, omitting tombstones" \
+  '.session.status=="active"
+   and (.session.exercises | map(.session_exercise_id)) == [$sid + "-a", $sid + "-b", $sid + "-c", $sid + "-n", $sid + "-e"]
+   and (.session.exercises | map(.sets | map(.set_id))) ==
        [[$sid + "-a1", $sid + "-a2", $sid + "-a3"], [$sid + "-b1"], [$sid + "-c1"], [$sid + "-n1"], [$sid + "-e1"]]
-   and (.exercises[0].sets | map([.weight_value, .reps_value, .performance_status]))
-       == [["100", "5", null], ["110", "5", "planned"], ["110", "", null]]
-   and .exercises[1].sets[0].set_type == "warm_up"
-   and .exercises[4].sets[0].performance_status == "unperformed"' \
-  --arg sid "${S1}"
+   and (.session.exercises[0].sets | map([.weight_value, .reps_value, .performance_status])) ==
+       [["100", "5", null], ["110", "5", "planned"], ["110", "", null]]' --arg sid "${S1}"
+rpc "${VIEWER_TOKEN}" group_workout_watch "${WATCH_LEAVE}"
+[[ "${STATUS}" == 204 || ( "${STATUS}" == 200 && "${BODY}" == null ) ]] || fail "leave failed"
+rpc "${VIEWER_TOKEN}" group_workout_watch "${WATCH_REFRESH}"
+[[ "${STATUS}" == 204 || ( "${STATUS}" == 200 && "${BODY}" == null ) ]] || fail "left watch still returned live detail"
+rpc "${ATHLETE_TOKEN}" group_workout_watch_audience "${AUDIENCE_SCOPE}"
+expect_ok "lifter reads the updated audience"
+check "left viewers disappear from the count" '.viewers==[]'
+rpc "${VIEWER_TOKEN}" group_workout_watch "${WATCH_JOIN}"
+expect_ok "viewer can join again"
+WATCH_REFRESH="$(jq -c --arg id "$(jq -r '.watch_id' <<<"${BODY}")" '. + {p_watch_id:$id,p_action:"refresh"}' <<<"${WATCH_SCOPE}")"
 
 next_cuam
 push "${ATHLETE_TOKEN}" "S1 completed" \
@@ -808,6 +855,24 @@ card "completed card" \
   '.status == "completed" and .completed_at_ms == $done and .duration_sec == 3600
    and (.exercises | length) == 5' \
   --argjson done "$((S1_START + HOUR))"
+rpc "${VIEWER_TOKEN}" group_workout_watch "${WATCH_REFRESH}"
+[[ "${STATUS}" == 204 || ( "${STATUS}" == 200 && "${BODY}" == null ) ]] || fail "completed workout still had live watch access"
+rpc "${ATHLETE_TOKEN}" group_workout_watch_audience "${AUDIENCE_SCOPE}"
+expect_ok "lifter can check the audience after completion"
+check "finishing clears audience and cheers" '.viewers==[] and .cheers==[]'
+
+# A fast finish/reopen cannot restore a viewer whose watch ended on Finish.
+[[ "$(run_psql "select count(*) from app_public.group_workout_watches
+  where lifter_user_id='${ATHLETE_UID}' and session_id='${S1}';")" == 0 ]] || fail "finished workout retained a watch lease"
+
+next_cuam
+push "${ATHLETE_TOKEN}" "reopen S1" \
+  "$(e_session "${S1}" "${S1_START}" active null null null "${CUAM}" "${GYM}")"
+rpc "${VIEWER_TOKEN}" group_workout_watch "${WATCH_REFRESH}"
+[[ "${STATUS}" == 204 || ( "${STATUS}" == 200 && "${BODY}" == null ) ]] || fail "reopened workout revived an old watch"
+next_cuam
+push "${ATHLETE_TOKEN}" "finish S1 again" \
+  "$(e_session "${S1}" "${S1_START}" completed "$((S1_START + HOUR))" 3600 null "${CUAM}" "${GYM}")"
 
 next_cuam
 push "${ATHLETE_TOKEN}" "S1 edit bench 100 → 102.5" \
@@ -1616,6 +1681,8 @@ RPC_BODIES=(
   "group_technique_video_add|$(technique_add "${GX_BENCH}" 0)"
   "group_technique_video_vote_set|$(technique_vote "${TECHNIQUE_FIRST}" up)"
   "group_technique_video_remove|$(technique_remove "${TECHNIQUE_FIRST}")"
+  "group_workout_watch|${WATCH_JOIN}"
+  "group_workout_watch_audience|${AUDIENCE_SCOPE}"
 )
 [[ ${#RPC_BODIES[@]} -eq ${#RPCS[@]} ]] || fail "RPC_BODIES must cover every RPC"
 for entry in "${RPC_BODIES[@]}"; do
