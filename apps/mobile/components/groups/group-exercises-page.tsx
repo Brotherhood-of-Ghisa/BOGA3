@@ -1,255 +1,132 @@
-import { Stack, useRouter } from 'expo-router';
-import { useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { useCallback, useEffect } from 'react';
+import { Alert } from 'react-native';
 
+import { ActionButton, Icon, ListRow, Notice } from '@/components/ui';
 import {
-  ActionButton,
-  Card,
-  Icon,
-  IconButton,
-  ListRow,
-  Notice,
-  SearchField,
-  Sheet,
-  uiSpace,
-  useUiText,
-  useUiTextTone,
-} from '@/components/ui';
-import {
-  buildGroupExerciseRows,
-  canManageGroup,
-  describeGroupExerciseWriteError,
-  groupExerciseActionSuccessMessage,
-  groupExerciseArchiveConfirmation,
-  useGroupAction,
-  type GroupApiError,
-  type GroupExercise,
-  type GroupResourceState,
-  type GroupRole,
+  buildGroupExerciseRows, canManageGroup, describeGroupExerciseWriteError, groupCacheKeys,
+  groupExerciseActionSuccessMessage, groupExerciseArchiveConfirmation, useGroupAction, useGroupResource, type GroupExerciseRowViewModel, type GroupSummary,
 } from '@/src/groups';
-import { archiveCompetitionExercise } from '@/src/groups/api';
+import { archiveCompetitionExercise, listCompetitionExercises } from '@/src/groups/api';
 import { competitionLinkExercise } from '@/src/groups/competition-view-model';
-import { sortGroupExerciseRows, visibleExerciseRows, type GroupExerciseSort } from '@/src/groups/exercise-view-model';
-import type { GroupExerciseVoting } from '@/src/groups/use-group-exercise-votes';
-import type { CompetitionExerciseListWire } from '@/src/groups/competition-wire';
+import { visibleExerciseRows } from '@/src/groups/exercise-view-model';
+import { useGroupExerciseVoting } from '@/src/groups/use-group-exercise-votes';
 
-import { GroupExerciseRow } from './group-exercise-row';
-import { GroupMissingDataState, GroupStateView } from './group-state-view';
+import { GroupLibraryMenu, useLibraryMenu } from './group-library-menu';
+import { GroupLibraryTable, type LibraryListOptions } from './group-library-table';
+import { GroupInlineError, GroupLostAccessState, GroupMissingDataState, GroupStateView, pickInlineError } from './group-state-view';
+import { GroupOfflineBanner } from './offline-banner';
 import { useGroupExerciseLinkFlow } from './use-group-exercise-link-flow';
 import { GroupWriteNotice } from './write-notice';
 
-type GroupExercisesPageProps = {
-  groupId: string;
-  groupName: string;
-  myRole: GroupRole;
-  /** The group exercise list through its versioned cache resource, owned by the page. */
-  exercises: GroupResourceState<CompetitionExerciseListWire>;
-  voting: GroupExerciseVoting;
-  offline: boolean;
-  error: GroupApiError | null;
-  onRetry: () => void;
-  /** Re-reads `group_get` after a refusal, so a demoted admin loses the actions. */
-  refreshGroup: () => Promise<void>;
-};
-
-const runArchiveWrite = (groupId: string, action: 'archive' | 'unarchive', groupExerciseId: string) =>
-  archiveCompetitionExercise(groupId, groupExerciseId, action === 'archive');
-
-/**
- * The Exercise library (E0.4; contract): a name filter with owner/admin `Add`
- * beside it, and the group's exercises in one `Card`. Each row
- * opens the exercise page and offers inline voting; `Link` / `Unlink` act on my links (local, so they
- * work offline); the owner and admins archive (confirmed first) or unarchive
- * in place, online only. The header menu selects the order and whether archived rows show.
- */
-export function GroupExercisesPage({ groupId, groupName, myRole, exercises, voting, offline, error, onRetry, refreshGroup }: GroupExercisesPageProps) {
+export function GroupExercisesPage({ summary, userId, options, onLostAccess }: {
+  summary: GroupSummary; userId: string; options: LibraryListOptions; onLostAccess?: () => void;
+}) {
   const router = useRouter();
-  const [query, setQuery] = useState('');
-  const [sort, setSort] = useState<GroupExerciseSort>('name');
-  const [showArchived, setShowArchived] = useState(false);
-  const [menuVisible, setMenuVisible] = useState(false);
-  const flow = useGroupExerciseLinkFlow({ groupId, groupName, offline });
-  const archiveWrite = useGroupAction(runArchiveWrite);
-  const canManage = canManageGroup(myRole);
+  const groupId = summary.group_id;
+  const { active, registerRefresh } = options;
+  const fetcher = useCallback(() => listCompetitionExercises(groupId), [groupId]);
+  const exercises = useGroupResource({ userId, cacheKey: groupCacheKeys.groupExercises(groupId),
+    fetcher, evictGroupIdOnNotFound: groupId, active });
+  const refreshExercises = exercises.refresh;
+  const refreshGroup = options.refreshGroup;
+  const refreshAccess = useCallback(() => Promise.all([refreshGroup(), refreshExercises()]), [refreshGroup, refreshExercises]);
+  const voting = useGroupExerciseVoting(groupId, userId, refreshAccess, false, active);
+  const refreshVotes = voting.resource.refresh;
+  const refresh = useCallback(() => Promise.all([refreshExercises(), refreshVotes()]).then(() => undefined), [refreshExercises, refreshVotes]);
+  useEffect(() => { registerRefresh(refresh); return () => registerRefresh(null); }, [refresh, registerRefresh]);
+  const lost = exercises.lostAccess || voting.resource.lostAccess;
+  useEffect(() => { if (lost) onLostAccess?.(); }, [lost, onLostAccess]);
 
-  const performArchiveWrite = async (action: 'archive' | 'unarchive', exercise: GroupExercise) => {
+  const offline = options.offline || exercises.offline || voting.resource.offline;
+  const flow = useGroupExerciseLinkFlow({ groupId, groupName: summary.name, offline });
+  const menu = useLibraryMenu();
+  const archiveWrite = useGroupAction((exerciseId: string, archived: boolean) => archiveCompetitionExercise(groupId, exerciseId, archived));
+  const presented = exercises.data?.exercises.map(competitionLinkExercise) ?? [];
+  const byId = new Map(presented.map(exercise => [exercise.group_exercise_id, exercise]));
+  const rows = visibleExerciseRows(buildGroupExerciseRows(presented, flow.links.links), options.query, options.inactive);
+  const selected = rows.find(row => row.groupExerciseId === menu.id);
+  const exercise = selected ? byId.get(selected.groupExerciseId) : undefined;
+  const canManage = canManageGroup(summary.my_role);
+  const selectedTally = selected && !selected.archived ? voting.tallies?.get(selected.groupExerciseId) : undefined;
+  const open = (id: string, detail: boolean) => router.push({
+    pathname: '/group/[groupId]/exercises/[exerciseId]/edit',
+    params: { groupId, exerciseId: id, ...(detail ? { mode: 'detail' } : {}) },
+  });
+
+  const changeArchive = async (exerciseId: string, exerciseName: string, archived: boolean) => {
     flow.setFeedback(null);
-    const result = await archiveWrite.run(groupId, action, exercise.group_exercise_id);
+    const result = await archiveWrite.run(exerciseId, archived);
     if (result.ok) {
-      flow.setFeedback({ tone: 'success', message: groupExerciseActionSuccessMessage(action, exercise.name) });
-      void exercises.refresh();
-      return;
-    }
-    flow.setFeedback({ tone: 'error', message: describeGroupExerciseWriteError(result.error) });
-    if (result.error.code === 'FORBIDDEN' || result.error.code === 'NOT_FOUND' || result.error.code === 'VALIDATION') {
-      void exercises.refresh();
-      void refreshGroup();
+      flow.setFeedback({ tone: 'success', message: groupExerciseActionSuccessMessage(archived ? 'archive' : 'unarchive', exerciseName) });
+      await Promise.all([exercises.refreshAfterWrite().completed, voting.resource.refreshAfterWrite().completed]);
+    } else {
+      flow.setFeedback({ tone: 'error', message: describeGroupExerciseWriteError(result.error) });
+      if (result.error.code === 'FORBIDDEN' || result.error.code === 'NOT_FOUND') void refreshGroup();
+      await refreshExercises();
     }
   };
-  const archiveOrRestore = (exercise: GroupExercise) => {
-    if (exercise.archived_at_ms !== null) {
-      void performArchiveWrite('unarchive', exercise);
-      return;
-    }
-    const confirmation = groupExerciseArchiveConfirmation(exercise.name);
+
+  const archive = (id: string, name: string, archived: boolean) => {
+    if (archived) { void changeArchive(id, name, false); return; }
+    const confirmation = groupExerciseArchiveConfirmation(name);
     Alert.alert(confirmation.title, confirmation.message, [
       { text: 'Cancel', style: 'cancel' },
-      { text: confirmation.confirmLabel, style: 'destructive', onPress: () => void performArchiveWrite('archive', exercise) },
+      { text: confirmation.confirmLabel, style: 'destructive', onPress: () => void changeArchive(id, name, true) },
     ]);
   };
 
-  const header = (
-    <View style={styles.header}>
-      <Stack.Screen options={{
-        headerRight: () => <IconButton accessibilityLabel="Exercise library options" name="more-vertical" nativeHeader
-          onPress={() => setMenuVisible(true)} testID="group-exercises-options-button" />,
-      }} />
-      <View style={styles.filter}>
-        <SearchField accessibilityLabel="Filter exercises by name" autoCapitalize="none" autoCorrect={false}
-          onChangeText={setQuery} placeholder="Filter by name" testID="group-exercises-filter" value={query} />
-      </View>
-      {canManage ? (
-        <ActionButton accessibilityLabel="Add exercise" label="Add" onPress={() => router.push(`/group/${groupId}/exercises/new`)}
-          testID="group-exercises-add-button" variant="outline" />
-      ) : null}
-    </View>
-  );
-  const closeMenu = () => setMenuVisible(false);
-  const menu = (
-    <ExerciseLibraryOptions visible={menuVisible} sort={sort} canSortVotes={voting.tallies !== undefined}
-      showArchived={showArchived} onDismiss={closeMenu}
-      onSort={(value) => { setSort(value); closeMenu(); }}
-      onToggleArchived={() => { setShowArchived(value => !value); closeMenu(); }} />
-  );
-
-  if (!exercises.data) {
-    return (
-      <View style={styles.page}>
-        {header}
-        {menu}
-        <GroupMissingDataState error={error} offline={offline} onRetry={onRetry} testIDPrefix="group-screen-exercises" />
-      </View>
-    );
-  }
-
-  const presented = exercises.data.exercises.map(competitionLinkExercise);
-  const byId = new Map(presented.map((exercise) => [exercise.group_exercise_id, exercise]));
-  const allRows = buildGroupExerciseRows(presented, flow.links.links);
-  const visibleRows = visibleExerciseRows(allRows, query, showArchived);
-  const rows = voting.tallies ? sortGroupExerciseRows(visibleRows, voting.tallies, sort) : visibleRows;
-
+  const error = pickInlineError(exercises.error, voting.resource.error);
+  if (lost) return <GroupLostAccessState testID="group-library-lost-access" />;
+  if (!exercises.data) return <GroupMissingDataState error={error} offline={offline} onRetry={refresh} testIDPrefix="group-screen-exercises" />;
   return (
-    <View style={styles.page} testID="group-screen-exercises">
-      {header}
-      {menu}
-      {flow.feedback ? <GroupWriteNotice message={flow.feedback.message} testID="group-exercises-action-feedback" tone={flow.feedback.tone} /> : null}
-      {voting.message ? <GroupWriteNotice message={voting.message} testID="group-exercise-vote-error" tone="error" /> : null}
-      {flow.links.failed ? (
-        <Notice
-          action={<ActionButton accessibilityLabel="Retry reading links" label="Retry" onPress={() => void flow.links.reload()}
-            testID="group-exercises-links-retry" variant="outline" />}
-          live
-          message="Couldn't read your links on this device, so link status isn't shown."
-          testID="group-exercises-links-error"
-          tone="danger"
-        />
-      ) : null}
-      {rows.length === 0 ? (
-        <EmptyLibrary canManage={canManage} hasAny={allRows.length > 0} hiddenArchived={!showArchived && allRows.some((row) => row.archived)} />
-      ) : (
-        <Card testID="group-exercises-list">
-          {rows.map((row, index) => {
-            const exercise = byId.get(row.groupExerciseId) ?? null;
-            if (!exercise) return null;
-            const tally = voting.tallies?.get(row.groupExerciseId);
-            // Delay opening detail until its first read cannot race this row's vote.
-            const votePending = voting.pendingExerciseId === row.groupExerciseId;
-            return (
-              <GroupExerciseRow
-                archivePending={archiveWrite.pending}
-                divider={index > 0}
-                focusRef={flow.focusRef(row.groupExerciseId)}
-                key={row.groupExerciseId}
-                onArchive={canManage ? () => archiveOrRestore(exercise) : undefined}
-                onLink={row.linkable && !flow.unlinkPending ? () => flow.openLink(exercise) : undefined}
-                onOpen={() => router.push(`/group/${groupId}/exercises/${row.groupExerciseId}/edit`)}
-                openDisabled={votePending}
-                onUnlink={row.personalLinks.length > 0 ? () => flow.openUnlink(exercise, row.personalLinks) : undefined}
-                row={row}
-                tally={tally}
-                onVote={tally && !row.archived ? direction => void voting.submit(tally, direction) : undefined}
-                voteDisabled={offline || voting.disabled}
-                unlinkPending={flow.unlinkPending}
-              />
-            );
-          })}
-        </Card>
-      )}
+    <>
+      {offline ? <GroupOfflineBanner lastUpdatedAtMs={exercises.lastUpdatedAtMs} /> : null}
+      {error ? <GroupInlineError error={error} onRetry={refresh} testID="group-library-inline-error" /> : null}
+      {flow.feedback ? <GroupWriteNotice message={flow.feedback.message} tone={flow.feedback.tone} testID="group-exercises-action-feedback" /> : null}
+      {flow.links.failed ? <Notice message="Couldn't read your links on this device." live tone="danger" testID="group-exercises-links-error"
+        action={<ActionButton label="Retry" onPress={() => void flow.links.reload()} testID="group-exercises-links-retry" size="compact" variant="outline" />} /> : null}
+      {rows.length ? <GroupLibraryTable rows={rows.map(row => ({
+        id: `group-exercise-row-${row.groupExerciseId}`, name: row.name, inactive: row.archived,
+        status: row.archived ? 'Archived' : undefined, description: row.linkStatus === null ? undefined : row.personalLinks.length ? 'Linked' : 'Not linked',
+        tally: voting.tallies?.get(row.groupExerciseId), open: () => open(row.groupExerciseId, true),
+        options: () => menu.open(row.groupExerciseId), focusRef: flow.focusRef(row.groupExerciseId),
+        disabled: voting.pendingExerciseId === row.groupExerciseId,
+      }))} onSort={options.setSort} sort={options.sort} testID="group-exercises-list" />
+        : <GroupStateView title={presented.length ? 'No exercises match' : 'No group exercises yet'} testID={presented.length ? 'group-exercises-no-match' : 'group-exercises-empty'} />}
+      <GroupLibraryMenu menu={menu} name={selected?.name} vote={selectedTally ? { tally: selectedTally, voting } : undefined}>
+        {selected && exercise ? <GroupRowActions row={selected} canManage={canManage} pending={archiveWrite.pending}
+          unlinkPending={flow.unlinkPending}
+          actions={{
+            details: () => menu.afterClose(() => open(selected.groupExerciseId, true)),
+            edit: () => menu.afterClose(() => open(selected.groupExerciseId, false)),
+            link: () => menu.afterClose(() => flow.openLink(exercise)),
+            unlink: () => menu.afterClose(() => flow.openUnlink(exercise, selected.personalLinks)),
+            archive: () => menu.afterClose(() => archive(selected.groupExerciseId, selected.name, selected.archived)),
+          }} /> : null}
+      </GroupLibraryMenu>
       {flow.sheets}
-    </View>
+    </>
   );
 }
 
-const sortOptions = [
-  { value: 'name', label: 'Alphabetical' },
-  { value: 'most-fav', label: 'Most fav' },
-] as const;
 
-function ExerciseLibraryOptions({ visible, sort, canSortVotes, showArchived, onDismiss, onSort, onToggleArchived }: {
-  visible: boolean;
-  sort: GroupExerciseSort;
-  canSortVotes: boolean;
-  showArchived: boolean;
-  onDismiss: () => void;
-  onSort: (sort: GroupExerciseSort) => void;
-  onToggleArchived: () => void;
+function GroupRowActions({ row, canManage, pending, unlinkPending, actions }: {
+  row: GroupExerciseRowViewModel; canManage: boolean; pending: boolean; unlinkPending: boolean;
+  actions: { details: () => void; edit: () => void; link: () => void; unlink: () => void; archive: () => void };
 }) {
-  const text = useUiText();
-  const tone = useUiTextTone();
   return (
-    <Sheet dismissLabel="Dismiss exercise library options" onDismiss={onDismiss}
-      testID="group-exercises-options-sheet" title="Exercise library" visible={visible}>
-      <Text allowFontScaling={false} accessibilityRole="header" style={[text.label, tone.muted, styles.sortHeading]}>Sort by</Text>
-      {sortOptions.map(({ value, label }) => (
-        <ListRow key={value} divider checked={sort === value} disabled={value !== 'name' && !canSortVotes}
-          label={label} onPress={() => onSort(value)}
-          trailing={sort === value ? <Icon name="check" size="md" /> : undefined}
-          testID={`group-exercises-sort-${value}`} />
-      ))}
-      <ListRow divider
-        checked={showArchived}
-        label={showArchived ? 'Hide archived' : 'Show archived'}
-        leading={<Icon colorRole="inkMuted" name="archive" size="md" />}
-        onPress={onToggleArchived}
-        testID="group-exercises-toggle-archived"
-      />
-    </Sheet>
+    <>
+      {row.archived ? <ListRow label="Details" leading={<Icon name="info" />} onPress={actions.details} /> : null}
+      {row.linkable ? <ListRow label="Link" accessibilityLabel={`Link your exercise to ${row.name}`} leading={<Icon name="link" />}
+        onPress={actions.link} testID={`group-exercise-link-button-${row.groupExerciseId}`} /> : null}
+      {row.personalLinks.length ? <ListRow label="Unlink" accessibilityLabel={`Unlink your exercise from ${row.name}`} disabled={unlinkPending}
+        leading={<Icon name="link" />} onPress={actions.unlink} testID={`group-exercise-unlink-button-${row.groupExerciseId}`} /> : null}
+      {canManage && !row.archived ? <ListRow label="Edit rules" leading={<Icon name="pencil" />} onPress={actions.edit} /> : null}
+      {canManage ? <ListRow label={row.archived ? 'Restore' : 'Archive'} tone={row.archived ? 'default' : 'danger'}
+        accessibilityLabel={`${row.archived ? 'Restore' : 'Archive'} ${row.name}`}
+        leading={<Icon name={row.archived ? 'unarchive' : 'archive'} />}
+        disabled={pending} onPress={actions.archive} testID={`group-exercise-archive-button-${row.groupExerciseId}`} /> : null}
+    </>
   );
 }
-
-function EmptyLibrary({ canManage, hasAny, hiddenArchived }: { canManage: boolean; hasAny: boolean; hiddenArchived: boolean }) {
-  if (!hasAny) {
-    return (
-      <GroupStateView
-        body={canManage ? 'Add an exercise so members can link theirs and compare.' : 'Admins add exercises here.'}
-        testID="group-exercises-empty"
-        title="No group exercises yet"
-      />
-    );
-  }
-  return (
-    <GroupStateView
-      body={hiddenArchived ? 'Archived exercises are hidden. Show them from the options menu.' : undefined}
-      testID="group-exercises-no-match"
-      title="No exercises match"
-    />
-  );
-}
-
-const styles = StyleSheet.create({
-  page: { gap: uiSpace.md },
-  // The filter and Add share one bar.
-  header: { flexDirection: 'row', alignItems: 'center', gap: uiSpace.sm },
-  filter: { flex: 1 },
-  sortHeading: { paddingHorizontal: uiSpace.lg, paddingBottom: uiSpace.sm },
-});

@@ -6,7 +6,7 @@ import { isPredictionBoardWire, isPredictionRankingWire, isPredictionSettingWire
 import { isObservedCompetitionPolicy } from './competition-cache-policy';
 import { coWSummaryCacheKey, isCoWSummaryWire } from './cow-wire';
 import { isCompetitionExerciseListWire, isCompetitionPodiumsWire, isCompetitionSessionDetailWire,
-  isCompetitionPeriodTotalsWire, isCompetitionStreamWire, isCompetitionWeekSummaryWire, isGroupSharedExercisesListWire } from './competition-reader-guards';
+  isCompetitionPeriodTotalsWire, isCompetitionStreamWire, isCompetitionWeekSummaryWire, isGroupSharedExercisesListWire, isGroupSharedLibraryWire } from './competition-reader-guards';
 
 const record = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 const exact = (v: unknown, keys: string[]): v is Record<string, unknown> => record(v) &&
@@ -39,7 +39,6 @@ export function isCompetitionCachePayload(key: string, value: unknown): boolean 
   if (kind === 'group') return exact(value,['group','members']) && summary(value.group) && record(value.group) &&
     value.group.group_id === groupId && Array.isArray(value.members) && value.members.every(member);
   if (kind === 'group-exercises') return isCompetitionExerciseListWire(value);
-  if (kind === 'shared-exercises') return isGroupSharedExercisesListWire(value) && value.group_id === groupId;
   if (kind === 'boards') return scope[1] === 'all' && scope.length === 2 && isCompetitionPodiumsWire(value) && !value.certified;
   if (kind === 'week') return exact(value,['windowStartMs','summary']) &&
     Number.isSafeInteger(value.windowStartMs) && isCompetitionWeekSummaryWire(value.summary) && value.summary.group_id === groupId;
@@ -54,10 +53,12 @@ export function isCompetitionCachePayload(key: string, value: unknown): boolean 
 /** Validate both the payload and its key scope for these resources. */
 const SCOPED_PAYLOADS: Record<string, (kind: string, scope: string[], value: unknown) => boolean> = {
   meets: meetCachePayload, meet: meetCachePayload, 'meet-leaderboard': meetCachePayload,
-  'exercise-votes': (_kind, scope, value) => scope.length === 1 && isGroupExerciseVotesWire(value) && value.group_id === scope[0],
+  'shared-library': (_kind, scope, value) => isGroupSharedLibraryWire(value) && value.group_id === scope[0],
+  'shared-exercises': (_kind, scope, value) => isGroupSharedExercisesListWire(value) && value.group_id === scope[0],
+  'exercise-votes': (_kind, scope, value) => (scope.length === 1 || (scope.length === 2 && scope[1] === 'shared')) && isGroupExerciseVotesWire(value) && value.group_id === scope[0],
   'technique-settings': (_kind, scope, value) => scope.length === 2 && scope[1] === 'v1' &&
     isTechniqueVideoSettings(value) && value.group_id === scope[0],
-  'technique-videos': (_kind, scope, value) => scope.length === 3 && scope[2] === 'v1' &&
+  'technique-videos': (_kind, scope, value) => scope.length === 3 && (scope[2] === 'v1' || scope[2] === 'shared-v1') &&
     isGroupTechniqueLibrary(value) && value.group_id === scope[0] && value.exercise_id === scope[1],
   'prediction-setting': predictionCachePayload, 'prediction-board': predictionCachePayload,
   'prediction-ranking': predictionCachePayload, 'prediction-thread': predictionCachePayload,

@@ -138,7 +138,7 @@ describe('Group page: the Predictions row', () => {
   it('offers a retry while the setting cannot be read, and no row before it loads', async () => {
     api.getPredictionSetting.mockRejectedValueOnce(new GroupApiError('INTERNAL', 'broken')).mockResolvedValue(setting(false));
     render(<GroupScreenRoute />);
-    expect(await screen.findByTestId('group-settings-predictions-status')).toHaveTextContent(/Please try again/);
+    await waitFor(() => expect(screen.getByTestId('group-settings-predictions-status')).toHaveTextContent(/Please try again/));
     expect(screen.queryByTestId('group-settings-predictions')).toBeNull();
     await act(async () => { fireEvent.press(screen.getByTestId('group-settings-predictions-status-retry')); });
     await screen.findByTestId('group-settings-predictions');
@@ -147,6 +147,6 @@ describe('Group page: the Predictions row', () => {
   it('says it is offline when the setting has never loaded', async () => {
     api.getPredictionSetting.mockRejectedValue(new GroupApiError('NETWORK', 'down'));
     render(<GroupScreenRoute />);
-    expect(await screen.findByTestId('group-settings-predictions-status')).toHaveTextContent(/Offline/);
+    await waitFor(() => expect(screen.getByTestId('group-settings-predictions-status')).toHaveTextContent(/Offline/));
   });
 });

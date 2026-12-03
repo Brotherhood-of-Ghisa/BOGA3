@@ -38,8 +38,8 @@ import {
 } from '@/src/exercise-catalog/list-model';
 import { useExerciseListPreferences } from '@/src/exercise-catalog/list-preferences';
 import { useExerciseCatalogStats } from '@/src/exercise-catalog/stats-cache';
-import { listLinks } from '@/src/data/exercise-group-links';
-import { createGroupSharedExercise, listMyGroups, type GroupSummary } from '@/src/groups';
+import { listMyGroups, type GroupSummary } from '@/src/groups';
+import { publishExerciseSnapshot } from '@/src/groups/shared-exercise-import';
 import { useGroupLinkingUserId } from '@/src/groups/use-group-exercise-linking';
 import { useLinkedExerciseIds } from '@/src/groups/use-linked-exercise-ids';
 import { exerciseHistoryHref, exerciseLinkHref } from '@/src/navigation/routes';
@@ -109,22 +109,7 @@ function ExerciseCatalogScreen() {
   const triggerShare = useCallback(async (group: GroupSummary, exercise: ExerciseCatalogExercise) => {
     setSaveError(null);
     try {
-      const links = await listLinks();
-      const existingLink = links.find(
-        (l) => l.groupId === group.group_id && l.exerciseDefinitionId === exercise.id,
-      );
-      await createGroupSharedExercise({
-        groupId: group.group_id,
-        name: exercise.name,
-        mode: exercise.loadInputMode ?? 'total_load',
-        contribution: exercise.bodyweightContribution,
-        mappings: exercise.mappings.map((mapping) => ({
-          muscle_group_id: mapping.muscleGroupId,
-          weight: mapping.weight,
-          role: mapping.role,
-        })),
-        groupExerciseId: existingLink ? existingLink.groupExerciseId : null,
-      });
+      await publishExerciseSnapshot(group.group_id, exercise);
       setSaveFeedback(`Shared "${exercise.name}" with ${group.name}.`);
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : "Couldn't share exercise with group.");

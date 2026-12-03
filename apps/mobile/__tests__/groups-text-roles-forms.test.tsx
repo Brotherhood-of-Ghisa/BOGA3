@@ -9,7 +9,7 @@ import { StyleSheet, type TextStyle } from 'react-native';
 import { Text as SvgText } from 'react-native-svg';
 
 import { GroupCycleButton } from '@/components/groups/group-cycle-button';
-import { GroupExerciseRow } from '@/components/groups/group-exercise-row';
+import { GroupLibraryTable } from '@/components/groups/group-library-table';
 import { GroupHeaderCard } from '@/components/groups/group-header-card';
 import { GroupRankChart } from '@/components/groups/group-rank-chart';
 import { GroupSummaryRow } from '@/components/groups/group-summary-row';
@@ -43,14 +43,14 @@ describe('Groups: names and titles', () => {
     expect(style(screen.getByText('Garage Gym'))).toMatchObject(BODY_STRONG);
   });
 
-  it('names a group exercise row large, in the option role', () => {
+  it('names a library exercise in bodyStrong and draws the net rating in the figure face', () => {
     renderWithTheme(
-      <GroupExerciseRow
-        onOpen={jest.fn()}
-        row={{ groupExerciseId: 'ge1', name: 'Bench Press', loadInputModeLabel: 'Total', archived: false, linkStatus: 'Not linked', linkable: false, personalLinks: [] }}
-      />,
+      <GroupLibraryTable sort={{ field: 'name', descending: false }} onSort={jest.fn()} testID="exercise-table"
+        rows={[{ id: 'ge1', name: 'Bench Press', inactive: false, description: 'Not linked',
+          open: jest.fn(), options: jest.fn(), tally: { exercise_id: 'ge1', keep_count: 4, review_count: 1, my_vote: null } }]} />,
     );
-    expect(style(screen.getByTestId('group-exercise-name-ge1'))).toMatchObject({ fontFamily: uiFonts.display.family, fontWeight: '600', fontSize: uiTypography.size.lg });
+    expect(style(screen.getByText('Bench Press'))).toMatchObject(BODY_STRONG);
+    expect(style(screen.getByText('+3')).fontFamily).toBe(uiFonts.figure.family);
   });
 
   it('names a picker group row in bodyStrong, its group and status quieter in full roles of their own', () => {

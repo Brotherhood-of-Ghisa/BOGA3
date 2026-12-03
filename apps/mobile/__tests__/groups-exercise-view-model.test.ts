@@ -20,7 +20,7 @@ import {
   type GroupRole,
 } from '@/src/groups';
 import { SYSTEM_MUSCLE_GROUP_SEEDS } from '@/src/data/exercise-catalog-seeds';
-import { sortGroupExerciseRows } from '@/src/groups/exercise-view-model';
+import { sortLibraryRows } from '@/src/groups/library-sort';
 import { BROAD_COMBINED_MUSCLES, broadTemplateKeyOf } from '@/src/data/combined-muscles';
 import { EMPTY_MUSCLE_SETUP, buildMuscleSetup } from '@/src/exercise-catalog/muscle-setup';
 
@@ -129,7 +129,8 @@ it('ranks a zero net score ahead of a negative score and an unavailable tally', 
     ['ge-negative', { exercise_id: 'ge-negative', keep_count: 12, review_count: 14, my_vote: null }],
     ['ge-zero', { exercise_id: 'ge-zero', keep_count: 2, review_count: 2, my_vote: null }],
   ]);
-  expect(sortGroupExerciseRows(rows, tallies, 'most-fav').map(row => row.groupExerciseId))
+  const rated = rows.map(row => ({ ...row, inactive: row.archived, tally: tallies.get(row.groupExerciseId) }));
+  expect(sortLibraryRows(rated, { field: 'rating', descending: true }).map(row => row.groupExerciseId))
     .toEqual(['ge-zero', 'ge-negative', 'ge-missing']);
 });
 

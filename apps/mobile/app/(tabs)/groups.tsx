@@ -1,3 +1,4 @@
+import { GroupExerciseLibrary } from '@/components/groups/group-exercise-library';
 import { GroupMeetsPage } from '@/components/groups/group-meets-page';
 import { GroupPredictionsPage } from '@/components/groups/group-predictions-page';
 import { groupSessionHref } from '@/src/navigation/routes';
@@ -51,12 +52,12 @@ const firstParam = (value: string | string[] | undefined): string | null =>
   (Array.isArray(value) ? value[0] : value) ?? null;
 
 const toSection = (value: string | null): GroupsSection | null =>
-  value === 'glance' || value === 'stream' || value === 'leaderboards' || value === 'cows' || value === 'meets' || value === 'predictions' ? value : null;
+  value === 'glance' || value === 'exercises' || value === 'stream' || value === 'leaderboards' || value === 'cows' || value === 'meets' || value === 'predictions' ? value : null;
 
 /**
  * The Groups screen (groups contract): one group at a time, named by the
  * native title and picked from it, in pages swiped between — Stream,
- * At a glance (where it opens), Leaderboards, CoWs, Meets and, only when the
+ * At a glance (where it opens), Exercises, Leaderboards, CoWs, Meets and, only when the
  * group has predictions on, Predictions — under tabs naming them.
  * Managing groups (join, create, the group page) lives behind the header's
  * `Manage`. `?groupId=` preselects a group and `?section=` its page.
@@ -77,12 +78,12 @@ export default function GroupsRoute() {
 }
 
 function GroupsTabContent({ userId }: { userId: string }) {
-  const styles = useStyles();
   const groupScreenStyles = useGroupScreenStyles();
   const router = useRouter();
-  const params = useLocalSearchParams<{ groupId?: string | string[]; section?: string | string[] }>();
+  const params = useLocalSearchParams<{ groupId?: string | string[]; section?: string | string[]; library?: string | string[] }>();
   const requestedGroupId = firstParam(params.groupId);
   const requestedSection = toSection(firstParam(params.section));
+  const library = firstParam(params.library) === 'shared' ? 'shared' : 'group';
   const mine = useGroupResource<GroupListMineResult>({ userId, cacheKey: groupCacheKeys.mine, fetcher: listMyGroups });
   const groups = mine.data?.groups ?? null;
 
@@ -110,7 +111,7 @@ function GroupsTabContent({ userId }: { userId: string }) {
   const [eventsSheet, setEventsSheet] = useState(false);
   // A new link (Today's group title, a membership row) wins over the last
   // pick; it opens the page it names, and the Stream when it names none.
-  const requestKey = JSON.stringify([requestedGroupId, requestedSection]);
+  const requestKey = JSON.stringify([requestedGroupId, requestedSection, library]);
   const [followedRequest, setFollowedRequest] = useState<string | null>(null);
   if (followedRequest !== requestKey) {
     setFollowedRequest(requestKey);
@@ -184,7 +185,7 @@ function GroupsTabContent({ userId }: { userId: string }) {
       selectedGroupId={selectedGroupId}
     />
   );
-  const notices = segment === 'cows' || segment === 'meets' || segment === 'predictions' ? null : (
+  const notices = segment === 'cows' || segment === 'meets' || segment === 'predictions' || segment === 'exercises' ? null : (
     <>
       {offline ? <GroupOfflineBanner lastUpdatedAtMs={segmentResource.lastUpdatedAtMs ?? mine.lastUpdatedAtMs} /> : null}
       {inlineError && (groups !== null || segmentResource.data !== null) ? (
@@ -250,6 +251,15 @@ function GroupsTabContent({ userId }: { userId: string }) {
         onOpenSession={(member, session) => router.push(groupSessionHref(member, session, selectedGroupId ?? ''))}
         style={frameStyle(frame)}
       />,
+    exercises: (frame) => (
+      <View style={frameStyle(frame)}>
+        {visited.includes('exercises') ? (
+          <GroupExerciseLibrary active={segment === 'exercises'} initialLibrary={library}
+            groupId={selectedGroupId} key={`${userId}:${selectedGroupId}:${library}`}
+            userId={userId} onLostAccess={refreshMine} />
+        ) : null}
+      </View>
+    ),
     meets: (frame) => (<View style={frameStyle(frame)}>{segment === 'meets' ? <GroupMeetsPage key={`${userId}:${selectedGroupId}`} userId={userId} groupId={selectedGroupId} embedded /> : null}</View>),
     predictions: (frame) => (<View style={frameStyle(frame)}>{segment === 'predictions' && settled
       ? <GroupPredictionsPage key={`${userId}:${selectedGroupId}`} userId={userId} groupId={selectedGroupId} embedded onUnavailable={refreshSetting} /> : null}</View>),
@@ -276,22 +286,7 @@ function GroupsTabContent({ userId }: { userId: string }) {
   return (
     <>
       {titleBar}
-      <SwipePages
-        banner={
-          <View style={styles.notices}>
-            {notices}
-          </View>
-        }
-        onPageChange={(index) => showSection(sections[index] ?? 'glance')}
-        page={sections.indexOf(segment)}
-        pages={sections.map((section) => ({
-          key: section,
-          label: GROUP_SECTION_LABELS[section],
-          render: renderPage[section],
-          tabTestID: `groups-tab-${section}`,
-        }))}
-        testID="groups-screen"
-      />
+      <GroupsPager notices={notices} renderPage={renderPage} sections={sections} segment={segment} showSection={showSection} />
       <GroupStreamEventsSheet
         hiddenKinds={hiddenEventKinds}
         onChange={setHiddenEventKinds}
@@ -300,6 +295,29 @@ function GroupsTabContent({ userId }: { userId: string }) {
       />
     </>
   );
+}
+
+function GroupsPager({ notices, renderPage, sections, segment, showSection }: {
+  notices: ReactNode;
+  renderPage: Record<GroupsSection, (frame: SwipePageFrame) => ReactNode>;
+  sections: readonly GroupsSection[];
+  segment: GroupsSection;
+  showSection: (section: GroupsSection) => void;
+}) {
+  const styles = useStyles();
+  return <SwipePages
+    banner={<View style={styles.notices}>{notices}</View>}
+    onPageChange={index => showSection(sections[index] ?? 'glance')}
+    page={sections.indexOf(segment)}
+    pages={sections.map(section => ({
+      key: section,
+      label: GROUP_SECTION_LABELS[section],
+      render: renderPage[section],
+      tabTestID: `groups-tab-${section}`,
+    }))}
+    testID="groups-screen"
+    wrapTabs
+  />;
 }
 
 /**

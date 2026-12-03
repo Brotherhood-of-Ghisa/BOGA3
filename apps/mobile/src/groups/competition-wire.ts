@@ -168,6 +168,7 @@ export type GroupSharedExerciseDetailsWire = {
     role?: 'primary' | 'secondary' | 'stabilizer' | null;
   }[];
   created_at_ms: number;
+  recording_mode?: 'reps' | 'hold' | null;
 };
 export type GroupSharedExerciseItemWire = {
   id: string;
@@ -188,6 +189,13 @@ export type GroupSharedExercisesListWire = {
   contract_version: 4;
   group_id: string;
   shared_exercises: GroupSharedExerciseItemWire[];
+};
+export type GroupSharedLibraryItem = GroupSharedExerciseItemWire & {
+  deleted_at_ms: number | null;
+  recording_mode: 'reps' | 'hold' | null;
+};
+export type GroupSharedLibraryWire = Omit<GroupSharedExercisesListWire, 'shared_exercises'> & {
+  shared_exercises: GroupSharedLibraryItem[];
 };
 export type GroupSharedExerciseWriteWire = {
   contract_version: 4;

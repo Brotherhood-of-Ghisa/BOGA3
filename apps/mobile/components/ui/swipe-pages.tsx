@@ -43,6 +43,7 @@ export type SwipePagesProps = {
   onPageChange: (index: number) => void;
   /** Drawn between the tabs and the pages, full width (an offline banner). */
   banner?: ReactNode;
+  wrapTabs?: boolean;
   testID: string;
 };
 
@@ -52,7 +53,7 @@ export type SwipePagesProps = {
  * page gets the width between the gutters and the height between the tabs
  * and the bottom of the screen.
  */
-export function SwipePages({ pages, page, onPageChange, banner, testID }: SwipePagesProps) {
+export function SwipePages({ pages, page, onPageChange, banner, testID, wrapTabs = false }: SwipePagesProps) {
   const styles = useStyles();
   const window = useWindowDimensions();
   const [width, setWidth] = useState(window.width);
@@ -63,6 +64,7 @@ export function SwipePages({ pages, page, onPageChange, banner, testID }: SwipeP
   const scroller = useRef<ScrollViewInstance>(null);
   const pageWidth = Math.max(0, width - 2 * uiSpace.lg);
   const interval = pageWidth + PAGE_GAP;
+  const wrapped = wrapTabs && pageWidth < pages.length * (uiGeometry.tapTarget + uiSpace.md);
   const [initialPage] = useState(page);
 
   const onLayout = (event: LayoutChangeEvent) => {
@@ -97,10 +99,11 @@ export function SwipePages({ pages, page, onPageChange, banner, testID }: SwipeP
   return (
     <View onLayout={onLayout} style={styles.screen} testID={testID}>
       <View style={styles.header}>
-        <View accessibilityRole="tablist" style={[styles.tabs, pages.length > 3 ? styles.compactTabs : null]}>
+        <View accessibilityRole="tablist" style={[styles.tabs, pages.length > 3 ? styles.compactTabs : null, wrapped && styles.wrappedTabs]}>
           {pages.map((candidate, index) => (
             <Tab
               compact={pages.length > 3}
+              wrapped={wrapped}
               key={candidate.key}
               label={candidate.label}
               onPress={() => {
@@ -118,6 +121,7 @@ export function SwipePages({ pages, page, onPageChange, banner, testID }: SwipeP
         contentOffset={{ x: initialPage * interval, y: 0 }}
         decelerationRate="fast"
         horizontal
+        keyboardShouldPersistTaps="handled"
         onLayout={onPagerLayout}
         onMomentumScrollEnd={onSettle}
         ref={scroller}
@@ -134,7 +138,7 @@ export function SwipePages({ pages, page, onPageChange, banner, testID }: SwipeP
   );
 }
 
-function Tab({ label, selected, onPress, testID, compact }: { label: string; selected: boolean; onPress: () => void; testID: string; compact: boolean }) {
+function Tab({ label, selected, onPress, testID, compact, wrapped }: { label: string; selected: boolean; onPress: () => void; testID: string; compact: boolean; wrapped: boolean }) {
   const styles = useStyles();
   const textRoles = useUiText();
   const textTones = useUiTextTone();
@@ -143,7 +147,7 @@ function Tab({ label, selected, onPress, testID, compact }: { label: string; sel
       accessibilityRole="tab"
       accessibilityState={{ selected }}
       onPress={onPress}
-      style={styles.tab}
+      style={[styles.tab, wrapped && styles.wrappedTab]}
       testID={testID}>
       <Text
         allowFontScaling={false}
@@ -182,6 +186,8 @@ const useStyles = makeStyles((roles) => ({
     gap: uiSpace.xl,
   },
   compactTabs: { gap: uiSpace.md },
+  wrappedTabs: { flex: 1, flexWrap: 'wrap', gap: 0 },
+  wrappedTab: { width: '25%', minHeight: uiGeometry.tapTarget },
   tab: {
     flexShrink: 1,
     minWidth: uiGeometry.tapTarget,

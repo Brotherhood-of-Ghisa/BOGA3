@@ -8,6 +8,7 @@ import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core';
 
 import * as schema from '@/src/data/schema';
 import { isCompetitionCachePayload } from './competition-cache-guards';
+import { isGroupSharedLibraryWire } from './competition-reader-guards';
 import { coWSummaryCacheKey, coWSummaryExpiresAt, isCoWSummaryWire } from './cow-wire';
 import { isTechniqueVideoSettings, type GroupTechniqueLibrary, type TechniqueVideoTarget } from './technique-video-wire';
 import { applyCompetitionPolicy, bootstrapCompetitionPolicy, competitionPolicyObservations, emptyCompetitionPolicy, isObservedCompetitionPolicy,
@@ -33,10 +34,11 @@ export const groupCacheKeys = {
   session: (groupId: string, memberUserId: string, sessionId: string) => `session:v10:${groupId}:watch-v1:${memberUserId}:${sessionId}`,
   /** Versioned comparison catalogue; v1 cache entries are not reused. */
   groupExercises: (groupId: string) => `group-exercises:v10:${groupId}`,
-  exerciseVotes: (groupId: string) => `exercise-votes:v10:${groupId}`,
+  exerciseVotes: (groupId: string, shared = false) => `exercise-votes:v10:${groupId}${shared ? ":shared" : ""}`,
   techniqueSettings: (groupId: string) => `technique-settings:v10:${groupId}:v1`,
-  techniqueVideos: (groupId: string, exerciseId: string) => `technique-videos:v10:${groupId}:${exerciseId}:v1`,
+  techniqueVideos: (groupId: string, exerciseId: string, shared = false) => `technique-videos:v10:${groupId}:${exerciseId}:${shared ? "shared-v1" : "v1"}`,
   /** Group shared exercises list (Option C persistent library). */
+  sharedLibrary: (groupId: string) => `shared-library:v10:${groupId}`,
   sharedExercises: (groupId: string) => `shared-exercises:v10:${groupId}`,
   /** Versioned podium payload, All scope. Full boards and history are never cached. */
   boards: (groupId: string) => `boards:v10:${groupId}:all`,
@@ -147,10 +149,19 @@ export const writeGroupCache = <T>(
   }
   observeCompetitionPolicy(database,entry.cacheKey,entry.userId,entry.payload,entry.fetchedAtMs);
   clearObservedGroupLoss(entry.userId,entry.cacheKey,entry.payload);
+  const payload = entry.cacheKey.startsWith('shared-library:') && isGroupSharedLibraryWire(entry.payload)
+    ? { ...entry.payload, shared_exercises: entry.payload.shared_exercises.filter(item => {
+      if (item.deleted_at_ms === null) return true;
+      const key = groupCacheKeys.techniqueVideos(item.group_id, item.id, true);
+      retireForbiddenGroupResource(entry.userId, key);
+      deleteRetiredGroupResource(database, entry.userId, key);
+      return item.shared_by.user_id === entry.userId;
+    }) }
+    : entry.payload;
   const values = {
     cacheKey: entry.cacheKey,
     userId: entry.userId,
-    payloadJson: JSON.stringify(entry.payload),
+    payloadJson: JSON.stringify(payload),
     fetchedAtMs: entry.fetchedAtMs,
   };
   database
@@ -163,7 +174,7 @@ export const writeGroupCache = <T>(
     .run();
   // Another owner's row was just replaced.
   for (const key of [...memory.keys()]) if (key.endsWith(`\u0000${entry.cacheKey}`)) memory.delete(key);
-  remember(entry.cacheKey, entry.userId, { payload: entry.payload, fetchedAtMs: entry.fetchedAtMs });
+  remember(entry.cacheKey, entry.userId, { payload, fetchedAtMs: entry.fetchedAtMs });
   forbiddenResourceKeys.delete(memoryKey(entry.userId, entry.cacheKey));
   if (entry.cacheKey.startsWith('technique-videos:')) cacheListeners.forEach(listener => listener());
 };
@@ -219,7 +230,7 @@ function isGroupCacheReadBlocked(cacheKey: string, userId: string): boolean {
 export function isTechniquePlaybackRevoked(userId: string, target: TechniqueVideoTarget, clipId: string): boolean {
   if (isCompetitionGroupAccessLost(userId, target.groupId) ||
       disabledTechniqueLibraries.has(memoryKey(userId, target.groupId))) return true;
-  const key = groupCacheKeys.techniqueVideos(target.groupId, target.exerciseId);
+  const key = groupCacheKeys.techniqueVideos(target.groupId, target.exerciseId, target.shared);
   if (forbiddenResourceKeys.has(memoryKey(userId, key))) return true;
   const cached = peekGroupCache<GroupTechniqueLibrary>(key, userId);
   return Boolean(cached && !cached.payload.clips.some(clip => clip.id === clipId));
@@ -257,8 +268,8 @@ export function refreshRemovedTechniqueClip(database: GroupCacheDatabase, userId
  */
 export const evictGroup = (database: GroupCacheDatabase, groupId: string): void => {
   const scope = or(inArray(groupCache.cacheKey,[groupCacheKeys.group(groupId),groupCacheKeys.stream(groupId),
-    groupCacheKeys.techniqueSettings(groupId),
-    groupCacheKeys.groupExercises(groupId),groupCacheKeys.exerciseVotes(groupId),groupCacheKeys.boards(groupId),`boards:v10:${groupId}`,groupCacheKeys.weekSummary(groupId),`group-policy:v10:${groupId}`]),
+    groupCacheKeys.techniqueSettings(groupId), groupCacheKeys.sharedLibrary(groupId),
+    groupCacheKeys.sharedExercises(groupId), groupCacheKeys.exerciseVotes(groupId, true), groupCacheKeys.groupExercises(groupId),groupCacheKeys.exerciseVotes(groupId),groupCacheKeys.boards(groupId),`boards:v10:${groupId}`,groupCacheKeys.weekSummary(groupId),`group-policy:v10:${groupId}`]),
     eq(groupCache.cacheKey, groupCacheKeys.meets(groupId)),eq(groupCache.cacheKey, groupCacheKeys.meetLeaderboard(groupId)),like(groupCache.cacheKey, `meet:v10:${groupId}:%`),like(groupCache.cacheKey, `prediction-%:v10:${groupId}:%`),like(groupCache.cacheKey, `technique-videos:v10:${groupId}:%`),like(groupCache.cacheKey,glanceKeyPattern(groupId)),like(groupCache.cacheKey,`${groupCacheKeys.cowSummary(groupId)}:%`),like(groupCache.cacheKey,`${groupCacheKeys.cowSummary(groupId, true)}:%`),like(groupCache.cacheKey,SESSION_KEY_PATTERN));
   const accounts = new Set(database.select({ userId: groupCache.userId }).from(groupCache).where(scope).all().map(row => row.userId));
   database.delete(groupCache).where(scope).run();

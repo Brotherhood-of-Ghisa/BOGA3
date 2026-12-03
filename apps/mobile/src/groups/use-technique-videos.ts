@@ -14,7 +14,7 @@ export const useTechniqueVideoSettings = (groupId: string, userId: string | null
 export const useTechniqueVideoLibrary = (target: TechniqueVideoTarget, userId: string | null, active = true) =>
   useGroupResource({
     userId,
-    cacheKey: groupCacheKeys.techniqueVideos(target.groupId, target.exerciseId),
+    cacheKey: groupCacheKeys.techniqueVideos(target.groupId, target.exerciseId, target.shared),
     fetcher: () => listTechniqueVideos(target),
     evictGroupIdOnNotFound: target.groupId,
     evictOnForbidden: true,

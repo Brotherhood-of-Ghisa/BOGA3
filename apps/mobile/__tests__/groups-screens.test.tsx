@@ -442,12 +442,12 @@ describe('Groups tab', () => {
     expect(screen.queryByTestId('group-glance-error-state')).toBeNull();
   });
 
-  it('replaces the CoWs row with a fourth pager tab for the selected group', async () => {
+  it('shows Exercises after Home and opens CoWs for the selected group', async () => {
     api.listCoWs.mockImplementation(async groupId => ({ cows: [{ ...cowResult().cow, group_id: groupId, cow_id: groupId, state: 'final' }], next_cursor: null }));
     render(<GroupsTabRoute />);
     await screen.findByTestId('groups-tab-cows');
     expect(within(screen.getByTestId('groups-screen')).getAllByRole('tab').map(tab => tab.props.testID)).toEqual([
-      'groups-tab-stream', 'groups-tab-glance', 'groups-tab-leaderboards', 'groups-tab-cows', 'groups-tab-meets',
+      'groups-tab-stream', 'groups-tab-glance', 'groups-tab-exercises', 'groups-tab-leaderboards', 'groups-tab-cows', 'groups-tab-meets',
     ]);
     expect(screen.queryByTestId('groups-cows-link')).toBeNull();
     expect(api.listCoWs).not.toHaveBeenCalled();
@@ -465,18 +465,18 @@ describe('Groups tab', () => {
     expect(shownGroupName()).toHaveTextContent('Lunch Lifters');
   });
 
-  it('opens CoWs when swiping to the fourth page', async () => {
+  it('opens CoWs when swiping to its pager position', async () => {
     render(<GroupsTabRoute />);
     await screen.findByTestId('groups-tab-cows');
     const pager = screen.getByTestId('groups-screen-pager');
-    fireEvent(pager, 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 3 * pager.props.snapToInterval } } });
+    fireEvent(pager, 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 4 * pager.props.snapToInterval } } });
     expect(await screen.findByText('Nothing scheduled')).toBeTruthy();
     expect(sectionLabel()).toBe('CoWs');
     expect(mockPush).not.toHaveBeenCalled();
   });
 
   describe('the Predictions page', () => {
-    const TABS_OFF = ['groups-tab-stream', 'groups-tab-glance', 'groups-tab-leaderboards', 'groups-tab-cows', 'groups-tab-meets'];
+    const TABS_OFF = ['groups-tab-stream', 'groups-tab-glance', 'groups-tab-exercises', 'groups-tab-leaderboards', 'groups-tab-cows', 'groups-tab-meets'];
     const tabIds = () => within(screen.getByTestId('groups-screen')).getAllByRole('tab').map(tab => tab.props.testID);
     const predictionsOn = (groupIds: string[]) =>
       api.getPredictionSetting.mockImplementation(async groupId => ({ group_id: groupId, enabled: groupIds.includes(groupId) }));
@@ -491,14 +491,13 @@ describe('Groups tab', () => {
       expect(api.getPredictionRanking).not.toHaveBeenCalled();
     });
 
-    it('adds a sixth page for a group with the setting on, read only when it is opened', async () => {
+    it('adds a Predictions page for a group with the setting on, read only when it is opened', async () => {
       predictionsOn(['group-a']);
       render(<GroupsTabRoute />);
       await screen.findByTestId('groups-tab-predictions');
       expect(tabIds()).toEqual([...TABS_OFF, 'groups-tab-predictions']);
-      // Short tab names keep all six pages in view on a phone.
       expect([...TABS_OFF, 'groups-tab-predictions'].map(id => within(screen.getByTestId(id)).getByText(/./).props.children))
-        .toEqual(['Stream', 'Home', 'Boards', 'CoW', 'Meets', 'Preds']);
+        .toEqual(['Stream', 'Home', 'Exercises', 'Boards', 'CoW', 'Meets', 'Preds']);
       expect(api.getPredictionBoard).not.toHaveBeenCalled();
       fireEvent.press(screen.getByTestId('groups-tab-predictions'));
       expect(await screen.findByTestId('prediction-ranking')).toBeTruthy();
@@ -954,17 +953,16 @@ describe('Group screen', () => {
     mockParams = { groupId: 'group-a' };
   });
 
-  it('holds only settings: details, members, membership, settings and the library row; no stream, boards, CoWs or meets', async () => {
+  it('keeps library browsing out of group settings', async () => {
     const view = render(<GroupScreenRoute />);
     expect(await screen.findByTestId('group-details-name-input')).toHaveProp('value', 'Garage Gym');
     expect(screen.getByTestId('group-details-description-input')).toHaveProp('value', 'Early crew');
     expect(screen.getByTestId('group-screen-members-link')).toHaveTextContent(/3 members/);
     expect(screen.getByTestId('group-membership-role')).toHaveTextContent('Owner');
-    expect(screen.getByTestId('group-screen-exercise-library-link')).toBeTruthy();
-    fireEvent.press(screen.getByTestId('group-screen-shared-library-link'));
-    expect(mockPush).toHaveBeenCalledWith('/group/group-a/shared');
+    expect(screen.queryByTestId('group-screen-exercise-library-link')).toBeNull();
+    expect(screen.queryByTestId('group-screen-shared-library-link')).toBeNull();
     const tree = JSON.stringify(view.toJSON(), (key, value) => key === 'props' ? { testID: value.testID } : value);
-    const order = ['group-details', 'group-screen-members-link', 'group-membership-row', 'group-screen-settings', 'group-screen-exercise-library-link', 'group-screen-shared-library-link'];
+    const order = ['group-details', 'group-screen-members-link', 'group-membership-row', 'group-screen-settings'];
     expect(order.map((id) => tree.indexOf(`"${id}"`))).toEqual([...order.map((id) => tree.indexOf(`"${id}"`))].sort((a, b) => a - b));
     expect(api.getCompetitionStream).not.toHaveBeenCalled();
     expect(api.listCompetitionExercises).not.toHaveBeenCalled();
