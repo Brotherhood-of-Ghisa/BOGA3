@@ -12,7 +12,7 @@
 
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { eq } from 'drizzle-orm';
-import { Alert, Keyboard, StyleSheet, type AlertButton } from 'react-native';
+import { Alert, Keyboard, Platform, StyleSheet, type AlertButton } from 'react-native';
 
 jest.mock('@/src/data/bootstrap', () =>
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- hoisted mock factory.
@@ -871,6 +871,19 @@ describe('ExercisePageScreen', () => {
     fireEvent.press(screen.getByTestId('exercise-page-back'));
     expect(mockRouter.back).toHaveBeenCalled();
     expect(await setStates()).toEqual(before);
+  });
+
+  it('dismisses the Android keyboard before opening exercise options and keeps the entered reps', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    const dismiss = jest.spyOn(Keyboard, 'dismiss');
+    await openPage();
+    fireEvent.changeText(screen.getByTestId('exercise-set-logger-reps'), '5');
+
+    fireEvent.press(screen.getByTestId('exercise-page-options'));
+
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    await screen.findByTestId('exercise-options-sheet');
+    expect(screen.getByTestId('exercise-set-logger-reps', { includeHiddenElements: true })).toHaveProp('value', '5');
   });
 
   it('removes the exercise from the session after confirmation', async () => {

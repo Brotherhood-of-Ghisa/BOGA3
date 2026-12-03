@@ -85,6 +85,7 @@ try {
   const names = tools.tools.map((tool) => tool.name).sort();
   const expectedNames = [
     'add_note',
+    'add_technique_video',
     'create_exercise',
     'create_session_plan',
     'create_training_programme',
@@ -107,6 +108,7 @@ try {
     'list_muscles',
     'list_notes',
     'list_prediction_groups',
+    'list_technique_video_targets',
     'log_injury',
     'log_sets',
     'post_prediction_offer',
@@ -640,5 +642,5 @@ try {
   await client.close();
 }
 
-console.log(skipReads ? '[boga-mcp-smoke] PASS: permission phase verified' : '[boga-mcp-smoke] PASS: rejected token challenged; thirty-six tools discovered and reads/denials verified');
+console.log(skipReads ? '[boga-mcp-smoke] PASS: permission phase verified' : '[boga-mcp-smoke] PASS: rejected token challenged; thirty-eight tools discovered and reads/denials verified');
 

@@ -34,6 +34,12 @@ import { MeetStreamCard } from '@/components/groups/meet-stream-card';
 import { DEFAULT_APPEARANCE, type AppearanceChoice } from '@/components/ui/theme-presets';
 import { renderWithTheme, rolesFor, switchTheme } from './helpers/theme';
 const api = groupApi as jest.Mocked<typeof groupApi>;
+// Let the independent group and meet reads settle before interacting with the page.
+async function renderMeet() {
+  const view = renderWithTheme(<MeetRoute />);
+  await act(async () => undefined);
+  return view;
+}
 const online = (value: boolean) => act(() => { mockOnline = value; mockListeners.forEach(listener => listener({ isConnected: value, isInternetReachable: value })); });
 beforeEach(() => {
   mockFixture = createInMemoryDatabase(); forgetGroupCacheMemory(); jest.clearAllMocks(); mockRunSyncCycle.mockReset().mockResolvedValue('converged'); mockListeners.clear(); mockOnline = true; mockParams = { groupId: 'g1', meetId: 'm1' };
@@ -93,10 +99,10 @@ it('reads each meet card title first, then its device-time window, then venue, n
 });
 it('joins online and refuses the write when offline', async () => {
   const detail = meetDetailFixture(); detail.viewer.joined = false; api.getMeet.mockResolvedValue(detail);
-  renderWithTheme(<MeetRoute />);
-  const join = await screen.findByRole('button', { name: 'Join meet' });
-  expect(join).toBeEnabled();
-  await fireEventAsync.press(join);
+  await renderMeet();
+  const join = () => screen.getByRole('button', { name: 'Join meet' });
+  await waitFor(() => expect(join()).toBeEnabled());
+  await fireEventAsync.press(join());
   expect(api.setMeetJoined).toHaveBeenCalledWith('g1', 'm1', true);
 
   online(false);
@@ -138,7 +144,7 @@ it.each(['scheduled', 'on', 'results', 'cancelled', 'results_refreshed', 'challe
 it('does not evict the group when a meet target disappears', async () => {
   api.getMeet.mockRejectedValueOnce(new groupApi.GroupApiError('NOT_FOUND', 'meet not found'));
   writeGroupCache(mockFixture.database, { cacheKey: groupCacheKeys.group('g1'), userId: 'u1', payload: competitionGroupDetail, fetchedAtMs: Date.now() });
-  renderWithTheme(<MeetRoute />); await screen.findByText('Meet unavailable');
+  await renderMeet(); await screen.findByText('Meet unavailable');
   expect(mockFixture.client.prepare('select cache_key from group_cache where cache_key = ?').get(groupCacheKeys.group('g1'))).toMatchObject({ cache_key: groupCacheKeys.group('g1') });
 });
 
@@ -147,7 +153,7 @@ it('lists every roster row as going: joined, link-only and former members', asyn
   detail.roster = [...detail.roster,
     { member: { user_id: 'u2', username: 'Sam' }, joined: false, joined_at_ms: null, linked: true, current_member: true },
     { member: { user_id: 'u3', username: 'Kim' }, joined: true, joined_at_ms: 1700000001000, linked: false, current_member: false }];
-  api.getMeet.mockResolvedValue(detail); renderWithTheme(<MeetRoute />);
+  api.getMeet.mockResolvedValue(detail); await renderMeet();
   expect(await screen.findByTestId('meet-going-u1')).toHaveTextContent('Alex');
   expect(screen.getByTestId('meet-going-u2')).toHaveTextContent('Sam');
   expect(screen.getByTestId('meet-going-u3')).toHaveTextContent('Kim · Former member');
@@ -166,7 +172,7 @@ const pressLeave = async () => {
 it('confirms Leave and refuses its online RPC when offline', async () => {
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
   try {
-    renderWithTheme(<MeetRoute />); await pressLeave();
+    await renderMeet(); await pressLeave();
     expect(api.setMeetJoined).not.toHaveBeenCalled();
     const confirm = () => alert.mock.calls.at(-1)![2]!.find(button => button.text === 'Leave meet')!.onPress!();
     await act(async () => confirm()); expect(api.setMeetJoined).toHaveBeenCalledWith('g1', 'm1', false);
@@ -186,7 +192,7 @@ describe('Leave also detaches this member\'s sessions', () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     try {
       jest.spyOn(Date, 'now').mockReturnValue(1799999000000);
-      renderWithTheme(<MeetRoute />); await pressLeave();
+      await renderMeet(); await pressLeave();
       expect(alert.mock.calls.at(-1)![1]).toBe('Your sessions will be removed from this meet.');
       expect(liveIds()).toHaveLength(3);
       await act(async () => alert.mock.calls.at(-1)![2]!.find(button => button.text === 'Leave meet')!.onPress!());
@@ -294,7 +300,7 @@ it('keeps the schedule time zone readable on the contrasting page ground', async
 });
 describe('meet page layout', () => {
   it('titles the native header with the meet, not the page; the window in device time with no zone, and Maps as a square', async () => {
-    renderWithTheme(<MeetRoute />);
+    await renderMeet();
     expect(await screen.findByTestId('meet-when')).toHaveTextContent(/08:00 – 11:00$/);
     expect(mockScreenTitles.at(-1)).toBe('Saturday lifts');
     expect(screen.queryByText('Saturday lifts')).toBeNull();
@@ -303,25 +309,25 @@ describe('meet page layout', () => {
     expect(screen.getByLabelText('Open in Maps')).toBeTruthy();
   });
   it('says a joined member is going and moves Leave behind ⋮; Join stays on the page until joined', async () => {
-    renderWithTheme(<MeetRoute />);
+    await renderMeet();
     expect(await screen.findByTestId('meet-caption')).toHaveTextContent("Scheduled · You're going");
     expect(screen.queryByTestId('meet-join-leave')).toBeNull();
     fireEvent.press(screen.getByTestId('meet-options')); expect(await screen.findByTestId('meet-leave')).toBeTruthy();
     screen.unmount();
     const detail = meetDetailFixture(); detail.viewer = { role: 'member', joined: false }; api.getMeet.mockResolvedValue(detail);
-    renderWithTheme(<MeetRoute />);
+    await renderMeet();
     expect(await screen.findByTestId('meet-join-leave')).toHaveTextContent('Join meet');
     expect(screen.getByTestId('meet-caption')).toHaveTextContent(/^Scheduled$/);
     expect(screen.queryByTestId('meet-options')).toBeNull();
   });
   it('shows ⋮ with only Leave to a joined plain member', async () => {
     const detail = meetDetailFixture(); detail.viewer = { role: 'member', joined: true }; api.getMeet.mockResolvedValue(detail);
-    renderWithTheme(<MeetRoute />); fireEvent.press(await screen.findByTestId('meet-options'));
+    await renderMeet(); fireEvent.press(await screen.findByTestId('meet-options'));
     expect(await screen.findByTestId('meet-leave')).toBeTruthy();
     expect(screen.queryByText('Edit meet')).toBeNull(); expect(screen.queryByText('Cancel meet')).toBeNull();
   });
   it('counts Going and Challenges in one header style and frames a challenge’s edit and remove on its title row', async () => {
-    renderWithTheme(<MeetRoute />);
+    await renderMeet();
     expect(await screen.findByText('Going · 1')).toBeTruthy(); expect(screen.getByText('Challenges · 1')).toBeTruthy();
     const row = screen.getByTestId('meet-challenge-c1');
     expect(within(row).getByText('Squat')).toBeTruthy(); expect(within(row).getByText('Best 1RM')).toBeTruthy();
@@ -372,7 +378,7 @@ describe('meet form layout', () => {
 
 it('adds a separate Voting tab only for voting mode and locks it after the ballot closes', async () => {
   const fixed = meetDetailFixture();
-  const rendered = renderWithTheme(<MeetRoute />);
+  const rendered = await renderMeet();
   await screen.findByTestId('meet-tab-challenges');
   expect(screen.queryByTestId('meet-tab-voting')).toBeNull();
   rendered.unmount();
@@ -385,7 +391,7 @@ it('adds a separate Voting tab only for voting mode and locks it after the ballo
       candidates: [{ exercise_id: 'bench', name: 'Bench press', archived: false }],
     } },
   });
-  renderWithTheme(<MeetRoute />);
+  await renderMeet();
   fireEvent.press(await screen.findByTestId('meet-tab-voting'));
   expect(await screen.findByText('Voting closed')).toBeTruthy();
   expect(screen.getByText('Ballot submitted with 0 votes.')).toBeTruthy();
@@ -409,7 +415,7 @@ it('lets an organizer choose candidates and explicitly open the vote from Voting
     api.getMeet.mockResolvedValue({ ...detail, selection: opened });
     return opened;
   });
-  renderWithTheme(<MeetRoute />);
+  await renderMeet();
   fireEvent.press(await screen.findByTestId('meet-tab-voting'));
   await waitFor(() => expect(screen.getByTestId('meet-ballot-candidates')).toBeEnabled());
   expect(screen.getByLabelText('Vote end date')).toHaveProp('placeholder', '15-01-2027');
@@ -469,7 +475,7 @@ it('renumbers every lower choice after removal and frees a slot when the vote li
   api.getMeet.mockResolvedValue({ ...meetDetailFixture(), selection: {
     ...selection, ballot: { ...selection.ballot, votes_per_member: 3 },
   } });
-  renderWithTheme(<MeetRoute />);
+  await renderMeet();
   fireEvent.press(await screen.findByTestId('meet-tab-voting'));
   expect(await screen.findByText('Select your chosen exercises')).toBeOnTheScreen();
 
@@ -504,7 +510,7 @@ it.each([
   api.getMeet.mockResolvedValue({ ...meetDetailFixture(), selection });
   api.submitMeetBallot.mockResolvedValueOnce({ ...selection, ballot: { ...selection.ballot, ranking: choices } });
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
-  renderWithTheme(<MeetRoute />);
+  await renderMeet();
   fireEvent.press(await screen.findByTestId('meet-tab-voting'));
   const submit = await screen.findByTestId('meet-submit-vote');
   for (const choice of choices) fireEvent.press(screen.getByTestId(`meet-rank-${choice}`));

@@ -17,6 +17,7 @@ type SetEntryFieldsProps = {
   number: number;
   weightValue: string;
   repsValue: string;
+  showKeyboard?: boolean;
   setType: SessionSetTypeValue;
   weightError?: string;
   repsError?: string;
@@ -31,7 +32,7 @@ type SetEntryFieldsProps = {
 /** Recorder entry fields reused by plan/programme targets: `Effort`, `Weight`, `Reps`; total-load
  * and per-side share `Weight`, spoken as `Set N weight`. */
 export const SetEntryFields = forwardRef<TextInputInstance, SetEntryFieldsProps>(function SetEntryFields(
-  { number, weightValue, repsValue, setType, weightError, repsError, recordingMode, durationValue, durationError, onChangeDuration,
+  { number, weightValue, repsValue, showKeyboard, setType, weightError, repsError, recordingMode, durationValue, durationError, onChangeDuration,
     onChangeWeight, onChangeReps, onCycleEffort, onOpenEffort, testID, children },
   weightInputRef,
 ) {
@@ -68,6 +69,7 @@ export const SetEntryFields = forwardRef<TextInputInstance, SetEntryFieldsProps>
           onChangeText={onChangeWeight}
           ref={weightInputRef}
           selectTextOnFocus
+          showSoftInputOnFocus={showKeyboard}
           style={[text.figureHero, styles.input]}
           testID={`${testID}-weight`}
           value={weightValue}
@@ -81,6 +83,7 @@ export const SetEntryFields = forwardRef<TextInputInstance, SetEntryFieldsProps>
           keyboardType="number-pad"
           onChangeText={recordingMode === 'hold' ? onChangeDuration : onChangeReps}
           selectTextOnFocus
+          showSoftInputOnFocus={showKeyboard}
           style={[text.figureHero, styles.input]}
           testID={`${testID}-${recordingMode === 'hold' ? 'duration' : 'reps'}`}
           value={recordingMode === 'hold' ? durationValue ?? '' : repsValue}

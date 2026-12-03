@@ -4,6 +4,8 @@ import { isMeetWriteWire, isMeetDetailWire, isMeetListWire, isMeetChallengeWrite
 import { isPredictionBoardWire, isPredictionHistoryWire, isPredictionRankingWire, isPredictionSettingWire, isPredictionThreadWire,
   type PredictionBoardWire, type PredictionHistoryWire, type PredictionRankingWire, type PredictionThreadWire } from './prediction-wire';
 import { isCompetitionCachePayload } from './competition-cache-guards';
+import { isGroupTechniqueLibrary, isTechniqueVideoReceipt, isTechniqueVideoSettings, isTechniqueVideoVoteResult,
+  type TechniqueVideoSource, type TechniqueVideoTarget, type TechniqueVideoVote } from './technique-video-wire';
 import { isCompetitionBoardWire } from './competition-wire-guards';
 import { isCompetitionCertificationResultWire, isCompetitionCertifyResultWire, isCompetitionExerciseListWire,
   isCompetitionExerciseWriteWire, isCompetitionHistoryWire, isCompetitionRecordsHistoryWire, isCompetitionPodiumsWire, isCompetitionRevisionsWire,
@@ -120,6 +122,8 @@ export type GroupRpcName =
   | 'group_competition_podiums'
   | 'group_competition_exercise_list'
   | 'group_exercise_votes_list' | 'group_exercise_vote_set'
+  | 'group_technique_settings_get' | 'group_technique_settings_set' | 'group_technique_videos_list'
+  | 'group_technique_video_add' | 'group_technique_video_vote_set' | 'group_technique_video_remove'
   | 'group_competition_exercise_create'
   | 'group_competition_exercise_update'
   | 'group_competition_exercise_archive'
@@ -332,6 +336,38 @@ export const listGroupExerciseVotes = (groupId: string) =>
 export const setGroupExerciseVote = (groupId: string, exerciseId: string, vote: GroupExerciseVote | null) =>
   competitionRpc('group_exercise_vote_set', { p_group_id: groupId, p_exercise_id: exerciseId, p_vote: vote },
     isGroupExerciseVoteWriteWire, result => result.group_id === groupId && result.vote.exercise_id === exerciseId && result.vote.my_vote === vote);
+
+export const getTechniqueVideoSettings = (groupId: string) =>
+  competitionRpc('group_technique_settings_get', { p_group_id: groupId }, isTechniqueVideoSettings,
+    result => result.group_id === groupId);
+
+export const setTechniqueVideoSettings = (groupId: string, enabled: boolean) =>
+  competitionRpc('group_technique_settings_set', { p_group_id: groupId, p_enabled: enabled },
+    isTechniqueVideoSettings, result => result.group_id === groupId);
+
+const techniqueVideoArgs = ({ groupId, exerciseId }: TechniqueVideoTarget) =>
+  ({ p_group_id: groupId, p_exercise_id: exerciseId });
+
+const matchesTechniqueTarget = (target: TechniqueVideoTarget, result: { group_id: string; exercise_id: string }) =>
+  result.group_id === target.groupId && result.exercise_id === target.exerciseId;
+
+export const listTechniqueVideos = (target: TechniqueVideoTarget) =>
+  competitionRpc('group_technique_videos_list', techniqueVideoArgs(target), isGroupTechniqueLibrary,
+    result => matchesTechniqueTarget(target, result));
+
+export const addTechniqueVideo = (target: TechniqueVideoTarget, source: TechniqueVideoSource, title: string | null) =>
+  competitionRpc('group_technique_video_add', { ...techniqueVideoArgs(target), p_youtube_id: source.videoId,
+    p_start_seconds: source.startSeconds, p_end_seconds: source.endSeconds ?? null, p_title: title },
+    isTechniqueVideoReceipt, result => matchesTechniqueTarget(target, result));
+
+export const voteOnTechniqueVideo = (target: TechniqueVideoTarget, clipId: string, vote: TechniqueVideoVote) =>
+  competitionRpc('group_technique_video_vote_set', { ...techniqueVideoArgs(target), p_clip_id: clipId, p_vote: vote },
+    isTechniqueVideoVoteResult, result => matchesTechniqueTarget(target, result) &&
+      result.clip.id === clipId && result.clip.my_vote === vote);
+
+export const removeTechniqueVideo = (target: TechniqueVideoTarget, clipId: string) =>
+  competitionRpc('group_technique_video_remove', { ...techniqueVideoArgs(target), p_clip_id: clipId },
+    isTechniqueVideoReceipt, result => matchesTechniqueTarget(target, result) && result.clip_id === clipId);
 
 export const listCompetitionExercises = (groupId: string): Promise<CompetitionExerciseListWire> =>
   competitionRpc('group_competition_exercise_list',{ p_group_id: groupId },isCompetitionExerciseListWire);

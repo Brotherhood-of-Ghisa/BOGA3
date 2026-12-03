@@ -232,6 +232,18 @@ export class BogaAgentApi {
     return this.#getObject('v1/agent/groups', accessToken);
   }
 
+  async listTechniqueVideoTargets(accessToken: string): Promise<Record<string, unknown>> {
+    return this.#getObject('v1/agent/group-technique-videos', accessToken);
+  }
+
+  async addTechniqueVideo(accessToken: string, input: {
+    group_id: string; exercise_id: string; youtube_url: string; start_seconds?: number; end_seconds?: number;
+    idempotency_key: string;
+  }): Promise<Record<string, unknown>> {
+    const { idempotency_key, ...body } = input;
+    return this.#postObject('v1/agent/group-technique-videos', accessToken, idempotency_key, body);
+  }
+
   async getGroupForm(accessToken: string, input: { group_id: string }): Promise<Record<string, unknown>> {
     return this.#getObject(`v1/agent/groups/${encodeURIComponent(input.group_id)}/form`, accessToken);
   }

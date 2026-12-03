@@ -144,14 +144,14 @@ Rules the code cannot state for itself:
 
 ## Shared components by area
 
-One folder under `apps/mobile/components/` per area. Reach into another area's
-folder rather than re-implementing its row, card or sheet.
+Reuse rows, cards and sheets from their owning area.
 
 | Folder | What it owns |
 | --- | --- |
 | `pattern-gallery/` | Development-only gallery of production pattern presenters with fixed fixtures, including board/table references and compact list/table rows; deep-link only, access owned by `src/utils/isUiGalleryAllowed.ts` |
 | `rm-curve/` | `RmCurveScreen` / `RmCurveContent`, the experimental reps–load scatter, fitted temporal curves, model/scope controls, dated set inspection and `RmCurveHelp` explainer; reads `src/rm-curve/`, hosted by `app/rm-curve.tsx` |
 | `bench-angle/` | `BenchAngleScreen` composes a Card, a glanceable figure, placement guidance and calibration controls. The cycle and sensor lifecycle live in `apps/mobile/src/bench-angle/` |
+| `technique-video/` | Technique video chooser and mobile playback |
 | `navigation/` | `MainTabBar` / `MainTabs` — the shared bottom bar; `TabOwnedPage` keeps it under a root-stack page’s native header. Tab metadata lives in `apps/mobile/src/navigation/main-tabs.ts`, and a press on a page over the tabs goes through `apps/mobile/components/navigation/use-open-main-tab.ts`, which closes it with no animation |
 | `exercise-core/` | `ExerciseNameField` and `ExerciseWeightSection` (weight entry, `Uses bodyweight` and its share) with `validateExerciseCore`, composed by both the personal editor and the group exercise form, so the two never diverge |
 | `exercise-catalog/` | `ExerciseMerge` (catalogue-only browser/confirmation controller) and `ExerciseEditorScreen` (the `/exercise-edit` page, with `ExerciseLinksSection`), opened by `useOpenExerciseEditor` (`exercise-editor-request.ts`, which carries a caller's prefill and save callbacks) from the catalogue, the picker's `Add new`, group `Add as new`, the exercise page, the group exercises page and a shared exercise and `ExerciseListContent` / `ExerciseListPreferenceControls` — the shared list rows, family headers and filter row for every exercise list. The grouping, filtering, sorting, row stats and preference models are `apps/mobile/src/exercise-catalog/` |

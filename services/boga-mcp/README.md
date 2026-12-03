@@ -1,8 +1,8 @@
 # BoGa MCP Virtual Coach
 
 `services/boga-mcp` is the public, authenticated MCP resource server for the
-BoGa Virtual Coach. It exposes thirty-six tools over stateless Streamable HTTP
-(sixteen read-only tools and twenty mutations) and delegates every data read or write to the dedicated BoGa agent API. It has no database client,
+BoGa Virtual Coach. It exposes thirty-eight tools over stateless Streamable HTTP
+(seventeen read-only tools and twenty-one mutations) and delegates every data read or write to the dedicated BoGa agent API. It has no database client,
 Supabase data credentials, SQL, or service-role key.
 
 ## Public endpoints
@@ -90,6 +90,16 @@ Four exercise tools (require the same write access, idempotent; edits quote the
 - `restore_exercise` — undo a soft delete.
 Rules and errors: the
 [agent API contract](../../supabase/functions/agent-api/README.md#exercise-editing).
+
+### Technique video tools
+
+Both tools require Make changes on the coach's current grant.
+`list_technique_video_targets` returns enabled groups and their active exercises.
+`add_technique_video` takes `group_id`, `exercise_id`, `youtube_url`,
+optional absolute `start_seconds` and `end_seconds`, and an `idempotency_key`.
+An explicit start overrides the link's timestamp. The clip is visible to the
+group under the member's name and counts toward their five clips for that
+exercise ([[agents.technique-videos]]).
 
 One targets tool (same write access, idempotent, marked destructive):
 `set_muscle_targets` sets the default weekly target, the mode and per-muscle

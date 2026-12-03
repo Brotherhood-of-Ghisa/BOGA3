@@ -9,6 +9,7 @@ import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core';
 import * as schema from '@/src/data/schema';
 import { isCompetitionCachePayload } from './competition-cache-guards';
 import { coWSummaryCacheKey, coWSummaryExpiresAt, isCoWSummaryWire } from './cow-wire';
+import { isTechniqueVideoSettings, type GroupTechniqueLibrary, type TechniqueVideoTarget } from './technique-video-wire';
 import { applyCompetitionPolicy, bootstrapCompetitionPolicy, competitionPolicyObservations, emptyCompetitionPolicy, isObservedCompetitionPolicy,
   type ObservedCompetitionPolicy } from './competition-cache-policy';
 
@@ -33,6 +34,8 @@ export const groupCacheKeys = {
   /** Versioned comparison catalogue; v1 cache entries are not reused. */
   groupExercises: (groupId: string) => `group-exercises:v10:${groupId}`,
   exerciseVotes: (groupId: string) => `exercise-votes:v10:${groupId}`,
+  techniqueSettings: (groupId: string) => `technique-settings:v10:${groupId}:v1`,
+  techniqueVideos: (groupId: string, exerciseId: string) => `technique-videos:v10:${groupId}:${exerciseId}:v1`,
   /** Group shared exercises list (Option C persistent library). */
   sharedExercises: (groupId: string) => `shared-exercises:v10:${groupId}`,
   /** Versioned podium payload, All scope. Full boards and history are never cached. */
@@ -76,7 +79,8 @@ const forgetAccountMemory = (userId: string) => {
  * `userId`) in this app run, without touching SQLite; null when there is none.
  */
 export const peekGroupCache = <T>(cacheKey: string, userId: string): GroupCacheEntry<T> | null =>
-  quarantinedAccounts.has(userId) ? null : (memory.get(memoryKey(userId, cacheKey)) as GroupCacheEntry<T> | undefined) ?? null;
+  isGroupCacheReadBlocked(cacheKey, userId) ? null :
+    (memory.get(memoryKey(userId, cacheKey)) as GroupCacheEntry<T> | undefined) ?? null;
 
 /** Drops the whole mirror: the local store was wiped under it. */
 export const forgetGroupCacheMemory = (): void => {
@@ -93,7 +97,7 @@ export const readGroupCache = <T>(
   cacheKey: string,
   userId: string,
 ): GroupCacheEntry<T> | null => {
-  if (quarantinedAccounts.has(userId)) return null;
+  if (isGroupCacheReadBlocked(cacheKey, userId)) return null;
   evictObsoleteGroupCache(database,userId);
   const row = database
     .select()
@@ -138,6 +142,9 @@ export const writeGroupCache = <T>(
       like(groupCache.cacheKey, `${alias}:%`))).run();
   }
   if (!isCompetitionCachePayload(entry.cacheKey,entry.payload)) throw new Error('Unsafe group cache payload.');
+  if (entry.cacheKey.startsWith('technique-settings:') && isTechniqueVideoSettings(entry.payload)) {
+    observeTechniqueLibrarySetting(database, entry.userId, entry.payload.group_id, entry.payload.enabled);
+  }
   observeCompetitionPolicy(database,entry.cacheKey,entry.userId,entry.payload,entry.fetchedAtMs);
   clearObservedGroupLoss(entry.userId,entry.cacheKey,entry.payload);
   const values = {
@@ -157,6 +164,8 @@ export const writeGroupCache = <T>(
   // Another owner's row was just replaced.
   for (const key of [...memory.keys()]) if (key.endsWith(`\u0000${entry.cacheKey}`)) memory.delete(key);
   remember(entry.cacheKey, entry.userId, { payload: entry.payload, fetchedAtMs: entry.fetchedAtMs });
+  forbiddenResourceKeys.delete(memoryKey(entry.userId, entry.cacheKey));
+  if (entry.cacheKey.startsWith('technique-videos:')) cacheListeners.forEach(listener => listener());
 };
 
 /** Deletes one cache entry (any owner). */
@@ -164,6 +173,81 @@ export const deleteGroupCacheEntry = (database: GroupCacheDatabase, cacheKey: st
   database.delete(groupCache).where(eq(groupCache.cacheKey, cacheKey)).run();
   for (const key of [...memory.keys()]) if (key.endsWith(`\u0000${cacheKey}`)) memory.delete(key);
 };
+
+const forbiddenResourceKeys = new Set<string>();
+const resourceGenerations = new Map<string, number>();
+
+export function getGroupResourceGeneration(userId: string | null, cacheKey: string | null): number {
+  const account = getCompetitionCacheGeneration(userId);
+  if (!userId || !cacheKey) return account;
+  const [kind, , groupId] = cacheKey.split(':');
+  if (kind !== 'technique-settings' && kind !== 'technique-videos') return account;
+  const group = resourceGenerations.get(memoryKey(userId, `technique-group:${groupId}`)) ?? 0;
+  const entry = resourceGenerations.get(memoryKey(userId, cacheKey)) ?? 0;
+  return account + group + entry;
+}
+
+function invalidateTechniqueResource(userId: string, cacheKey: string): void {
+  const key = memoryKey(userId, cacheKey);
+  memory.delete(key);
+  resourceGenerations.set(key,(resourceGenerations.get(key) ?? 0) + 1);
+  cacheListeners.forEach(listener => listener());
+}
+
+/** Fence earlier reads of a resource once the server denies access. */
+export function retireForbiddenGroupResource(userId: string, cacheKey: string): void {
+  const ownerKey = memoryKey(userId, cacheKey);
+  if (forbiddenResourceKeys.has(ownerKey)) return;
+  forbiddenResourceKeys.add(ownerKey);
+  invalidateTechniqueResource(userId, cacheKey);
+}
+
+export function deleteRetiredGroupResource(database: GroupCacheDatabase, userId: string, cacheKey: string): void {
+  if (!forbiddenResourceKeys.has(memoryKey(userId, cacheKey))) return;
+  database.delete(groupCache).where(and(eq(groupCache.userId,userId),eq(groupCache.cacheKey,cacheKey))).run();
+}
+
+const disabledTechniqueLibraries = new Set<string>();
+
+function isGroupCacheReadBlocked(cacheKey: string, userId: string): boolean {
+  if (quarantinedAccounts.has(userId) || forbiddenResourceKeys.has(memoryKey(userId, cacheKey))) return true;
+  if (!cacheKey.startsWith('technique-videos:')) return false;
+  const [, , groupId] = cacheKey.split(':');
+  return disabledTechniqueLibraries.has(memoryKey(userId, groupId));
+}
+
+export function isTechniquePlaybackRevoked(userId: string, target: TechniqueVideoTarget, clipId: string): boolean {
+  if (isCompetitionGroupAccessLost(userId, target.groupId) ||
+      disabledTechniqueLibraries.has(memoryKey(userId, target.groupId))) return true;
+  const key = groupCacheKeys.techniqueVideos(target.groupId, target.exerciseId);
+  if (forbiddenResourceKeys.has(memoryKey(userId, key))) return true;
+  const cached = peekGroupCache<GroupTechniqueLibrary>(key, userId);
+  return Boolean(cached && !cached.payload.clips.some(clip => clip.id === clipId));
+}
+
+function observeTechniqueLibrarySetting(database: GroupCacheDatabase, userId: string, groupId: string, enabled: boolean) {
+  const ownerKey = memoryKey(userId, groupId);
+  const prefix = memoryKey(userId, `technique-videos:v10:${groupId}:`);
+  const wasDisabled = disabledTechniqueLibraries.has(ownerKey);
+  if (!wasDisabled && enabled) return;
+  if (!wasDisabled) {
+    disabledTechniqueLibraries.add(ownerKey);
+    memory.delete(memoryKey(userId, groupCacheKeys.techniqueSettings(groupId)));
+    for (const key of memory.keys()) if (key.startsWith(prefix)) memory.delete(key);
+    invalidateTechniqueResource(userId, `technique-group:${groupId}`);
+  }
+  database.delete(groupCache).where(and(eq(groupCache.userId,userId),
+    like(groupCache.cacheKey,`technique-videos:v10:${groupId}:%`))).run();
+  if (enabled) {
+    disabledTechniqueLibraries.delete(ownerKey);
+    for (const key of forbiddenResourceKeys) if (key.startsWith(prefix)) forbiddenResourceKeys.delete(key);
+  }
+}
+
+export function refreshRemovedTechniqueClip(database: GroupCacheDatabase, userId: string, cacheKey: string) {
+  database.delete(groupCache).where(and(eq(groupCache.userId,userId), eq(groupCache.cacheKey,cacheKey))).run();
+  invalidateTechniqueResource(userId, cacheKey);
+}
 
 /**
  * Access loss removes the current versioned group, stream, exercise, board
@@ -173,8 +257,9 @@ export const deleteGroupCacheEntry = (database: GroupCacheDatabase, cacheKey: st
  */
 export const evictGroup = (database: GroupCacheDatabase, groupId: string): void => {
   const scope = or(inArray(groupCache.cacheKey,[groupCacheKeys.group(groupId),groupCacheKeys.stream(groupId),
+    groupCacheKeys.techniqueSettings(groupId),
     groupCacheKeys.groupExercises(groupId),groupCacheKeys.exerciseVotes(groupId),groupCacheKeys.boards(groupId),`boards:v10:${groupId}`,groupCacheKeys.weekSummary(groupId),`group-policy:v10:${groupId}`]),
-    eq(groupCache.cacheKey, groupCacheKeys.meets(groupId)),eq(groupCache.cacheKey, groupCacheKeys.meetLeaderboard(groupId)),like(groupCache.cacheKey, `meet:v10:${groupId}:%`),like(groupCache.cacheKey, `prediction-%:v10:${groupId}:%`),like(groupCache.cacheKey,glanceKeyPattern(groupId)),like(groupCache.cacheKey,`${groupCacheKeys.cowSummary(groupId)}:%`),like(groupCache.cacheKey,`${groupCacheKeys.cowSummary(groupId, true)}:%`),like(groupCache.cacheKey,SESSION_KEY_PATTERN));
+    eq(groupCache.cacheKey, groupCacheKeys.meets(groupId)),eq(groupCache.cacheKey, groupCacheKeys.meetLeaderboard(groupId)),like(groupCache.cacheKey, `meet:v10:${groupId}:%`),like(groupCache.cacheKey, `prediction-%:v10:${groupId}:%`),like(groupCache.cacheKey, `technique-videos:v10:${groupId}:%`),like(groupCache.cacheKey,glanceKeyPattern(groupId)),like(groupCache.cacheKey,`${groupCacheKeys.cowSummary(groupId)}:%`),like(groupCache.cacheKey,`${groupCacheKeys.cowSummary(groupId, true)}:%`),like(groupCache.cacheKey,SESSION_KEY_PATTERN));
   const accounts = new Set(database.select({ userId: groupCache.userId }).from(groupCache).where(scope).all().map(row => row.userId));
   database.delete(groupCache).where(scope).run();
   accounts.forEach(invalidateCompetitionMemory);
@@ -199,6 +284,8 @@ export const competitionCacheKeys = groupCacheKeys;
 
 const quarantinedAccounts = new Set<string>();
 const lostGroups = new Map<string,Set<string>>();
+export const isCompetitionGroupAccessLost = (userId: string, groupId: string): boolean =>
+  lostGroups.get(userId)?.has(groupId) ?? false;
 const cacheGenerations = new Map<string,number>();
 const cacheListeners = new Set<() => void>();
 export const getCompetitionCacheGeneration = (userId: string | null): number => userId ? cacheGenerations.get(userId) ?? 0 : 0;

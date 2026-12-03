@@ -229,13 +229,32 @@ afterEach(async () => {
 });
 
 describe('BoGa MCP server', () => {
-  it('discovers exactly thirty-six tools with correct annotations', async () => {
+  it('forwards technique video discovery and an idempotent submission to the same agent route', async () => {
+    const path = '/functions/v1/agent-api/v1/agent/group-technique-videos';
+    const group_id = 'a6e34b3a-d03a-482d-9138-9f4f81b62f31';
+    const exercise_id = 'a6e34b3a-d03a-482d-9138-9f4f81b62f32';
+    const running = await startMcp({ [path]: envelopeResponse({ groups: [{ group_id }] }) });
+    active.push(running);
+    const targets = await running.client.callTool({ name: 'list_technique_video_targets', arguments: {} });
+    expect(targets.structuredContent).toEqual({ groups: [{ group_id }] });
+    const clip = { group_id, exercise_id, start_seconds: 12, end_seconds: 30, youtube_url: 'https://youtu.be/M7lc1UVf-VE' };
+    const shared = await running.client.callTool({ name: 'add_technique_video', arguments: { ...clip, idempotency_key: 'share-1' } });
+    expect(shared.isError).not.toBe(true);
+    const [read, write] = running.requests.filter(request => request.url.pathname === path);
+    expect(read.method).toBe('GET');
+    expect(write.method).toBe('POST');
+    expect(write.headers.get('idempotency-key')).toBe('share-1');
+    expect(JSON.parse(write.body!)).toEqual(clip);
+  });
+
+  it('discovers exactly thirty-eight tools with correct annotations', async () => {
     const running = await startMcp();
     active.push(running);
     const result = await running.client.listTools();
 
     expect(result.tools.map((tool) => tool.name).sort()).toEqual([
       'add_note',
+      'add_technique_video',
       'create_exercise',
       'create_session_plan',
       'create_training_programme',
@@ -258,6 +277,7 @@ describe('BoGa MCP server', () => {
       'list_muscles',
       'list_notes',
       'list_prediction_groups',
+      'list_technique_video_targets',
       'log_injury',
       'log_sets',
       'post_prediction_offer',
@@ -288,11 +308,11 @@ describe('BoGa MCP server', () => {
       'list_muscles',
       'list_notes',
       'list_prediction_groups',
+      'list_technique_video_targets',
       'search_exercises',
     ]);
-    // The instructions count the read-only tools a client can call.
-    expect(readOnlyNames.size).toBe(16);
-    expect(running.client.getInstructions()).toContain('Sixteen read-only tools');
+    expect(readOnlyNames.size).toBe(17);
+    expect(running.client.getInstructions()).toContain('Make changes also allows');
     // Edits, deletes and new targets replace what the person had, so clients confirm them.
     const destructiveNames = new Set(['delete_exercise', 'set_muscle_targets', 'update_exercise', 'update_set', 'delete_set', 'finish_workout', 'remove_note']);
     for (const tool of result.tools) {

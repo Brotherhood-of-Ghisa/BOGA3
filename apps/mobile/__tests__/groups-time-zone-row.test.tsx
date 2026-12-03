@@ -125,7 +125,7 @@ describe('Group page: the Time zone row', () => {
   it('says Offline rather than Not set when the calendar never loaded', async () => {
     api.getCoWCalendar.mockRejectedValue(new GroupApiError('NETWORK', 'down'));
     render(<GroupScreenRoute />);
-    expect(await screen.findByTestId('group-settings-time-zone-status')).toHaveTextContent(/Offline/);
+    await waitFor(() => expect(screen.getByTestId('group-settings-time-zone-status')).toHaveTextContent(/Offline/));
     expect(screen.queryByText('Not set')).toBeNull();
   });
 

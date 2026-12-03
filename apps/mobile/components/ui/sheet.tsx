@@ -6,6 +6,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { TechniqueVideoModalCover } from '@/components/technique-video/playback-context';
 import { OnCard } from '@/components/ui/ground';
 import { SHEET_DRAG_SLOP, SHEET_HORIZONTAL_SLOP, shouldDismissSheet } from '@/components/ui/sheet-gesture';
 import { uiTextFor } from '@/components/ui/text-roles';
@@ -217,6 +218,7 @@ export function Sheet({
       visible={visible}>
       {/* A modal is its own native root: gestures inside it need their own root view. */}
       <GestureHandlerRootView style={styles.gestureRoot}>
+        <TechniqueVideoModalCover />
         {keyboardAvoiding ? (
           <KeyboardAvoidingView
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}

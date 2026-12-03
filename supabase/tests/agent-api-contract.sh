@@ -1201,6 +1201,11 @@ agent_get "session-plans"
 assert_status "403" "default-denied plan read"
 [[ "$(printf '%s' "${RESPONSE_BODY}" | jq -r '.error.code')" == "PLAN_PERMISSION_REQUIRED" ]] ||
   fail "default-denied plan read did not return PLAN_PERMISSION_REQUIRED"
+agent_get "group-technique-videos"
+assert_status "403" "default-denied technique video targets"
+jq -e '.error.code == "PLAN_PERMISSION_REQUIRED"' <<<"${RESPONSE_BODY}" >/dev/null || fail "technique targets permission"
+agent_post "group-technique-videos" '{}' "agent-api-${RUN_TAG}-technique-denied"
+assert_status "403" "default-denied technique video submission"
 agent_post "session-plans" "${PLAN_BODY}" "${PLAN_KEY}"
 assert_status "403" "default-denied plan create"
 [[ "$(printf '%s' "${RESPONSE_BODY}" | jq -r '.error.code')" == "PLAN_PERMISSION_REQUIRED" ]] ||
@@ -1272,6 +1277,96 @@ public_request POST "agent_plan_permissions" "${APP_ACCESS_TOKEN}" "${CROSS_ROW}
 assert_non_2xx "cross-owner permission insert"
 request POST "${API_URL}/rest/v1/agent_plan_permissions" "${ANON_KEY}" "${ANON_KEY}" "${PERMISSION_ROW}"
 assert_non_2xx "anon permission insert"
+
+echo "[agent-api-test] verifying technique video targets and the shared contribution limit"
+TV_GROUP="$(run_psql "select gen_random_uuid();")"
+TV_EXERCISE="$(run_psql "select gen_random_uuid();")"
+TV_ARCHIVED="$(run_psql "select gen_random_uuid();")"
+TV_DISABLED="$(run_psql "select gen_random_uuid();")"
+TV_FOREIGN="$(run_psql "select gen_random_uuid();")"
+run_psql "
+  insert into app_public.groups(id,name,technique_videos_enabled) values
+    ('${TV_GROUP}','agent-api-${RUN_TAG} Videos',true),
+    ('${TV_DISABLED}','agent-api-${RUN_TAG} Closed',false),
+    ('${TV_FOREIGN}','agent-api-${RUN_TAG} Foreign',true);
+  insert into app_public.group_memberships(group_id,user_id,role) values
+    ('${TV_GROUP}','${USER_A_UUID}','owner'), ('${TV_DISABLED}','${USER_A_UUID}','owner'),
+    ('${TV_FOREIGN}','${USER_B_UUID}','owner');
+  insert into app_public.group_exercises(id,group_id,name,load_input_mode,archived_at) values
+    ('${TV_EXERCISE}','${TV_GROUP}','Bench press','total_load',null),
+    ('${TV_ARCHIVED}','${TV_GROUP}','Archived exercise','total_load',now());
+  insert into app_public.group_exercises(group_id,name,load_input_mode) values
+    ('${TV_DISABLED}','Closed exercise','total_load'), ('${TV_FOREIGN}','Foreign exercise','total_load');
+" >/dev/null
+agent_get "group-technique-videos"
+assert_status "200" "eligible technique video targets"
+jq -e --arg g "${TV_GROUP}" --arg e "${TV_EXERCISE}" '
+  (.data.groups | length) == 1 and .data.groups[0].group_id == $g
+    and .data.groups[0].exercises == [{exercise_id:$e,exercise_name:"Bench press"}]
+' <<<"${RESPONSE_BODY}" >/dev/null || fail "disabled, foreign and archived targets must be absent"
+
+TV_BODY="$(jq -nc --arg g "${TV_GROUP}" --arg e "${TV_EXERCISE}" '{group_id:$g,exercise_id:$e,youtube_url:"https://youtu.be/M7lc1UVf-VE?t=1m30s",end_seconds:110}')"
+TV_KEY="agent-api-${RUN_TAG}-technique"
+agent_post "group-technique-videos" "${TV_BODY}" "${TV_KEY}"
+assert_status "200" "agent shares a clip"
+TV_CLIP="$(jq -er '.data.clip_id' <<<"${RESPONSE_BODY}")"
+[[ "$(run_psql "select start_seconds || ',' || end_seconds || ',' || shared_by_user_id
+  from app_public.group_technique_videos where id='${TV_CLIP}';")" == "90,110,${USER_A_UUID}" ]] ||
+  fail "the clip did not use the copied timestamp and verified contributor"
+agent_post "group-technique-videos" "${TV_BODY}" "${TV_KEY}"
+assert_status "200" "agent retry replays the clip"
+jq -e --arg clip "${TV_CLIP}" '.data.clip_id == $clip and .data.idempotent_replay' <<<"${RESPONSE_BODY}" >/dev/null ||
+  fail "technique video retry did not return its receipt"
+agent_post "group-technique-videos" "$(jq -c '. + {start_seconds:100}' <<<"${TV_BODY}")" "${TV_KEY}"
+assert_status "409" "same key with a new clip conflicts"
+agent_post "group-technique-videos" "${TV_BODY}" "${TV_KEY}-dupe"
+assert_status "409" "duplicate clip with a new key conflicts"
+agent_post "group-technique-videos" "$(jq -c --arg id "${TV_ARCHIVED}" '.exercise_id=$id' <<<"${TV_BODY}")" "${TV_KEY}-archived"
+assert_status "400" "archived exercise refuses a contribution"
+agent_post "group-technique-videos" "$(jq -c --arg id "${TV_FOREIGN}" '.group_id=$id' <<<"${TV_BODY}")" "${TV_KEY}-foreign"
+assert_status "404" "foreign group refuses a contribution"
+run_psql "
+  select app_public.group_technique_video_insert('${TV_GROUP}', '${TV_EXERCISE}', '${USER_A_UUID}',
+    'M7lc1UVf-VE', start_at, null, null) from generate_series(1,3) start_at;
+" >/dev/null
+TV_RACE="$(mktemp -d)"
+(
+  agent_post "group-technique-videos" "$(jq -c '. + {start_seconds:30}' <<<"${TV_BODY}")" "${TV_KEY}-race"
+  printf '%s' "${RESPONSE_STATUS}" >"${TV_RACE}/agent"
+) &
+tv_agent_pid=$!
+(
+  app_body="$(jq -nc --arg g "${TV_GROUP}" --arg e "${TV_EXERCISE}" \
+    '{p_group_id:$g,p_exercise_id:$e,p_youtube_id:"M7lc1UVf-VE",p_start_seconds:40}')"
+  curl --silent --show-error -o /dev/null -w '%{http_code}' -X POST \
+    "${API_URL}/rest/v1/rpc/group_technique_video_add" -H "apikey: ${ANON_KEY}" \
+    -H "Authorization: Bearer ${APP_ACCESS_TOKEN}" -H "Content-Profile: app_public" \
+    -H "Content-Type: application/json" -H "x-boga-group-contract: 4" --data "${app_body}" >"${TV_RACE}/app"
+) &
+tv_app_pid=$!
+wait "${tv_agent_pid}" "${tv_app_pid}"
+tv_status="$(cat "${TV_RACE}/app" "${TV_RACE}/agent")"
+rm -r "${TV_RACE}"
+[[ "${tv_status}" == 200400 || "${tv_status}" == 400200 ]] ||
+  fail "app and agent must admit exactly one request for the remaining slot (got ${tv_status})"
+[[ "$(run_psql "select count(*) from app_public.group_technique_videos where exercise_id='${TV_EXERCISE}';")" == "5" ]] ||
+  fail "the app/agent race did not leave exactly five clips"
+agent_post "group-technique-videos" "$(jq -c '. + {start_seconds:100}' <<<"${TV_BODY}")" "${TV_KEY}-sixth"
+assert_status "400" "app and agent additions share five slots"
+jq -e '.error.message | contains("contribution limit")' <<<"${RESPONSE_BODY}" >/dev/null || fail "expected shared limit error"
+run_psql "update app_public.groups set technique_videos_enabled=false where id='${TV_GROUP}';" >/dev/null
+agent_post "group-technique-videos" "${TV_BODY}" "${TV_KEY}"
+assert_status "403" "disabling the library also denies replays"
+run_psql "update app_public.groups set technique_videos_enabled=true where id='${TV_GROUP}';" >/dev/null
+run_psql "update public.agent_plan_permissions set plan_access_enabled=false
+  where owner_user_id='${USER_A_UUID}' and client_id='${AGENT_CLIENT_ID}';" >/dev/null
+agent_post "group-technique-videos" "${TV_BODY}" "${TV_KEY}"
+assert_status "403" "revoking Make changes also denies replays"
+run_psql "update public.agent_plan_permissions set plan_access_enabled=true
+  where owner_user_id='${USER_A_UUID}' and client_id='${AGENT_CLIENT_ID}';" >/dev/null
+[[ "$(run_psql "select has_function_privilege('authenticated',
+  'app_public.agent_group_technique_targets(uuid,text,timestamp with time zone)', 'execute');")" == "f" ]] ||
+  fail "a client can execute the agent-only target reader"
 
 echo "[agent-api-test] verifying authorized reads and atomic plan/programme writes"
 SESSIONS_BEFORE="$(run_psql "

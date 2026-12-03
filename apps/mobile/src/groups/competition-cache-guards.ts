@@ -1,4 +1,5 @@
 import { isGroupExerciseVotesWire } from './exercise-vote-wire';
+import { isGroupTechniqueLibrary, isTechniqueVideoSettings } from './technique-video-wire';
 import { isMeetDetailWire, isMeetListWire } from './meet-wire';
 import { isMeetLeaderboardWire } from './meet-results-wire';
 import { isPredictionBoardWire, isPredictionRankingWire, isPredictionSettingWire, isPredictionThreadWire } from './prediction-wire';
@@ -54,6 +55,10 @@ export function isCompetitionCachePayload(key: string, value: unknown): boolean 
 const SCOPED_PAYLOADS: Record<string, (kind: string, scope: string[], value: unknown) => boolean> = {
   meets: meetCachePayload, meet: meetCachePayload, 'meet-leaderboard': meetCachePayload,
   'exercise-votes': (_kind, scope, value) => scope.length === 1 && isGroupExerciseVotesWire(value) && value.group_id === scope[0],
+  'technique-settings': (_kind, scope, value) => scope.length === 2 && scope[1] === 'v1' &&
+    isTechniqueVideoSettings(value) && value.group_id === scope[0],
+  'technique-videos': (_kind, scope, value) => scope.length === 3 && scope[2] === 'v1' &&
+    isGroupTechniqueLibrary(value) && value.group_id === scope[0] && value.exercise_id === scope[1],
   'prediction-setting': predictionCachePayload, 'prediction-board': predictionCachePayload,
   'prediction-ranking': predictionCachePayload, 'prediction-thread': predictionCachePayload,
 };

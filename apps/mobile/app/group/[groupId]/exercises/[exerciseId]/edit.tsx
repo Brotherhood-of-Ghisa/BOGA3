@@ -12,6 +12,7 @@ import { ScreenScroll } from '@/components/ui';
 import { useAuth } from '@/src/auth';
 import { GroupComparisonFormFields,comparisonRulesFromWire,emptyComparisonRules } from '@/components/groups/group-comparison-form';
 import { GroupExerciseVoteSection } from '@/components/groups/group-exercise-vote';
+import { GroupTechniqueVideoLibrary } from '@/components/groups/group-technique-video-library';
 import { GroupExerciseLinkSection } from '@/components/groups/group-exercise-link-section';
 import { useGroupExerciseLinkFlow } from '@/components/groups/use-group-exercise-link-flow';
 import { competitionLinkExercise } from '@/src/groups/competition-view-model';
@@ -120,7 +121,8 @@ function EditGroupExerciseContent({ userId, groupId, exerciseId }: { userId: str
         <Stack.Screen options={{ title: exercise.name }} />
         <GroupExerciseLinkSection exercise={competitionLinkExercise(exercise)} flow={flow} />
         <GroupExerciseVoteSection groupId={groupId} exerciseId={exerciseId} userId={userId} />
-        {archived ? <GroupStateView testID="group-exercise-edit-archived" title="Archived · read only" /> : null}
+        <GroupTechniqueVideoLibrary target={{ groupId, exerciseId }} userId={userId} />
+        {archived ? <GroupStateView testID="group-exercise-edit-archived" title="Archived" /> : null}
         <GroupComparisonFormFields
           draft={draft}
           bodyweightCalculationsEnabled={group.data.group.bodyweight_calculations_enabled}

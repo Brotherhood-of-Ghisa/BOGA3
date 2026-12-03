@@ -41,6 +41,9 @@ jest.mock('@/components/appearance/theme-app-icon', () => ({
 // Native notification routing has its own bridge and lifecycle suites.
 jest.mock('@/components/navigation/notification-tap-bridge', () => ({ NotificationTapBridge: () => null }));
 
+// Playback tests exercise the host with its own WebView bridge mock.
+jest.mock('react-native-webview', () => ({ WebView: () => null }));
+
 jest.mock('@/src/data/bootstrap', () =>
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- hoisted mock factory.
   require('./helpers/local-data').localDataBootstrapModule()

@@ -2,12 +2,12 @@
 
 ### agents.write-access · definition · accepted
 
-A coach reads training data. Per-client write switches bind to the
-current grant and default off (existing plan grants retain main access):
+Coaches read training data. Write switches bind to each client’s grant
+and default off (existing plan grants retain access):
 
 | Switch | Authority |
 | --- | --- |
-| Make changes | Read/create plans/programmes; manage exercises; set targets; notes ([[notes.agent-access]]); log/update injuries |
+| Make changes | Read/create plans/programmes; manage exercises; set targets; notes ([[notes.agent-access]]); log/update injuries; share technique videos |
 | Edit plans | Mutate/delete pending plans/programmes |
 | Log workouts | Read/start/create/log/edit/finish controlled ad-hoc workouts |
 
@@ -37,6 +37,18 @@ Code: MCP logging tools in `services/boga-mcp/src/workout-tools.ts` delegate to
 Code: exclusive session control and handoff in
 `supabase/migrations/20261110192235_workout_logging_control.sql` and
 `apps/mobile/src/sync/workout-control.ts`.
+
+### agents.technique-videos · definition · accepted
+
+Make changes lets a coach discover eligible group exercises and share YouTube
+clips visible to group members, including on an existing enabled grant. The
+group must enable Technique videos and the user must be a current member.
+Coaches share under that member's name. App and coach shares count toward the
+same five clips per group exercise ([[library.technique-videos]]).
+
+Why: let a member share a demo through their coach with the same group rules.
+Code: `supabase/migrations/20261203121051_agent_group_technique_videos.sql`,
+`services/boga-mcp/src/group-tools.ts`.
 
 ### agents.group-predictions · definition · accepted
 

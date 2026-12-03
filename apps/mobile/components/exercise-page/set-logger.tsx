@@ -6,6 +6,7 @@ import type { LoadContext } from '@/src/exercise-calculations/load-metrics';
 import { canonicalizeWeightForReps } from '@/src/exercise-calculations/set-semantics';
 import { MAX_SET_DURATION_SEC, parseSetDuration } from '@/src/exercise-calculations/parse';
 import { Notice } from '@/components/ui/notice';
+import { useTechniqueVideo } from '@/components/technique-video/playback-context';
 import { FigureText } from '@/components/ui/figure-text';
 import { Icon } from '@/components/ui/icon';
 import { uiMark } from '@/components/ui/marks';
@@ -78,6 +79,7 @@ export const SetLogger = forwardRef<TextInputInstance, SetLoggerProps>(function 
   weightInputRef
 ) {
   const styles = useStyles();
+  const showKeyboard = !useTechniqueVideo()?.blocksLoggerKeyboard;
   const text = useUiText();
   const tone = useUiTextTone();
   const canonicalWeight = canonicalizeWeightForReps(weightValue, repsValue);
@@ -116,6 +118,7 @@ export const SetLogger = forwardRef<TextInputInstance, SetLoggerProps>(function 
         durationError={durationError}
         onChangeDuration={(value) => { if (/^\d*$/.test(value) && value.length <= String(MAX_SET_DURATION_SEC).length) onChangeDuration?.(value === '' ? null : Number(value)); }}
         setType={setType}
+        showKeyboard={showKeyboard}
         onChangeWeight={(value) => { if (isWeightInput(value)) onChangeWeight(value); }}
         onChangeReps={(value) => { if (REPS_PATTERN.test(value)) onChangeReps(value); }}
         onCycleEffort={onCycleEffort}

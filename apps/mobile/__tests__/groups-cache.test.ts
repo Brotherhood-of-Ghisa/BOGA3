@@ -1,7 +1,8 @@
 import { groupCache } from '@/src/data/schema';
 import { competitionCacheKeys, evictCompetitionCache, evictGroup, groupCacheKeys, getCompetitionCacheGeneration,
   readGroupCache, writeGroupCache, observeGroupCompetitionPolicy, deleteGroupCacheEntry, wipeGroupCache,
-  forgetGroupCacheMemory, invalidateCompetitionMemory, peekGroupCache, quarantineCompetitionCache } from '@/src/groups/cache';
+  forgetGroupCacheMemory, invalidateCompetitionMemory, peekGroupCache, quarantineCompetitionCache,
+  deleteRetiredGroupResource, getGroupResourceGeneration, isTechniquePlaybackRevoked, retireForbiddenGroupResource } from '@/src/groups/cache';
 import { createInMemoryDatabase, type InMemoryDatabaseFixture } from './helpers/in-memory-db';
 import { competitionGroup, competitionGroupDetail, competitionExercise, competitionSession, competitionStream,
   competitionWeek, competitionBoard,competitionEvent } from './helpers/competition-fixtures';
@@ -16,6 +17,65 @@ const periodTotals = (groupId: string) => ({ contract_version: 4,group_id: group
   periods: [{ start_ms: 0,end_ms: 1000,members: [{ member: { user_id: 'u1',username: 'me' },working_sets: 3,group_records: 1 }] }] });
 beforeEach(() => { fixture=createInMemoryDatabase(); });
 afterEach(() => fixture.close());
+
+it('evicts every technique exercise for a disabled group and fences old reads', () => {
+  const groupId = 'technique-group';
+  const firstKey = groupCacheKeys.techniqueVideos(groupId,'bench');
+  const otherKey = groupCacheKeys.techniqueVideos('other','bench');
+  const settingsKey = groupCacheKeys.techniqueSettings(groupId);
+  const list = { contract_version: 4, group_id: groupId, exercise_id: 'bench', archived: false, clips: [] };
+  put(firstKey,list);
+  put(otherKey,{ ...list,group_id: 'other' });
+  const account = getCompetitionCacheGeneration('u1');
+  const beforeDisable = getGroupResourceGeneration('u1',firstKey);
+  put(settingsKey,{ contract_version: 4, group_id: groupId, group_name: 'Technique', enabled: false, contribution_cap: 3 });
+  expect(getGroupResourceGeneration('u1',firstKey)).toBeGreaterThan(beforeDisable);
+  expect(getGroupResourceGeneration('u1',otherKey)).toBe(account);
+  expect(isTechniquePlaybackRevoked('u1',{ groupId, exerciseId: 'bench' },'clip')).toBe(true);
+  expect(readGroupCache(fixture.database,firstKey,'u1')).toBeNull();
+  expect(readGroupCache(fixture.database,otherKey,'u1')?.payload).toEqual({ ...list,group_id: 'other' });
+  expect(readGroupCache(fixture.database,settingsKey,'u1')?.payload).toMatchObject({ enabled: false });
+});
+
+it('fences a resource denial once until a new authorized response', () => {
+  const key = groupCacheKeys.techniqueVideos('technique-denied','bench');
+  const generation = getGroupResourceGeneration('u1',key);
+  retireForbiddenGroupResource('u1',key);
+  const afterDenial = getGroupResourceGeneration('u1',key);
+  expect(afterDenial).toBeGreaterThan(generation);
+  retireForbiddenGroupResource('u1',key);
+  expect(getGroupResourceGeneration('u1',key)).toBe(afterDenial);
+  put(key,{ contract_version: 4, group_id: 'technique-denied', exercise_id: 'bench', archived: false, clips: [] });
+  retireForbiddenGroupResource('u1',key);
+  expect(getGroupResourceGeneration('u1',key)).toBeGreaterThan(afterDenial);
+  expect(readGroupCache(fixture.database,key,'u1')).toBeNull();
+  deleteRetiredGroupResource(fixture.database,'u1',key);
+  expect(keys()).not.toContain(key);
+});
+
+it('withholds a disabled technique library when SQLite eviction fails', () => {
+  const groupId = 'technique-eviction-failure';
+  const key = groupCacheKeys.techniqueVideos(groupId,'bench');
+  const settingsKey = groupCacheKeys.techniqueSettings(groupId);
+  const settings = { contract_version: 4, group_id: groupId, group_name: 'Technique', enabled: false, contribution_cap: 5 };
+  put(key,{ contract_version: 4, group_id: groupId, exercise_id: 'bench', archived: false, clips: [] });
+  fixture.client.exec(`
+    CREATE TRIGGER block_video_eviction BEFORE DELETE ON group_cache
+    WHEN OLD.cache_key = '${key}'
+    BEGIN SELECT RAISE(ABORT, 'Could not evict video rows'); END;
+  `);
+  expect(() => put(settingsKey,settings)).toThrow();
+  expect(keys()).toContain(key);
+  expect(peekGroupCache(key,'u1')).toBeNull();
+  expect(readGroupCache(fixture.database,key,'u1')).toBeNull();
+  expect(() => put(settingsKey,{ ...settings, enabled: true })).toThrow();
+  expect(readGroupCache(fixture.database,key,'u1')).toBeNull();
+
+  fixture.client.exec('DROP TRIGGER block_video_eviction');
+  put(settingsKey,{ ...settings, enabled: true });
+  expect(keys()).not.toContain(key);
+  expect(readGroupCache(fixture.database,key,'u1')).toBeNull();
+});
 
 it('uses generation eight and binds sessions to the authorized group', () => {
   expect(groupCacheKeys).toBe(competitionCacheKeys);

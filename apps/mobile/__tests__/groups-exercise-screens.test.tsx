@@ -810,9 +810,9 @@ describe('Edit exercise route', () => {
     expect(mockRouter.back).not.toHaveBeenCalled();
   });
 
-  it('shows an archived exercise read only, with no save', async () => {
+  it('labels an archived exercise and keeps its comparison rules read only', async () => {
     renderEdit('ge-old');
-    expect(await screen.findByTestId('group-exercise-edit-archived')).toHaveTextContent('Archived · read only');
+    expect(await screen.findByTestId('group-exercise-edit-archived')).toHaveTextContent('Archived');
     expect(screen.getByTestId('group-exercise-form')).toBeTruthy();
     expect(screen.queryByTestId('group-exercise-form-submit')).toBeNull();
     expect(screen.getByTestId('group-exercise-link-none')).toHaveTextContent('Not linked');
