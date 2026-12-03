@@ -72,7 +72,7 @@ const actionsHint = (canConfirm: boolean, canDrop: boolean): string | undefined 
  * values are a valid set. Its shape carries the set's state (ring = not yet,
  * filled = done, `design-language.md` §5): an `accent` ring while the set is
  * not yet performed, a filled `accent` disc once it is, a faint ring while
- * disabled.
+ * disabled. While pressed it draws the other state as press feedback.
  */
 export const SetLogger = forwardRef<TextInputInstance, SetLoggerProps>(function SetLogger(
   { number, performed = false, weightValue, repsValue, setType, onChangeWeight, onChangeReps, onCycleEffort, onOpenEffort, onCommit, onConfirm, onDrop, loadContext, recordingMode, durationSec, onChangeDuration },
@@ -132,9 +132,11 @@ export const SetLogger = forwardRef<TextInputInstance, SetLoggerProps>(function 
             accessibilityState={{ disabled: !canCommit }}
             disabled={!canCommit}
             onPress={onCommit}
-            style={styles[tickStyle(canCommit, performed)]}
+            style={({ pressed }) => styles[tickStyle(canCommit, shownDone(performed, pressed))]}
             testID="exercise-set-logger-commit">
-            <Icon colorRole={tickIconRole(canCommit, performed)} name="check" testID="exercise-set-logger-commit-icon" />
+            {({ pressed }) => (
+              <Icon colorRole={tickIconRole(canCommit, shownDone(performed, pressed))} name="check" testID="exercise-set-logger-commit-icon" />
+            )}
           </Pressable>
         </View>
       </SetEntryFields>
@@ -142,6 +144,9 @@ export const SetLogger = forwardRef<TextInputInstance, SetLoggerProps>(function 
     </View>
   );
 });
+
+// A press previews the other state: a ring fills, a filled disc empties.
+const shownDone = (performed: boolean, pressed: boolean): boolean => performed !== pressed;
 
 type TickStyle = 'tickDisabled' | 'tickPerformed' | 'tickOpen';
 
