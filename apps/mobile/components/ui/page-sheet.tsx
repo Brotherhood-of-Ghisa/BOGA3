@@ -11,6 +11,7 @@ import {
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { TechniqueVideoModalCover } from '@/components/technique-video/playback-context';
 import { OnCard } from '@/components/ui/ground';
 import { IconButton } from '@/components/ui/icon-button';
 import { useUiText } from '@/components/ui/text-roles';
@@ -204,6 +205,7 @@ export function PageSheet({
       visible={visible}>
       {/* A modal is its own native root: gestures inside it need their own root view. */}
       <GestureHandlerRootView style={styles.root}>
+        <TechniqueVideoModalCover />
         <View
           onAccessibilityEscape={dismiss}
           onLayout={handleLayout}

@@ -121,6 +121,11 @@ repurposing one. The `/groups` tab is above.
   before it** — never itself, never later ones.
 - The exercise page opens from the session view, another exercise's title
   switcher (params swapped in place) or the Maestro teleport; with no history, back goes to `/train`.
+- In the set logger, **Technique videos** in exercise options lists ranked clips
+  from linked groups with the library enabled ([[library.technique-videos]]).
+  iPhone opens YouTube fullscreen and supports Picture in Picture. Android opens
+  a BoGa playback screen with YouTube fullscreen available. Closing playback
+  returns to the same editable set.
 - `presentation=completion` does **not** link to muscle analytics, its share
   image excludes gym and location, and optional historical enrichment can
   never block it.

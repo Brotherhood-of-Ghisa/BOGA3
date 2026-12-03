@@ -124,7 +124,7 @@ function ConnectedAgentCard({
           allowFontScaling={false}
           style={[text.meta, styles.permissionDisclosure]}
           testID={`connected-agent-plan-disclosure-${agent.clientId}`}>
-          {`Lets ${agent.name} read your upcoming and unscheduled plans, create new plans and programmes, set weekly muscle targets, and add, edit, delete or restore exercises and their muscles. Exercise changes also recalculate your past figures. This setting does not allow workout logging.`}
+          {`Lets ${agent.name} read your upcoming and unscheduled plans, create new plans and programmes, set weekly muscle targets, and add, edit, delete or restore exercises and their muscles. Exercise changes also recalculate your past figures. It can also share technique videos visible to members of groups that enable the library. This setting does not allow workout logging.`}
         </Text>
         <SwitchRow
           disabled={isEditSwitchDisabled}

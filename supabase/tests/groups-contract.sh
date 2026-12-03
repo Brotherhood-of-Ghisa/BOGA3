@@ -139,19 +139,19 @@ lower() { printf '%s' "$1" | tr 'A-Z' 'a-z'; }
 echo "[groups-contract] run ${RUN_TAG}: catalog ground rules"
 # =============================================================================
 
-GROUP_TABLES="'groups','group_memberships','group_invites','group_session_shares','group_exercises','group_exercise_votes'"
+GROUP_TABLES="'groups','group_memberships','group_invites','group_session_shares','group_exercises','group_exercise_votes','group_technique_videos','group_technique_video_votes'"
 SYNC_TABLES="'gyms','exercise_definitions','muscle_groups','exercise_tag_definitions','sessions','exercise_muscle_mappings','session_exercises','exercise_sets','session_exercise_tags','exercise_group_links','session_meet_links'"
 
 [[ "$(run_psql "
   select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
    where n.nspname = 'app_public' and c.relname in (${GROUP_TABLES})
-     and c.relkind = 'r' and c.relrowsecurity;")" == "6" ]] ||
-  fail "RLS is not enabled on all six group tables"
+     and c.relkind = 'r' and c.relrowsecurity;")" == "8" ]] ||
+  fail "RLS is not enabled on all eight group tables"
 [[ "$(run_psql "select count(*) from pg_policies where schemaname = 'app_public' and tablename in (${GROUP_TABLES});")" == "0" ]] ||
   fail "group tables must have no RLS policies"
 [[ "$(run_psql "
   select count(*) from unnest(array['anon','authenticated']) r(role)
-   cross join unnest(array['groups','group_memberships','group_invites','group_session_shares','group_exercises','group_exercise_votes']) t(name)
+   cross join unnest(array['groups','group_memberships','group_invites','group_session_shares','group_exercises','group_exercise_votes','group_technique_videos','group_technique_video_votes']) t(name)
    where has_table_privilege(r.role, 'app_public.' || t.name, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER');")" == "0" ]] ||
   fail "anon/authenticated hold a direct privilege on a group table"
 [[ "$(run_psql "select count(*) from information_schema.columns
@@ -168,13 +168,17 @@ SYNC_TABLES="'gyms','exercise_definitions','muscle_groups','exercise_tag_definit
 
 RPCS=(group_list_mine group_get group_invite_preview group_invite_get group_create group_update
   group_invite_regenerate group_join group_leave group_remove_member group_set_role group_transfer_ownership
-  group_exercise_votes_list group_exercise_vote_set)
+  group_exercise_votes_list group_exercise_vote_set
+  group_technique_settings_get group_technique_settings_set group_technique_videos_list
+  group_technique_video_add group_technique_video_vote_set group_technique_video_remove)
 HELPERS=(group_require_app_user group_active_role group_require_member group_require_username
   group_validate_name group_validate_description group_normalize_invite_code group_generate_invite_code
   group_write_invite_code group_summary_json group_members_json group_detail_json group_require_target
   group_share_session group_member_ref_json
   group_exercise_trim group_exercise_validate_name group_exercise_validate_load_input_mode
-  group_exercise_validate_source_id group_exercise_require_manager group_exercise_require group_exercise_vote_tallies)
+  group_exercise_validate_source_id group_exercise_require_manager group_exercise_require group_exercise_vote_tallies
+  group_technique_settings_json group_technique_access group_technique_clip_rows group_technique_video_insert
+  group_technique_video_limit)
 rpc_list="$(printf "'%s'," "${RPCS[@]}")"
 helper_list="$(printf "'%s'," "${HELPERS[@]}")"
 [[ "$(run_psql "
@@ -1465,6 +1469,124 @@ expect_error VALIDATION "cannot store an unsupported vote"
 pass "active membership periods, catalogue identity, private choices, archive, and cross-group boundaries"
 
 # =============================================================================
+echo "[groups-contract] technique videos"
+# =============================================================================
+
+technique_scope() { jq -nc --arg g "${GX}" --arg e "$1" '{p_group_id:$g,p_exercise_id:$e}'; }
+technique_add() {
+  technique_scope "$1" | jq -c --argjson start "$2" --argjson end "${3:-null}"     '. + {p_youtube_id:"M7lc1UVf-VE",p_start_seconds:$start,p_end_seconds:$end}'
+}
+technique_remove() { jq -c --arg clip "$1" '. + {p_clip_id:$clip}' <<<"${TECHNIQUE_SCOPE}"; }
+technique_vote() { technique_remove "$1" | jq -c --arg value "$2" '. + {p_vote:$value}'; }
+TECHNIQUE_SCOPE="$(technique_scope "${GX_BENCH}")"
+TECHNIQUE_ON="$(b_group "${GX}" | jq -c '. + {p_enabled:true}')"
+
+rpc "${MEMBER_TOKEN}" group_technique_settings_get "$(b_group "${GX}")"
+expect_ok "members can read the library setting"
+check "new groups default to off with a fixed limit of five" '.enabled == false and .contribution_cap == 5'
+rpc "${MEMBER_TOKEN}" group_technique_videos_list "${TECHNIQUE_SCOPE}"
+expect_error FORBIDDEN "disabled library refuses reads"
+rpc "${MEMBER_TOKEN}" group_technique_settings_set "${TECHNIQUE_ON}"
+expect_error FORBIDDEN "ordinary members cannot change settings"
+rpc "${OWNER_TOKEN}" group_technique_settings_set "${TECHNIQUE_ON}"
+expect_ok "owner enables the library"
+check "settings update publishes the fixed limit" '.enabled == true and .contribution_cap == 5'
+rpc "${OWNER_TOKEN}" group_technique_settings_set "$(b_group "${GX}" | jq -c '. + {p_enabled:false,p_contribution_cap:5}')"
+expect_error VALIDATION "even a group owner cannot submit a limit"
+rpc "${OWNER_TOKEN}" group_technique_settings_get "$(b_group "${GX}")"
+check "an old cap write cannot change the switch or the limit" '.enabled == true and .contribution_cap == 5'
+
+rpc "${JOINER_TOKEN}" group_technique_video_add "$(technique_add "${GX_BENCH}" -1)"
+expect_error VALIDATION "negative start is rejected"
+rpc "${JOINER_TOKEN}" group_technique_video_add "$(technique_add "${GX_BENCH}" 8 8)"
+expect_error VALIDATION "end must follow start"
+rpc "${JOINER_TOKEN}" group_technique_video_add "$(technique_add "${GV_EXERCISE}" 0)"
+expect_error NOT_FOUND "cross-group exercise is rejected"
+rpc "${JOINER_TOKEN}" group_technique_video_add "$(technique_add "${GX_BENCH}" 0)"
+expect_ok "member shares a clip"
+TECHNIQUE_FIRST="$(jq -r .clip_id <<<"${BODY}")"
+rpc "${MEMBER_TOKEN}" group_technique_video_add "$(technique_add "${GX_BENCH}" 0)"
+expect_error DUPLICATE "an exact duplicate with no end is rejected across contributors"
+rpc "${JOINER_TOKEN}" group_technique_video_add "$(technique_add "${GX_BENCH}" 0 12)"
+expect_ok "a different end is a different clip"
+TECHNIQUE_SECOND="$(jq -r .clip_id <<<"${BODY}")"
+rpc "${OWNER_TOKEN}" group_technique_videos_list "${TECHNIQUE_SCOPE}"
+expect_ok "list returns both clips"
+check "ties use share order" '[.clips[].id] == [$first,$second]' --arg first "${TECHNIQUE_FIRST}" --arg second "${TECHNIQUE_SECOND}"
+
+rpc "${JOINER_TOKEN}" group_technique_video_vote_set "$(technique_vote "${TECHNIQUE_SECOND}" up)"
+expect_ok "member votes up"
+rpc "${JOINER_TOKEN}" group_technique_video_vote_set "$(technique_vote "${TECHNIQUE_SECOND}" up)"
+expect_ok "vote retry succeeds"
+check "retry counts once" '.clip.up_count == 1 and .clip.down_count == 0 and .clip.my_vote == "up"'
+rpc "${OWNER_TOKEN}" group_technique_videos_list "${TECHNIQUE_SCOPE}"
+expect_ok "another member reads confirmed ranking"
+check "votes change ordering and only the caller's choice is shared"   '.clips[0].id == $second and .clips[0].up_count == 1 and .clips[0].my_vote == null' --arg second "${TECHNIQUE_SECOND}"
+rpc "${JOINER_TOKEN}" group_technique_video_vote_set "$(technique_vote "${TECHNIQUE_SECOND}" down)"
+expect_ok "member changes the vote"
+check "changing the vote replaces it" '.clip.up_count == 0 and .clip.down_count == 1 and .clip.my_vote == "down"'
+rpc "${JOINER_TOKEN}" group_technique_video_vote_set "$(technique_remove "${TECHNIQUE_SECOND}" | jq -c '. + {p_vote:null}')"
+expect_ok "member clears the vote"
+check "clear returns confirmed zero counts" '.clip.down_count == 0 and .clip.my_vote == null'
+rpc "${JOINER_TOKEN}" group_technique_video_vote_set "$(technique_vote "${TECHNIQUE_SECOND}" up)"
+expect_ok "member votes before leaving"
+
+for start in 6 7 8; do
+  rpc "${JOINER_TOKEN}" group_technique_video_add "$(technique_add "${GX_BENCH}" "${start}")"
+  expect_ok "one member can share five clips for one exercise"
+done
+rpc "${JOINER_TOKEN}" group_technique_video_add "$(technique_add "${GX_BENCH}" 9)"
+expect_error VALIDATION "the sixth clip is rejected"
+rpc "${JOINER_TOKEN}" group_technique_video_add "$(technique_add "${GX_SQUAT}" 9)"
+expect_ok "the same member can still share to a different exercise"
+rpc "${MEMBER_TOKEN}" group_technique_video_add "$(technique_add "${GX_BENCH}" 9)"
+expect_ok "another member has their own slots for the same exercise"
+rpc "${MEMBER_TOKEN}" group_technique_video_remove "$(technique_remove "$(jq -r .clip_id <<<"${BODY}")")"
+expect_ok "the second contributor can remove their clip"
+
+rpc "${JOINER_TOKEN}" group_leave "$(b_group "${GX}")"
+expect_ok "contributor leaves"
+rpc "${JOINER_TOKEN}" group_technique_videos_list "${TECHNIQUE_SCOPE}"
+expect_error NOT_FOUND "former member cannot read the clips"
+[[ "${BODY}" == "${NM_BODY}" ]] || fail "former member must get the same group NOT_FOUND"
+rpc "${OWNER_TOKEN}" group_technique_videos_list "${TECHNIQUE_SCOPE}"
+expect_ok "owner can still read the shared clips"
+check "the clips persist and the old vote no longer counts" '(.clips | length) == 5 and all(.clips[]; .up_count == 0)'
+rpc "${JOINER_TOKEN}" group_join "$(b_code "${CODE_X}")"
+expect_ok "contributor rejoins"
+rpc "${JOINER_TOKEN}" group_technique_video_add "$(technique_add "${GX_BENCH}" 9)"
+expect_error VALIDATION "contribution limit is per account across membership periods"
+
+rpc "${OWNER_TOKEN}" group_technique_settings_set "$(b_group "${GX}" | jq -c '. + {p_enabled:false}')"
+expect_ok "disabling the library retains existing rows"
+rpc "${OWNER_TOKEN}" group_technique_videos_list "${TECHNIQUE_SCOPE}"
+expect_error FORBIDDEN "disabled library hides prior contents"
+rpc "${OWNER_TOKEN}" group_technique_settings_set "$(b_group "${GX}" | jq -c '. + {p_enabled:true}')"
+expect_ok "owner re-enables the library"
+check "the switch leaves the fixed limit intact" '.contribution_cap == 5'
+rpc "${OWNER_TOKEN}" group_technique_videos_list "${TECHNIQUE_SCOPE}"
+expect_ok "re-enabled group returns the prior clips"
+check "re-enabling preserves all five clips" '(.clips | length) == 5'
+rpc "${MEMBER_TOKEN}" group_technique_video_remove "$(technique_remove "${TECHNIQUE_SECOND}")"
+expect_error FORBIDDEN "another member cannot remove this clip"
+
+rpc "${OWNER_TOKEN}" group_competition_exercise_archive "$(b_gx "${GX}" "${GX_BENCH}" true)"
+expect_ok "owner archives the exercise"
+rpc "${MEMBER_TOKEN}" group_technique_videos_list "${TECHNIQUE_SCOPE}"
+expect_ok "read through archive"
+check "archive preserves the clips and flags the exercise" '.archived and (.clips | length) == 5'
+rpc "${MEMBER_TOKEN}" group_technique_video_vote_set "$(technique_vote "${TECHNIQUE_FIRST}" down)"
+expect_error VALIDATION "archiving pauses votes"
+rpc "${OWNER_TOKEN}" group_technique_video_remove "$(technique_remove "${TECHNIQUE_SECOND}")"
+expect_ok "owner can moderate an archived clip"
+rpc "${JOINER_TOKEN}" group_technique_video_remove "$(technique_remove "${TECHNIQUE_FIRST}")"
+expect_ok "sharer can remove their clip after rejoining"
+rpc "${OWNER_TOKEN}" group_competition_exercise_archive "$(b_gx "${GX}" "${GX_BENCH}" false)"
+expect_ok "owner restores the exercise"
+rpc "${JOINER_TOKEN}" group_technique_video_add "$(technique_add "${GX_BENCH}" 0)"
+expect_ok "removing clips frees slots"
+
+# =============================================================================
 echo "[groups-contract] AUTH_REQUIRED and AGENT_FORBIDDEN on every membership RPC"
 # =============================================================================
 
@@ -1488,6 +1610,12 @@ RPC_BODIES=(
   "group_transfer_ownership|$(b_target "${G}" "${OWNER_UID}")"
   "group_exercise_votes_list|$(b_group "${GX}")"
   "group_exercise_vote_set|$(b_vote "${GX}" "${GX_BENCH}" review)"
+  "group_technique_settings_get|$(b_group "${GX}")"
+  "group_technique_settings_set|${TECHNIQUE_ON}"
+  "group_technique_videos_list|${TECHNIQUE_SCOPE}"
+  "group_technique_video_add|$(technique_add "${GX_BENCH}" 0)"
+  "group_technique_video_vote_set|$(technique_vote "${TECHNIQUE_FIRST}" up)"
+  "group_technique_video_remove|$(technique_remove "${TECHNIQUE_FIRST}")"
 )
 [[ ${#RPC_BODIES[@]} -eq ${#RPCS[@]} ]] || fail "RPC_BODIES must cover every RPC"
 for entry in "${RPC_BODIES[@]}"; do

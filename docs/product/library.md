@@ -16,3 +16,21 @@ Why: surface disagreement about which comparisons belong in the library.
 Code: `apps/mobile/components/groups/group-exercises-page.tsx`;
 `apps/mobile/src/groups/exercise-view-model.ts`;
 `supabase/migrations/20261130163653_group_exercise_votes.sql`.
+
+### library.technique-videos · definition · accepted
+
+Owners and admins can enable shared technique videos. The library starts off.
+Each member can share up to five clips per group exercise. Existing clips stay
+if a member already shared more than five. Disabling hides clips and votes until
+re-enabled. Clips survive departure and count toward the same member’s limit
+when they rejoin. The sharer, owners and admins can remove clips.
+
+Clips store absolute YouTube times. Duplicate ranges on the same video and
+exercise are rejected. Active members can vote up, vote down or clear. Rank by
+net votes, share time ascending, then clip ID. Rejoining starts a fresh vote.
+Archived exercises allow reading and removal. Offline, only cached lists and
+tallies are available.
+
+Why: share the most helpful demonstration for the exercise while logging sets.
+Code: `apps/mobile/components/groups/group-technique-video-library.tsx`,
+`supabase/migrations/20261203114139_group_technique_video_limit.sql`.

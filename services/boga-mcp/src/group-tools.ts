@@ -21,6 +21,30 @@ const GAME_RULES =
 const WRITE_RULES =
   ' Needs no Make changes switch: the group’s setting and your user’s membership gate it. Idempotent using idempotency_key: a retry with the same key and body replays the first result, and a different body under the same key is IDEMPOTENCY_CONFLICT.';
 
+export function registerTechniqueVideoTools(server: McpServer, api: BogaAgentApi): void {
+  const permission = ' Requires the connected coach’s Make changes permission in BoGa (Allow changes in Connected agents).';
+  server.registerTool('list_technique_video_targets', {
+    annotations: { ...annotations, readOnlyHint: true },
+    title: 'List technique video targets',
+    description: 'List the authorizing user’s groups with Technique videos enabled and the IDs and names of their active exercises. Use this list to choose the destination for a shared video.' + permission,
+    inputSchema: z.object({}).strict(),
+  }, async (_input, extra) => invoke(() => api.listTechniqueVideoTargets(tokenFrom(extra))));
+
+  server.registerTool('add_technique_video', {
+    annotations: { ...annotations, readOnlyHint: false },
+    title: 'Share a technique video',
+    description: 'Share one YouTube clip where group members can see it. Use group_id and exercise_id from list_technique_video_targets. Optional start_seconds overrides the start copied from the link and end_seconds is an absolute time after the start. The member has five clips per group exercise across app and coach submissions. Retry the same clip with the same idempotency_key.' + permission,
+    inputSchema: z.object({
+      group_id: id,
+      exercise_id: id,
+      youtube_url: z.string().url().max(2048),
+      start_seconds: z.number().int().min(0).max(2_147_483_647).optional(),
+      end_seconds: z.number().int().min(1).max(2_147_483_647).optional(),
+      idempotency_key: operationKey,
+    }).strict(),
+  }, async (input, extra) => invoke(() => api.addTechniqueVideo(tokenFrom(extra), input)));
+}
+
 export function registerGroupPredictionTools(server: McpServer, api: BogaAgentApi): void {
   server.registerTool('list_prediction_groups', {
     annotations: { ...annotations, readOnlyHint: true },

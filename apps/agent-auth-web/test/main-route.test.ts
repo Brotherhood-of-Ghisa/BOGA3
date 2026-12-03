@@ -117,6 +117,7 @@ describe('agent authorization web rendering', () => {
     expect(Array.from(lists[1].children, item => item.textContent)).toEqual([
       'Create training plans and programmes',
       'Manage exercises, muscle targets and training notes',
+      'Share technique videos visible to members of groups that enable the library, including when Make changes is already enabled for this coach',
       'Start, log and update workouts',
     ]);
     // Group predictions have no per-agent switch: the consent names what a coach does without one.

@@ -24,9 +24,9 @@ import { useCallback, useEffect, useLayoutEffect,useRef, useState, useSyncExtern
 import { bootstrapLocalDataLayer } from '@/src/data/bootstrap';
 
 import { subscribeToAfterPushRefresh } from './after-push-refresh';
-import { GroupApiError, isMeetNotFound, isPredictionMarketNotFound, toGroupApiError } from './api';
-import { deleteGroupCacheEntry, getCompetitionCacheGeneration, peekGroupCache,
-  readGroupCache, subscribeCompetitionCache, writeGroupCache } from './cache';
+import { GroupApiError, isGroupExerciseNotFound, isMeetNotFound, isPredictionMarketNotFound, toGroupApiError } from './api';
+import { deleteGroupCacheEntry, deleteRetiredGroupResource, getGroupResourceGeneration, peekGroupCache,
+  readGroupCache, retireForbiddenGroupResource, subscribeCompetitionCache, writeGroupCache } from './cache';
 import { retireCompetitionAccount } from './competition-cache-retirement';
 import { useNetworkOnline } from './use-network-online';
 
@@ -42,6 +42,8 @@ export type GroupResourceOptions<T> = {
   fetcher: () => Promise<T>;
   /** On `NOT_FOUND`, also evict this group's entries (`evictGroup`). */
   evictGroupIdOnNotFound?: string | null;
+  /** A resource whose server explicitly revokes its payload with FORBIDDEN. */
+  evictOnForbidden?: boolean;
   pollIntervalMs?: number;
   /**
    * False while the resource is not on screen (a pager page out of view):
@@ -107,18 +109,37 @@ const cachedInitialState = <T>(identity: string | null, generation: number,
     : initialState<T>(identity, generation);
 };
 
+function retireMissingGroupResource({ userId, cacheKey, groupId, error, revokeEntry }: {
+  userId: string;
+  cacheKey: string;
+  groupId: string | null;
+  error: GroupApiError;
+  revokeEntry: boolean;
+}): Promise<void> {
+  if (groupId && error.code === 'NOT_FOUND' && !isMeetNotFound(error) &&
+      !isPredictionMarketNotFound(error) && !isGroupExerciseNotFound(error)) {
+    return retireCompetitionAccount(userId, groupId);
+  }
+  if (revokeEntry) retireForbiddenGroupResource(userId, cacheKey);
+  return bootstrapLocalDataLayer().then(database => {
+    if (revokeEntry) deleteRetiredGroupResource(database, userId, cacheKey);
+    else deleteGroupCacheEntry(database, cacheKey);
+  }).catch(() => undefined);
+}
+
 export function useGroupResource<T>({
   userId,
   cacheKey,
   fetcher,
   evictGroupIdOnNotFound = null,
+  evictOnForbidden = false,
   pollIntervalMs = GROUP_RESOURCE_POLL_INTERVAL_MS,
   active = true,
 }: GroupResourceOptions<T>): GroupResourceState<T> & { dataReadEpoch: number; refreshAfterWrite: () => PostWriteRead } {
   const online = useNetworkOnline();
   const identity = userId && cacheKey ? `${userId}\u0000${cacheKey}` : null;
   const generation = useSyncExternalStore(subscribeCompetitionCache,
-    () => getCompetitionCacheGeneration(userId), () => getCompetitionCacheGeneration(userId));
+    () => getGroupResourceGeneration(userId, cacheKey), () => getGroupResourceGeneration(userId, cacheKey));
   const [state, setState] = useState<InternalState<T>>(() => cachedInitialState(identity,generation,userId,cacheKey));
   // Account, group and disclosure changes hide prior data in this render.
   const visible = state.identity === identity && state.generation === generation
@@ -159,7 +180,7 @@ export function useGroupResource<T>({
         const entry = readGroupCache<T>(database, cacheKey, userId);
         if (cancelled) return;
         setState((previous) => {
-          if (cancelled || identityRef.current !== identity || getCompetitionCacheGeneration(userId) !== generation ||
+          if (cancelled || identityRef.current !== identity || getGroupResourceGeneration(userId, cacheKey) !== generation ||
             previous.identity !== identity || previous.generation !== generation) return previous;
           // SQLite wins over the mirror: a store wiped under it has no row.
           if (entry === null && previous.fromMemory) {
@@ -176,7 +197,7 @@ export function useGroupResource<T>({
       } catch (error) {
         if (cancelled) return;
         setState(previous=>{
-          if(cancelled || identityRef.current!==identity || getCompetitionCacheGeneration(userId)!==generation ||
+          if(cancelled || identityRef.current!==identity || getGroupResourceGeneration(userId, cacheKey)!==generation ||
             previous.identity!==identity || previous.generation!==generation) return previous;
           const protocolFailure=previous.lostAccess || previous.error?.invalidPayload || previous.error?.code==='UPDATE_REQUIRED';
           return { ...previous,hydrated: true,error: protocolFailure?previous.error:toGroupApiError(error) };
@@ -201,10 +222,10 @@ export function useGroupResource<T>({
       return Promise.resolve();
     }
 
-    const requestGeneration = getCompetitionCacheGeneration(userId);
+    const requestGeneration = getGroupResourceGeneration(userId, cacheKey);
     const epoch = readEpoch.current;
     const isCurrent = () => identityRef.current === identity && readEpoch.current === epoch &&
-      getCompetitionCacheGeneration(userId) === requestGeneration;
+      getGroupResourceGeneration(userId, cacheKey) === requestGeneration;
 
     const run = (async () => {
       setState((previous) => ({ ...previous, refreshing: true }));
@@ -219,18 +240,18 @@ export function useGroupResource<T>({
         if (error.code === 'UPDATE_REQUIRED' || error.invalidPayload) {
           const cleanup=retireCompetitionAccount(userId);
           if (identityRef.current !== identity) return;
-          setState({ ...initialState<T>(identity,getCompetitionCacheGeneration(userId)),
+          setState({ ...initialState<T>(identity,getGroupResourceGeneration(userId, cacheKey)),
             hydrated: true, error });
           await cleanup;
           return;
         }
 
-        if (error.code === 'NOT_FOUND') {
-          const cleanup=evictGroupIdOnNotFound && !isMeetNotFound(error) && !isPredictionMarketNotFound(error)?retireCompetitionAccount(userId,evictGroupIdOnNotFound):
-            bootstrapLocalDataLayer().then(database=>deleteGroupCacheEntry(database,cacheKey)).catch(()=>undefined);
-          if (identityRef.current !== identity) return;
-          const publishedGeneration=getCompetitionCacheGeneration(userId);
-          setState(previous=>identityRef.current===identity && getCompetitionCacheGeneration(userId)===publishedGeneration
+        if (error.code === 'NOT_FOUND' || (evictOnForbidden && error.code === 'FORBIDDEN')) {
+          const cleanup = retireMissingGroupResource({ userId, cacheKey, groupId: evictGroupIdOnNotFound, error,
+            revokeEntry: evictOnForbidden });
+          if (identityRef.current !== identity || readEpoch.current !== epoch) return;
+          const publishedGeneration=getGroupResourceGeneration(userId, cacheKey);
+          setState(previous=>identityRef.current===identity && getGroupResourceGeneration(userId, cacheKey)===publishedGeneration
             ?{ ...initialState<T>(identity,publishedGeneration),hydrated: true,lostAccess: true,error }:previous);
           await cleanup;
           return;
@@ -251,9 +272,9 @@ export function useGroupResource<T>({
         const database = await bootstrapLocalDataLayer();
         if (!isCurrent()) return;
         writeGroupCache(database,{ cacheKey,userId,payload,fetchedAtMs });
-        const publishedGeneration=getCompetitionCacheGeneration(userId);
+        const publishedGeneration=getGroupResourceGeneration(userId, cacheKey);
         setState(previous => {
-          if (identityRef.current !== identity || readEpoch.current !== epoch || getCompetitionCacheGeneration(userId) !== publishedGeneration) return previous;
+          if (identityRef.current !== identity || readEpoch.current !== epoch || getGroupResourceGeneration(userId, cacheKey) !== publishedGeneration) return previous;
           return { ...initialState<T>(identity,publishedGeneration),data: payload,dataReadEpoch: epoch,lastUpdatedAtMs: fetchedAtMs,hydrated: true };
         });
       } catch (writeCaught) {
@@ -268,7 +289,7 @@ export function useGroupResource<T>({
 
     inFlightRef.current = run;
     return run;
-  }, [identity, userId, cacheKey, evictGroupIdOnNotFound]);
+  }, [identity, userId, cacheKey, evictGroupIdOnNotFound, evictOnForbidden]);
 
   // A read started before the write may finish with stale data.
   const refreshAfterWrite = useCallback(() => {

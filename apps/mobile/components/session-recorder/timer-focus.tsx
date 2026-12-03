@@ -6,6 +6,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 
+import { TechniqueVideoModalCover } from '@/components/technique-video/playback-context';
 import { ActionButton, IconButton, Screen, makeStyles, uiBorder, uiFonts, uiGeometry, uiSpace, uiTypography, useUiRoles, useUiText } from '@/components/ui';
 import { MAX_REPEATING_TIMER_INTERVAL_SECONDS, MIN_REPEATING_TIMER_INTERVAL_SECONDS } from '@/src/preferences/model';
 import {
@@ -138,6 +139,7 @@ export function TimerFocusModal({ controls, display, visible, returnFocus }: {
       testID={`${prefix}-modal`}
       visible={visible}>
       <Screen>
+        <TechniqueVideoModalCover />
         <View
           accessibilityViewIsModal
           onAccessibilityEscape={controls.close}

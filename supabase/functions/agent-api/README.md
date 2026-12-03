@@ -532,6 +532,11 @@ exercise stamps for LWW pull. Re-added muscles revive; new ones use
 re-score linked group exercises. Returns the RPC result (`exercise_id`, `revision`,
 `idempotent_replay`, `deleted`/`changed`) and updated `exercise`.
 
+## Group technique videos
+
+GET and POST on `/v1/agent/group-technique-videos` use [[agents.technique-videos]].
+[Request fields and scope](../../../services/boga-mcp/README.md#technique-video-tools).
+
 ## Status contract
 
 - `400` invalid argument, cursor, foreign reference, or active block edit (`IMMUTABLE_BLOCK_MUTATION`).

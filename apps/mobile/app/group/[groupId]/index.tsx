@@ -18,6 +18,7 @@ import { GroupDetailsInline } from '@/components/groups/group-details-inline';
 import { GroupMembershipRow } from '@/components/groups/group-membership-row';
 import { GroupTimeZoneRow } from '@/components/groups/group-time-zone-row';
 import { PredictionsSettingRow } from '@/components/groups/predictions-setting-row';
+import { TechniqueVideoSettingRow } from '@/components/groups/technique-video-settings';
 import { useGroupDetailsWriter } from '@/components/groups/use-group-details-writer';
 import { GroupNotificationMuteRow } from '@/components/notifications/group-mute-row';
 import { ChoiceRow, FormSection } from '@/components/ui';
@@ -132,6 +133,7 @@ function GroupSettings({ groupId, userId, summary, offline, refreshGroup }: {
       <FormSection testID="group-screen-settings" title="Settings">
         <GroupNotificationMuteRow divider={false} groupId={groupId} key={`${userId}:${groupId}`} offline={offline} />
         {canManage ? <PredictionsSettingRow divider groupId={groupId} userId={userId} /> : null}
+        {canManage ? <TechniqueVideoSettingRow groupId={groupId} userId={userId} /> : null}
         {canManage ? <GroupBodyweightRow divider summary={summary} writer={writer} /> : null}
         <GroupTimeZoneRow canEdit={canManage} divider groupId={groupId} onAccessChange={() => void refreshGroup()} userId={userId} />
       </FormSection>

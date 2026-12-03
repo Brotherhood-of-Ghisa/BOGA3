@@ -69,6 +69,7 @@ type ExerciseOptionsSheetProps = {
   onOpenHistory: () => void;
   // Opens this exercise's training notes.
   onOpenNotes: () => void;
+  onOpenTechniqueVideos?: () => void;
   // Opens the injury / discomfort editor for this exercise's anatomy.
   onReportInjury?: () => void;
   // Signed in only: opens the Link screen for this exercise (product E0.3).
@@ -79,6 +80,7 @@ type ExerciseOptionsSheetProps = {
   // resolution, offered here and nowhere else.
   onCompleteBlock?: () => void;
   onDismiss: () => void;
+  onDismissed?: () => void;
 };
 
 // The exercise's ⋮: Edit / Link to group exercise / Swap / Exercise history /
@@ -91,20 +93,31 @@ export function ExerciseOptionsSheet({
   onSwap,
   onOpenHistory,
   onOpenNotes,
+  onOpenTechniqueVideos,
   onReportInjury,
   onLink,
   onSkip,
   onRemove,
   onCompleteBlock,
   onDismiss,
+  onDismissed,
 }: ExerciseOptionsSheetProps) {
   return (
     <Sheet
       dismissLabel="Dismiss options"
       onDismiss={onDismiss}
+      onDismissed={onDismissed}
       testID="exercise-options-sheet"
       title={exerciseName}
       visible={visible}>
+      {onOpenTechniqueVideos ? (
+        <ListRow
+          label="Technique videos"
+          leading={<Icon name="play" />}
+          onPress={onOpenTechniqueVideos}
+          testID="exercise-options-technique-videos"
+        />
+      ) : null}
       {onCompleteBlock ? (
         <ListRow
           label="Complete block"

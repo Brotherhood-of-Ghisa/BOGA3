@@ -163,6 +163,7 @@ const renderConsent = (details: ConsentDetails): void => {
         <ul>
           <li>Create training plans and programmes</li>
           <li>Manage exercises, muscle targets and training notes</li>
+          <li>Share technique videos visible to members of groups that enable the library, including when Make changes is already enabled for this coach</li>
           <li>Start, log and update workouts</li>
         </ul>
         <p class="permission-title identity-permission-title">Without a separate switch, in groups with predictions on</p>

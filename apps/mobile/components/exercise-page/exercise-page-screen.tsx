@@ -16,6 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { EMPTY_SESSION_WEIGHT, isValidSessionWeight } from '@/src/bodyweight/weight-entry';
 import { useBodyweightCalculationsEnabled } from '@/src/bodyweight/calculation-preference';
 import { useOpenExerciseEditor } from '@/components/exercise-catalog/exercise-editor-request';
+import { useLoggerTechniqueVideos } from '@/components/technique-video/logger-video-library';
 import { RecordBand } from '@/components/session-detail';
 import { Card } from '@/components/ui/card';
 import { uiHairline } from '@/components/ui/edge';
@@ -180,6 +181,7 @@ type ExercisePageScreenProps = {
 
 type OpenSheet =
   | 'none'
+  | 'technique-videos'
   | 'effort'
   | 'options'
   | 'swap'
@@ -318,6 +320,13 @@ export function ExercisePageScreen({
   const [recordsExpanded, setRecordsExpanded] = useState(false);
   const [recordsView, setRecordsView] = useState<RecordsView>('records');
   const [openSheet, setOpenSheet] = useState<OpenSheet>('none');
+  const techniqueVideos = useLoggerTechniqueVideos(sessionId, {
+    userId: groupLinkingUserId,
+    exerciseId: exercise?.exerciseDefinitionId ?? null,
+    visible: openSheet === 'technique-videos',
+    open: () => setOpenSheet('technique-videos'),
+    dismiss: () => setOpenSheet('none'),
+  });
   const { getWarningForExercise, dismissWarning } = useSessionInjuryWarnings(sessionId);
 
   const warningResult = exercise
@@ -615,7 +624,10 @@ export function ExercisePageScreen({
       <ExerciseTopBar
         injuryBadge={renderInjuryBadge(nonAcuteWarning, () => setOpenSheet('injury'))}
         onBack={goBack}
-        onOpenOptions={() => setOpenSheet('options')}
+        onOpenOptions={() => {
+          if (Platform.OS === 'android') Keyboard.dismiss();
+          setOpenSheet('options');
+        }}
         onOpenSwitcher={() => setOpenSheet('switcher')}
         onToggleRestTimer={restTimer.toggleForSession}
         restTimerActive={restTimer.isActive}
@@ -728,6 +740,7 @@ export function ExercisePageScreen({
           sourcePlanExerciseId !== null && blockStatus !== 'resolved' ? onCompleteBlock : undefined
         }
         onDismiss={() => setOpenSheet('none')}
+        onDismissed={techniqueVideos.onOptionsDismissed}
         onEdit={() => { void draft.flush().then(saved => { if (saved) openEditor(); }); }}
         onLink={
           groupLinkingUserId && exercise.exerciseDefinitionId
@@ -744,12 +757,14 @@ export function ExercisePageScreen({
         }
         onOpenHistory={onOpenHistory}
         onOpenNotes={onOpenNotes}
+        onOpenTechniqueVideos={techniqueVideos.onOpen}
         onReportInjury={() => setOpenSheet('injury')}
         onSkip={() => setOpenSheet('skip')}
         onRemove={onRemove}
         onSwap={() => setOpenSheet('swap')}
         visible={openSheet === 'options'}
       />
+      {techniqueVideos.sheet}
       <ExerciseInjuryModals
         editingExercise={editingExercise}
         exercise={exercise}

@@ -55,6 +55,8 @@ import {
   normalizeWithdraw, withoutNotes, type GroupRoute,
 } from './group-predictions.ts';
 import { normalizeWorkoutInput, WorkoutInputError, type WorkoutOperation } from './workout-input.ts';
+import { TECHNIQUE_VIDEO_PATH, techniqueVideoInput } from './technique-videos.ts';
+import { readTechniqueVideoTitle } from '../../../apps/mobile/src/groups/technique-video-source.ts';
 
 const API_VERSION = 'v1';
 const DEFAULT_EXERCISE_LIMIT = 20;
@@ -407,6 +409,10 @@ const canonicalAgentPath = (url: URL): string => {
 };
 
 const routeToolName = (path: string, method: string): string => {
+  if (path === TECHNIQUE_VIDEO_PATH) {
+    if (method === 'GET') return 'list_technique_video_targets';
+    if (method === 'POST') return 'add_technique_video';
+  }
   const groupTool = groupToolNameForPath(path, method);
   if (groupTool) return groupTool;
   if (path === '/v1/agent/workouts/active') return 'get_active_workout';
@@ -3966,6 +3972,39 @@ const groupPredictionRequest = (
   return writeGroupPrediction(client, agent, request, route);
 };
 
+async function techniqueVideoRequest(client: SupabaseClient, agent: AuthenticatedAgent, request: Request): Promise<JsonObject> {
+  const read = request.method === 'GET';
+  if (!read && request.method !== 'POST') throw new ApiError(405, 'METHOD_NOT_ALLOWED', 'Use GET or POST.');
+  rejectUnexpectedQuery(new URL(request.url), new Set());
+  if (read) enforceRateLimit(groupReadRateWindows, agent, GROUP_READ_RATE_LIMIT_REQUESTS);
+  else enforceRateLimit(groupWriteRateWindows, agent, GROUP_WRITE_RATE_LIMIT_REQUESTS);
+  await loadPlanPermission(client, agent);
+  const args = { p_owner: agent.userId, p_client_id: agent.clientId, p_granted_at: agent.grantedAt };
+  if (read) return callTechniqueVideoRpc(client, 'agent_group_technique_targets', args);
+
+  const key = readIdempotencyKey(request);
+  const { input, error } = techniqueVideoInput(await readJsonBody(request));
+  if (!input) throw new ApiError(400, 'INVALID_ARGUMENT', error);
+  return callTechniqueVideoRpc(client, 'agent_group_technique_video_add', {
+    ...args, ...input, p_idempotency_key: key, p_payload_sha256: await sha256Hex(canonicalJson(input)),
+    p_title: await readTechniqueVideoTitle(input.p_youtube_id),
+  });
+}
+
+async function callTechniqueVideoRpc(client: SupabaseClient, name: string, args: JsonObject): Promise<JsonObject> {
+  const { data, error } = await client.schema('app_public').rpc(name, args);
+  if (error) {
+    if (error.message.startsWith('PLAN_PERMISSION_REQUIRED:')) {
+      throw new ApiError(403, 'PLAN_PERMISSION_REQUIRED', 'Enable Make changes for this coach in BoGa.');
+    }
+    const refusal = groupPredictionError(error.message);
+    if (refusal) throw new ApiError(refusal.status, refusal.code,
+      refusal.code === 'NOT_FOUND' ? 'Group or exercise not found.' : refusal.message);
+    throwDatabaseError(error);
+  }
+  return data as JsonObject;
+}
+
 const dispatchAgentRequest = async (
   request: Request,
   agent: AuthenticatedAgent,
@@ -3994,6 +4033,8 @@ const dispatchAgentRequest = async (
       scopes: agent.scopes,
     };
   }
+
+  if (path === TECHNIQUE_VIDEO_PATH) return techniqueVideoRequest(client, agent, request);
 
   const groupRoute = asGroupPrediction(() => groupRouteFor(path, method));
   if (groupRoute) {

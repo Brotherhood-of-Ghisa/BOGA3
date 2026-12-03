@@ -51,6 +51,8 @@ import {
   updateGroup,
   getCoWResults, getCoWSummary, getPreviousCoWSummary, getCoWCalendar, setCoWCalendar, createCoW, updateCoW, cancelCoW, getCoW, listCoWs,
   createCompetitionExercise,
+  addTechniqueVideo, getTechniqueVideoSettings, listTechniqueVideos, removeTechniqueVideo,
+  setTechniqueVideoSettings, voteOnTechniqueVideo,
 } from '@/src/groups/api';
 
 import { getNotificationPreferences, registerNotificationInstallation, setGroupNotificationMeets, setGroupNotificationMuted,
@@ -89,6 +91,35 @@ afterAll(async () => {
 });
 
 describe('groups client against the live server', () => {
+  it('enables, lists, votes on and removes a technique clip using the real client', async () => {
+    const { groupId } = await groupWithMember('Technique videos');
+    const { exercise } = await as(owner, () => createCompetitionExercise({
+      groupId, name: 'Bench press', mode: 'total_load', contribution: 0, metric: 'e1rm',
+    }));
+    const target = { groupId, exerciseId: exercise.group_exercise_id };
+    expect(await as(member, () => getTechniqueVideoSettings(groupId))).toMatchObject({ enabled: false, contribution_cap: 5 });
+    await expect(as(member, () => listTechniqueVideos(target))).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(as(member, () => setTechniqueVideoSettings(groupId, true)))
+      .rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(await as(owner, () => setTechniqueVideoSettings(groupId, true))).toMatchObject({ enabled: true, contribution_cap: 5 });
+    const { clip_id: clipId } = await as(member, () => addTechniqueVideo(target, {
+      videoId: 'M7lc1UVf-VE', startSeconds: 5, endSeconds: 20,
+    }, 'Bench technique'));
+    const voted = await as(owner, () => voteOnTechniqueVideo(target, clipId, 'up'));
+    expect(voted.clip).toMatchObject({ id: clipId, my_vote: 'up', up_count: 1, shared_by: { user_id: member.userId } });
+    expect(await as(member, () => listTechniqueVideos(target))).toMatchObject({
+      clips: [{ id: clipId, my_vote: null, up_count: 1, title: 'Bench technique', can_remove: true }],
+    });
+    const shareFrom = (startSeconds: number) =>
+      as(member, () => addTechniqueVideo(target, { videoId: 'M7lc1UVf-VE', startSeconds }, null));
+    for (const start of [10, 20, 30, 40]) await shareFrom(start);
+    expect((await as(member, () => listTechniqueVideos(target))).clips).toHaveLength(5);
+    await expect(shareFrom(50)).rejects.toMatchObject({ code: 'VALIDATION' });
+    await as(member, () => removeTechniqueVideo(target, clipId));
+    expect((await as(member, () => listTechniqueVideos(target))).clips.some(clip => clip.id === clipId)).toBe(false);
+    await shareFrom(50);
+  });
+
   it('round-trips every CoW definition/calendar RPC through the real client guards', async () => {
     const { groupId } = await groupWithMember('Live CoW');
     const calendar = await as(owner, () => getCoWCalendar(groupId));
