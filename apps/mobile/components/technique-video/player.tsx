@@ -45,7 +45,7 @@ function YoutubePlayer({ clip, covered, onClose, retry }: PlayerProps & { retry:
   const android = Platform.OS === 'android';
   const leavingNative = !android && presentation === 'inline';
   const interactive = canPlay && (android || opening || presentation === 'fullscreen');
-  const showStatus = !covered && (failure !== null || (interrupted && !leavingNative));
+  const showStatus = !covered && !canPlay && (!leavingNative || failure !== null);
   const source = useMemo(() => ({ html: youtubeHtml(IDENTITY, clip, android), baseUrl: IDENTITY }), [clip, android]);
 
   useEffect(() => {
