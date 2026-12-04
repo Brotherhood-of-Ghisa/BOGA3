@@ -23,7 +23,8 @@ appId: com.dinoderek.mobile
 #      opens details, and publishes a Shared exercise from the picker;
 #   5. the counterparty's active session reaches the device as a `Training now`
 #      card. The device joins Watch before seeing the counterparty's live sets,
-#      sends a cheer, leaves, and uses native Back. Completed detail is read-only.
+#      sends a cheer, resumes after native Back with the saved cheer visible, then
+#      explicitly leaves. Completed detail is read-only.
 #      The device lifter sees a counterparty’s cheer and opens the watchers sheet;
 #   6. on Leaderboards, the counterparty's linked set opens from its board row
 #      in a sheet, certifying it there writes `Certified by <user_c>`, and the
@@ -46,6 +47,8 @@ appId: com.dinoderek.mobile
 # Why device: two real users and real round trips through the app; 1 the cold
 #   boot, real sign-in and keyboard; 3 the focus refresh; 4 nested modal
 #   dismissal and native back restore the table after a real publication;
+#   5 the native Back and re-entry recreate the route while a real watch lease
+#     and cheer cross the server boundary;
 #   7 the searchable native Modal/keyboard, stack Back and server refresh;
 #   8 the new form keyboard, scrolling native challenge Modal, replacement
 #     route/native Back and fifth-tab fit;
@@ -521,10 +524,28 @@ appId: com.dinoderek.mobile
 - assertVisible: { id: "group-watch-cheer-clown" }
 - takeScreenshot: "groups-watch-live"
 - tapOn: { id: "group-watch-cheer-clown" }
+- extendedWaitUntil:
+    visible: { id: "group-watch-cheer-timeline" }
+    timeout: 15000
+- assertVisible: { id: "group-watch-cheer-entry" }
 - assertNotVisible: { id: "group-watch-error" }
+- tapOn: { id: "BackButton" }
+- extendedWaitUntil:
+    visible: { id: "groups-stream-list" }
+    timeout: 10000
+- tapOn:
+    id: "^group-stream-session-card-${output.groupsCardKey}$"
+- extendedWaitUntil:
+    visible: { id: "group-watch-cheer-timeline" }
+    timeout: 15000
+- assertVisible: { id: "group-watch-live" }
+- assertVisible: { id: "group-watch-cheer-entry" }
+- takeScreenshot: "groups-watch-cheer-timeline"
 - tapOn: { id: "group-watch-leave" }
 - assertVisible: { id: "group-watch-join" }
 - assertNotVisible: "Bench Press"
+- assertNotVisible: { id: "group-watch-cheer-timeline" }
+- takeScreenshot: "groups-watch-left"
 - tapOn: { id: "BackButton" }
 - extendedWaitUntil:
     visible: { id: "groups-stream-list" }

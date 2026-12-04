@@ -93,6 +93,8 @@ import * as groupsApi from '@/src/groups/api';
 import * as notificationApi from '@/src/notifications/api';
 import type { CompetitionPeriodWindow } from '@/src/groups/api';
 import type { CompetitionPeriodTotalsWire } from '@/src/groups/competition-wire';
+import { forgetWorkoutWatch } from '@/src/groups/workout-watch-intent';
+import type { WorkoutWatch } from '@/src/groups/workout-watch-wire';
 import { SIGN_IN_ROUTE } from '@/src/navigation/routes';
 import { resolveMainTab } from '@/src/navigation/main-tabs';
 
@@ -1231,15 +1233,20 @@ describe("Friend's session view", () => {
     expect(screen.queryByText(/GR/)).toBeNull();
   });
 
-  it('opens with Basic summary, joins Watch explicitly, cheers, and leaves without caching live sets', async () => {
-    const live = sessionDetail({ status: 'active', started_at_ms: Date.now() - 32 * 60_000, completed_at_ms: null, duration_sec: null });
-    api.getCompetitionSession.mockResolvedValue({ ...live, session: { ...live.session, exercises: [] } });
+  it('joins explicitly, shows confirmed cheers, resumes after a remount, and forgets on Leave', async () => {
+    const scope = { groupId: 'group-a', memberId: 'friend-1', sessionId: 's-1' };
+    forgetWorkoutWatch(scope);
+    const now = Date.now();
+    const live = sessionDetail({ status: 'active', started_at_ms: now - 32 * 60_000, completed_at_ms: null, duration_sec: null });
+    const summary = { ...live, session: { ...live.session, exercises: [] } };
+    api.getCompetitionSession.mockResolvedValue(summary);
     const record = sessionRecords({ provisional: true }).records[0].event;
-    api.updateWorkoutWatch.mockImplementation(async (_scope, action) => action === 'join' ? {
-      watch_id: 'watch-1', session: live.session, records: [{ event: record, group_record_metrics: ['e1rm'] }],
-    } : null);
+    let snapshot: WorkoutWatch = {
+      watch_id: 'watch-1', session: live.session, records: [{ event: record, group_record_metrics: ['e1rm'] }], cheers: [],
+    };
+    api.updateWorkoutWatch.mockImplementation(async (_scope, action) => action === 'join' ? snapshot : null);
 
-    render(<GroupSessionRoute />);
+    const firstVisit = render(<GroupSessionRoute />);
     const join = await screen.findByTestId('group-watch-join');
     expect(screen.getByText('Training now')).toBeTruthy();
     expect(screen.queryByText('Bench Press')).toBeNull();
@@ -1249,18 +1256,96 @@ describe("Friend's session view", () => {
     expect(await screen.findByTestId('group-watch-live')).toBeTruthy();
     expect(screen.getByText('Bench Press')).toBeTruthy();
     expect(screen.getByText('GR · New 1RM')).toBeTruthy();
-    expect(screen.queryByText('👏')).toBeNull();
-    const scope = { groupId: 'group-a', memberId: 'friend-1', sessionId: 's-1' };
+    expect(screen.queryByTestId('group-watch-cheer-timeline')).toBeNull();
+
+    api.updateWorkoutWatch.mockRejectedValueOnce(new GroupApiError('CONFLICT', 'cheer could not be sent'));
+    fireEvent.press(screen.getByTestId('group-watch-cheer-clown'));
+    expect(await screen.findByText('Couldn’t send the cheer. Try again.')).toBeTruthy();
+    expect(screen.queryByTestId('group-watch-cheer-timeline')).toBeNull();
+
+    const cheers: WorkoutWatch['cheers'] = [
+      { id: 'cheer-2', name: 'My name', mine: true, emoji: '🤡', sent_at_ms: now },
+      { id: 'cheer-1', name: 'Marco', mine: false, emoji: '🔥', sent_at_ms: now - 60_000 },
+    ];
+    api.updateWorkoutWatch.mockResolvedValueOnce({ ...snapshot, cheers });
     await act(async () => fireEvent.press(screen.getByTestId('group-watch-cheer-clown')));
     expect(api.updateWorkoutWatch).toHaveBeenCalledWith(scope, 'cheer', 'watch-1', '🤡');
-    expect(cached(groupCacheKeys.session('group-a', 'friend-1', 's-1'))?.payload).toEqual({
-      ...live, session: { ...live.session, exercises: [] },
-    });
+    const rows = within(screen.getByTestId('group-watch-cheer-timeline')).getAllByTestId('group-watch-cheer-entry');
+    expect(rows.map(row => row.props.accessibilityLabel)).toEqual([
+      expect.stringMatching(/You sent 🤡/), expect.stringMatching(/Marco sent 🔥/),
+    ]);
+    expect(screen.queryByText('My name sent')).toBeNull();
+    expect(cached(groupCacheKeys.session('group-a', 'friend-1', 's-1'))?.payload).toEqual(summary);
+
+    firstVisit.unmount();
+    expect(api.updateWorkoutWatch).toHaveBeenCalledWith(scope, 'leave', 'watch-1');
+    snapshot = { ...snapshot, watch_id: 'watch-2', cheers };
+    const resumedVisit = render(<GroupSessionRoute />);
+    expect(await screen.findByTestId('group-watch-live')).toBeTruthy();
+    expect(screen.getByText('You sent')).toBeTruthy();
+    expect(screen.getByText('Marco sent')).toBeTruthy();
 
     fireEvent.press(screen.getByTestId('group-watch-leave'));
     expect(screen.getByTestId('group-watch-join')).toBeTruthy();
     expect(screen.queryByText('Bench Press')).toBeNull();
-    expect(api.updateWorkoutWatch).toHaveBeenCalledWith(scope, 'leave', 'watch-1');
+    expect(api.updateWorkoutWatch).toHaveBeenCalledWith(scope, 'leave', 'watch-2');
+    resumedVisit.unmount();
+
+    render(<GroupSessionRoute />);
+    expect(await screen.findByTestId('group-watch-join')).toBeTruthy();
+    expect(api.updateWorkoutWatch.mock.calls.filter(([, action]) => action === 'join')).toHaveLength(2);
+  });
+
+  it('waits for an unfinished join on Back before acquiring a fresh lease', async () => {
+    const scope = { groupId: 'group-a', memberId: 'friend-1', sessionId: 's-1' };
+    forgetWorkoutWatch(scope);
+    const live = sessionDetail({ status: 'active', completed_at_ms: null, duration_sec: null, exercises: [] });
+    api.getCompetitionSession.mockResolvedValue(live);
+    const snapshot: WorkoutWatch = { watch_id: 'first-lease', session: live.session, records: [], cheers: [] };
+    let finishFirstJoin: (result: WorkoutWatch) => void = () => { throw new Error('join did not start'); };
+    const firstJoin = new Promise<WorkoutWatch>(resolve => { finishFirstJoin = resolve; });
+    api.updateWorkoutWatch.mockImplementation(async (_scope, action) =>
+      action === 'join' ? { ...snapshot, watch_id: 'second-lease' } : null);
+    api.updateWorkoutWatch.mockReturnValueOnce(firstJoin);
+
+    const firstVisit = render(<GroupSessionRoute />);
+    fireEvent.press(await screen.findByTestId('group-watch-join'));
+    await waitFor(() => expect(api.updateWorkoutWatch).toHaveBeenCalledWith(scope, 'join'));
+    firstVisit.unmount();
+
+    render(<GroupSessionRoute />);
+    expect(await screen.findByLabelText('Connecting…')).toBeTruthy();
+    expect(api.updateWorkoutWatch).toHaveBeenCalledTimes(1);
+    await act(async () => finishFirstJoin(snapshot));
+
+    expect(await screen.findByTestId('group-watch-live')).toBeTruthy();
+    expect(api.updateWorkoutWatch).toHaveBeenCalledWith(scope, 'leave', 'first-lease');
+    fireEvent.press(screen.getByTestId('group-watch-leave'));
+    expect(api.updateWorkoutWatch).toHaveBeenCalledWith(scope, 'leave', 'second-lease');
+  });
+
+  it('rechecks remembered watch access and drops it when the share is gone', async () => {
+    const scope = { groupId: 'group-a', memberId: 'friend-1', sessionId: 's-1' };
+    forgetWorkoutWatch(scope);
+    const live = sessionDetail({ status: 'active', completed_at_ms: null, duration_sec: null, exercises: [] });
+    api.getCompetitionSession.mockResolvedValue(live);
+    api.updateWorkoutWatch.mockImplementation(async (_scope, action) => action === 'join' ? {
+      watch_id: 'watch-1', session: live.session, records: [], cheers: [],
+    } : null);
+    const firstVisit = render(<GroupSessionRoute />);
+    fireEvent.press(await screen.findByTestId('group-watch-join'));
+    expect(await screen.findByTestId('group-watch-live')).toBeTruthy();
+    firstVisit.unmount();
+    api.updateWorkoutWatch.mockRejectedValueOnce(new GroupApiError('NOT_FOUND', 'session not found'));
+
+    const deniedVisit = render(<GroupSessionRoute />);
+    expect(await screen.findByText('Couldn’t resume watching. Try again.')).toBeTruthy();
+    expect(screen.queryByTestId('group-watch-live')).toBeNull();
+    deniedVisit.unmount();
+
+    render(<GroupSessionRoute />);
+    expect(await screen.findByTestId('group-watch-join')).toBeTruthy();
+    expect(api.updateWorkoutWatch.mock.calls.filter(([, action]) => action === 'join')).toHaveLength(2);
   });
 
   it('shows the usual completed detail when an active friend session finishes', async () => {

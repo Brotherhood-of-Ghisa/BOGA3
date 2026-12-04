@@ -9,6 +9,13 @@ export const WORKOUT_CHEERS = [
   { emoji: '🤡', label: 'Clown', id: 'clown' },
 ] as const;
 export type WorkoutCheer = typeof WORKOUT_CHEERS[number]['emoji'];
+export type WorkoutWatchCheer = {
+  id: string;
+  name: string;
+  mine: boolean;
+  emoji: WorkoutCheer;
+  sent_at_ms: number;
+};
 export type WorkoutWatchScope = { groupId: string; memberId: string; sessionId: string };
 export type WorkoutWatchRecord = {
   event: CompetitionEventWire;
@@ -18,6 +25,7 @@ export type WorkoutWatch = {
   watch_id: string;
   session: CompetitionSessionWire;
   records: WorkoutWatchRecord[];
+  cheers: WorkoutWatchCheer[];
 };
 type Watcher = { id: string; name: string };
 export type WorkoutAudience = { viewers: Watcher[]; cheers: (Watcher & { emoji: WorkoutCheer })[] };
@@ -33,10 +41,19 @@ function isWatchRecord(value: unknown): value is WorkoutWatchRecord {
     Array.isArray(value.group_record_metrics) && value.group_record_metrics.every(isCompetitionMetric);
 }
 
+const isCheerEmoji = (value: unknown): value is WorkoutCheer =>
+  WORKOUT_CHEERS.some(({ emoji }) => emoji === value);
+
+const isWatchCheer = (value: unknown): value is WorkoutWatchCheer =>
+  exact(value, ['id', 'name', 'mine', 'emoji', 'sent_at_ms']) && text(value.id) && text(value.name) &&
+  typeof value.mine === 'boolean' && isCheerEmoji(value.emoji) &&
+  typeof value.sent_at_ms === 'number' && Number.isInteger(value.sent_at_ms) && Number.isFinite(new Date(value.sent_at_ms).getTime());
+
 export function isWorkoutWatch(value: unknown): value is WorkoutWatch | null {
-  return value === null || (exact(value, ['watch_id', 'session', 'records']) && text(value.watch_id) &&
+  return value === null || (exact(value, ['watch_id', 'session', 'records', 'cheers']) && text(value.watch_id) &&
     isCompetitionSessionWire(value.session) && value.session.status === 'active' &&
-    Array.isArray(value.records) && value.records.every(isWatchRecord));
+    Array.isArray(value.records) && value.records.every(isWatchRecord) &&
+    Array.isArray(value.cheers) && value.cheers.length <= 5 && value.cheers.every(isWatchCheer));
 }
 
 export function matchesWorkoutWatch(watch: WorkoutWatch | null, scope: WorkoutWatchScope, watchId: string | null): boolean {
@@ -51,7 +68,7 @@ const isWatcher = (value: unknown): value is Watcher =>
 
 const isCheer = (value: unknown): boolean =>
   exact(value, ['id', 'name', 'emoji']) && text(value.id) && text(value.name) &&
-  WORKOUT_CHEERS.some(({ emoji }) => emoji === value.emoji);
+  isCheerEmoji(value.emoji);
 
 export function isWorkoutAudience(value: unknown): value is WorkoutAudience {
   return exact(value, ['viewers', 'cheers']) && Array.isArray(value.viewers) && value.viewers.every(isWatcher) &&

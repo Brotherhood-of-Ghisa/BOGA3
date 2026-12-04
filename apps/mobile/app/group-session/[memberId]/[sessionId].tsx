@@ -1,6 +1,6 @@
 import { useDateFormat } from '@/src/preferences/hooks';
 import { Stack, useLocalSearchParams, useRouter, type Href } from 'expo-router';
-import { useCallback } from 'react';
+import { useCallback, useEffect } from 'react';
 import { ActiveFriendWorkout } from '@/components/groups/active-friend-workout';
 import { PageRefreshControl } from '@/components/ui/page-refresh-control';
 
@@ -32,6 +32,7 @@ import {
   type GroupGetResult,
 } from '@/src/groups';
 import { useOpenActiveWorkout } from '@/components/navigation/use-open-main-tab';
+import { forgetWorkoutWatch } from '@/src/groups/workout-watch-intent';
 
 const firstParam = (value: string | string[] | undefined): string | null =>
   (Array.isArray(value) ? value[0] : value) ?? null;
@@ -120,6 +121,10 @@ function GroupSessionContent({ userId, groupId, memberId, sessionId }: { userId:
   const group = useGroupResource<GroupGetResult>({ userId, cacheKey: groupCacheKeys.group(groupId), fetcher: groupFetcher, evictGroupIdOnNotFound: groupId });
   const session = detail.data?.session ?? null;
   const activeFriend = session?.status === 'active' && session.member.user_id !== userId;
+  const watchEnded = detail.lostAccess || (session !== null && !activeFriend);
+  useEffect(() => {
+    if (watchEnded) forgetWorkoutWatch({ groupId, memberId, sessionId });
+  }, [watchEnded, groupId, memberId, sessionId]);
   const fetchRecords = useCallback(() => getCompetitionSessionRecords(groupId,memberId,sessionId), [groupId,memberId,sessionId]);
   const records = useGroupOnlinePages<CompetitionSessionRecordsWire, CompetitionSessionRecordWire, null>({ userId, groupId,
     viewKey: session?.status === 'completed' ? `${memberId}|${sessionId}` : null, fetchPage: fetchRecords, selectItems: selectRecords, selectCursor: noCursor,
