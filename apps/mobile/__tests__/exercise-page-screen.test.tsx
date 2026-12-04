@@ -648,6 +648,34 @@ describe('ExercisePageScreen', () => {
     expect(checkColour()).toBe(themeRoles.onAccent);
   });
 
+  it('previews the other tick state while the tick is held', async () => {
+    await openPage();
+    const commit = () => screen.getByTestId('exercise-set-logger-commit');
+    const tick = () => StyleSheet.flatten(commit().props.style);
+    const checkColour = () =>
+      screen.getByTestId('exercise-set-logger-commit-icon', { includeHiddenElements: true }).findAll((node) => node.props.d !== undefined && node.props.stroke !== undefined)[0]?.props.stroke;
+    // Drive Pressability's responder: a grant presses in, a terminate releases without committing.
+    const responderEvent = () => ({ persist: () => undefined, nativeEvent: { timestamp: Date.now() } });
+    const hold = () => fireEvent(commit(), 'responderGrant', responderEvent());
+    const release = () => fireEvent(commit(), 'responderTerminate', responderEvent());
+
+    // Set 3 is not performed: held, the ring fills.
+    hold();
+    expect(tick()).toMatchObject({ backgroundColor: themeRoles.accent });
+    expect(checkColour()).toBe(themeRoles.onAccent);
+    release();
+    // Pressability holds the pressed look for its minimum press duration.
+    await waitFor(() => expect(tick().backgroundColor).toBeUndefined());
+    expect(checkColour()).toBe(themeRoles.accent);
+
+    // Set 1 is performed: held, the disc empties to a ring.
+    fireEvent.press(screen.getByTestId('exercise-set-1-open'));
+    hold();
+    expect(tick()).toMatchObject({ borderColor: themeRoles.accent, borderWidth: 2 });
+    expect(tick().backgroundColor).toBeUndefined();
+    expect(checkColour()).toBe(themeRoles.accent);
+  });
+
   it('picks an effort from the sheet', async () => {
     await openPage();
 
