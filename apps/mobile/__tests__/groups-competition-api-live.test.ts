@@ -99,7 +99,10 @@ it('watches an active workout through the client and sends the clown cheer to it
     () => as(owner, () => updateWorkoutWatch(scope, 'refresh', watch.watch_id)),
     result => result?.records.some(({ event }) => event.set_id === setId) === true);
   expect(observed?.records[0].event.provisional).toBe(true);
-  await as(owner, () => updateWorkoutWatch(scope, 'cheer', watch.watch_id, '🤡'));
+  expect(watch.cheers).toEqual([]);
+  const cheered = await as(owner, () => updateWorkoutWatch(scope, 'cheer', watch.watch_id, '🤡'));
+  expect(cheered?.cheers).toEqual([{ id: expect.any(String), name: expect.any(String), mine: true, emoji: '🤡',
+    sent_at_ms: expect.any(Number) }]);
   const audience = await as(member, () => getWorkoutAudience(sessionId));
   expect(audience.viewers).toEqual([expect.objectContaining({ id: owner.userId })]);
   expect(audience.cheers).toEqual([expect.objectContaining({ emoji: '🤡' })]);
@@ -107,6 +110,9 @@ it('watches an active workout through the client and sends the clown cheer to it
   await as(owner, () => updateWorkoutWatch(scope, 'leave', watch.watch_id));
   expect(await as(owner, () => updateWorkoutWatch(scope, 'refresh', watch.watch_id))).toBeNull();
   expect((await as(member, () => getWorkoutAudience(sessionId))).viewers).toEqual([]);
+  const resumed = await as(owner, () => updateWorkoutWatch(scope, 'join'));
+  expect(resumed?.cheers).toEqual(cheered?.cheers);
+  expect(resumed?.watch_id).not.toBe(watch.watch_id);
 }, 365000);
 
 it('reads and writes library votes through the typed client', async () => {

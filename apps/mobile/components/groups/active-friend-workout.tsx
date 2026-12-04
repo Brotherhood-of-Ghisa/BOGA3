@@ -4,14 +4,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ExerciseSetsCard } from '@/components/session-detail/exercise-sets-card';
 import { SessionFactsCard } from '@/components/session-detail/session-facts-card';
-import { ActionButton, Icon, ListRow, Notice, Screen, ScreenScroll, makeStyles, uiBorder, uiSpace, useUiText, useUiTextTone } from '@/components/ui';
+import { ActionButton, Icon, ListRow, Notice, Screen, ScreenScroll, makeStyles, uiBorder, uiIconSize, uiSpace, useUiText, useUiTextTone } from '@/components/ui';
 import { buildCompetitionSession } from '@/src/groups/competition-session-view-model';
 import type { CompetitionSessionWire } from '@/src/groups/competition-wire';
 import { formatSetCount } from '@/src/groups/stream-view-model';
 import { useWorkoutWatch } from '@/src/groups/use-workout-watch';
 import { workoutWatchRecordLines } from '@/src/groups/workout-watch-records';
-import { WORKOUT_CHEERS } from '@/src/groups/workout-watch-wire';
+import { WORKOUT_CHEERS, type WorkoutWatchCheer } from '@/src/groups/workout-watch-wire';
 import { formatElapsed } from '@/src/session-recorder/session-view-model';
+import { formatClockTime } from '@/src/utils/local-time';
 
 type ActiveFriendWorkoutProps = {
   groupId: string;
@@ -22,8 +23,8 @@ type ActiveFriendWorkoutProps = {
   children: ReactNode;
 };
 
-function ActiveWorkoutSummary({ session, onJoin, disabled }: {
-  session: CompetitionSessionWire; onJoin: () => void; disabled: boolean;
+function ActiveWorkoutSummary({ session, onJoin, online, joining }: {
+  session: CompetitionSessionWire; onJoin: () => void; online: boolean; joining: boolean;
 }) {
   const styles = useStyles();
   return (
@@ -38,10 +39,42 @@ function ActiveWorkoutSummary({ session, onJoin, disabled }: {
         testID="group-watch-summary"
       />
       <View style={styles.join}>
-        <ActionButton variant="primary" size="compact" label="Watch workout" disabled={disabled}
+        <ActionButton variant="primary" size="compact" label={joining ? 'Connecting…' : 'Watch workout'} disabled={!online || joining}
           onPress={onJoin} testID="group-watch-join" />
       </View>
     </>
+  );
+}
+
+/** The passive timeline is the last item in the scroll area, above the fixed cheer controls. */
+function WorkoutCheerTimeline({ cheers }: { cheers: WorkoutWatchCheer[] }) {
+  const styles = useStyles();
+  const text = useUiText();
+  const tone = useUiTextTone();
+  if (cheers.length === 0) return null;
+
+  return (
+    <View style={styles.timeline} testID="group-watch-cheer-timeline">
+      <Text allowFontScaling={false} accessibilityRole="header" style={[text.label, tone.pageMuted]}>Cheers</Text>
+      {cheers.map((cheer, index) => {
+        const time = formatClockTime(cheer.sent_at_ms);
+        const sender = cheer.mine ? 'You' : cheer.name;
+        const first = index === 0;
+        const last = index === cheers.length - 1;
+        return (
+          <View key={cheer.id} style={styles.timelineRow}>
+            {!first || !last ? <View style={[styles.rail, first && styles.firstRail, last && styles.lastRail]} /> : null}
+            <Icon name="role-primary" colorRole="pageInkMuted" size="xs" style={styles.dot} />
+            <ListRow density="compact" divider={false} accessible
+              accessibilityLabel={`${time}, ${sender} sent ${cheer.emoji}`} testID="group-watch-cheer-entry"
+              leading={<Text allowFontScaling={false} style={[text.figureSmall, tone.page]}>{time}</Text>}
+              meta={<Text allowFontScaling={false} style={[text.body, tone.page]}>{cheer.emoji}</Text>}>
+              <Text allowFontScaling={false} style={[text.body, tone.page]}>{sender} sent</Text>
+            </ListRow>
+          </View>
+        );
+      })}
+    </View>
   );
 }
 
@@ -58,14 +91,14 @@ export function ActiveFriendWorkout({ groupId, session, online, reloadSummary, r
   if (!watch) return (
     <ScreenScroll refreshControl={refreshControl} testID="group-session-screen">
       {children}
-      <ActiveWorkoutSummary session={session} onJoin={() => void join()} disabled={!online || joining} />
+      <ActiveWorkoutSummary session={session} onJoin={() => void join()} online={online} joining={joining} />
       {error ? <Notice tone="danger" live message={error} testID="group-watch-error" /> : null}
     </ScreenScroll>
   );
 
   return (
     <Screen testID="group-session-screen">
-      <ScreenScroll refreshControl={refreshControl}>
+      <ScreenScroll refreshControl={refreshControl} contentContainerStyle={styles.watchedBody}>
         {children}
         <ListRow density="list" divider={false} testID="group-watch-live"
           leading={<Icon name="set-current" colorRole="pageInk" size="xs" />}
@@ -79,6 +112,7 @@ export function ActiveFriendWorkout({ groupId, session, online, reloadSummary, r
             record={workoutWatchRecordLines(watch.records, new Set(card.rows.map(row => row.id)))}
             testID={`group-watch-exercise-${card.id}`} />
         ))}
+        <WorkoutCheerTimeline cheers={watch.cheers} />
       </ScreenScroll>
       <View style={[styles.cheers, { paddingBottom: Math.max(insets.bottom, uiSpace.md) }]} testID="group-watch-cheers">
         {error ? <Notice tone="danger" live message={error} testID="group-watch-error" /> : null}
@@ -100,5 +134,15 @@ const useStyles = makeStyles(roles => ({
     gap: uiSpace.xs, paddingTop: uiSpace.sm, paddingHorizontal: uiSpace.lg,
     borderTopWidth: uiBorder.width, borderTopColor: roles.ruleSoft,
   },
+  watchedBody: { flexGrow: 1 },
+  timeline: { marginTop: 'auto', paddingTop: uiSpace.sm },
+  timelineRow: { justifyContent: 'center', paddingLeft: uiSpace.sm },
+  rail: {
+    position: 'absolute', top: 0, bottom: 0, left: (uiIconSize.xs - uiBorder.width) / 2,
+    width: uiBorder.width, backgroundColor: roles.rule,
+  },
+  firstRail: { top: '50%' },
+  lastRail: { bottom: '50%' },
+  dot: { position: 'absolute', left: 0, transform: [{ scale: uiSpace.xs / uiIconSize.xs }] },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: uiSpace.sm },
 }));

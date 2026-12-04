@@ -42,12 +42,15 @@ Code: `supabase/migrations/20261014133141_notification_workout_events.sql`.
 Current members of a group sharing an active workout can choose to watch it.
 Joining makes synced sets and provisional group PRs and GRs available for the
 live watch. Other members see the workout summary. The lifter can see who is
-watching and receive emoji cheers in the app. Leaving or finishing ends the
-live watch. Group members can open the usual completed session after it ends.
-Watch is independent of push preferences.
+watching and receive emoji cheers in the app. Navigation pauses viewer presence
+and returning during the same app run resumes a chosen watch. Explicit Leave
+ends that choice, and finishing ends the live watch. Watchers see a rolling
+record of cheers from the group while the workout is active. Group members
+can open the usual completed session after it ends. Watch is independent of
+push preferences.
 
 Why: let members follow and encourage a workout they choose.
-Code: `supabase/migrations/20261203160704_group_workout_watch.sql`; `apps/mobile/components/groups/active-friend-workout.tsx`.
+Code: `supabase/migrations/20261203160704_group_workout_watch.sql`, `supabase/migrations/20261204091425_group_workout_cheers.sql`; `apps/mobile/components/groups/active-friend-workout.tsx`.
 
 ### notifications.achievements · definition · accepted
 
