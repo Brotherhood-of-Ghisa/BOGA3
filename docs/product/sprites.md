@@ -28,11 +28,13 @@ sessions that have one, across every gym and any age:
 | within ±2.5% | Your usual |
 | −2.5% to −10% | Below your usual |
 | lower | Way below |
+| no estimate this session | Your usual |
 | no earlier estimate | First time |
 
-A 1RM record plays the PR at any point. Decorative, so it keeps neither the
-History look-back ([[comparison.allowed-periods]]) nor the gym split
-([[gym.split]]).
+Before then, a done set plays a rep, and with no earlier estimate the card
+shows First time from the start. A 1RM record (on a split exercise, its gym's,
+[[gym.split]]) plays the PR at any point. Decorative, so the comparison keeps
+neither the History look-back ([[comparison.allowed-periods]]) nor the gym split.
 
 Why: recent form, not the all-time best, so a layoff, deload or technique
 change does not read as failing for weeks.
