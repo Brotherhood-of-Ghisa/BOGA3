@@ -32,7 +32,7 @@ const NOT_SETTINGS_CONTENT = /^components\/(ui|navigation)\//;
 // What a Settings file may draw from `@/components/ui`.
 const VOCABULARY = new Set([
   'FormSection', 'FormError', 'SwitchRow', 'SegmentRow', 'SliderRow', 'RadioRow', 'CheckRow', 'InputRow', 'FormField',
-  'ValueRow', 'ChoiceRow', 'ActionRow', 'ActionButton', 'Information', 'Notice', 'StatePanel', 'Screen', 'ScreenScroll', 'FigureText',
+  'ValueRow', 'ChoiceRow', 'SwatchRow', 'ActionRow', 'ActionButton', 'Information', 'Notice', 'StatePanel', 'Screen', 'ScreenScroll', 'FigureText',
   // Header chrome: a title that switches between sibling pages, an icon action (`+`).
   'HeaderTitleMenu', 'IconButton',
 ]);

@@ -47,9 +47,11 @@ describe('sprite palette', () => {
 });
 
 describe('sprite character and assignments', () => {
-  it('accepts only listed colours and styles, with no extra keys', () => {
+  it('accepts a swatch or custom `#rrggbb` colour and listed styles, with no extra keys', () => {
     expect(isSpriteCharacter(DEFAULT_SPRITE_CHARACTER)).toBe(true);
-    expect(isSpriteCharacter({ ...DEFAULT_SPRITE_CHARACTER, hair: '#123456' })).toBe(false);
+    expect(isSpriteCharacter({ ...DEFAULT_SPRITE_CHARACTER, hair: '#123456' })).toBe(true);
+    expect(isSpriteCharacter({ ...DEFAULT_SPRITE_CHARACTER, hair: '#12345' })).toBe(false);
+    expect(isSpriteCharacter({ ...DEFAULT_SPRITE_CHARACTER, hair: 'red' })).toBe(false);
     expect(isSpriteCharacter({ ...DEFAULT_SPRITE_CHARACTER, hairStyle: 'mohawk' })).toBe(false);
     expect(isSpriteCharacter({ ...DEFAULT_SPRITE_CHARACTER, accessory: 'cape' })).toBe(false);
     expect(isSpriteCharacter({ ...DEFAULT_SPRITE_CHARACTER, extra: true })).toBe(false);
@@ -61,9 +63,9 @@ describe('sprite character and assignments', () => {
     }
   });
 
-  it('names a swatch, or shows the hex for one off the list', () => {
+  it('names a swatch, or Custom for a colour off the list', () => {
     expect(swatchName('hair', '#2b2230')).toBe('Black');
-    expect(swatchName('hair', '#123456')).toBe('#123456');
+    expect(swatchName('hair', '#123456')).toBe('Custom');
   });
 
   it('keeps a map of exercise → animation', () => {

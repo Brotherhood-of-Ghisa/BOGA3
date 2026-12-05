@@ -1,6 +1,6 @@
-import type { CharacterMaterial } from './palette';
+import type { CharacterMaterial } from './palette.ts';
 
-/** The one sprite character: five colours and two styles, all chosen from fixed lists. */
+/** The one sprite character: five colours (a swatch or custom) and two styles. */
 
 export const HAIR_STYLES = ['short', 'ponytail', 'buzz', 'bald'] as const;
 export type HairStyle = (typeof HAIR_STYLES)[number];
@@ -56,23 +56,23 @@ export const DEFAULT_SPRITE_CHARACTER: SpriteCharacter = {
   accessory: 'headband',
 };
 
-const isSwatchOf = (material: CharacterMaterial, value: unknown): boolean =>
-  typeof value === 'string' && CHARACTER_SWATCHES[material].some((entry) => entry.hex === value);
+// A listed swatch or a custom colour, as `#rrggbb`.
+const isColour = (value: unknown): boolean => typeof value === 'string' && /^#[0-9a-f]{6}$/.test(value);
 
 const isOneOf = <T extends string>(options: readonly T[], value: unknown): value is T =>
   typeof value === 'string' && (options as readonly string[]).includes(value);
 
-/** A stored character is valid only when every colour is one of its part's swatches. */
+/** A stored character: five `#rrggbb` colours, a listed hair style and accessory, nothing else. */
 export const isSpriteCharacter = (value: unknown): value is SpriteCharacter => {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
   const record = value as Record<string, unknown>;
   const materials: CharacterMaterial[] = ['hair', 'skin', 'top', 'bottoms', 'acc'];
-  return materials.every((material) => isSwatchOf(material, record[material])) &&
+  return materials.every((material) => isColour(record[material])) &&
     isOneOf(HAIR_STYLES, record.hairStyle) &&
     isOneOf(ACCESSORIES, record.accessory) &&
     Object.keys(record).length === 7;
 };
 
-/** The swatch's name for a part's colour, for labels; the hex when it is not a swatch. */
+/** The swatch's name for a part's colour, for labels; `Custom` when it is not a swatch. */
 export const swatchName = (material: CharacterMaterial, hex: string): string =>
-  CHARACTER_SWATCHES[material].find((entry) => entry.hex === hex)?.name ?? hex;
+  CHARACTER_SWATCHES[material].find((entry) => entry.hex === hex)?.name ?? 'Custom';

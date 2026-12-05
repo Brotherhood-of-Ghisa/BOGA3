@@ -52,7 +52,7 @@ For a new block or derivative, follow the selection and review workflow in
 | The inline outcome of an action | `Notice` (`notice.tsx`) |
 | A labelled free-text input (a form's name or title) | `FormField` (`form-field.tsx`) |
 | A form's section (optional `title`, `footnote`) and its rows: a choice that opens a picker (optional leading `icon`), a short figure or name in place, an action (`ActionRow` `kind`: `navigate` chevron, `act` accent, `danger`), an error line | `FormSection`, `ChoiceRow`, `InputRow`, `ActionRow`, `FormError` (`form-section.tsx`; `ux-rules.md` "Forms") |
-| A Settings row: one of ≤3 options under its label, the one chosen of many (radio, optional `meta` swatch), several (checkbox), a read-only value (one accessible element unless it has a `valueTestID`; glyph or swatch, `danger` tone), a number on a stepped track (`SliderRow`) | `SegmentRow`, `RadioRow`, `CheckRow`, `ValueRow` (`form-rows.tsx`), `SliderRow` (`slider-row.tsx`; `ux-rules.md` "Settings pages") |
+| A Settings row: one of ≤3 options under its label, the one chosen of many (radio, optional `meta` swatch), several (checkbox), a read-only value (one accessible element unless it has a `valueTestID`; glyph or swatch, `danger` tone), a number on a stepped track (`SliderRow`), a palette colour (`SwatchRow`) | `SegmentRow`, `RadioRow`, `CheckRow`, `ValueRow` (`form-rows.tsx`), `SliderRow` (`slider-row.tsx`), `SwatchRow` (`swatch-row.tsx`; `ux-rules.md` "Settings pages") |
 | A search input | `SearchField` (`search-field.tsx`) |
 | Full-width pages swiped between under tabs that name them (UX pattern 15) | `SwipePages` (`swipe-pages.tsx`) |
 | One choice from a few | `SegmentedControl` (`segmented-control.tsx`) — neutral, or `selection` for filters (black; white in dark) |
@@ -170,7 +170,7 @@ Reuse rows, cards and sheets from their owning area.
 | `bodyweight/` | `WeightEntrySheet`, `BodyWeightSettingsRow` (Settings' row), `BodyweightCalculationsRow`, `BodyWeightScreen` — the only bodyweight entry surfaces. No session, logger or analytics component shows or edits a reading (`docs/specs/tech/bodyweight-load-contract.md`) |
 | `injuries/` | `InjuriesScreen` (`/injuries`), `InjuryRow`, `InjuryEditorSheet` (editor/check-in sheet) and `InjuriesSettingsRow` (Settings row) |
 | `sync-status/` | `SyncStatusPanel` (Settings → Data & sync), with `ExerciseMergeReviewScreen` (its Review changes page) for current/saved changes and uncertain operation recovery and the snapshot hook behind its Settings row's status |
-| `sprites/` | `SpriteView`, the timer and session-card sprites, Sprites settings pages and the editor's `AnimationRow` ([[sprites.settings]]) |
+| `sprites/` | `SpriteView`, its settings pages, the editor's `AnimationRow` ([[sprites.settings]]) |
 | `settings/` | The home rows' status strings, the sub page screens (`SubPage`), Everything else, Data & sync's `BackupPanel` |
 | `more/` | More's connected-agent read for `Connect an AI` |
 | `notes/` | `NotesScreen` (`/notes`), form, rows; `AttachedNoteSheet` (recorder ⋮) |

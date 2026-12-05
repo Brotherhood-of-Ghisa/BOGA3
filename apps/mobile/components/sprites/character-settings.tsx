@@ -1,21 +1,16 @@
 import { Stack, useRouter } from 'expo-router';
-import { View } from 'react-native';
+import { useState } from 'react';
 
 import { SubPage } from '@/components/settings/sub-page';
-import { ChoiceRow, FormSection, RadioRow, StatePanel, makeStyles, uiSpace } from '@/components/ui';
-import { uiMark } from '@/components/ui/marks';
+import { FormSection, SegmentRow, SliderRow, StatePanel, SwatchRow } from '@/components/ui';
 import { spritesColourHref } from '@/src/navigation/routes';
 import { updatePreferences, useAccountLocalPreferenceState } from '@/src/preferences/hooks';
-import {
-  ACCESSORIES, CHARACTER_SWATCHES, HAIR_STYLES, swatchName, type SpriteCharacter,
-} from '@/src/sprites/character';
-import type { CharacterMaterial } from '@/src/sprites/palette';
+import { CHARACTER_SWATCHES, type Accessory, type HairStyle, type SpriteCharacter } from '@/src/sprites/character';
+import { hexToHsl, hslToHex, type CharacterMaterial } from '@/src/sprites/palette';
 
 import { SpritePreview } from './sprite-preview';
-import { ACCESSORY_LABELS, HAIR_LABELS } from './sprites-settings';
 
 const PREVIEW_CLIPS = ['pr', 'above'] as const;
-const SWATCH_SIZE = 24;
 
 export const CHARACTER_PARTS: readonly { material: CharacterMaterial; label: string }[] = [
   { material: 'hair', label: 'Hair' },
@@ -23,6 +18,15 @@ export const CHARACTER_PARTS: readonly { material: CharacterMaterial; label: str
   { material: 'top', label: 'Top' },
   { material: 'bottoms', label: 'Bottoms' },
   { material: 'acc', label: 'Accessory' },
+];
+
+const HAIR_OPTIONS: readonly { value: HairStyle; label: string }[] = [
+  { value: 'short', label: 'Short' }, { value: 'ponytail', label: 'Tail' },
+  { value: 'buzz', label: 'Buzz' }, { value: 'bald', label: 'Bald' },
+];
+const EXTRA_OPTIONS: readonly { value: Accessory; label: string }[] = [
+  { value: 'headband', label: 'Band' }, { value: 'cap', label: 'Cap' }, { value: 'belt', label: 'Belt' },
+  { value: 'wraps', label: 'Wraps' }, { value: 'none', label: 'None' },
 ];
 
 const saveCharacter = (character: SpriteCharacter, patch: Partial<SpriteCharacter>) =>
@@ -34,9 +38,9 @@ function useCharacter(): SpriteCharacter {
 }
 
 /**
- * Settings → Sprites → Character: one character for every sprite. Each part's
- * colour opens its own list; hair and accessory choose in place. Saved as it
- * changes.
+ * Settings → Sprites → Character: one character for every sprite. Each part
+ * picks a swatch in place or opens a custom colour; hair and the extra choose
+ * by segment. Saved as it changes.
  */
 export function CharacterSettingsScreen() {
   const router = useRouter();
@@ -48,39 +52,34 @@ export function CharacterSettingsScreen() {
       </FormSection>
       <FormSection title="Colours">
         {CHARACTER_PARTS.map((part, index) => (
-          <ChoiceRow
+          <SwatchRow
             divider={index > 0}
             key={part.material}
             label={part.label}
-            onPress={() => router.push(spritesColourHref(part.material))}
-            testID={`settings-sprites-colour-${part.material}`}
-            value={swatchName(part.material, character[part.material])}
+            onChange={(hex) => saveCharacter(character, { [part.material]: hex })}
+            onCustom={() => router.push(spritesColourHref(part.material))}
+            swatches={CHARACTER_SWATCHES[part.material]}
+            testIDPrefix={`settings-sprites-colour-${part.material}`}
+            value={character[part.material]}
           />
         ))}
       </FormSection>
-      <FormSection title="Hair">
-        {HAIR_STYLES.map((hairStyle, index) => (
-          <RadioRow
-            checked={character.hairStyle === hairStyle}
-            divider={index > 0}
-            key={hairStyle}
-            label={HAIR_LABELS[hairStyle]}
-            onPress={() => saveCharacter(character, { hairStyle })}
-            testID={`settings-sprites-hair-${hairStyle}`}
-          />
-        ))}
-      </FormSection>
-      <FormSection title="Accessory">
-        {ACCESSORIES.map((accessory, index) => (
-          <RadioRow
-            checked={character.accessory === accessory}
-            divider={index > 0}
-            key={accessory}
-            label={ACCESSORY_LABELS[accessory]}
-            onPress={() => saveCharacter(character, { accessory })}
-            testID={`settings-sprites-accessory-${accessory}`}
-          />
-        ))}
+      <FormSection title="Style">
+        <SegmentRow
+          label="Hair"
+          onChange={(hairStyle) => saveCharacter(character, { hairStyle })}
+          options={HAIR_OPTIONS}
+          testIDPrefix="settings-sprites-hair"
+          value={character.hairStyle}
+        />
+        <SegmentRow
+          divider
+          label="Extra"
+          onChange={(accessory) => saveCharacter(character, { accessory })}
+          options={EXTRA_OPTIONS}
+          testIDPrefix="settings-sprites-accessory"
+          value={character.accessory}
+        />
       </FormSection>
     </SubPage>
   );
@@ -89,9 +88,45 @@ export function CharacterSettingsScreen() {
 const isMaterial = (value: unknown): value is CharacterMaterial =>
   CHARACTER_PARTS.some((part) => part.material === value);
 
-/** One part's colours as radio rows, each with its swatch; the page is titled by the part. */
+const HUE_TRACK = Array.from({ length: 7 }, (_, index) => hslToHex({ h: index * 60, s: 0.8, l: 0.55 }));
+const percent = (value: number) => `${Math.round(value)}%`;
+
+type Hsl = { h: number; s: number; l: number };
+const colourOf = (hsl: Hsl) => hslToHex({ h: hsl.h, s: hsl.s / 100, l: hsl.l / 100 });
+
+/** A part's custom colour as hue, saturation and lightness; the preview follows the drag, each release saves. */
+function CustomColour({ part, label, character }: { part: CharacterMaterial; label: string; character: SpriteCharacter }) {
+  const [hsl, setHsl] = useState<Hsl>(() => {
+    const start = hexToHsl(character[part]);
+    return { h: Math.round(start.h), s: Math.round(start.s * 100), l: Math.round(start.l * 100) };
+  });
+  const change = (patch: Partial<Hsl>) => setHsl((current) => ({ ...current, ...patch }));
+  const save = (patch: Partial<Hsl>) => saveCharacter(character, { [part]: colourOf({ ...hsl, ...patch }) });
+  return (
+    <>
+      <FormSection>
+        <SpritePreview character={{ ...character, [part]: colourOf(hsl) }} clips={PREVIEW_CLIPS} testID="settings-sprites-colour-preview" />
+      </FormSection>
+      <FormSection title={label}>
+        <SliderRow
+          format={(h) => `${h}°`} label="Hue" max={359} onChange={(h) => change({ h })} onChangeEnd={(h) => save({ h })}
+          testID="settings-sprites-colour-hue" trackColours={HUE_TRACK} value={hsl.h}
+        />
+        <SliderRow
+          divider format={percent} label="Saturation" max={100} onChange={(s) => change({ s })} onChangeEnd={(s) => save({ s })}
+          testID="settings-sprites-colour-saturation" value={hsl.s}
+        />
+        <SliderRow
+          divider format={percent} label="Lightness" max={100} onChange={(l) => change({ l })} onChangeEnd={(l) => save({ l })}
+          testID="settings-sprites-colour-lightness" value={hsl.l}
+        />
+      </FormSection>
+    </>
+  );
+}
+
+/** Settings → Sprites → Character → a part's custom colour; the page is titled by the part. */
 export function CharacterColourScreen({ part }: { part: unknown }) {
-  const styles = useStyles();
   const character = useCharacter();
   if (!isMaterial(part)) {
     return (
@@ -104,27 +139,7 @@ export function CharacterColourScreen({ part }: { part: unknown }) {
   return (
     <SubPage testID="settings-sprites-colour-screen">
       <Stack.Screen options={{ title: label }} />
-      <FormSection title={label}>
-        {CHARACTER_SWATCHES[part].map((swatch, index) => (
-          <RadioRow
-            checked={character[part] === swatch.hex}
-            divider={index > 0}
-            key={swatch.hex}
-            label={swatch.name}
-            meta={<View style={[styles.swatch, { backgroundColor: swatch.hex }]} />}
-            onPress={() => saveCharacter(character, { [part]: swatch.hex })}
-            testID={`settings-sprites-colour-${part}-${swatch.name.toLowerCase()}`}
-          />
-        ))}
-      </FormSection>
+      <CustomColour character={character} label={label} part={part} />
     </SubPage>
   );
 }
-
-// A filled disc with a hairline ring, so a colour like the card's still shows.
-const useStyles = makeStyles((roles) => ({
-  swatch: {
-    ...uiMark.ring(roles.ruleSoft, SWATCH_SIZE),
-    marginRight: uiSpace.xs,
-  },
-}));

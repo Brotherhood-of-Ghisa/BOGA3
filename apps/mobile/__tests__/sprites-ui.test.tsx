@@ -71,7 +71,7 @@ describe('sprite preferences', () => {
       spriteCharacter: DEFAULT_SPRITE_CHARACTER, spriteAssignments: {},
     });
     expect(isPreferenceValue('spritesEnabled', 'yes')).toBe(false);
-    expect(isPreferenceValue('spriteCharacter', { ...DEFAULT_SPRITE_CHARACTER, top: '#000001' })).toBe(false);
+    expect(isPreferenceValue('spriteCharacter', { ...DEFAULT_SPRITE_CHARACTER, top: 'blue' })).toBe(false);
     expect(isPreferenceValue('spriteAssignments', { a: 'bench' })).toBe(false);
     expect(isPreferenceValue('spriteAssignments', { a: 'squat' })).toBe(true);
   });
@@ -219,22 +219,41 @@ describe('Settings → Sprites', () => {
     expect(screen.getByTestId('settings-sprites-preview', { includeHiddenElements: true })).toBeTruthy();
   });
 
-  it('chooses hair and accessory in place, and opens a part\'s colours', () => {
+  it('picks swatches in place, opens a custom colour, and chooses hair and the extra by segment', () => {
     renderWithTheme(<CharacterSettingsScreen />);
+    const chip = (id: string) => screen.getByTestId(id);
+    expect(chip('settings-sprites-colour-top-blue')).toHaveProp('accessibilityState', { selected: true });
+    fireEvent.press(chip('settings-sprites-colour-top-olive'));
+    expect(values().spriteCharacter.top).toBe('#5d7d4a');
+    expect(chip('settings-sprites-colour-top-olive')).toHaveProp('accessibilityState', { selected: true });
+    expect(chip('settings-sprites-colour-top-custom')).toHaveProp('accessibilityState', { selected: false });
+    fireEvent.press(chip('settings-sprites-colour-top-custom'));
+    expect(mockPush).toHaveBeenCalledWith('/settings-sprites-colour?part=top');
     fireEvent.press(screen.getByTestId('settings-sprites-hair-ponytail'));
     expect(values().spriteCharacter.hairStyle).toBe('ponytail');
     fireEvent.press(screen.getByTestId('settings-sprites-accessory-cap'));
     expect(values().spriteCharacter.accessory).toBe('cap');
     expect(values().spriteCharacter.hair).toBe(DEFAULT_SPRITE_CHARACTER.hair);
-    fireEvent.press(screen.getByTestId('settings-sprites-colour-top'));
-    expect(mockPush).toHaveBeenCalledWith('/settings-sprites-colour?part=top');
   });
 
-  it('picks a part\'s colour from its list, titled by the part', () => {
+  it('selects the custom chip, named Custom, for a colour off the list', () => {
+    updatePreferences({ spriteCharacter: { ...DEFAULT_SPRITE_CHARACTER, top: '#123456' } });
+    renderWithTheme(<CharacterSettingsScreen />);
+    expect(screen.getByTestId('settings-sprites-colour-top-custom')).toHaveProp('accessibilityState', { selected: true });
+    expect(screen.getAllByText('Custom').length).toBeGreaterThan(0);
+  });
+
+  it('sets a custom colour by hue, saturation and lightness, titled by the part', () => {
     renderWithTheme(<CharacterColourScreen part="top" />);
     expect(screen.getByTestId('stack-title')).toHaveTextContent('Top');
-    fireEvent.press(screen.getByTestId('settings-sprites-colour-top-olive'));
-    expect(values().spriteCharacter.top).toBe('#5d7d4a');
+    const step = (id: string) => fireEvent(screen.getByTestId(`settings-sprites-colour-${id}-track`), 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
+    step('hue');
+    const afterHue = values().spriteCharacter.top;
+    expect(afterHue).not.toBe(DEFAULT_SPRITE_CHARACTER.top);
+    step('saturation');
+    step('lightness');
+    expect(values().spriteCharacter.top).not.toBe(afterHue);
+    expect(values().spriteCharacter.top).toMatch(/^#[0-9a-f]{6}$/);
   });
 
   it('says so for an unknown part', () => {

@@ -20,7 +20,6 @@ const ACCESSORY_LABELS: Readonly<Record<SpriteCharacter['accessory'], string>> =
 export const characterSummary = (character: SpriteCharacter): string =>
   `${HAIR_LABELS[character.hairStyle]} · ${ACCESSORY_LABELS[character.accessory]}`;
 
-export { ACCESSORY_LABELS, HAIR_LABELS };
 
 /**
  * Settings → Sprites ([[sprites.settings]]): the master switch, then a switch
