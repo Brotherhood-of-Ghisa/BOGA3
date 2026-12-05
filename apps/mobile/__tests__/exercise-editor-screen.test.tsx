@@ -10,6 +10,8 @@ import { BROAD_COMBINED_MUSCLES } from '@/src/data/combined-muscles';
  */
 
 import { act, fireEvent, screen, within } from '@testing-library/react-native';
+import { getAccountLocalPreferenceState } from '@/src/preferences/account-local';
+import { updatePreferences } from '@/src/preferences/hooks';
 
 import type { ExerciseEditorRequest, ExerciseEditorSaveInput } from '@/components/exercise-catalog/exercise-editor-request';
 import { ExerciseEditorScreen } from '@/components/exercise-catalog/exercise-editor-screen';
@@ -164,6 +166,25 @@ describe('editing an existing exercise', () => {
     });
     expect(mockBack).toHaveBeenCalledTimes(1);
     expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ name: 'Bench Press' }));
+  });
+
+  // [[sprites.settings]]: chosen by hand, kept on this device, written on Save.
+  it('keeps the Animation choice until Save, then stores it for the saved exercise', async () => {
+    renderEditor({ editing: exercise() });
+    // No Animation row until sprites are on.
+    expect(screen.queryByTestId('exercise-editor-animation')).toBeNull();
+    screen.unmount();
+    updatePreferences({ spritesEnabled: true });
+    try {
+      renderEditor({ editing: exercise() });
+      fireEvent.press(screen.getByTestId('exercise-editor-animation'));
+      fireEvent.press(screen.getByTestId('exercise-editor-animation-squat'));
+      expect(getAccountLocalPreferenceState().values.spriteAssignments).toEqual({});
+      await save();
+      expect(getAccountLocalPreferenceState().values.spriteAssignments).toEqual({ [exercise().id]: 'squat' });
+    } finally {
+      updatePreferences({ spritesEnabled: false, spriteAssignments: {} });
+    }
   });
 
   it('is titled with the exercise name and saves with "Save"', () => {

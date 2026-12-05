@@ -115,6 +115,20 @@ describe('session view model', () => {
     expect(firstTime.record).toEqual([]);
   });
 
+  // `cardClip` reads these three.
+  it('gives each card its definition, the session\'s best 1RM and whether it took the 1RM record', () => {
+    const beaten = buildSessionViewModel(session([bench]), new Map([['def_bench', baseline(197.9, 165, 5)]])).cards[0];
+    expect(beaten.exerciseDefinitionId).toBe('def_bench');
+    expect(beaten.oneRepMaxRecord).toBe(true);
+    expect(beaten.sessionBestE1rmKg).toBeCloseTo(204.3, 1);
+    const notBeaten = buildSessionViewModel(session([bench]), new Map([['def_bench', baseline(210, 165, 5)]])).cards[0];
+    expect(notBeaten.oneRepMaxRecord).toBe(false);
+    expect(notBeaten.sessionBestE1rmKg).toBeCloseTo(204.3, 1);
+    const empty = buildSessionViewModel(session([{ ...bench, sets: [blankSet('x')] }]), new Map()).cards[0];
+    expect(empty.sessionBestE1rmKg).toBeNull();
+    expect(empty.oneRepMaxRecord).toBe(false);
+  });
+
   it('marks the 1RM and Weight records on their own sets, a band line each', () => {
     // 160 × 8 has the best 1RM; 162.5 × 6 is the top Weight. Both beat.
     const [card] = buildSessionViewModel(session([bench]), new Map([['def_bench', baseline(197.9, 150, 5)]])).cards;

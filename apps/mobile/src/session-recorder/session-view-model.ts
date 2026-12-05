@@ -8,6 +8,7 @@ import { formatSessionSetType, normalizeSessionSetType } from '@/src/data/set-ty
 import { parseSetReps, parseSetWeight } from '@/src/exercise-calculations';
 import type { RecordBaseline } from '@/src/exercise-calculations/records';
 import { deriveExercisePersonalRecord, type ExercisePersonalRecord } from '@/src/session-insights';
+import { sessionBestEstimatedOneRepMax } from '@/src/session-insights/calculations';
 import { recordBandLines, type BandRecord, type RecordLine } from '@/src/session-insights/record-band';
 
 import { hasPlannedTarget, toSessionInsightExercises } from './session-model';
@@ -50,6 +51,11 @@ export type SessionViewExerciseCard = {
   // The card's `record` band: a line per record it holds, empty without one.
   record: RecordLine[];
   injuryWarning?: 'acute' | 'managing' | 'monitoring' | null;
+  // What the card's sprite reads (`cardClip`): the definition, whether
+  // the session took its 1RM record and the session's best estimated 1RM.
+  exerciseDefinitionId: string;
+  oneRepMaxRecord: boolean;
+  sessionBestE1rmKg: number | null;
 };
 
 export type SessionViewModel = {
@@ -209,6 +215,9 @@ export const buildSessionViewModel = (
       rows,
       record: cardRecordBand(record, exercise.id),
       injuryWarning: injuryWarningSeverities?.get(exercise.id) ?? null,
+      exerciseDefinitionId: exercise.exerciseDefinitionId,
+      oneRepMaxRecord: record?.sets.some((set) => set.oneRepMax) ?? false,
+      sessionBestE1rmKg: sessionBestEstimatedOneRepMax(exercise.exerciseDefinitionId, insightExercises),
     };
   });
 

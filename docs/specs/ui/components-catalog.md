@@ -1,16 +1,14 @@
 # Components Catalog
 
 > **Owns:** which reusable component to reach for, which folder owns each UI
-> area, and where a new component belongs. **Not here:** a component's props,
-> variants and testIDs — the component file and the names of its Jest tests are
-> its specification; colour, type and surface recipes → `design-language.md`;
-> cross-screen semantics → `ux-rules.md`; a screen's own behaviour →
-> `screen-map.md` and the screen's components.
-> **Load when:** you are building or changing UI and need to find the component
-> that already exists. Update this doc when a reusable component is added,
-> removed, renamed or changes role (`README.md` "Maintenance rules") — the
-> `docs-check` lane fails until a new primitive or component folder is named
-> here.
+> area, and where a new component belongs. **Not here:** props, variants and
+> testIDs — the component file and its Jest test names specify them; colour,
+> type and surface recipes → `design-language.md`; cross-screen semantics →
+> `ux-rules.md`; a screen's own behaviour → `screen-map.md` and its components.
+> **Load when:** building or changing UI, to find the component that exists.
+> Update it when a reusable component is added, removed, renamed or changes
+> role (`README.md` "Maintenance rules"); `docs-check` fails until a new
+> primitive or component folder is named here.
 
 **Reuse before adding.** Build from `apps/mobile/components/ui/index.ts`.
 Token guardrails apply everywhere (`ux-rules.md`, "Styling guardrails").
@@ -54,7 +52,7 @@ For a new block or derivative, follow the selection and review workflow in
 | The inline outcome of an action | `Notice` (`notice.tsx`) |
 | A labelled free-text input (a form's name or title) | `FormField` (`form-field.tsx`) |
 | A form's section (optional `title`, `footnote`) and its rows: a choice that opens a picker (optional leading `icon`), a short figure or name in place, an action (`ActionRow` `kind`: `navigate` chevron, `act` accent, `danger`), an error line | `FormSection`, `ChoiceRow`, `InputRow`, `ActionRow`, `FormError` (`form-section.tsx`; `ux-rules.md` "Forms") |
-| A Settings row: one of ≤3 options under its label, the one chosen of many (radio, optional `meta` swatch), several (checkbox), a read-only value (one accessible element unless it has a `valueTestID`; glyph or swatch, `danger` tone), a number on a stepped track (`SliderRow`) | `SegmentRow`, `RadioRow`, `CheckRow`, `ValueRow` (`form-rows.tsx`), `SliderRow` (`slider-row.tsx`; `ux-rules.md` "Settings pages") |
+| A Settings row: one of ≤3 options under its label, the one chosen of many (radio, optional `meta` swatch), several (checkbox), a read-only value (one accessible element unless it has a `valueTestID`; glyph or swatch, `danger` tone), a number on a stepped track (`SliderRow`), a palette colour (`SwatchRow`) | `SegmentRow`, `RadioRow`, `CheckRow`, `ValueRow` (`form-rows.tsx`), `SliderRow` (`slider-row.tsx`), `SwatchRow` (`swatch-row.tsx`; `ux-rules.md` "Settings pages") |
 | A search input | `SearchField` (`search-field.tsx`) |
 | Full-width pages swiped between under tabs that name them (UX pattern 15) | `SwipePages` (`swipe-pages.tsx`) |
 | One choice from a few | `SegmentedControl` (`segmented-control.tsx`) — neutral, or `selection` for filters (black; white in dark) |
@@ -172,6 +170,7 @@ Reuse rows, cards and sheets from their owning area.
 | `bodyweight/` | `WeightEntrySheet`, `BodyWeightSettingsRow` (Settings' row), `BodyweightCalculationsRow`, `BodyWeightScreen` — the only bodyweight entry surfaces. No session, logger or analytics component shows or edits a reading (`docs/specs/tech/bodyweight-load-contract.md`) |
 | `injuries/` | `InjuriesScreen` (`/injuries`), `InjuryRow`, `InjuryEditorSheet` (editor/check-in sheet) and `InjuriesSettingsRow` (Settings row) |
 | `sync-status/` | `SyncStatusPanel` (Settings → Data & sync), with `ExerciseMergeReviewScreen` (its Review changes page) for current/saved changes and uncertain operation recovery and the snapshot hook behind its Settings row's status |
+| `sprites/` | `SpriteView`, its settings pages, the editor's `AnimationRow` ([[sprites.settings]]) |
 | `settings/` | The home rows' status strings, the sub page screens (`SubPage`), Everything else, Data & sync's `BackupPanel` |
 | `more/` | More's connected-agent read for `Connect an AI` |
 | `notes/` | `NotesScreen` (`/notes`), form, rows; `AttachedNoteSheet` (recorder ⋮) |

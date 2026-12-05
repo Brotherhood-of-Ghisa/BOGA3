@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { ExerciseSetsCard } from '@/components/session-detail';
@@ -12,12 +13,14 @@ type SessionExerciseCardProps = {
   // A challenge exercise of a meet this session is joined to ([[meets.linking]]).
   challenge?: boolean;
   onPress?: () => void;
+  // The card's sprite (`cardClip`), left of the done count.
+  sprite?: ReactNode;
 };
 
 // An exercise in the session view: a read-only card that links to the exercise
 // page, showing its sets, an `n/m` done count and a `record` band with a line
-// per record it holds.
-export function SessionExerciseCard({ card, challenge = false, onPress }: SessionExerciseCardProps) {
+// per record it holds; an exercise that plays an animation adds its sprite.
+export function SessionExerciseCard({ card, challenge = false, onPress, sprite = null }: SessionExerciseCardProps) {
   const label = [
     card.name,
     challenge ? 'Challenge' : null,
@@ -45,6 +48,7 @@ export function SessionExerciseCard({ card, challenge = false, onPress }: Sessio
     <ExerciseSetsCard
       accessibilityLabel={label}
       accessory={accessory}
+      beforeCount={sprite}
       count={`${card.doneCount}/${card.totalCount}`}
       countMuted={card.doneCount === 0}
       name={card.name}

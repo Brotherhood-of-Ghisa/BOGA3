@@ -3,6 +3,8 @@
 import { DEFAULT_DISPLAY_EFFORTS, DEFAULT_PERSONAL_EFFORT_POLICY, isEffortSelection, type EffortChoice } from '../exercise-calculations/effort-policy.ts';
 import { isRestTimerSec, MAX_REST_TIMER_SECONDS, MIN_REST_TIMER_SECONDS, REST_TIMER_RANGE_MESSAGE } from '../exercise-core/rest-timer.ts';
 import { isMuscleTargetOverrides, type MuscleTargetMode, type MuscleTargetOverrides } from './muscle-targets.ts';
+import { isSpriteAssignments, type SpriteAssignments } from '../sprites/assignments.ts';
+import { DEFAULT_SPRITE_CHARACTER, isSpriteCharacter, type SpriteCharacter } from '../sprites/character.ts';
 
 export { MAX_REST_TIMER_SECONDS, MIN_REST_TIMER_SECONDS };
 export type ExerciseDateFormat = 'DD-MM-YYYY' | 'MM-DD-YYYY' | 'YYYY-MM-DD';
@@ -24,6 +26,8 @@ export type ProgressExerciseMetric = ProgressMetric | 'estimatedOneRepMax';
 // Settings › Experiments. `timerInTitleBar`: the session and exercise title
 // bars show the running timer as a countdown pill; tap starts or stops it,
 // long press opens the timer card (`components/session-recorder/title-bar-timer.tsx`).
+// Settings › Sprites ([[sprites.settings]]): the master switch, where sprites
+// show, the character's look and which exercises play which animation.
 export const MAX_HISTORY_LOOKBACK_WEEKS = 520;
 export const DEFAULT_REST_TIMER_SECONDS = 90;
 export const MIN_REPEATING_TIMER_INTERVAL_SECONDS = 15;
@@ -58,6 +62,11 @@ export type AccountLocalPreferences = {
   repeatingTimerIntervalSec: number;
   timerInTitleBar: boolean;
   developerMode: boolean;
+  spritesEnabled: boolean;
+  spritesInSession: boolean;
+  spritesInTimer: boolean;
+  spriteCharacter: SpriteCharacter;
+  spriteAssignments: SpriteAssignments;
 };
 export type ExerciseListPreferences = Pick<AccountLocalPreferences, 'sort' | 'showNeverDone' | 'dateFormat' | 'pastRecordsGymScope'>;
 
@@ -94,6 +103,11 @@ export const DEFAULT_ACCOUNT_LOCAL_PREFERENCES: AccountLocalPreferences = {
   repeatingTimerIntervalSec: DEFAULT_REPEATING_TIMER_INTERVAL_SECONDS,
   timerInTitleBar: false,
   developerMode: false,
+  spritesEnabled: false,
+  spritesInSession: true,
+  spritesInTimer: true,
+  spriteCharacter: DEFAULT_SPRITE_CHARACTER,
+  spriteAssignments: {},
 };
 
 export const browsingPreferenceFields = Object.keys(DEFAULT_EXERCISE_LIST_PREFERENCES) as (keyof ExerciseListPreferences)[];
@@ -106,7 +120,7 @@ export const textPreferenceFields: (keyof AccountLocalPreferences)[] = [
 // Stored as `true` / `false`.
 export const booleanPreferenceFields: (keyof AccountLocalPreferences)[] = [
   'showNeverDone', 'restTimerAutoStart', 'developerMode', 'progressGrouped', 'progressCountSecondary', 'muscleVolumePrimaryOnly',
-  'timerInTitleBar',
+  'timerInTitleBar', 'spritesEnabled', 'spritesInSession', 'spritesInTimer',
 ];
 export const preferenceFields = Object.keys(DEFAULT_ACCOUNT_LOCAL_PREFERENCES) as (keyof AccountLocalPreferences)[];
 export const isNonNegativeSafeInteger = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
@@ -140,6 +154,11 @@ export const preferenceValidationMessages: Record<keyof AccountLocalPreferences,
   restTimerDurationSec: REST_TIMER_RANGE_MESSAGE,
   timerInTitleBar: 'Choose whether the timer runs in the title bar.',
   developerMode: 'Choose whether to show developer tools.',
+  spritesEnabled: 'Choose whether to show sprites.',
+  spritesInSession: 'Choose whether sprites show in the session.',
+  spritesInTimer: 'Choose whether sprites show in the timer.',
+  spriteCharacter: 'Choose a colour for each part and a listed hair style and accessory.',
+  spriteAssignments: 'Choose a listed animation for each exercise.',
   repeatingTimerIntervalSec: `Repeating interval must be a whole number of seconds from ${MIN_REPEATING_TIMER_INTERVAL_SECONDS} to ${MAX_REPEATING_TIMER_INTERVAL_SECONDS}.`,
 };
 
@@ -154,7 +173,12 @@ export function isPreferenceValue<K extends keyof AccountLocalPreferences>(
     case 'progressCountSecondary':
     case 'muscleVolumePrimaryOnly':
     case 'timerInTitleBar':
+    case 'spritesEnabled':
+    case 'spritesInSession':
+    case 'spritesInTimer':
     case 'developerMode': return typeof value === 'boolean';
+    case 'spriteCharacter': return isSpriteCharacter(value);
+    case 'spriteAssignments': return isSpriteAssignments(value);
     case 'dateFormat': return value === 'DD-MM-YYYY' || value === 'MM-DD-YYYY' || value === 'YYYY-MM-DD';
     case 'pastRecordsGymScope': return value === 'all' || value === 'current-gym';
     case 'weeklyWorkingSetTarget': return isPositiveSafeInteger(value);

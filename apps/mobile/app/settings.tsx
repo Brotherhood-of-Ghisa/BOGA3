@@ -6,7 +6,7 @@ import { BodyWeightSettingsRow } from '@/components/bodyweight/settings-row';
 import { InjuriesSettingsRow } from '@/components/injuries/settings-row';
 import { TabOwnedPage } from '@/components/navigation/tab-owned-page';
 import { NotificationSettingsRow } from '@/components/notifications/settings-row';
-import { effortStatus, progressStatus, restTimerStatus, syncStatus } from '@/components/settings/statuses';
+import { effortStatus, progressStatus, restTimerStatus, spritesStatus, syncStatus } from '@/components/settings/statuses';
 import { useSyncStatusSnapshot } from '@/components/sync-status/use-sync-status';
 import { ChoiceRow, FormSection, ScreenScroll, ValueRow, uiSpace, type IconName } from '@/components/ui';
 import { useAuth } from '@/src/auth';
@@ -69,6 +69,10 @@ function SettingsScreen() {
       </FormSection>
       <FormSection title="App">
         <AppearanceSettingsRow />
+        <DestinationRow
+          divider icon="sparkles" label="Sprites" route={SETTINGS_SUB_PAGES.sprites} testID="settings-sprites-row"
+          value={spritesStatus(values)}
+        />
         <NotificationSettingsRow divider key={user?.id ?? 'signed-out'} userId={user?.id ?? null} />
         <DestinationRow
           divider icon="refresh" label="Data & sync" route={SETTINGS_SUB_PAGES.dataSync} testID="settings-data-sync-row"

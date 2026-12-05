@@ -1,0 +1,210 @@
+import { assignSpriteAnimation, isSpriteAnimation, isSpriteAssignments } from '@/src/sprites/assignments';
+import {
+  ACCESSORIES, CHARACTER_SWATCHES, DEFAULT_SPRITE_CHARACTER, HAIR_STYLES, isSpriteCharacter, swatchName,
+} from '@/src/sprites/character';
+import { clipById, clipFrames, type ClipId } from '@/src/sprites/clips';
+import { buildRamp, buildRamps, hexToHsl, hslToHex, hueToward, mixHex } from '@/src/sprites/palette';
+import { drawPose, shadeGrid, SPRITE_GRID, toRuns, type Cell, type SpriteLook } from '@/src/sprites/raster';
+import { BOTTOM, mixPose, PINNED, STAND, Timeline, withoutPlate } from '@/src/sprites/rig';
+
+const LOOK: SpriteLook = { hairStyle: 'short', accessory: 'headband', floor: true };
+const ALL_CLIPS: ClipId[] = ['waiting', 'first', 'rep', 'pr', 'above', 'usual', 'below', 'way-below', 'resting', 'ready', 'over', 'asleep', 'round'];
+
+const materials = (frame: ReturnType<typeof drawPose>) => new Set(frame.pixels.map((run) => run.m));
+
+describe('sprite palette', () => {
+  it('round-trips a colour through HSL', () => {
+    for (const hex of ['#4f7cff', '#e8b48a', '#2b2230', '#ffffff', '#000000', '#808080']) {
+      expect(hslToHex(hexToHsl(hex))).toBe(hex);
+    }
+  });
+
+  it('turns a hue the short way round, by at most the amount', () => {
+    expect(hueToward(350, 10, 5)).toBe(355);
+    expect(hueToward(10, 350, 5)).toBe(5);
+    expect(hueToward(100, 105, 20)).toBe(105);
+  });
+
+  it('builds a ramp: a lighter warm highlight, the base, darker cool shadows', () => {
+    const [highlight, base, shadow, deep] = buildRamp('#4f7cff');
+    expect(base).toBe('#4f7cff');
+    const l = (hex: string) => hexToHsl(hex).l;
+    expect(l(highlight)).toBeGreaterThan(l(base));
+    expect(l(shadow)).toBeLessThan(l(base));
+    expect(l(deep)).toBeLessThan(l(shadow));
+    // Blue's highlight leans toward yellow; its shadow toward violet.
+    expect(hexToHsl(highlight).h).toBeLessThan(hexToHsl(base).h);
+    expect(hexToHsl(shadow).h).toBeGreaterThan(hexToHsl(base).h);
+  });
+
+  it('mixes two colours and flushes the skin for a red face', () => {
+    expect(mixHex('#000000', '#ffffff', 0.5)).toBe('#808080');
+    const ramps = buildRamps(DEFAULT_SPRITE_CHARACTER);
+    expect(ramps.skin[1]).toBe(DEFAULT_SPRITE_CHARACTER.skin);
+    expect(ramps.flush[1]).toBe(mixHex(DEFAULT_SPRITE_CHARACTER.skin, '#d8463c', 0.5));
+    expect(ramps.plate).toHaveLength(4);
+  });
+});
+
+describe('sprite character and assignments', () => {
+  it('accepts a swatch or custom `#rrggbb` colour and listed styles, with no extra keys', () => {
+    expect(isSpriteCharacter(DEFAULT_SPRITE_CHARACTER)).toBe(true);
+    expect(isSpriteCharacter({ ...DEFAULT_SPRITE_CHARACTER, hair: '#123456' })).toBe(true);
+    expect(isSpriteCharacter({ ...DEFAULT_SPRITE_CHARACTER, hair: '#12345' })).toBe(false);
+    expect(isSpriteCharacter({ ...DEFAULT_SPRITE_CHARACTER, hair: 'red' })).toBe(false);
+    expect(isSpriteCharacter({ ...DEFAULT_SPRITE_CHARACTER, hairStyle: 'mohawk' })).toBe(false);
+    expect(isSpriteCharacter({ ...DEFAULT_SPRITE_CHARACTER, accessory: 'cape' })).toBe(false);
+    expect(isSpriteCharacter({ ...DEFAULT_SPRITE_CHARACTER, extra: true })).toBe(false);
+    expect(isSpriteCharacter(null)).toBe(false);
+    expect(isSpriteCharacter([])).toBe(false);
+    // Every default is one of its part's swatches.
+    for (const part of ['hair', 'skin', 'top', 'bottoms', 'acc'] as const) {
+      expect(CHARACTER_SWATCHES[part].map((swatch) => swatch.hex)).toContain(DEFAULT_SPRITE_CHARACTER[part]);
+    }
+  });
+
+  it('names a swatch, or Custom for a colour off the list', () => {
+    expect(swatchName('hair', '#2b2230')).toBe('Black');
+    expect(swatchName('hair', '#123456')).toBe('Custom');
+  });
+
+  it('keeps a map of exercise → animation', () => {
+    expect(isSpriteAnimation('squat')).toBe(true);
+    expect(isSpriteAnimation('bench')).toBe(false);
+    expect(isSpriteAssignments({ a: 'squat' })).toBe(true);
+    expect(isSpriteAssignments({ a: 'bench' })).toBe(false);
+    expect(isSpriteAssignments({ '': 'squat' })).toBe(false);
+    expect(isSpriteAssignments([])).toBe(false);
+    expect(isSpriteAssignments(null)).toBe(false);
+    const assigned = assignSpriteAnimation({ a: 'squat' }, 'b', 'squat');
+    expect(assigned).toEqual({ a: 'squat', b: 'squat' });
+    expect(assignSpriteAnimation(assigned, 'a', null)).toEqual({ b: 'squat' });
+  });
+});
+
+describe('sprite rig', () => {
+  it('tweens joints and keeps a plate only one pose has', () => {
+    const half = mixPose(STAND, BOTTOM, 0.5);
+    expect(half.hip).toEqual([(STAND.hip[0] + BOTTOM.hip[0]) / 2, (STAND.hip[1] + BOTTOM.hip[1]) / 2]);
+    expect(mixPose(STAND, withoutPlate(BOTTOM), 0.5).plate).toEqual(STAND.plate);
+    expect(mixPose(withoutPlate(STAND), withoutPlate(BOTTOM), 0.5).plate).toBeUndefined();
+  });
+
+  it('holds and tweens frames, numbering each tick', () => {
+    const frames = new Timeline().hold(STAND, 2, { red: true }).to(BOTTOM, 3, (index) => ({ shake: index })).frames;
+    expect(frames).toHaveLength(5);
+    expect(frames.map((frame) => frame.fx.tick)).toEqual([0, 1, 2, 3, 4]);
+    expect(frames[1].fx.red).toBe(true);
+    expect(frames[4].pose).toEqual(mixPose(STAND, BOTTOM, 1));
+    expect(frames[3].fx.shake).toBe(1);
+    // A timeline that starts with a tween starts from the pose itself.
+    expect(new Timeline().to(STAND, 1).frames[0].pose.hip).toEqual(STAND.hip);
+  });
+});
+
+describe('sprite raster', () => {
+  it('merges a row of one colour into a run', () => {
+    const cell = (m: Cell['m']): Cell => ({ m, l: 1, fixed: true });
+    const grid = Array.from({ length: SPRITE_GRID }, () => Array<Cell | null>(SPRITE_GRID).fill(null));
+    grid[3][2] = cell('top');
+    grid[3][3] = cell('top');
+    grid[3][4] = cell('skin');
+    expect(toRuns(grid)).toEqual([
+      { x: 2, y: 3, w: 2, m: 'top', l: 1 },
+      { x: 4, y: 3, w: 1, m: 'skin', l: 1 },
+    ]);
+  });
+
+  it('lights a body cell from above and outlines it in its own deep shade', () => {
+    const grid = Array.from({ length: SPRITE_GRID }, () => Array<Cell | null>(SPRITE_GRID).fill(null));
+    grid[5][5] = { m: 'top', l: 1, fixed: false };
+    grid[6][5] = { m: 'top', l: 1, fixed: false };
+    grid[7][5] = { m: 'top', l: 1, fixed: false };
+    grid[7][6] = { m: 'top', l: 1, fixed: false };
+    grid[6][6] = { m: 'top', l: 1, fixed: false };
+    grid[5][6] = { m: 'top', l: 1, fixed: false };
+    const shaded = shadeGrid(grid);
+    expect(shaded[5][5]?.l).toBe(0);
+    expect(shaded[7][5]?.l).toBe(2);
+    // Inside: same material above, below and to the right.
+    expect(shaded[6][5]?.l).toBe(1);
+    expect(shaded[4][5]).toEqual({ m: 'top', l: 3, fixed: true });
+    expect(shaded[0][0]).toBeNull();
+  });
+
+  it('draws every pose inside the grid with the body and plate materials', () => {
+    const frame = drawPose(STAND, { tick: 0 }, LOOK);
+    expect(materials(frame)).toEqual(new Set(['floor', 'bottoms', 'skin', 'shoe', 'top', 'plate', 'bar', 'hair', 'acc']));
+    for (const run of frame.pixels) {
+      expect(run.x).toBeGreaterThanOrEqual(0);
+      expect(run.x + run.w).toBeLessThanOrEqual(SPRITE_GRID);
+    }
+    for (const pixel of frame.overlay) {
+      expect(pixel.alpha).toBeGreaterThan(0);
+      expect(pixel.x).toBeLessThan(SPRITE_GRID);
+    }
+  });
+
+  it('dresses the character by its look', () => {
+    const plain = drawPose(STAND, { tick: 0 }, { hairStyle: 'bald', accessory: 'none', floor: false });
+    expect(materials(plain).has('hair')).toBe(false);
+    expect(materials(plain).has('acc')).toBe(false);
+    expect(materials(plain).has('floor')).toBe(false);
+    for (const accessory of ACCESSORIES.filter((entry) => entry !== 'none')) {
+      expect(materials(drawPose(STAND, { tick: 0 }, { hairStyle: 'bald', accessory, floor: false })).has('acc')).toBe(true);
+    }
+    const hairPixels = (frame: ReturnType<typeof drawPose>) => frame.pixels.filter((run) => run.m === 'hair').reduce((sum, run) => sum + run.w, 0);
+    const sizes = HAIR_STYLES.map((hairStyle) => hairPixels(drawPose(STAND, { tick: 0 }, { hairStyle, accessory: 'none', floor: false })));
+    expect(new Set(sizes).size).toBe(HAIR_STYLES.length);
+  });
+
+  it('draws effects as overlay pixels: gold plates, red face, props', () => {
+    expect(materials(drawPose(STAND, { tick: 0, gold: true }, LOOK)).has('gold')).toBe(true);
+    expect(materials(drawPose(STAND, { tick: 0, red: true }, LOOK)).has('flush')).toBe(true);
+    expect(materials(drawPose(STAND, { tick: 0, phone: true }, LOOK)).has('phone')).toBe(true);
+    expect(materials(drawPose(STAND, { tick: 0, paper: 2 }, LOOK)).has('paper')).toBe(true);
+    const flash = drawPose(STAND, { tick: 0, flash: true }, LOOK);
+    expect(flash.overlay.length).toBeGreaterThanOrEqual(SPRITE_GRID * SPRITE_GRID);
+    const effects = drawPose(PINNED, {
+      tick: 3, cigar: true, sweat: true, sparkle: true, qmark: true, fly: 3, chalk: true, zzz: true,
+      shades: 2, mouth: 'grit', ghost: { dy: -4, alpha: 0.5 },
+    }, LOOK);
+    expect(effects.overlay.length).toBeGreaterThan(40);
+    for (const eyes of ['x', 'flat', 'closed', 'wide', 'dot'] as const) {
+      expect(drawPose(STAND, { tick: 0, eyes }, LOOK).overlay.length).toBeGreaterThan(0);
+    }
+    const shaken = drawPose(STAND, { tick: 0, shake: 1 }, LOOK);
+    expect(shaken.pixels).not.toEqual(drawPose(STAND, { tick: 0 }, LOOK).pixels);
+  });
+});
+
+describe('sprite clips', () => {
+  it.each(ALL_CLIPS)('%s draws every frame at 32×32', (id) => {
+    const clip = clipById(id);
+    expect(clipById(id)).toBe(clip);
+    const frames = clipFrames(id, LOOK);
+    expect(clipFrames(id, LOOK)).toBe(frames);
+    expect(frames).toHaveLength(clip.keyframes.length);
+    expect(clip.still).toBeLessThan(frames.length);
+    expect(frames.every((frame) => frame.pixels.length > 0)).toBe(true);
+  });
+
+  it('plays card clips once, freezing on their last frame, and loops timer clips', () => {
+    for (const id of ['waiting', 'first', 'rep', 'pr', 'above', 'usual', 'below', 'way-below'] as const) {
+      const clip = clipById(id);
+      expect(clip.loop).toBe(false);
+      expect(clip.still).toBe(clip.keyframes.length - 1);
+    }
+    for (const id of ['resting', 'ready', 'over', 'asleep'] as const) expect(clipById(id).loop).toBe(true);
+    // A round's rep plays once per round.
+    expect(clipById('round').loop).toBe(false);
+  });
+
+  it('ends the PR on gold plates with a cigar, and way-below pinned under the bar', () => {
+    const pr = clipById('pr').keyframes;
+    expect(pr[pr.length - 1].fx).toMatchObject({ gold: true, cigar: true });
+    const pinned = clipById('way-below').keyframes;
+    expect(pinned[pinned.length - 1].pose).toEqual(PINNED);
+    expect(pinned[pinned.length - 1].fx.eyes).toBe('x');
+  });
+});

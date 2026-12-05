@@ -101,6 +101,7 @@ import { listTrainingNotes } from '@/src/data/training-notes';
 import { setSessionDeletedState } from '@/src/data/session-list';
 import { EXERCISE_BLOCK_HISTORY_FIXTURE } from '@/src/maestro/exercise-block-history-fixture';
 import { SESSION_VIEW_FIXTURE } from '@/src/maestro/session-view-fixture';
+import { updatePreferences } from '@/src/preferences/hooks';
 import * as insightsRepository from '@/src/session-insights/repository';
 import { getRestTimerEntry } from '@/src/session-recorder/rest-timer';
 import * as sessionLifecycle from '@/src/session-recorder/session-lifecycle';
@@ -382,6 +383,38 @@ describe('Session view', () => {
     expect(screen.queryByTestId(`session-view-exercise-${FLY}-record`)).toBeNull();
     // Mini legends label every metric column.
     expect(screen.getAllByText('1RM').length).toBeGreaterThan(0);
+  });
+
+  // `cardClip`: only an exercise given an animation, only with sprites on in the session.
+  it('draws a sprite on the cards of exercises given an animation, once sprites show in the session', async () => {
+    const sprite = (id: string) => screen.queryByTestId(`session-view-exercise-${id}-sprite`, { includeHiddenElements: true });
+    await openSession();
+    expect(sprite(BENCH)).toBeNull();
+    act(() => updatePreferences({
+      spritesEnabled: true,
+      spriteAssignments: { [EXERCISE_BLOCK_HISTORY_FIXTURE.secondaryExerciseId]: 'squat' },
+    }));
+    await waitFor(() => expect(sprite(BENCH)).toBeTruthy());
+    expect(sprite(FLY)).toBeNull();
+    act(() => updatePreferences({ spritesInSession: false }));
+    expect(sprite(BENCH)).toBeNull();
+    act(() => updatePreferences({ spritesEnabled: false, spritesInSession: true, spriteAssignments: {} }));
+  });
+
+  it('draws no sprite on a finished session\'s cards, even with sprites on and the exercise assigned', async () => {
+    await seed();
+    localDatabase().update(sessions).set({ status: 'completed', completedAt: new Date(), durationSec: 3600 })
+      .where(eq(sessions.id, SESSION)).run();
+    updatePreferences({
+      spritesEnabled: true,
+      spriteAssignments: { [EXERCISE_BLOCK_HISTORY_FIXTURE.secondaryExerciseId]: 'squat' },
+    });
+    try {
+      await renderReady();
+      expect(screen.queryByTestId(`session-view-exercise-${BENCH}-sprite`, { includeHiddenElements: true })).toBeNull();
+    } finally {
+      updatePreferences({ spritesEnabled: false, spriteAssignments: {} });
+    }
   });
 
   it('leaves the history comparison off the view and opens it from the ⋮ sheet', async () => {

@@ -16,6 +16,8 @@ import {
   type TimerMode,
 } from '@/src/session-recorder/rest-timer';
 
+import { TimerSprite } from '@/components/sprites/timer-sprite';
+
 import { TimerFocus } from './timer-focus';
 
 export type RestTimerBarProps = {
@@ -206,6 +208,7 @@ function TimerReadout({ view }: { view: Exclude<RestTimerView, { status: 'idle' 
         testID={isRepeating ? 'repeating-timer-countdown' : 'rest-timer-countdown'}>
         {view.formatted}
       </Text>
+      <TimerSprite size={32} style={styles.sprite} testID="rest-timer-sprite" view={view} />
     </View>
   );
 }
@@ -251,6 +254,10 @@ const useStyles = makeStyles((roles) => ({
   },
   phase: {
     flexShrink: 1,
+  },
+  // The timer's sprite (`timerClip`) overhangs the row instead of growing it.
+  sprite: {
+    marginVertical: -uiSpace.sm,
   },
   controls: {
     flexDirection: 'row',

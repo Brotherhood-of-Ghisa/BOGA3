@@ -30,6 +30,8 @@ type ExerciseSetsCardBaseProps = {
   summary?: ReactNode;
   // An inline glyph after the count (the session view's chevron).
   accessory?: ReactNode;
+  // Drawn just before the count (the session view's sprite).
+  beforeCount?: ReactNode;
   // `<testID>-count`, `-set-<n>` and `-record` hang off it.
   testID: string;
   // A row's testID, when a caller has its own (the group view keeps
@@ -65,6 +67,7 @@ export function ExerciseSetsCard({
   record = [],
   summary,
   accessory,
+  beforeCount = null,
   testID,
   rowTestID,
   onPress,
@@ -80,6 +83,7 @@ export function ExerciseSetsCard({
         <Text allowFontScaling={false} ellipsizeMode="tail" numberOfLines={embedded ? undefined : 1} style={[text.title, styles.name]}>
           <FigureText strong>{name}</FigureText>
         </Text>
+        {beforeCount}
         <Text allowFontScaling={false} numberOfLines={embedded ? undefined : 1} style={[text.meta, styles.count, countMuted ? tone.faint : null]} testID={`${testID}-count`}>
           <FigureText>{count}</FigureText>
         </Text>

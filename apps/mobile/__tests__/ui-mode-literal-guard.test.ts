@@ -20,13 +20,16 @@ const THEME_FILES = new Set([
   'components/ui/theme-hue.ts',
 ]);
 const OS_MODE_READER = 'components/ui/theme-native.ts';
+// Sprite artwork: its palettes draw the same pixel art in every mode, as an
+// image would, so they are colours of the picture, not of the screen.
+const SPRITE_ART = /^src\/sprites\//;
 
 const COLOUR_LITERAL =
   /['"`]#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})['"`]|(?:rgba?|hsla?)\(\s*\d{1,3}\s*,|\b(?:\w*[cC]olor|fill|stroke)(?::\s*|=\{?\s*)['"`](?:white|black)['"`]/g;
 // A prop given a string literal: `prop="x"`, `prop='x'` or `prop={'x'}`.
 const literalProp = (prop: string) => new RegExp(`\\b${prop}=(?:"|'|\\{\\s*['"\`])`, 'g');
 const RULES: { name: string; pattern: RegExp; exempt: (path: string) => boolean }[] = [
-  { name: 'a colour literal', pattern: COLOUR_LITERAL, exempt: (path) => THEME_FILES.has(path) },
+  { name: 'a colour literal', pattern: COLOUR_LITERAL, exempt: (path) => THEME_FILES.has(path) || SPRITE_ART.test(path) },
   { name: 'a literal `themeVariant`', pattern: literalProp('themeVariant'), exempt: () => false },
   { name: 'a literal `keyboardAppearance`', pattern: literalProp('keyboardAppearance'), exempt: () => false },
   { name: 'a literal status-bar `style`', pattern: /<StatusBar\b[^>]*?\bstyle=(?:"|'|\{\s*['"`])/g, exempt: () => false },

@@ -287,6 +287,9 @@ describe('injury workout UI components', () => {
 
   describe('SessionExerciseCard injury warning indicator', () => {
     const baseCard: SessionViewExerciseCard = {
+      exerciseDefinitionId: 'def-squat',
+      oneRepMaxRecord: false,
+      sessionBestE1rmKg: null,
       id: 'se-1',
       name: 'Barbell Back Squat',
       doneCount: 2,

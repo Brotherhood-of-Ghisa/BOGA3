@@ -12,6 +12,7 @@ import {
 
 import { DEFAULT_APPEARANCE } from '@/components/ui/theme-presets';
 import { renderWithTheme, rolesFor } from './helpers/theme';
+import { updatePreferences } from '@/src/preferences/hooks';
 
 const defaultRoles = rolesFor(DEFAULT_APPEARANCE);
 
@@ -193,6 +194,22 @@ it('shares live rest adjustments and restart across the compact and fullscreen v
   fireEvent(screen.getByTestId('rest-timer-focus-modal'), 'requestClose');
   expect(screen.queryByTestId('rest-timer-focus')).toBeNull();
   expect(screen.getByTestId('rest-timer-countdown')).toHaveTextContent('1:30');
+});
+
+// `timerClip`: in the bar and inside the ring, only once sprites show in the timer.
+it('draws the timer sprite in the bar and under the ring\'s digits once sprites show in the timer', () => {
+  const sprite = (id: string) => screen.queryByTestId(id, { includeHiddenElements: true });
+  startRestTimer('session-1', 15);
+  renderWithTheme(<TimerHost />);
+  expect(sprite('rest-timer-sprite')).toBeNull();
+  act(() => updatePreferences({ spritesEnabled: true }));
+  expect(sprite('rest-timer-sprite')).toBeTruthy();
+  fireEvent.press(screen.getByTestId('rest-timer-expand'));
+  expect(sprite('rest-timer-focus-sprite')).toBeTruthy();
+  advance(15_000);
+  expect(sprite('rest-timer-focus-sprite')).toBeTruthy();
+  act(() => updatePreferences({ spritesEnabled: false }));
+  expect(sprite('rest-timer-focus-sprite')).toBeNull();
 });
 
 it('shows a completed rest as 0:00 with adjustments and Restart available', () => {

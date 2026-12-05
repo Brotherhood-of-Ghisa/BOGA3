@@ -13,6 +13,7 @@ import { useTitleBarTimer } from '@/components/session-recorder/title-bar-timer'
 import type { Session } from '@/components/session-recorder/types';
 import { AttachedNoteSheet } from '@/components/notes/attached-note-sheet';
 import { SessionExerciseCard } from '@/components/session-view/session-exercise-card';
+import { CardSprite, useCardSpriteForm } from '@/components/sprites/card-sprite';
 import { SessionGymSheet } from '@/components/session-view/session-gym-sheet';
 import { SessionOptionsSheet } from '@/components/session-view/session-options-sheet';
 import { SessionSummaryCard } from '@/components/session-view/session-summary-card';
@@ -54,7 +55,7 @@ import {
   SUBMIT_CLEANUP_CANCEL_LABEL,
   type SubmitCleanupResult,
 } from '@/src/session-recorder/session-model';
-import { buildSessionViewModel } from '@/src/session-recorder/session-view-model';
+import { buildSessionViewModel, type SessionViewExerciseCard } from '@/src/session-recorder/session-view-model';
 import { useCompletedSessionTimes } from '@/src/session-recorder/use-completed-session-times';
 import { useSessionView } from '@/src/session-recorder/use-session-view';
 import { useWorkoutControl } from '@/src/session-recorder/use-workout-control';
@@ -139,6 +140,32 @@ export type SessionViewScreenProps = {
   | { placement: 'page' }
 );
 
+const NO_CARDS: SessionViewExerciseCard[] = [];
+
+// The exercise cards, each with its sprite where [[sprites.settings]] places one
+// (`cardClip` picks the clip).
+function SessionExerciseCards({ cards, active, challengeExerciseIds, onOpen }: {
+  cards: SessionViewExerciseCard[];
+  active: boolean;
+  challengeExerciseIds: ReadonlySet<string>;
+  onOpen?: (cardId: string) => void;
+}) {
+  const { settings, form } = useCardSpriteForm(active ? cards : NO_CARDS);
+  const showsSprite = (card: SessionViewExerciseCard) =>
+    active && settings.inSession && settings.assignments[card.exerciseDefinitionId] !== undefined;
+  return cards.map((card) => (
+    <SessionExerciseCard
+      card={card}
+      challenge={challengeExerciseIds.has(card.id)}
+      key={card.id}
+      onPress={onOpen ? () => onOpen(card.id) : undefined}
+      sprite={showsSprite(card) ? (
+        <CardSprite card={card} character={settings.character} recentBestsKg={form?.get(card.exerciseDefinitionId) ?? null} />
+      ) : null}
+    />
+  ));
+}
+
 function SessionViewBody({ state, sessionId, model, times, control, reload, endWorkout, openGymPicker, router, notice, challengeExerciseIds }: {
   state: ReturnType<typeof useSessionView>['state']; sessionId: string | null;
   model: ReturnType<typeof buildSessionViewModel> | null;
@@ -200,14 +227,12 @@ function SessionViewBody({ state, sessionId, model, times, control, reload, endW
             times={{ status: 'active', startedAt: data.startedAt, completedAt: null }}
           />
         ) : null}
-        {model.cards.map((card) => (
-          <SessionExerciseCard
-            card={card}
-            challenge={challengeExerciseIds.has(card.id)}
-            key={card.id}
-            onPress={control.blocked ? undefined : () => router.push(sessionExerciseHref(data.sessionId, card.id))}
-          />
-        ))}
+        <SessionExerciseCards
+          active={data.status === 'active'}
+          cards={model.cards}
+          challengeExerciseIds={challengeExerciseIds}
+          onOpen={control.blocked ? undefined : (cardId) => router.push(sessionExerciseHref(data.sessionId, cardId))}
+        />
         {!control.blocked ? <ActionButton
           label="+ Add exercise"
           onPress={() => router.push(sessionAddExerciseHref(data.sessionId))}

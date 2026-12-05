@@ -392,6 +392,13 @@ const definitionBlocks = (exerciseDefinitionId: string, exercises: SessionInsigh
     .sort(compareSessionPosition)
     .map((exercise) => ({ ...exercise, loadContext: exercise.loadContext ?? ordinaryLoadContext() }));
 
+/** The exercise's best estimated 1RM in the session from its working sets, or null without one. */
+export const sessionBestEstimatedOneRepMax = (
+  exerciseDefinitionId: string,
+  exercises: SessionInsightExerciseInput[],
+): number | null =>
+  summarizeSessionBests(definitionBlocks(exerciseDefinitionId, exercises))?.oneRepMax?.estimatedOneRepMaxKg ?? null;
+
 /**
  * The records one definition took in the session, over every block of it:
  * its best 1RM, top Weight and Volume (`summarizeSessionBests`), each

@@ -70,6 +70,7 @@ export {
 } from '@/components/ui/segmented-control';
 export { Sheet, type SheetProps } from '@/components/ui/sheet';
 export { SwipePages, pageAtOffset, type SwipePage, type SwipePageFrame, type SwipePagesProps } from '@/components/ui/swipe-pages';
+export { SwatchRow, type SwatchRowProps, type SwatchRowSwatch } from '@/components/ui/swatch-row';
 export { SwitchRow, type SwitchRowProps } from '@/components/ui/switch-row';
 export {
   Stat,

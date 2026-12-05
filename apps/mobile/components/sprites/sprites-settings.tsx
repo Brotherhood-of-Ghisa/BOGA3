@@ -1,0 +1,75 @@
+import { useRouter, type Href } from 'expo-router';
+
+import { SubPage } from '@/components/settings/sub-page';
+import { ChoiceRow, FormSection, SwitchRow } from '@/components/ui';
+import { SETTINGS_SUB_PAGES } from '@/src/navigation/routes';
+import { updatePreferences, useAccountLocalPreferenceState } from '@/src/preferences/hooks';
+import type { SpriteCharacter } from '@/src/sprites/character';
+
+import { SpritePreview } from './sprite-preview';
+
+const PREVIEW_CLIPS = ['pr', 'below', 'way-below'] as const;
+
+const HAIR_LABELS: Readonly<Record<SpriteCharacter['hairStyle'], string>> = {
+  short: 'Short', ponytail: 'Ponytail', buzz: 'Buzz', bald: 'Bald',
+};
+const ACCESSORY_LABELS: Readonly<Record<SpriteCharacter['accessory'], string>> = {
+  headband: 'Headband', cap: 'Cap', belt: 'Belt', wraps: 'Wraps', none: 'No accessory',
+};
+
+export const characterSummary = (character: SpriteCharacter): string =>
+  `${HAIR_LABELS[character.hairStyle]} · ${ACCESSORY_LABELS[character.accessory]}`;
+
+
+/**
+ * Settings → Sprites ([[sprites.settings]]): the master switch, then a switch
+ * per place, which keeps its value but is disabled while the master is off;
+ * and the character, edited on its own page.
+ */
+export function SpritesSettingsScreen() {
+  const router = useRouter();
+  const { values, pending } = useAccountLocalPreferenceState();
+  const current = { ...values, ...pending };
+  return (
+    <SubPage testID="settings-sprites-screen">
+      <FormSection>
+        <SpritePreview character={current.spriteCharacter} clips={PREVIEW_CLIPS} testID="settings-sprites-preview" />
+      </FormSection>
+      <FormSection footnote="Off by default while we try it" title="Show sprites">
+        <SwitchRow
+          density="list"
+          label="Sprites"
+          onValueChange={(spritesEnabled) => updatePreferences({ spritesEnabled })}
+          testID="settings-sprites-enabled"
+          value={current.spritesEnabled}
+        />
+        <SwitchRow
+          density="list"
+          disabled={!current.spritesEnabled}
+          divider
+          label="In the session"
+          onValueChange={(spritesInSession) => updatePreferences({ spritesInSession })}
+          testID="settings-sprites-in-session"
+          value={current.spritesInSession}
+        />
+        <SwitchRow
+          density="list"
+          disabled={!current.spritesEnabled}
+          divider
+          label="In the timer"
+          onValueChange={(spritesInTimer) => updatePreferences({ spritesInTimer })}
+          testID="settings-sprites-in-timer"
+          value={current.spritesInTimer}
+        />
+      </FormSection>
+      <FormSection title="Character">
+        <ChoiceRow
+          label="Customise"
+          onPress={() => router.push(SETTINGS_SUB_PAGES.spritesCharacter as Href)}
+          testID="settings-sprites-character-row"
+          value={characterSummary(current.spriteCharacter)}
+        />
+      </FormSection>
+    </SubPage>
+  );
+}

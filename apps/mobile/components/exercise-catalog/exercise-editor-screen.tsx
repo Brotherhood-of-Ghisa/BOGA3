@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Platform, ScrollView, StyleSheet, Text } from 'react-native';
 
 import { ExerciseNameField, ExerciseWeightSection } from '@/components/exercise-core/exercise-core-fields';
+import { AnimationRow, useSpriteAnimationChoice, type SpriteAnimationChoice } from '@/components/sprites/animation-picker';
 import {
   ActionButton,
   ChoiceRow,
@@ -90,6 +91,7 @@ function EditorForm({ editingExercise, request, title }: {
   const bodyweightCalculationsEnabled = useBodyweightCalculationsEnabled();
   const linkingUserId = useGroupLinkingUserId();
   const [prefill] = useState(request.prefill ?? null);
+  const animation = useSpriteAnimationChoice(editingExercise?.id ?? null);
   const form = useExerciseEditorForm({
     visible: true,
     editingExercise,
@@ -98,6 +100,7 @@ function EditorForm({ editingExercise, request, title }: {
     muscleSetupLoaded: muscleSetup !== EMPTY_MUSCLE_SETUP,
     onRequestClose: () => router.back(),
     onSaved: (saved) => {
+      animation.commit(saved.id);
       // Back is held while saving; still, pop only this page, never its caller.
       if (navigation.isFocused()) router.back();
       request.onSaved?.(saved);
@@ -162,7 +165,7 @@ function EditorForm({ editingExercise, request, title }: {
           onChangeLoadInputMode={form.setLoadInputMode}
           testIDPrefix="exercise-editor"
         />
-        <OptionsSection form={form} />
+        <OptionsSection animation={animation} form={form} />
         <ActionButton
           accessibilityLabel="Save exercise definition"
           disabled={form.isSaving}
@@ -223,8 +226,9 @@ function MusclesSection({ form, error }: { form: EditorFormState; error: string 
 }
 
 /** Settings that change how the app behaves, not the exercise's figures. */
-function OptionsSection({ form }: { form: EditorFormState }) {
-  const globalRestTimerSec = useAccountLocalPreferenceState().values.restTimerDurationSec;
+function OptionsSection({ form, animation }: { form: EditorFormState; animation: SpriteAnimationChoice }) {
+  const preferences = useAccountLocalPreferenceState().values;
+  const globalRestTimerSec = preferences.restTimerDurationSec;
   return (
     <FormSection error={form.restTimerError} errorTestID="exercise-editor-rest-timer-error" title="Options">
       {/* Blank uses the global rest timer, shown as the placeholder ([[timer.rest-default]]). */}
@@ -246,6 +250,8 @@ function OptionsSection({ form }: { form: EditorFormState }) {
         testID="exercise-editor-split-by-gym"
         value={form.splitByGym}
       />
+      {/* [[sprites.settings]]: only once sprites are on; kept on this device, written on Save. */}
+      {preferences.spritesEnabled ? <AnimationRow choice={animation} divider /> : null}
     </FormSection>
   );
 }
