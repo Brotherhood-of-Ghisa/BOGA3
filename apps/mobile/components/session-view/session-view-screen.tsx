@@ -150,9 +150,8 @@ function SessionExerciseCards({ cards, active, challengeExerciseIds, onOpen }: {
   challengeExerciseIds: ReadonlySet<string>;
   onOpen?: (cardId: string) => void;
 }) {
-  const { settings, form } = useCardSpriteForm(active ? cards : NO_CARDS);
-  const showsSprite = (card: SessionViewExerciseCard) =>
-    active && settings.inSession && settings.assignments[card.exerciseDefinitionId] !== undefined;
+  const { settings, animates, form } = useCardSpriteForm(active ? cards : NO_CARDS);
+  const showsSprite = (card: SessionViewExerciseCard) => active && animates(card);
   return cards.map((card) => (
     <SessionExerciseCard
       card={card}

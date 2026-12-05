@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet } from 'react-native';
 
+import { useExerciseCatalog } from '@/src/exercise-catalog/cache';
 import type { SessionViewExerciseCard } from '@/src/session-recorder/session-view-model';
+import { isSpriteAnimation } from '@/src/sprites/animations';
 import type { SpriteCharacter } from '@/src/sprites/character';
 import { cardClip } from '@/src/sprites/mood';
 import { loadRecentBestE1rms } from '@/src/sprites/recent-form';
@@ -11,15 +13,25 @@ import { useSpriteSettings } from './use-sprite-settings';
 
 export const CARD_SPRITE_SIZE = 32;
 
+/** The definitions whose exercise plays an animation this app lists ([[sprites.settings]]). */
+function useAnimatedDefinitionIds(): ReadonlySet<string> {
+  const { exercises } = useExerciseCatalog();
+  return useMemo(
+    () => new Set(exercises.filter((exercise) => isSpriteAnimation(exercise.spriteAnimation)).map((exercise) => exercise.id)),
+    [exercises],
+  );
+}
+
 /**
- * The recent form of every card that plays an animation, or null while it
- * loads. Reads nothing when sprites are off in the session.
+ * Which cards play an animation and the recent form of each, or null while it
+ * loads. Reads no form when sprites are off in the session.
  */
 export function useCardSpriteForm(cards: readonly SessionViewExerciseCard[]) {
   const settings = useSpriteSettings();
+  const animated = useAnimatedDefinitionIds();
   const ids = useMemo(() => (settings.inSession
-    ? [...new Set(cards.map((card) => card.exerciseDefinitionId).filter((id) => settings.assignments[id] !== undefined))].sort()
-    : []), [cards, settings.inSession, settings.assignments]);
+    ? [...new Set(cards.map((card) => card.exerciseDefinitionId).filter((id) => animated.has(id)))].sort()
+    : []), [cards, settings.inSession, animated]);
   const key = ids.join('|');
   const [form, setForm] = useState<{ key: string; bests: Map<string, number[]> } | null>(null);
   useEffect(() => {
@@ -32,7 +44,11 @@ export function useCardSpriteForm(cards: readonly SessionViewExerciseCard[]) {
     // `key` names the ids.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
-  return { settings, form: form?.key === key ? form.bests : null };
+  return {
+    settings,
+    animates: (card: SessionViewExerciseCard) => settings.inSession && animated.has(card.exerciseDefinitionId),
+    form: form?.key === key ? form.bests : null,
+  };
 }
 
 /** A card's sprite (`cardClip`): each change plays once and freezes; a tap replays. */

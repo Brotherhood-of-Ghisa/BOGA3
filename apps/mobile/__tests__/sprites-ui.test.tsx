@@ -1,6 +1,9 @@
 /* eslint-disable import/first */
 const mockLoadRecent = jest.fn();
 jest.mock('@/src/sprites/recent-form', () => ({ loadRecentBestE1rms: (ids: string[]) => mockLoadRecent(ids) }));
+// The catalogue's exercises, each with its synced animation ([[sprites.settings]]).
+let mockCatalogExercises: { id: string; spriteAnimation: string | null }[] = [];
+jest.mock('@/src/exercise-catalog/cache', () => ({ useExerciseCatalog: () => ({ exercises: mockCatalogExercises }) }));
 const mockPush = jest.fn();
 let mockParams: Record<string, string | undefined> = {};
 jest.mock('expo-router', () => ({
@@ -13,7 +16,7 @@ jest.mock('expo-router', () => ({
 import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react-native';
 import * as Reanimated from 'react-native-reanimated';
 
-import { AnimationRow, useSpriteAnimationChoice } from '@/components/sprites/animation-picker';
+import { AnimationRow } from '@/components/sprites/animation-picker';
 import { CardSprite, useCardSpriteForm } from '@/components/sprites/card-sprite';
 import { CharacterColourScreen, CharacterSettingsScreen } from '@/components/sprites/character-settings';
 import { SpriteView, useSpriteFrame } from '@/components/sprites/sprite-view';
@@ -34,7 +37,8 @@ import type { SessionViewExerciseCard } from '@/src/session-recorder/session-vie
 import { clipById } from '@/src/sprites/clips';
 import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
 import { renderWithTheme } from './helpers/theme';
-import { StyleSheet } from 'react-native';
+import { useState } from 'react';
+import { StyleSheet, Text } from 'react-native';
 import { SWATCH_HIT_SLOP } from '@/components/ui/swatch-row';
 import { uiGeometry } from '@/components/ui/tokens';
 
@@ -55,8 +59,9 @@ beforeEach(async () => {
   await ensureAccountLocalPreferencesLoaded();
   updatePreferences({
     spritesEnabled: false, spritesInSession: true, spritesInTimer: true,
-    spriteCharacter: DEFAULT_SPRITE_CHARACTER, spriteAssignments: {},
+    spriteCharacter: DEFAULT_SPRITE_CHARACTER,
   });
+  mockCatalogExercises = [];
   mockPush.mockReset();
   mockLoadRecent.mockReset();
   mockParams = {};
@@ -68,15 +73,14 @@ afterEach(() => {
 
 // [[sprites.settings]]
 describe('sprite preferences', () => {
-  it('are off by default, on this device, with no animation assigned', () => {
+  it('are off by default, on this device; which exercise animates is not a preference', () => {
     expect(DEFAULT_ACCOUNT_LOCAL_PREFERENCES).toMatchObject({
       spritesEnabled: false, spritesInSession: true, spritesInTimer: true,
-      spriteCharacter: DEFAULT_SPRITE_CHARACTER, spriteAssignments: {},
+      spriteCharacter: DEFAULT_SPRITE_CHARACTER,
     });
+    expect('spriteAssignments' in DEFAULT_ACCOUNT_LOCAL_PREFERENCES).toBe(false);
     expect(isPreferenceValue('spritesEnabled', 'yes')).toBe(false);
     expect(isPreferenceValue('spriteCharacter', { ...DEFAULT_SPRITE_CHARACTER, top: 'blue' })).toBe(false);
-    expect(isPreferenceValue('spriteAssignments', { a: 'bench' })).toBe(false);
-    expect(isPreferenceValue('spriteAssignments', { a: 'squat' })).toBe(true);
   });
 
   it('summarise as Off, or the places they show', () => {
@@ -186,27 +190,35 @@ describe('the session card sprite', () => {
     expect(screen.getByTestId('session-view-exercise-se-1-sprite', { includeHiddenElements: true })).toBeTruthy();
   });
 
-  it('loads recent form only for assigned exercises while sprites show in the session', async () => {
+  it('animates, and loads recent form for, only exercises whose definition has a listed animation', async () => {
     mockLoadRecent.mockResolvedValue(new Map([['def-squat', [100, 90]]]));
-    const cards = [card(), card({ id: 'se-2', exerciseDefinitionId: 'def-bench' })];
+    mockCatalogExercises = [
+      { id: 'def-squat', spriteAnimation: 'squat' },
+      { id: 'def-bench', spriteAnimation: null },
+      // A newer app's animation: this one does not know it, so it plays nothing.
+      { id: 'def-later', spriteAnimation: 'a-later-animation' },
+    ];
+    const squat = card();
+    const bench = card({ id: 'se-2', exerciseDefinitionId: 'def-bench' });
+    const later = card({ id: 'se-3', exerciseDefinitionId: 'def-later' });
+    const cards = [squat, bench, later];
     const { result, rerender } = renderHook(({ list }: { list: SessionViewExerciseCard[] }) => useCardSpriteForm(list), { initialProps: { list: cards } });
     expect(result.current.form).toBeNull();
+    expect(result.current.animates(squat)).toBe(false);
     expect(mockLoadRecent).not.toHaveBeenCalled();
-    act(() => {
-      spritesOn();
-      updatePreferences({ spriteAssignments: { 'def-squat': 'squat' } });
-    });
+    act(() => spritesOn());
     rerender({ list: [...cards] });
     await waitFor(() => expect(result.current.form?.get('def-squat')).toEqual([100, 90]));
     expect(mockLoadRecent).toHaveBeenCalledWith(['def-squat']);
+    expect([squat, bench, later].map(result.current.animates)).toEqual([true, false, false]);
+    act(() => updatePreferences({ spritesInSession: false }));
+    expect(result.current.animates(squat)).toBe(false);
   });
 
   it('treats a failed history read as no history', async () => {
     mockLoadRecent.mockRejectedValue(new Error('db'));
-    act(() => {
-      spritesOn();
-      updatePreferences({ spriteAssignments: { 'def-squat': 'squat' } });
-    });
+    mockCatalogExercises = [{ id: 'def-squat', spriteAnimation: 'squat' }];
+    act(() => spritesOn());
     const { result } = renderHook(() => useCardSpriteForm([card()]));
     await waitFor(() => expect(result.current.form).toEqual(new Map()));
   });
@@ -288,48 +300,32 @@ describe('Settings → Sprites', () => {
 });
 
 describe('the exercise editor\'s Animation', () => {
-  function Editor({ id }: { id: string | null }) {
-    const choice = useSpriteAnimationChoice(id);
-    return <AnimationRow choice={choice} divider />;
+  function Editor({ initial }: { initial: string | null }) {
+    const [value, setValue] = useState<string | null>(initial);
+    return (
+      <>
+        <AnimationRow divider onChange={setValue} value={value} />
+        <Text testID="held">{String(value)}</Text>
+      </>
+    );
   }
+  const held = () => screen.getByTestId('held').props.children;
 
-  it('picks Squat from the sheet, shown on the row', () => {
-    renderWithTheme(<Editor id="def-squat" />);
+  it('picks Squat from the sheet, shown on the row, and None clears it', () => {
+    renderWithTheme(<Editor initial={null} />);
     expect(screen.getByTestId('exercise-editor-animation')).toHaveProp('accessibilityLabel', 'Animation: None');
     fireEvent.press(screen.getByTestId('exercise-editor-animation'));
     fireEvent.press(screen.getByTestId('exercise-editor-animation-squat'));
     expect(screen.getByTestId('exercise-editor-animation')).toHaveProp('accessibilityLabel', 'Animation: Squat');
-    // Nothing is written until the exercise saves.
-    expect(values().spriteAssignments).toEqual({});
+    expect(held()).toBe('squat');
+    fireEvent.press(screen.getByTestId('exercise-editor-animation'));
+    fireEvent.press(screen.getByTestId('exercise-editor-animation-none'));
+    expect(held()).toBe('null');
   });
 
-  it('writes the choice when the exercise saves, under its saved id, and clears it with None', () => {
-    const { result } = renderHook(() => useSpriteAnimationChoice(null));
-    act(() => result.current.change('squat'));
-    act(() => result.current.commit('def-new'));
-    expect(values().spriteAssignments).toEqual({ 'def-new': 'squat' });
-    const edit = renderHook(() => useSpriteAnimationChoice('def-new'));
-    expect(edit.result.current.value).toBe('squat');
-    act(() => edit.result.current.change(null));
-    act(() => edit.result.current.commit('def-new'));
-    expect(values().spriteAssignments).toEqual({});
-  });
-
-  it('shows what is stored now until touched, and writes nothing on an untouched Save', () => {
-    const { result } = renderHook(() => useSpriteAnimationChoice('def-late'));
-    expect(result.current.value).toBeNull();
-    act(() => updatePreferences({ spriteAssignments: { 'def-late': 'squat' } }));
-    expect(result.current.value).toBe('squat');
-    act(() => result.current.commit('def-late'));
-    expect(values().spriteAssignments).toEqual({ 'def-late': 'squat' });
-  });
-
-  it('leaves the store alone when the choice did not change', () => {
-    updatePreferences({ spriteAssignments: { 'def-squat': 'squat' } });
-    const before = values().spriteAssignments;
-    const { result } = renderHook(() => useSpriteAnimationChoice('def-squat'));
-    act(() => result.current.change('squat'));
-    act(() => result.current.commit('def-squat'));
-    expect(values().spriteAssignments).toBe(before);
+  it('shows an animation this app does not list as None and keeps it until one is picked', () => {
+    renderWithTheme(<Editor initial="a-later-animation" />);
+    expect(screen.getByTestId('exercise-editor-animation')).toHaveProp('accessibilityLabel', 'Animation: None');
+    expect(held()).toBe('a-later-animation');
   });
 });

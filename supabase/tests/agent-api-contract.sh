@@ -2657,6 +2657,20 @@ assert_status "404" "cross-owner exercise update"
   where owner_user_id = '${USER_B_UUID}'::uuid and id = '${EXERCISE_B}';")" == "User B Secret Lift" ]] ||
   fail "a cross-owner update touched user B's exercise"
 
+echo "[agent-api-test] verifying an agent exercise edit keeps the synced sprite animation"
+update_training_fixture "update app_public.exercise_definitions set sprite_animation = 'squat'
+  where owner_user_id = '${USER_A_UUID}'::uuid and id = '${CREATED_ID}';" >/dev/null
+SPRITE_REVISION="$(run_psql "select client_updated_at_ms from app_public.exercise_definitions
+  where owner_user_id = '${USER_A_UUID}'::uuid and id = '${CREATED_ID}';")"
+agent_post "exercises/${CREATED_ID}" "$(jq -nc --argjson rev "${SPRITE_REVISION}" '{expected_revision:$rev,split_by_gym:false}')" \
+  "agent-api-${RUN_TAG}-ex-sprite-kept"
+assert_status "200" "exercise update with a sprite animation stored"
+[[ "$(run_psql "select coalesce(sprite_animation, 'null') from app_public.exercise_definitions
+  where owner_user_id = '${USER_A_UUID}'::uuid and id = '${CREATED_ID}';")" == "squat" ]] ||
+  fail "an agent exercise update cleared the sprite animation"
+update_training_fixture "update app_public.exercise_definitions set sprite_animation = null
+  where owner_user_id = '${USER_A_UUID}'::uuid and id = '${CREATED_ID}';" >/dev/null
+
 echo "[agent-api-test] verifying the exercise rest timer is range-checked and clears on null"
 REST_REVISION="$(run_psql "select client_updated_at_ms from app_public.exercise_definitions
   where owner_user_id = '${USER_A_UUID}'::uuid and id = '${CREATED_ID}';")"

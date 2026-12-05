@@ -22,7 +22,7 @@ const makeMockExercise = (
   name,
   bodyweightContribution: 0,
   splitByGym: false,
-  restTimerSec: null,
+  restTimerSec: null, spriteAnimation: null,
   deletedAt,
   mappings: mappings.map((m, idx) => makeMapping(`map-${id}-${idx}`, m.muscleGroupId, m.role ?? 'primary')),
 });

@@ -28,6 +28,8 @@ export type ExerciseEditorSaveInput = {
   splitByGym: boolean;
   /** Null uses the global rest timer. */
   restTimerSec: number | null;
+  /** Null plays no animation ([[sprites.settings]]). */
+  spriteAnimation: string | null;
   mappings: EditorMapping[];
 };
 
@@ -61,6 +63,7 @@ export function useExerciseEditorForm({ visible, editingExercise, prefill, muscl
   const [splitByGym, setSplitByGym] = useState(false);
   const [restTimerText, setRestTimerText] = useState('');
   const [restTimerError, setRestTimerError] = useState<string | null>(null);
+  const [spriteAnimation, setSpriteAnimation] = useState<string | null>(null);
   const [primaryMuscleGroupIds, setPrimaryMuscleGroupIds] = useState<string[]>([]);
   const [secondaryMuscleRows, setSecondaryMuscleRows] = useState<EditableSecondaryMuscleRow[]>([]);
   const [validation, setValidation] = useState<EditorValidationState>(createBlankValidationState);
@@ -90,6 +93,7 @@ export function useExerciseEditorForm({ visible, editingExercise, prefill, muscl
       setSplitByGym(open.splitByGym);
       setRestTimerText(open.restTimerText);
       setRestTimerError(null);
+      setSpriteAnimation(open.spriteAnimation);
       setPrimaryMuscleGroupIds(open.primaryMuscleGroupIds);
       setSecondaryMuscleRows(open.secondaryMuscleRows);
       setBodyweightContributionField({ percentage: open.contributionPercentage });
@@ -184,7 +188,7 @@ export function useExerciseEditorForm({ visible, editingExercise, prefill, muscl
     Keyboard.dismiss();
     setIsSaving(true);
     try {
-      const input = { bodyweightContribution: contribution.value, name: exerciseName, loadInputMode, recordingMode, splitByGym, restTimerSec: restTimer.value, mappings: checked.mappings };
+      const input = { bodyweightContribution: contribution.value, name: exerciseName, loadInputMode, recordingMode, splitByGym, restTimerSec: restTimer.value, spriteAnimation, mappings: checked.mappings };
       const savedExercise = onSave
         ? await onSave(input)
         : await saveExerciseCatalogExercise({ id: editingExercise?.id ?? undefined, ...input });
@@ -208,6 +212,8 @@ export function useExerciseEditorForm({ visible, editingExercise, prefill, muscl
     splitByGym,
     restTimerText,
     restTimerError,
+    spriteAnimation,
+    setSpriteAnimation,
     primaryMuscleGroupIds,
     selectedPrimaryMuscleIds,
     secondaryMuscleRows,

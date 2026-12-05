@@ -205,7 +205,7 @@ describe('applyPullPage carries the muscle report group and tracked flag', () =>
   });
 });
 
-const exerciseWire = (ms: number, restTimer?: { rest_timer_sec: number | null }): WireEntity => ({
+const exerciseWire = (ms: number, restTimer?: { rest_timer_sec?: number | null; sprite_animation?: string | null }): WireEntity => ({
   type: 'exercise_definitions',
   id: 'bench',
   client_updated_at_ms: ms,
@@ -260,6 +260,51 @@ describe('applyPullPage carries the exercise rest timer', () => {
   it('stores null (the global timer) when a new row arrives without the key', () => {
     database.transaction((tx) => applyPullPage(tx as Transaction, [exerciseWire(100)], 'exercise_definitions'));
     expect(readRestTimerSec()).toBeNull();
+  });
+});
+
+const readSpriteAnimation = () =>
+  database
+    .select({ spriteAnimation: exerciseDefinitions.spriteAnimation })
+    .from(exerciseDefinitions)
+    .where(eq(exerciseDefinitions.id, 'bench'))
+    .get()?.spriteAnimation;
+
+// [[sprites.settings]]: the animation is on the synced definition.
+describe('applyPullPage carries the exercise sprite animation', () => {
+  beforeEach(() => {
+    fixture = createInMemoryDatabase();
+    database = fixture.database;
+  });
+
+  it('writes the value on insert, keeps one this app does not list, and an incoming null clears it', () => {
+    database.transaction((tx) =>
+      applyPullPage(tx as Transaction, [exerciseWire(100, { sprite_animation: 'squat' })], 'exercise_definitions'),
+    );
+    expect(readSpriteAnimation()).toBe('squat');
+
+    database.transaction((tx) =>
+      applyPullPage(tx as Transaction, [exerciseWire(150, { sprite_animation: 'a-later-animation' })], 'exercise_definitions'),
+    );
+    expect(readSpriteAnimation()).toBe('a-later-animation');
+
+    database.transaction((tx) =>
+      applyPullPage(tx as Transaction, [exerciseWire(200, { sprite_animation: null })], 'exercise_definitions'),
+    );
+    expect(readSpriteAnimation()).toBeNull();
+  });
+
+  it('keeps the local value when a newer envelope omits the key', () => {
+    database.transaction((tx) =>
+      applyPullPage(tx as Transaction, [exerciseWire(100, { sprite_animation: 'squat' })], 'exercise_definitions'),
+    );
+    database.transaction((tx) => applyPullPage(tx as Transaction, [exerciseWire(200)], 'exercise_definitions'));
+    expect(readSpriteAnimation()).toBe('squat');
+  });
+
+  it('stores null (no animation) when a new row arrives without the key', () => {
+    database.transaction((tx) => applyPullPage(tx as Transaction, [exerciseWire(100)], 'exercise_definitions'));
+    expect(readSpriteAnimation()).toBeNull();
   });
 });
 

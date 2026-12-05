@@ -3,7 +3,6 @@
 import { DEFAULT_DISPLAY_EFFORTS, DEFAULT_PERSONAL_EFFORT_POLICY, isEffortSelection, type EffortChoice } from '../exercise-calculations/effort-policy.ts';
 import { isRestTimerSec, MAX_REST_TIMER_SECONDS, MIN_REST_TIMER_SECONDS, REST_TIMER_RANGE_MESSAGE } from '../exercise-core/rest-timer.ts';
 import { isMuscleTargetOverrides, type MuscleTargetMode, type MuscleTargetOverrides } from './muscle-targets.ts';
-import { isSpriteAssignments, type SpriteAssignments } from '../sprites/assignments.ts';
 import { DEFAULT_SPRITE_CHARACTER, isSpriteCharacter, type SpriteCharacter } from '../sprites/character.ts';
 
 export { MAX_REST_TIMER_SECONDS, MIN_REST_TIMER_SECONDS };
@@ -66,7 +65,6 @@ export type AccountLocalPreferences = {
   spritesInSession: boolean;
   spritesInTimer: boolean;
   spriteCharacter: SpriteCharacter;
-  spriteAssignments: SpriteAssignments;
 };
 export type ExerciseListPreferences = Pick<AccountLocalPreferences, 'sort' | 'showNeverDone' | 'dateFormat' | 'pastRecordsGymScope'>;
 
@@ -107,7 +105,6 @@ export const DEFAULT_ACCOUNT_LOCAL_PREFERENCES: AccountLocalPreferences = {
   spritesInSession: true,
   spritesInTimer: true,
   spriteCharacter: DEFAULT_SPRITE_CHARACTER,
-  spriteAssignments: {},
 };
 
 export const browsingPreferenceFields = Object.keys(DEFAULT_EXERCISE_LIST_PREFERENCES) as (keyof ExerciseListPreferences)[];
@@ -158,7 +155,6 @@ export const preferenceValidationMessages: Record<keyof AccountLocalPreferences,
   spritesInSession: 'Choose whether sprites show in the session.',
   spritesInTimer: 'Choose whether sprites show in the timer.',
   spriteCharacter: 'Choose a colour for each part and a listed hair style and accessory.',
-  spriteAssignments: 'Choose a listed animation for each exercise.',
   repeatingTimerIntervalSec: `Repeating interval must be a whole number of seconds from ${MIN_REPEATING_TIMER_INTERVAL_SECONDS} to ${MAX_REPEATING_TIMER_INTERVAL_SECONDS}.`,
 };
 
@@ -178,7 +174,6 @@ export function isPreferenceValue<K extends keyof AccountLocalPreferences>(
     case 'spritesInTimer':
     case 'developerMode': return typeof value === 'boolean';
     case 'spriteCharacter': return isSpriteCharacter(value);
-    case 'spriteAssignments': return isSpriteAssignments(value);
     case 'dateFormat': return value === 'DD-MM-YYYY' || value === 'MM-DD-YYYY' || value === 'YYYY-MM-DD';
     case 'pastRecordsGymScope': return value === 'all' || value === 'current-gym';
     case 'weeklyWorkingSetTarget': return isPositiveSafeInteger(value);

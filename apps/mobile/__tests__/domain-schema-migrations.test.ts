@@ -145,8 +145,9 @@ describe('domain schema and runtime migrations', () => {
     // m0026 adds synced muscle targets; m0027 separates the Volume choice; m0028 adds reusable plan uses;
     // m0029 extends the revision fence to the session lifecycle; m0030 mirrors server-owned logging control;
     // m0031 adds combined muscles and the single target map, and re-pulls every row once;
-    // m0032 adds training notes; m0033 adds injuries schema; m0038 adds session meet links.
-    expect(localRuntimeMigrations.journal.entries).toHaveLength(39);
+    // m0032 adds training notes; m0033 adds injuries schema; m0038 adds session meet links;
+    // m0039 adds the exercise sprite animation.
+    expect(localRuntimeMigrations.journal.entries).toHaveLength(40);
     expect(localRuntimeMigrations.journal.entries[0]).toMatchObject({
       idx: 0,
       tag: expect.stringMatching(/^0000_/),
@@ -215,6 +216,7 @@ describe('domain schema and runtime migrations', () => {
       'm0036',
       'm0037',
       'm0038',
+      'm0039',
     ]);
   });
 
@@ -466,6 +468,15 @@ describe('domain schema and runtime migrations', () => {
     // a constraint.
     expect(localRuntimeMigrations.migrations.m0024.trim())
       .toBe('ALTER TABLE `exercise_definitions` ADD `rest_timer_sec` integer;');
+  });
+
+  it('adds the nullable exercise sprite animation in m0039', () => {
+    // Synced, so it pairs with app_public.exercise_definitions.sprite_animation
+    // (spec 05, "Client schema drift rule"). Nullable with no default or CHECK:
+    // existing exercises play no animation, and a newer app's animation never
+    // fails a pulled row.
+    expect(localRuntimeMigrations.migrations.m0039.trim())
+      .toBe('ALTER TABLE `exercise_definitions` ADD `sprite_animation` text;');
   });
 
   it('adds the facts reporting bucket and refreshes its triggers in m0021', () => {

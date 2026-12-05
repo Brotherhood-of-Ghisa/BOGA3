@@ -38,6 +38,7 @@ export type ExerciseEditorPrefill = {
   recordingMode?: RecordingMode;
   splitByGym?: boolean;
   restTimerSec?: number | null;
+  spriteAnimation?: string | null;
   mappings: Pick<ExerciseCatalogExerciseMuscleMapping, 'muscleGroupId' | 'weight' | 'role'>[];
 };
 
@@ -51,6 +52,7 @@ export const buildDuplicateExercisePrefill = (
   bodyweightContribution: exercise.bodyweightContribution,
   splitByGym: exercise.splitByGym,
   restTimerSec: exercise.restTimerSec,
+  spriteAnimation: exercise.spriteAnimation,
   mappings: exercise.mappings.map((mapping) => ({
     muscleGroupId: mapping.muscleGroupId,
     weight: mapping.weight,
@@ -113,6 +115,8 @@ export type EditorOpenState = {
   splitByGym: boolean;
   /** The rest timer field's text: blank uses the global timer ([[timer.rest-default]]). */
   restTimerText: string;
+  /** The stored animation as stored, so Save keeps one this app does not list ([[sprites.settings]]). */
+  spriteAnimation: string | null;
 };
 
 const prefillAsExercise = (prefill: ExerciseEditorPrefill): ExerciseCatalogExercise => ({
@@ -123,6 +127,7 @@ const prefillAsExercise = (prefill: ExerciseEditorPrefill): ExerciseCatalogExerc
   bodyweightContribution: 0,
   splitByGym: prefill.splitByGym ?? false,
   restTimerSec: prefill.restTimerSec ?? null,
+  spriteAnimation: prefill.spriteAnimation ?? null,
   deletedAt: null,
   mappings: prefill.mappings.map((mapping) => ({ ...mapping, id: '' })),
 });
@@ -144,6 +149,7 @@ export const editorOpenState = (
       contributionPercentage,
       splitByGym: editingExercise.splitByGym,
       restTimerText: restTimerText(editingExercise.restTimerSec),
+      spriteAnimation: editingExercise.spriteAnimation,
     };
   }
   if (prefill) {
@@ -156,6 +162,7 @@ export const editorOpenState = (
       contributionPercentage,
       splitByGym: prefilled.splitByGym,
       restTimerText: restTimerText(prefilled.restTimerSec),
+      spriteAnimation: prefilled.spriteAnimation,
     };
   }
   return {
@@ -167,6 +174,7 @@ export const editorOpenState = (
     contributionPercentage,
     splitByGym: false,
     restTimerText: '',
+    spriteAnimation: null,
   };
 };
 

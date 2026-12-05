@@ -22,7 +22,7 @@ describe('exercise-editor-model', () => {
         loadInputMode: 'total_load',
         bodyweightContribution: 0.15,
         splitByGym: false,
-        restTimerSec: null,
+        restTimerSec: null, spriteAnimation: null,
         deletedAt: null,
         mappings: [
           { id: 'm1', muscleGroupId: 'chest', weight: 1, role: 'primary' },
@@ -38,7 +38,7 @@ describe('exercise-editor-model', () => {
         loadInputMode: 'total_load',
         bodyweightContribution: 0.15,
         splitByGym: false,
-        restTimerSec: null,
+        restTimerSec: null, spriteAnimation: null,
         mappings: [
           { muscleGroupId: 'chest', weight: 1, role: 'primary' },
           { muscleGroupId: 'triceps', weight: 0.5, role: 'secondary' },
@@ -52,7 +52,7 @@ describe('exercise-editor-model', () => {
         name: 'Bodyweight Squat',
         bodyweightContribution: 1,
         splitByGym: false,
-        restTimerSec: null,
+        restTimerSec: null, spriteAnimation: null,
         deletedAt: null,
         mappings: [{ id: 'm3', muscleGroupId: 'quads', weight: 1, role: 'primary' }],
       };
@@ -71,7 +71,7 @@ describe('exercise-editor-model', () => {
         loadInputMode: 'per_side_load',
         bodyweightContribution: 0,
         splitByGym: false,
-        restTimerSec: null,
+        restTimerSec: null, spriteAnimation: null,
         deletedAt: null,
         mappings: [{ id: 'm4', muscleGroupId: 'biceps', weight: 1, role: 'primary' }],
       };
@@ -88,7 +88,7 @@ describe('exercise-editor-model', () => {
         loadInputMode: 'total_load',
         bodyweightContribution: 0.2,
         splitByGym: false,
-        restTimerSec: null,
+        restTimerSec: null, spriteAnimation: null,
         deletedAt: null,
         mappings: [
           { id: 'm5', muscleGroupId: 'shoulders', weight: 1, role: 'primary' },
@@ -115,7 +115,7 @@ describe('exercise-editor-model', () => {
       name: 'Bench Press',
       bodyweightContribution: 0,
       splitByGym: true,
-      restTimerSec: null,
+      restTimerSec: null, spriteAnimation: null,
       deletedAt: null,
       mappings: [{ id: 'm1', muscleGroupId: 'chest', weight: 1, role: 'primary' }],
     };
@@ -131,6 +131,30 @@ describe('exercise-editor-model', () => {
     });
   });
 
+  describe('Sprite animation ([[sprites.settings]])', () => {
+    const animated: ExerciseCatalogExercise = {
+      id: 'squat-1',
+      name: 'Back Squat',
+      bodyweightContribution: 0,
+      splitByGym: false,
+      restTimerSec: null,
+      spriteAnimation: 'squat',
+      deletedAt: null,
+      mappings: [{ id: 'm1', muscleGroupId: 'quads', weight: 1, role: 'primary' }],
+    };
+
+    it('opens on the edited exercise\'s animation as stored, and a duplicate keeps it', () => {
+      expect(editorOpenState(animated, null).spriteAnimation).toBe('squat');
+      expect(editorOpenState({ ...animated, spriteAnimation: 'a-later-animation' }, null).spriteAnimation).toBe('a-later-animation');
+      expect(editorOpenState(null, buildDuplicateExercisePrefill(animated)).spriteAnimation).toBe('squat');
+    });
+
+    it('opens with none for a new exercise and a prefill without one', () => {
+      expect(editorOpenState(null, null).spriteAnimation).toBeNull();
+      expect(editorOpenState(null, { name: 'Bench', loadInputMode: 'total_load', mappings: [] }).spriteAnimation).toBeNull();
+    });
+  });
+
   describe('Rest timer ([[timer.rest-default]])', () => {
     const timed: ExerciseCatalogExercise = {
       id: 'bench-1',
@@ -138,6 +162,7 @@ describe('exercise-editor-model', () => {
       bodyweightContribution: 0,
       splitByGym: false,
       restTimerSec: 120,
+      spriteAnimation: null,
       deletedAt: null,
       mappings: [{ id: 'm1', muscleGroupId: 'chest', weight: 1, role: 'primary' }],
     };
@@ -205,7 +230,7 @@ describe('exercise-editor-model', () => {
       name: 'Exercise',
       bodyweightContribution: 0,
       splitByGym: false,
-      restTimerSec: null,
+      restTimerSec: null, spriteAnimation: null,
       deletedAt: null,
       mappings: mappings.map((mapping) => ({ id: `map-${mapping.muscleGroupId}`, ...mapping })),
     });

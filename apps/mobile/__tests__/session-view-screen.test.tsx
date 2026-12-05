@@ -88,7 +88,7 @@ import { SessionViewScreen } from '@/components/session-view/session-view-screen
 import { ExercisePageScreen } from '@/components/exercise-page/exercise-page-screen';
 import { uiFonts, uiTypography } from '@/components/ui/tokens';
 import { upsertLocalGym, setLocalGymArchived } from '@/src/data/local-gyms';
-import { exerciseSets, gyms, muscleGroups, sessionExercises, sessionExerciseTags, sessions, syncRuntimeState } from '@/src/data/schema';
+import { exerciseDefinitions, exerciseSets, gyms, muscleGroups, sessionExercises, sessionExerciseTags, sessions, syncRuntimeState } from '@/src/data/schema';
 import { getSignedInUserId } from '@/src/auth/session-user';
 import * as connectedAgents from '@/src/auth/connected-agents';
 import * as syncCycle from '@/src/sync/cycle';
@@ -118,6 +118,14 @@ import { waitForGone } from './helpers/wait-for-gone';
 
 import { DEFAULT_APPEARANCE } from '@/components/ui/theme-presets';
 import { renderWithTheme, rolesFor } from './helpers/theme';
+
+// Sets an exercise definition's synced animation, as a pull or the editor would, and reloads the catalogue.
+const setSpriteAnimation = async (definitionId: string, animation: string | null) => {
+  localDatabase().update(exerciseDefinitions).set({ spriteAnimation: animation })
+    .where(eq(exerciseDefinitions.id, definitionId)).run();
+  invalidateExerciseCatalogCache();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+};
 
 const defaultRoles = rolesFor(DEFAULT_APPEARANCE);
 
@@ -385,35 +393,37 @@ describe('Session view', () => {
     expect(screen.getAllByText('1RM').length).toBeGreaterThan(0);
   });
 
-  // `cardClip`: only an exercise given an animation, only with sprites on in the session.
+  // `cardClip`: only an exercise whose definition has an animation ([[sprites.settings]]),
+  // only with sprites on in the session; a synced change shows once the catalogue reloads.
   it('draws a sprite on the cards of exercises given an animation, once sprites show in the session', async () => {
     const sprite = (id: string) => screen.queryByTestId(`session-view-exercise-${id}-sprite`, { includeHiddenElements: true });
     await openSession();
-    expect(sprite(BENCH)).toBeNull();
-    act(() => updatePreferences({
-      spritesEnabled: true,
-      spriteAssignments: { [EXERCISE_BLOCK_HISTORY_FIXTURE.secondaryExerciseId]: 'squat' },
-    }));
-    await waitFor(() => expect(sprite(BENCH)).toBeTruthy());
-    expect(sprite(FLY)).toBeNull();
-    act(() => updatePreferences({ spritesInSession: false }));
-    expect(sprite(BENCH)).toBeNull();
-    act(() => updatePreferences({ spritesEnabled: false, spritesInSession: true, spriteAssignments: {} }));
+    act(() => updatePreferences({ spritesEnabled: true }));
+    try {
+      expect(sprite(BENCH)).toBeNull();
+      await act(async () => setSpriteAnimation(EXERCISE_BLOCK_HISTORY_FIXTURE.secondaryExerciseId, 'squat'));
+      await waitFor(() => expect(sprite(BENCH)).toBeTruthy());
+      expect(sprite(FLY)).toBeNull();
+      act(() => updatePreferences({ spritesInSession: false }));
+      expect(sprite(BENCH)).toBeNull();
+    } finally {
+      act(() => updatePreferences({ spritesEnabled: false, spritesInSession: true }));
+      await act(async () => setSpriteAnimation(EXERCISE_BLOCK_HISTORY_FIXTURE.secondaryExerciseId, null));
+    }
   });
 
   it('draws no sprite on a finished session\'s cards, even with sprites on and the exercise assigned', async () => {
     await seed();
     localDatabase().update(sessions).set({ status: 'completed', completedAt: new Date(), durationSec: 3600 })
       .where(eq(sessions.id, SESSION)).run();
-    updatePreferences({
-      spritesEnabled: true,
-      spriteAssignments: { [EXERCISE_BLOCK_HISTORY_FIXTURE.secondaryExerciseId]: 'squat' },
-    });
+    updatePreferences({ spritesEnabled: true });
+    await setSpriteAnimation(EXERCISE_BLOCK_HISTORY_FIXTURE.secondaryExerciseId, 'squat');
     try {
       await renderReady();
       expect(screen.queryByTestId(`session-view-exercise-${BENCH}-sprite`, { includeHiddenElements: true })).toBeNull();
     } finally {
-      updatePreferences({ spritesEnabled: false, spriteAssignments: {} });
+      updatePreferences({ spritesEnabled: false });
+      await setSpriteAnimation(EXERCISE_BLOCK_HISTORY_FIXTURE.secondaryExerciseId, null);
     }
   });
 

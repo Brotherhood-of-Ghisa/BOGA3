@@ -241,6 +241,12 @@ export const generatedMigrationBundle = {
     tag: "0038_black_nightcrawler",
     breakpoints: true,
   },
+  {
+    idx: 39,
+    when: 1796512009218,
+    tag: "0039_exercise_sprite_animation",
+    breakpoints: true,
+  },
     ],
   },
   migrations: {
@@ -1164,6 +1170,7 @@ UPDATE sync_runtime_state SET pull_cursor = '{}';
 CREATE INDEX \`session_meet_links_session_id_idx\` ON \`session_meet_links\` (\`session_id\`);--> statement-breakpoint
 CREATE INDEX \`session_meet_links_meet_id_idx\` ON \`session_meet_links\` (\`meet_id\`);--> statement-breakpoint
 CREATE INDEX \`session_meet_links_deleted_at_idx\` ON \`session_meet_links\` (\`deleted_at\`);`,
+  m0039: `ALTER TABLE \`exercise_definitions\` ADD \`sprite_animation\` text;`,
   },
 } as const;
 

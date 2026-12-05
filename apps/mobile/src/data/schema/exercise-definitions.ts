@@ -22,6 +22,10 @@ export const exerciseDefinitions = sqliteTable(
     // null uses the device's global rest timer. Synced; no CHECK, because a pulled
     // out-of-range value must not fail the pull — readers fall back instead.
     restTimerSec: integer('rest_timer_sec'),
+    // The sprite animation the exercise's card plays (docs/product/sprites.md,
+    // sprites.settings); null plays none. Synced; no CHECK, because a newer app may
+    // add animations — readers ignore a value they do not know.
+    spriteAnimation: text('sprite_animation'),
     deletedAt: integer('deleted_at', { mode: 'timestamp_ms' }),
     localDirty: integer('local_dirty', { mode: 'boolean' }).notNull().default(false),
     localUpdatedAtMs: integer('local_updated_at_ms').notNull().default(0),

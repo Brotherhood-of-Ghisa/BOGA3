@@ -464,6 +464,40 @@ service_select "exercise_definitions" "owner_user_id=eq.${USER_A_UUID}&id=eq.${E
 assert_json_expr 'length == 1 and .[0].rest_timer_sec == null' "an explicit null clears it to the global timer"
 
 # ===========================================================================
+# 3b''. The sprite animation is additive and nullable like the rest timer: an
+#       insert without the key stores null, a payload carrying it sets it, a
+#       writer that omits it keeps it, and an explicit null clears it. Any
+#       text is stored; the app ignores an animation it does not know.
+# ===========================================================================
+
+echo "[sync-push] an omitted sprite_animation keeps the stored value"
+service_select "exercise_definitions" "owner_user_id=eq.${USER_A_UUID}&id=eq.${EXDEF_PATCH_ID}&select=sprite_animation"
+assert_json_expr 'length == 1 and .[0].sprite_animation == null' \
+  "an insert without the sprite key stores null"
+
+push_rest_timer "$((BASE_MS + 192))" '{"sprite_animation": "squat"}'
+assert_status "200" "exercise-definition sprite_animation set"
+service_select "exercise_definitions" "owner_user_id=eq.${USER_A_UUID}&id=eq.${EXDEF_PATCH_ID}&select=sprite_animation"
+assert_json_expr 'length == 1 and .[0].sprite_animation == "squat"' "a payload carrying the sprite key sets it"
+
+push_rest_timer "$((BASE_MS + 194))" '{}'
+assert_status "200" "exercise-definition update omitting sprite_animation"
+service_select "exercise_definitions" "owner_user_id=eq.${USER_A_UUID}&id=eq.${EXDEF_PATCH_ID}&select=sprite_animation"
+assert_json_expr 'length == 1 and .[0].sprite_animation == "squat"' \
+  "a newer write omitting the key keeps the stored animation"
+
+push_rest_timer "$((BASE_MS + 196))" '{"sprite_animation": "a-later-animation"}'
+assert_status "200" "exercise-definition unknown sprite_animation accepted"
+service_select "exercise_definitions" "owner_user_id=eq.${USER_A_UUID}&id=eq.${EXDEF_PATCH_ID}&select=sprite_animation"
+assert_json_expr 'length == 1 and .[0].sprite_animation == "a-later-animation"' \
+  "the server stores an animation this app does not know (no CHECK)"
+
+push_rest_timer "$((BASE_MS + 198))" '{"sprite_animation": null}'
+assert_status "200" "exercise-definition sprite_animation cleared"
+service_select "exercise_definitions" "owner_user_id=eq.${USER_A_UUID}&id=eq.${EXDEF_PATCH_ID}&select=sprite_animation"
+assert_json_expr 'length == 1 and .[0].sprite_animation == null' "an explicit null clears the animation"
+
+# ===========================================================================
 # 3c. The muscle setup columns are additive: an insert without the keys stores
 #     the defaults (the entry is its own, tracked muscle) and a writer that
 #     omits them keeps the stored values, so a build predating the fields
