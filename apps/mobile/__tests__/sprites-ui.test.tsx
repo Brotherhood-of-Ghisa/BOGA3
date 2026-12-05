@@ -12,6 +12,7 @@ jest.mock('expo-router', () => ({
 
 import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react-native';
 import * as Reanimated from 'react-native-reanimated';
+import { Rect } from 'react-native-svg';
 
 import { AnimationRow, useSpriteAnimationChoice } from '@/components/sprites/animation-picker';
 import { CardSprite, useCardSpriteForm } from '@/components/sprites/card-sprite';
@@ -31,8 +32,6 @@ import {
   __resetRestTimerForTests, startRestTimer, type RestTimerView,
 } from '@/src/session-recorder/rest-timer';
 import type { SessionViewExerciseCard } from '@/src/session-recorder/session-view-model';
-import { Rect } from 'react-native-svg';
-
 import { clipById, clipFrames } from '@/src/sprites/clips';
 import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
 import { renderWithTheme } from './helpers/theme';
@@ -322,7 +321,7 @@ describe('the exercise editor\'s Animation', () => {
     expect(values().spriteAssignments).toEqual({});
   });
 
-  it('offers every lift, each with its own rep, and picks Bench press', () => {
+  it('offers every lift and picks Bench press', () => {
     renderWithTheme(<Editor id="def-bench" />);
     fireEvent.press(screen.getByTestId('exercise-editor-animation'));
     const options = ['none', 'squat', 'deadlift', 'bench'];
