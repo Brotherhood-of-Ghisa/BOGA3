@@ -1,10 +1,9 @@
 import type { CardClipId, TimerClipId } from './clips';
 
 /**
- * Which clip a sprite plays, pinned by `sprites-mood.test.ts`. Pure: the card
- * and timer components pass in what they already know. A card's mood compares
- * with recent form, not the all-time best, so a layoff, a deload or a change
- * of technique does not read as failing for weeks.
+ * Which clip a sprite plays: a card's mood is [[sprites.card-mood]], pinned by
+ * `sprites-mood.test.ts`. Pure: the card and timer components pass in what
+ * they already know.
  */
 
 /** How many of an exercise's latest completed sessions form its recent form. */

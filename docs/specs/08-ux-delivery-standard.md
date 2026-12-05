@@ -139,7 +139,7 @@ Use this section as the single source of truth for reusable UX patterns.
 17. Decorative sprite pattern
    - Intent: a small joke that reacts to training without carrying information.
    - Usage: the workout timer and the session's exercise cards (`components/sprites/`), opt-in ([[sprites.settings]]).
-   - Rules: hidden from assistive technology, so the screen's words carry the meaning; a change plays once and freezes (only the timer loops, while it runs); Reduce Motion shows a still frame; never in the set logger; it overhangs its row instead of moving the layout.
+   - Rules: hidden from assistive technology, so the screen's words carry the meaning; a change plays once and freezes (only the timer loops, while it runs); Reduce Motion shows a still frame; placement per [[sprites.settings]]; it overhangs its row instead of moving the layout.
 
 ## Quality and closeout
 

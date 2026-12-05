@@ -157,7 +157,7 @@ export const preferenceValidationMessages: Record<keyof AccountLocalPreferences,
   spritesEnabled: 'Choose whether to show sprites.',
   spritesInSession: 'Choose whether sprites show in the session.',
   spritesInTimer: 'Choose whether sprites show in the timer.',
-  spriteCharacter: 'Choose the character from its listed colours and styles.',
+  spriteCharacter: 'Choose a colour for each part and a listed hair style and accessory.',
   spriteAssignments: 'Choose a listed animation for each exercise.',
   repeatingTimerIntervalSec: `Repeating interval must be a whole number of seconds from ${MIN_REPEATING_TIMER_INTERVAL_SECONDS} to ${MAX_REPEATING_TIMER_INTERVAL_SECONDS}.`,
 };
