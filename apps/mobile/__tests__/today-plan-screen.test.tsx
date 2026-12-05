@@ -346,11 +346,11 @@ describe('Today: the Plan page over real data', () => {
     expect(screen.queryByTestId('today-plan-muscle-biceps')).toBeNull();
   });
 
-  it('grades the combined target using this week only and follows a live dark theme', async () => {
+  it('uses this week only and highlights a family when every muscle meets its target, across themes', async () => {
     await bootLocalApp();
     await setMuscleTracked(['brachialis', 'forearms_grip'], false);
     act(() => updatePreferences({ progressGrouped: true, progressCountSecondary: true,
-      muscleTargetMode: 'per-muscle', muscleTargetOverrides: { biceps: 1, triceps: 3 },
+      muscleTargetMode: 'per-muscle', muscleTargetOverrides: { biceps: 1, triceps: 6 },
     }));
     await exerciseCatalogData.saveExerciseCatalogExercise({ id: BENCH.id, name: BENCH.name,
       mappings: [
@@ -359,35 +359,40 @@ describe('Today: the Plan page over real data', () => {
       ],
     });
     await logSession('sat', local(2026, 11, 7, 9), [{ ...BENCH, count: 3 }]);
-    await logSession('tue', local(2026, 11, 10, 9), [{ ...BENCH, count: 2 }]);
+    await logSession('tue', local(2026, 11, 10, 9), [{ ...BENCH, count: 4 }]);
     await renderToday({ now: () => local(2026, 11, 10, 15) });
     fireEvent.press(text('today-plan-group-Arms'));
     expect(text('today-plan-group-Arms-day-0')).toHaveTextContent('4');
     expect(text('today-plan-group-Arms-day-1')).toHaveTextContent('0');
     expect(text('today-plan-group-Arms-day-2')).toHaveTextContent('0');
-    expect(text('today-plan-group-Arms-today')).toHaveTextContent('3');
-    expect(text('today-plan-muscle-biceps-today')).toHaveTextContent('2');
-    expect(text('today-plan-group-Arms-week')).toHaveTextContent('3/4');
-    expect(within(text('today-plan-group-Arms-week')).getByText('3')).toHaveStyle({ color: roles.ink });
+    expect(text('today-plan-group-Arms-today')).toHaveTextContent('6');
+    expect(text('today-plan-muscle-biceps-today')).toHaveTextContent('4');
+    expect(text('today-plan-group-Arms-week')).toHaveTextContent('6/7');
+    expect(within(text('today-plan-group-Arms-week')).getByText('6')).toHaveStyle({ color: roles.ink });
+
+    act(() => updatePreferences({ muscleTargetOverrides: { biceps: 1, triceps: 3 } }));
+    await waitFor(() => expect(text('today-plan-group-Arms-week')).toHaveTextContent('6/4'));
+    expect(within(text('today-plan-group-Arms-week')).getByText('6')).toHaveStyle({ color: roles.ink });
+    expect(text('today-plan-group-Arms').props.accessibilityLabel).toContain('1 of 2 muscle targets met');
+    expect(text('today-plan-muscle-triceps-week')).toHaveTextContent('2/3');
+    expect(within(text('today-plan-muscle-triceps-week')).getByText('2')).toHaveStyle({ color: roles.ink });
 
     act(() => updatePreferences({ muscleTargetOverrides: { biceps: 1, triceps: 2 } }));
-    await waitFor(() => expect(text('today-plan-group-Arms-week')).toHaveTextContent('3/3'));
-    expect(within(text('today-plan-group-Arms-week')).getByText('3')).toHaveStyle({ color: roles.gain });
-    expect(text('today-plan-group-Arms').props.accessibilityLabel).toContain('1 of 2 muscle targets met');
-    expect(text('today-plan-muscle-triceps-week')).toHaveTextContent('1/2');
-    expect(within(text('today-plan-muscle-triceps-week')).getByText('1')).toHaveStyle({ color: roles.ink });
+    await waitFor(() => expect(text('today-plan-group-Arms-week')).toHaveTextContent('6/3'));
+    expect(within(text('today-plan-group-Arms-week')).getByText('6')).toHaveStyle({ color: roles.gain });
+    expect(text('today-plan-group-Arms').props.accessibilityLabel).toContain('2 of 2 muscle targets met');
     const dark = { theme: 'sage', mode: 'dark', custom: null } as const;
     try {
       await switchTheme(dark);
       const darkRoles = rolesFor(dark);
       expect(text('today-plan-group-Arms')).toHaveStyle({ backgroundColor: darkRoles.accentWash });
       expect(text('today-plan-group-Arms-today')).toHaveStyle({ backgroundColor: darkRoles.accent });
-      expect(within(text('today-plan-group-Arms-today')).getByText('3')).toHaveStyle({ color: darkRoles.onAccent });
+      expect(within(text('today-plan-group-Arms-today')).getByText('6')).toHaveStyle({ color: darkRoles.onAccent });
       expect(text('today-plan-group-Arms-day-1')).toHaveStyle({ backgroundColor: darkRoles.surface, borderColor: darkRoles.accent });
       expect(text('today-plan-muscle-biceps-today')).toHaveStyle({ backgroundColor: darkRoles.viz2 });
-      expect(within(text('today-plan-group-Arms-week')).getByText('3')).toHaveStyle({ color: darkRoles.gain });
+      expect(within(text('today-plan-group-Arms-week')).getByText('6')).toHaveStyle({ color: darkRoles.gain });
       expect(within(text('today-plan-group-Arms-week')).getByText('/3')).toHaveStyle({ color: darkRoles.inkMuted });
-      expect(within(text('today-plan-muscle-biceps-week')).getByText('2')).toHaveStyle({ color: darkRoles.gain });
+      expect(within(text('today-plan-muscle-biceps-week')).getByText('4')).toHaveStyle({ color: darkRoles.gain });
     } finally {
       await switchTheme(DEFAULT_APPEARANCE);
     }
