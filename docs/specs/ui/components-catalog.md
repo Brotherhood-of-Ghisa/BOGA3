@@ -174,7 +174,7 @@ Reuse rows, cards and sheets from their owning area.
 | `sync-status/` | `SyncStatusPanel` (Settings → Data & sync), with `ExerciseMergeReviewScreen` (its Review changes page) for current/saved changes and uncertain operation recovery and the snapshot hook behind its Settings row's status |
 | `settings/` | The home rows' status strings, the sub page screens (`SubPage`), Everything else, Data & sync's `BackupPanel` |
 | `more/` | More's connected-agent read for `Connect an AI` |
-| `notes/` | `NotesScreen` (`/notes`), its form and rows |
+| `notes/` | `NotesScreen` (`/notes`), form, rows; `AttachedNoteSheet` (recorder ⋮) |
 | `appearance/` | Settings' Appearance pages; launcher reconciliation and the shared figure's calendar hook implement [[appearance.november]] |
 | `notifications/` | Settings' Notifications page and the group mute row; server-confirmed state comes from `src/notifications` |
 | `preferences/` | Settings editors (rest timer, effort, Progress); full muscle setup/target pages and their numeric fields |

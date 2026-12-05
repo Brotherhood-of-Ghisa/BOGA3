@@ -82,6 +82,7 @@ import {
   resetLocalData,
 } from './helpers/local-data';
 import { waitForGone } from './helpers/wait-for-gone';
+import * as trainingNotesData from '@/src/data/training-notes';
 import { exerciseEditorPage, WithExerciseEditorPage } from './helpers/exercise-editor-page';
 import { DEFAULT_APPEARANCE } from '@/components/ui/theme-presets';
 import { renderWithTheme, rolesFor } from './helpers/theme';
@@ -1097,6 +1098,30 @@ describe('ExercisePageScreen', () => {
     await waitFor(() => expect(mockRouter.push).toHaveBeenCalledWith(`/notes?exerciseId=${BENCH_DEF}`));
     expect(screen.queryByTestId('exercise-options-sheet')).toBeNull();
     expect((await benchSets())[2]).toMatchObject({ weightValue: '90' });
+  });
+
+  it('adds a note on this exercise in this session from the ⋮ sheet, keeping the text when the save fails', async () => {
+    await openPage();
+    fireEvent.press(screen.getByTestId('exercise-page-options'));
+    fireEvent.press(await screen.findByTestId('exercise-options-add-note'));
+
+    expect(screen.queryByTestId('exercise-options-sheet')).toBeNull();
+    expect(screen.getByTestId('attached-note-target')).toHaveTextContent('Attached to Barbell Bench Press in this session');
+    fireEvent.press(screen.getByTestId('attached-note-save'));
+    expect(await screen.findByTestId('attached-note-error')).toHaveTextContent('Write a note first.');
+
+    const failedSave = jest.spyOn(trainingNotesData, 'addTrainingNote').mockRejectedValueOnce(new Error('disk full'));
+    fireEvent.changeText(screen.getByTestId('attached-note-body'), 'Grip slipped on set 3');
+    fireEvent.press(screen.getByTestId('attached-note-save'));
+    expect(await screen.findByTestId('attached-note-error')).toHaveTextContent('Couldn’t save the note. Try again.');
+    expect(screen.getByTestId('attached-note-body').props.value).toBe('Grip slipped on set 3');
+    failedSave.mockRestore();
+
+    fireEvent.press(screen.getByTestId('attached-note-save'));
+    await waitForGone(() => screen.queryByTestId('attached-note-sheet'));
+    expect(await trainingNotesData.listTrainingNotes()).toEqual([expect.objectContaining({
+      body: 'Grip slipped on set 3', sessionId: SESSION, exerciseId: BENCH_DEF, targetLabel: 'Barbell Bench Press',
+    })]);
   });
 
   it('opens injury editor sheet from Exercise options with pre-filled exercise context', async () => {

@@ -2,7 +2,7 @@ import { and, desc, eq, isNull } from 'drizzle-orm';
 
 import { bootstrapLocalDataLayer } from './bootstrap';
 import { nowMonotonic, type Transaction } from './clock';
-import { exerciseDefinitions, trainingNotes, type TrainingNote } from './schema';
+import { exerciseDefinitions, sessions, trainingNotes, type TrainingNote } from './schema';
 import { notifyLocalWrite } from '@/src/sync/write-nudge';
 
 /** The longest note body, in characters, after trimming. */
@@ -35,8 +35,16 @@ export type TrainingNoteInput = {
   /** Local calendar date (`YYYY-MM-DD`) the note applies from; today or earlier. */
   notedOn: string;
   exerciseId?: string | null;
+  /**
+   * The workout the note is about. With `exerciseId` the note is about that
+   * exercise within this session; without it, about the whole session.
+   */
+  sessionId?: string | null;
   now?: Date;
 };
+
+/** The saved label of a whole-session note; the agent API writes the same one. */
+export const SESSION_NOTE_LABEL = 'Workout';
 
 /** A rejected note; the message is shown to the person. */
 export class TrainingNoteInputError extends Error {}
@@ -110,11 +118,22 @@ export const listTrainingNotes = async (options: { exerciseId?: string } = {}): 
   return readTrainingNotes(database, options.exerciseId);
 };
 
+// A session note snapshots its scope, as agent notes do ([[notes.definition]]):
+// the exercise's name or `Workout`, and the session's start.
+const readSessionTarget = (tx: ReadTx, sessionId: string | null, exerciseName: string | null) => {
+  if (!sessionId) return {};
+  const session = tx.select({ startedAt: sessions.startedAt, deletedAt: sessions.deletedAt })
+    .from(sessions).where(eq(sessions.id, sessionId)).get();
+  if (!session || session.deletedAt) throw new TrainingNoteInputError('This session is no longer available.');
+  return { sessionId, targetLabel: exerciseName ?? SESSION_NOTE_LABEL, targetStartedAt: session.startedAt };
+};
+
 /** Saves a new app note; a named exercise must exist on this device and not be deleted. */
 export const addTrainingNote = async (input: TrainingNoteInput): Promise<TrainingNoteView> => {
   const now = input.now ?? new Date();
   const value = validateTrainingNoteInput(input, now);
   const exerciseId = input.exerciseId ?? null;
+  const sessionId = input.sessionId ?? null;
   const database = await bootstrapLocalDataLayer();
   const saved = database.transaction((tx) => {
     let exerciseName: string | null = null;
@@ -126,9 +145,11 @@ export const addTrainingNote = async (input: TrainingNoteInput): Promise<Trainin
       if (exercise.deletedAt) throw new TrainingNoteInputError('This exercise is deleted. Restore it to add notes.');
       exerciseName = exercise.name;
     }
+    const target = readSessionTarget(tx, sessionId, exerciseName);
     const id = newNoteId(now);
     tx.insert(trainingNotes).values({
       id, exerciseDefinitionId: exerciseId, body: value.body, notedOn: value.notedOn, source: 'app', author: 'user',
+      ...target,
       createdAt: now, updatedAt: now, localDirty: true, localUpdatedAtMs: nowMonotonic(tx as Transaction),
     }).run();
     const row = tx.select().from(trainingNotes).where(eq(trainingNotes.id, id)).get();

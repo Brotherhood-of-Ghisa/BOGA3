@@ -36,6 +36,7 @@ import { useExerciseListPreferences } from '@/src/exercise-catalog/list-preferen
 import { resolveRestTimerSec } from '@/src/exercise-core/rest-timer';
 import { useAccountLocalPreferenceState } from '@/src/preferences/hooks';
 import { useGroupLinkingUserId } from '@/src/groups/use-group-exercise-linking';
+import { AttachedNoteSheet } from '@/components/notes/attached-note-sheet';
 import { exerciseHistoryHref, exerciseLinkHref, notesHref, progressHistoryHref } from '@/src/navigation/routes';
 import { loadOwnBookGymId } from '@/src/data/exercise-session-facts';
 import { exerciseHistoryOpeningGym } from '@/src/session-recorder/exercise-history-view';
@@ -189,7 +190,8 @@ type OpenSheet =
   | 'switcher'
   | 'injury'
   | 'injury-substitution'
-  | 'skip';
+  | 'skip'
+  | 'note';
 
 const LOAD_ERROR_MESSAGES = {
   'ai-controlled': 'AI is logging this session. Take over logging in Session options to edit.',
@@ -759,6 +761,7 @@ export function ExercisePageScreen({
         }
         onOpenHistory={onOpenHistory}
         onOpenNotes={onOpenNotes}
+        onAddNote={() => setOpenSheet('note')}
         onOpenTechniqueVideos={techniqueVideos.onOpen}
         onReportInjury={() => setOpenSheet('injury')}
         onSkip={() => setOpenSheet('skip')}
@@ -767,6 +770,12 @@ export function ExercisePageScreen({
         visible={openSheet === 'options'}
       />
       {techniqueVideos.sheet}
+      <AttachedNoteSheet
+        onDismiss={() => setOpenSheet('none')}
+        sessionId={sessionId}
+        target={{ kind: 'exercise', exerciseId: exercise.exerciseDefinitionId, exerciseName: exercise.name }}
+        visible={openSheet === 'note'}
+      />
       <ExerciseInjuryModals
         editingExercise={editingExercise}
         exercise={exercise}

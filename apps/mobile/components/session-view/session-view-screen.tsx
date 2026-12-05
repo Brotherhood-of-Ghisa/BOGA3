@@ -11,6 +11,7 @@ import { RestTimerBar } from '@/components/session-recorder/rest-timer-bar';
 import { SessionMeetBanner } from '@/components/session-recorder/session-meet-banner';
 import { useTitleBarTimer } from '@/components/session-recorder/title-bar-timer';
 import type { Session } from '@/components/session-recorder/types';
+import { AttachedNoteSheet } from '@/components/notes/attached-note-sheet';
 import { SessionExerciseCard } from '@/components/session-view/session-exercise-card';
 import { SessionGymSheet } from '@/components/session-view/session-gym-sheet';
 import { SessionOptionsSheet } from '@/components/session-view/session-options-sheet';
@@ -237,6 +238,8 @@ function SessionViewBody({ state, sessionId, model, times, control, reload, endW
  * completed-edit save — replaces Finish and Abandon. It never replays
  * completion.
  */
+const SESSION_NOTE_TARGET = { kind: 'session' } as const;
+
 export function SessionViewScreen(props: SessionViewScreenProps) {
   const { sessionId } = props;
   const styles = useStyles();
@@ -254,6 +257,7 @@ export function SessionViewScreen(props: SessionViewScreenProps) {
   });
   const timerHost = useTitleBarTimer(restTimer, trainingPreferences.timerInTitleBar);
   const [isOptionsVisible, setIsOptionsVisible] = useState(false);
+  const [isNoteVisible, setIsNoteVisible] = useState(false);
   const [gymPicker, setGymPicker] = useState<GymPickerState>(CLOSED_GYM_PICKER);
   // The developer GPS panel's live view of the session's position acquisition;
   // only subscribed while the gym sheet is open.
@@ -529,6 +533,7 @@ export function SessionViewScreen(props: SessionViewScreenProps) {
   };
 
   const isCompleted = state.status === 'ready' && state.data.status === 'completed';
+  const readySessionId = state.status === 'ready' ? state.data.sessionId : null;
 
   // On the tab, a workout found completed (finished on another device) is
   // history, not Train's: Train returns to its disc. Not after this screen's
@@ -594,10 +599,15 @@ export function SessionViewScreen(props: SessionViewScreenProps) {
           onManageAgents: () => { setIsOptionsVisible(false); control.closeChoices(); router.push('/connected-agents'); },
         }}
         onAbandon={() => void abandon()}
+        onAddNote={readySessionId ? () => { setIsOptionsVisible(false); setIsNoteVisible(true); } : undefined}
         onCompare={openCompare}
         onDismiss={() => { setIsOptionsVisible(false); control.closeChoices(); }}
         visible={isOptionsVisible}
       />
+      {readySessionId ? (
+        <AttachedNoteSheet onDismiss={() => setIsNoteVisible(false)} sessionId={readySessionId}
+          target={SESSION_NOTE_TARGET} visible={isNoteVisible} />
+      ) : null}
       <SessionGymSheet
         gpsPanel={developerMode ? {
           state: gpsState,
