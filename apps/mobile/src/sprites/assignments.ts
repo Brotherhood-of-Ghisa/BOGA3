@@ -1,10 +1,12 @@
 /** Which exercise plays which animation ([[sprites.settings]]), keyed by exercise definition id. */
 
-export const SPRITE_ANIMATIONS = ['squat'] as const;
+export const SPRITE_ANIMATIONS = ['squat', 'deadlift', 'bench'] as const;
 export type SpriteAnimation = (typeof SPRITE_ANIMATIONS)[number];
 export type SpriteAssignments = Readonly<Record<string, SpriteAnimation>>;
 
-export const SPRITE_ANIMATION_LABELS: Readonly<Record<SpriteAnimation, string>> = { squat: 'Squat' };
+export const SPRITE_ANIMATION_LABELS: Readonly<Record<SpriteAnimation, string>> = {
+  squat: 'Squat', deadlift: 'Deadlift', bench: 'Bench press',
+};
 
 export const isSpriteAnimation = (value: unknown): value is SpriteAnimation =>
   typeof value === 'string' && (SPRITE_ANIMATIONS as readonly string[]).includes(value);

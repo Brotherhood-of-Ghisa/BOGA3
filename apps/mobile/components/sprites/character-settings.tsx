@@ -10,7 +10,7 @@ import { hexToHsl, hslToHex, type CharacterMaterial } from '@/src/sprites/palett
 
 import { SpritePreview } from './sprite-preview';
 
-const PREVIEW_CLIPS = ['pr', 'above'] as const;
+const PREVIEW_CLIPS = ['squat/pr', 'squat/above'] as const;
 
 export const CHARACTER_PARTS: readonly { material: CharacterMaterial; label: string }[] = [
   { material: 'hair', label: 'Hair' },

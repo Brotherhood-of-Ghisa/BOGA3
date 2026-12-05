@@ -37,6 +37,8 @@ export type Effects = {
   chalk?: boolean;
   zzz?: boolean;
   ghost?: { dy: number; alpha: number; x?: number; y?: number };
+  // Scenery drawn behind the character: the flat bench.
+  bench?: boolean;
 };
 
 export type Keyframe = { pose: Pose; fx: Effects & { tick: number } };
@@ -74,10 +76,15 @@ export const withoutPlate = (pose: Pose): Pose => {
 
 type EffectsAt = Effects | ((index: number, count: number) => Effects);
 
-/** A timeline builder: `hold` repeats a pose; `to` tweens from the last pose to a new one. */
+/**
+ * A timeline builder: `hold` repeats a pose; `to` tweens from the last pose to
+ * a new one. `base` effects (scenery) apply to every frame.
+ */
 export class Timeline {
   readonly frames: Keyframe[] = [];
   private current: Pose | null = null;
+
+  constructor(private readonly base: Effects = {}) {}
 
   hold(pose: Pose, count: number, fx: EffectsAt = {}): this {
     for (let index = 0; index < count; index += 1) this.push(pose, fx, index, count);
@@ -94,7 +101,7 @@ export class Timeline {
 
   private push(pose: Pose, fx: EffectsAt, index: number, count: number) {
     const effects = typeof fx === 'function' ? fx(index, count) : fx;
-    this.frames.push({ pose, fx: { ...effects, tick: this.frames.length } });
+    this.frames.push({ pose, fx: { ...this.base, ...effects, tick: this.frames.length } });
   }
 }
 

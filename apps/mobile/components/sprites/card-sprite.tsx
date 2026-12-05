@@ -2,8 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet } from 'react-native';
 
 import type { SessionViewExerciseCard } from '@/src/session-recorder/session-view-model';
+import type { SpriteAnimation } from '@/src/sprites/assignments';
 import type { SpriteCharacter } from '@/src/sprites/character';
-import { cardClip } from '@/src/sprites/mood';
+import { cardClipId } from '@/src/sprites/clips';
+import { cardMood } from '@/src/sprites/mood';
 import { loadRecentBestE1rms } from '@/src/sprites/recent-form';
 
 import { SpriteView } from './sprite-view';
@@ -35,20 +37,22 @@ export function useCardSpriteForm(cards: readonly SessionViewExerciseCard[]) {
   return { settings, form: form?.key === key ? form.bests : null };
 }
 
-/** A card's sprite (`cardClip`): each change plays once and freezes; a tap replays. */
-export function CardSprite({ card, character, recentBestsKg }: {
+/** A card's sprite: its lift's take on `cardMood`; each change plays once and freezes; a tap replays. */
+export function CardSprite({ card, lift, character, recentBestsKg }: {
   card: SessionViewExerciseCard;
+  lift: SpriteAnimation;
   character: SpriteCharacter;
   recentBestsKg: readonly number[] | null;
 }) {
   const [replays, setReplays] = useState(0);
-  const clip = cardClip({
+  const mood = cardMood({
     doneCount: card.doneCount,
     totalCount: card.totalCount,
     oneRepMaxRecord: card.oneRepMaxRecord,
     sessionBestE1rmKg: card.sessionBestE1rmKg,
     recentBestsKg,
   });
+  const clip = cardClipId(lift, mood);
   return (
     <Pressable
       accessibilityElementsHidden
@@ -59,7 +63,7 @@ export function CardSprite({ card, character, recentBestsKg }: {
       <SpriteView
         character={character}
         clip={clip}
-        playKey={`${clip === 'rep' ? card.doneCount : ''}:${replays}`}
+        playKey={`${mood === 'rep' ? card.doneCount : ''}:${replays}`}
         size={CARD_SPRITE_SIZE}
         testID={`session-view-exercise-${card.id}-sprite`}
       />

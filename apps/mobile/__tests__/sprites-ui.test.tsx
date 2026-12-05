@@ -31,7 +31,9 @@ import {
   __resetRestTimerForTests, startRestTimer, type RestTimerView,
 } from '@/src/session-recorder/rest-timer';
 import type { SessionViewExerciseCard } from '@/src/session-recorder/session-view-model';
-import { clipById } from '@/src/sprites/clips';
+import { Rect } from 'react-native-svg';
+
+import { clipById, clipFrames } from '@/src/sprites/clips';
 import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
 import { renderWithTheme } from './helpers/theme';
 import { StyleSheet } from 'react-native';
@@ -75,7 +77,7 @@ describe('sprite preferences', () => {
     });
     expect(isPreferenceValue('spritesEnabled', 'yes')).toBe(false);
     expect(isPreferenceValue('spriteCharacter', { ...DEFAULT_SPRITE_CHARACTER, top: 'blue' })).toBe(false);
-    expect(isPreferenceValue('spriteAssignments', { a: 'bench' })).toBe(false);
+    expect(isPreferenceValue('spriteAssignments', { a: 'lunge' })).toBe(false);
     expect(isPreferenceValue('spriteAssignments', { a: 'squat' })).toBe(true);
   });
 
@@ -91,7 +93,7 @@ describe('sprite preferences', () => {
 
 describe('SpriteView', () => {
   it('draws the clip\'s frame as pixel rectangles, hidden from assistive technology', () => {
-    renderWithTheme(<SpriteView character={DEFAULT_SPRITE_CHARACTER} clip="pr" size={64} testID="sprite" />);
+    renderWithTheme(<SpriteView character={DEFAULT_SPRITE_CHARACTER} clip="squat/pr" size={64} testID="sprite" />);
     const svg = screen.getByTestId('sprite', { includeHiddenElements: true });
     expect(svg.props.width).toBe(64);
     expect(screen.queryByTestId('sprite')).toBeNull();
@@ -173,14 +175,31 @@ describe('the session card sprite', () => {
   it('draws in the card only when given, before the count', () => {
     const { rerender } = renderWithTheme(<SessionExerciseCard card={card()} />);
     expect(screen.queryByTestId('session-view-exercise-se-1-sprite', { includeHiddenElements: true })).toBeNull();
-    rerender(<SessionExerciseCard card={card()} sprite={<CardSprite card={card()} character={DEFAULT_SPRITE_CHARACTER} recentBestsKg={[100]} />} />);
+    rerender(<SessionExerciseCard card={card()} sprite={<CardSprite card={card()} character={DEFAULT_SPRITE_CHARACTER} lift="squat" recentBestsKg={[100]} />} />);
     expect(screen.getByTestId('session-view-exercise-se-1-sprite', { includeHiddenElements: true })).toBeTruthy();
+  });
+
+  it('plays the clips of the lift the exercise is given', () => {
+    const rects = (lift: 'squat' | 'bench') => {
+      const view = renderWithTheme(<CardSprite card={card()} character={DEFAULT_SPRITE_CHARACTER} lift={lift} recentBestsKg={[100]} />);
+      const count = view.UNSAFE_getAllByType(Rect).length;
+      view.unmount();
+      return count;
+    };
+    const look = { hairStyle: DEFAULT_SPRITE_CHARACTER.hairStyle, accessory: DEFAULT_SPRITE_CHARACTER.accessory, floor: false };
+    const expected = (id: 'squat/waiting' | 'bench/waiting') => {
+      const frame = clipFrames(id, look)[0];
+      return frame.pixels.length + frame.overlay.length;
+    };
+    expect(rects('squat')).toBe(expected('squat/waiting'));
+    expect(rects('bench')).toBe(expected('bench/waiting'));
+    expect(expected('bench/waiting')).not.toBe(expected('squat/waiting'));
   });
 
   it('replays on a tap', () => {
     jest.useFakeTimers();
-    renderWithTheme(<CardSprite card={card({ doneCount: 1 })} character={DEFAULT_SPRITE_CHARACTER} recentBestsKg={[100]} />);
-    const frames = clipById('rep').keyframes.length;
+    renderWithTheme(<CardSprite card={card({ doneCount: 1 })} character={DEFAULT_SPRITE_CHARACTER} lift="squat" recentBestsKg={[100]} />);
+    const frames = clipById('squat/rep').keyframes.length;
     act(() => { jest.advanceTimersByTime((frames * 1000) / 12 + 200); });
     fireEvent.press(screen.getByTestId('session-view-exercise-se-1-sprite-replay', { includeHiddenElements: true }));
     expect(screen.getByTestId('session-view-exercise-se-1-sprite', { includeHiddenElements: true })).toBeTruthy();
@@ -301,6 +320,16 @@ describe('the exercise editor\'s Animation', () => {
     expect(screen.getByTestId('exercise-editor-animation')).toHaveProp('accessibilityLabel', 'Animation: Squat');
     // Nothing is written until the exercise saves.
     expect(values().spriteAssignments).toEqual({});
+  });
+
+  it('offers every lift, each with its own rep, and picks Bench press', () => {
+    renderWithTheme(<Editor id="def-bench" />);
+    fireEvent.press(screen.getByTestId('exercise-editor-animation'));
+    const options = ['none', 'squat', 'deadlift', 'bench'];
+    for (const option of options) expect(screen.getByTestId(`exercise-editor-animation-${option}`)).toBeTruthy();
+    expect(screen.getByTestId('exercise-editor-animation-deadlift')).toHaveProp('accessibilityLabel', 'Animation Deadlift');
+    fireEvent.press(screen.getByTestId('exercise-editor-animation-bench'));
+    expect(screen.getByTestId('exercise-editor-animation')).toHaveProp('accessibilityLabel', 'Animation: Bench press');
   });
 
   it('writes the choice when the exercise saves, under its saved id, and clears it with None', () => {

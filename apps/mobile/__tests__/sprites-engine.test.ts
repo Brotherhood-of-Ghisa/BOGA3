@@ -2,13 +2,17 @@ import { assignSpriteAnimation, isSpriteAnimation, isSpriteAssignments } from '@
 import {
   ACCESSORIES, CHARACTER_SWATCHES, DEFAULT_SPRITE_CHARACTER, HAIR_STYLES, isSpriteCharacter, swatchName,
 } from '@/src/sprites/character';
-import { clipById, clipFrames, type ClipId } from '@/src/sprites/clips';
+import { BENCH_PINNED } from '@/src/sprites/clips-bench';
+import { DL_FLAT, DL_LOCKOUT, DL_SETUP } from '@/src/sprites/clips-deadlift';
+import { CARD_CLIP_IDS, cardClipId, clipById, clipFrames, type ClipId } from '@/src/sprites/clips';
+import { CARD_MOODS } from '@/src/sprites/lift-clips';
 import { buildRamp, buildRamps, hexToHsl, hslToHex, hueToward, mixHex } from '@/src/sprites/palette';
 import { drawPose, shadeGrid, SPRITE_GRID, toRuns, type Cell, type SpriteLook } from '@/src/sprites/raster';
 import { BOTTOM, mixPose, PINNED, STAND, Timeline, withoutPlate } from '@/src/sprites/rig';
 
 const LOOK: SpriteLook = { hairStyle: 'short', accessory: 'headband', floor: true };
-const ALL_CLIPS: ClipId[] = ['waiting', 'first', 'rep', 'pr', 'above', 'usual', 'below', 'way-below', 'resting', 'ready', 'over', 'asleep', 'round'];
+const ALL_CLIPS: ClipId[] = [...CARD_CLIP_IDS, 'resting', 'ready', 'over', 'asleep', 'round'];
+const LIFTS = ['squat', 'deadlift', 'bench'] as const;
 
 const materials = (frame: ReturnType<typeof drawPose>) => new Set(frame.pixels.map((run) => run.m));
 
@@ -69,10 +73,10 @@ describe('sprite character and assignments', () => {
   });
 
   it('keeps a map of exercise → animation', () => {
-    expect(isSpriteAnimation('squat')).toBe(true);
-    expect(isSpriteAnimation('bench')).toBe(false);
-    expect(isSpriteAssignments({ a: 'squat' })).toBe(true);
-    expect(isSpriteAssignments({ a: 'bench' })).toBe(false);
+    for (const lift of ['squat', 'deadlift', 'bench']) expect(isSpriteAnimation(lift)).toBe(true);
+    expect(isSpriteAnimation('lunge')).toBe(false);
+    expect(isSpriteAssignments({ a: 'squat', b: 'deadlift', c: 'bench' })).toBe(true);
+    expect(isSpriteAssignments({ a: 'lunge' })).toBe(false);
     expect(isSpriteAssignments({ '': 'squat' })).toBe(false);
     expect(isSpriteAssignments([])).toBe(false);
     expect(isSpriteAssignments(null)).toBe(false);
@@ -97,6 +101,9 @@ describe('sprite rig', () => {
     expect(frames[1].fx.red).toBe(true);
     expect(frames[4].pose).toEqual(mixPose(STAND, BOTTOM, 1));
     expect(frames[3].fx.shake).toBe(1);
+    // Scenery set on the timeline reaches every frame; a frame's own effects win.
+    const scenery = new Timeline({ bench: true, eyes: 'flat' }).hold(STAND, 1).to(BOTTOM, 1, { eyes: 'x' }).frames;
+    expect(scenery.map((frame) => [frame.fx.bench, frame.fx.eyes])).toEqual([[true, 'flat'], [true, 'x']]);
     // A timeline that starts with a tween starts from the pose itself.
     expect(new Timeline().to(STAND, 1).frames[0].pose.hip).toEqual(STAND.hip);
   });
@@ -190,7 +197,8 @@ describe('sprite clips', () => {
   });
 
   it('plays card clips once, freezing on their last frame, and loops timer clips', () => {
-    for (const id of ['waiting', 'first', 'rep', 'pr', 'above', 'usual', 'below', 'way-below'] as const) {
+    expect(CARD_CLIP_IDS).toEqual(LIFTS.flatMap((lift) => CARD_MOODS.map((mood) => `${lift}/${mood}`)));
+    for (const id of CARD_CLIP_IDS) {
       const clip = clipById(id);
       expect(clip.loop).toBe(false);
       expect(clip.still).toBe(clip.keyframes.length - 1);
@@ -200,11 +208,37 @@ describe('sprite clips', () => {
     expect(clipById('round').loop).toBe(false);
   });
 
-  it('ends the PR on gold plates with a cigar, and way-below pinned under the bar', () => {
-    const pr = clipById('pr').keyframes;
+  it.each(LIFTS)('%s ends the PR on gold plates with a cigar, and way-below flattened', (lift) => {
+    const pr = clipById(cardClipId(lift, 'pr')).keyframes;
     expect(pr[pr.length - 1].fx).toMatchObject({ gold: true, cigar: true });
-    const pinned = clipById('way-below').keyframes;
-    expect(pinned[pinned.length - 1].pose).toEqual(PINNED);
-    expect(pinned[pinned.length - 1].fx.eyes).toBe('x');
+    const flattened = clipById(cardClipId(lift, 'way-below')).keyframes;
+    expect(flattened[flattened.length - 1].fx.eyes).toBe('x');
+    expect(flattened[flattened.length - 1].fx.ghost).toBeDefined();
+  });
+
+  it('flattens each lift its own way: under the squat, behind the deadlift, under the bench', () => {
+    const last = (id: ClipId) => clipById(id).keyframes.at(-1)!.pose;
+    expect(last('squat/way-below')).toEqual(PINNED);
+    expect(last('deadlift/way-below')).toEqual(DL_FLAT);
+    expect(last('bench/way-below')).toEqual(BENCH_PINNED);
+  });
+
+  it('pulls a deadlift rep from the floor to lockout and back', () => {
+    const rep = clipById('deadlift/rep').keyframes;
+    expect(rep[0].pose).toEqual(DL_SETUP);
+    expect(rep.some((frame) => frame.pose === DL_LOCKOUT)).toBe(true);
+    expect(rep.at(-1)!.pose).toEqual(DL_SETUP);
+    // The bar starts on the floor and rises to the hips.
+    expect(DL_SETUP.plate![1]).toBeGreaterThan(DL_LOCKOUT.plate![1]);
+  });
+
+  it('draws the bench under every bench frame, and never under the other lifts or the timer', () => {
+    const benchMaterial = (id: ClipId) => clipFrames(id, LOOK).map((frame) => materials(frame).has('bench'));
+    for (const mood of CARD_MOODS) {
+      expect(benchMaterial(cardClipId('bench', mood)).every(Boolean)).toBe(true);
+      expect(benchMaterial(cardClipId('squat', mood)).some(Boolean)).toBe(false);
+      expect(benchMaterial(cardClipId('deadlift', mood)).some(Boolean)).toBe(false);
+    }
+    expect(benchMaterial('resting').some(Boolean)).toBe(false);
   });
 });

@@ -77,6 +77,17 @@ const shaken = (pose: Pose, dx: number): Pose => {
   };
 };
 
+// The flat bench, under a lifter lying from x 4 (head) to 21 (hips).
+const drawBench = (canvas: Canvas) => {
+  for (let x = 3; x <= 21; x += 1) {
+    canvas.set(x, 23, paint('bench', 0, true));
+    canvas.set(x, 24, paint('bench', 2, true));
+  }
+  for (const x of [5, 19]) canvas.limb([x, 25], [x, 29], 1, paint('bar', 2, true));
+  canvas.limb([4, 29], [6, 29], 1, paint('bar', 2, true));
+  canvas.limb([18, 29], [20, 29], 1, paint('bar', 2, true));
+};
+
 const drawBody = (canvas: Canvas, pose: Pose, look: SpriteLook) => {
   if (look.floor) for (let x = 3; x < 29; x += 1) canvas.set(x, 30, paint('floor', 1, true));
   // The far leg, a pixel behind and in shadow.
@@ -326,6 +337,7 @@ const inside = (pixel: OverlayPixel) => pixel.x >= 0 && pixel.y >= 0 && pixel.x 
 export const drawPose = (source: Pose, fx: Effects & { tick: number }, look: SpriteLook): SpriteFrame => {
   const pose = shaken(source, fx.shake ?? 0);
   const canvas = new Canvas();
+  if (fx.bench) drawBench(canvas);
   drawBody(canvas, pose, look);
   drawPlate(canvas, pose, fx);
   drawHead(canvas, pose, fx, look);

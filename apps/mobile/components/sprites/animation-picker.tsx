@@ -5,6 +5,7 @@ import { updatePreferences, useAccountLocalPreferenceState } from '@/src/prefere
 import {
   assignSpriteAnimation, SPRITE_ANIMATION_LABELS, SPRITE_ANIMATIONS, type SpriteAnimation,
 } from '@/src/sprites/assignments';
+import { cardClipId } from '@/src/sprites/clips';
 
 import { SpriteView } from './sprite-view';
 
@@ -67,7 +68,7 @@ export function AnimationRow({ choice, divider = false }: { choice: SpriteAnimat
               key={option ?? 'none'}
               label={labelOf(option)}
               leading={<Icon colorRole={isOn ? 'accent' : 'inkMuted'} name={isOn ? 'check' : 'circle'} size="md" />}
-              meta={option ? <SpriteView character={values.spriteCharacter} clip="rep" loop size={64} /> : undefined}
+              meta={option ? <SpriteView character={values.spriteCharacter} clip={cardClipId(option, 'rep')} loop size={64} /> : undefined}
               onPress={() => pick(option)}
               selected={isOn}
               testID={`exercise-editor-animation-${option ?? 'none'}`}
