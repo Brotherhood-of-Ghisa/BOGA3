@@ -58,8 +58,8 @@ const recoveryRowLabel = (row: RecoveryRow, days: Date[], dateFormat: ExerciseDa
 
 const recoveryGroupLabel = (section: RecoverySection, days: Date[], dateFormat: ExerciseDateFormat) =>
   [
-    `${section.name}, ${formatWorkingSetCount(section.creditedWeekSets)} of ${section.weekTarget} target sets credited this week`,
-    `${section.targetsMet} of ${section.muscles.length} weekly targets met`,
+    `${section.name}, this week ${formatWorkingSetCount(section.weekSets)} of ${section.weekTarget} sets`,
+    `${section.targetsMet} of ${section.muscles.length} muscle targets met`,
     ...section.days.map((count, index) => `${spokenDate(days[index], dateFormat)}: ${sets(count)}`),
     `today: ${sets(section.today)}`,
   ].join(', ');
@@ -177,7 +177,7 @@ function RecoveryRows({ plan, weekStartIndex, sections, onOpenMuscle, dayWidths,
         <DayCell aggregate compact={compact} count={section.today} edge="end" testID={`${testID}-today`} weekStart={plan.recoveryDays.length === weekStartIndex} width={dayWidths?.[plan.recoveryDays.length]} />
         <Text allowFontScaling={false} ellipsizeMode="middle" numberOfLines={1}
           style={[text.figure, weekStyle]} testID={`${testID}-week`}>
-          <Text allowFontScaling={false} style={section.targetsMet === section.muscles.length ? tone.gain : tone.ink}>{wholeSets(section.creditedWeekSets)}</Text>
+          <Text allowFontScaling={false} style={section.weekSets >= section.weekTarget ? tone.gain : tone.ink}>{wholeSets(section.weekSets)}</Text>
           <Text allowFontScaling={false} style={tone.muted}>{`/${section.weekTarget}`}</Text>
         </Text>
         <Icon name={expanded ? 'chevron-down' : 'chevron-right'} size="sm" testID={`${testID}-${expanded ? 'expanded' : 'collapsed'}`} />
@@ -213,7 +213,7 @@ function RecoveryCard({ plan, countSecondary, onChangeCountSecondary, onOpenMusc
   const compact = plan.recoveryDays.length === 6;
   const sections = grouped ? groupRecoveryRows(plan.muscles) : null;
   const rows = [...plan.muscles, ...(sections ?? [])];
-  const familyFigures = sections?.map(row => `${wholeSets(row.creditedWeekSets)}/${row.weekTarget}`) ?? [];
+  const familyFigures = sections?.map(row => `${wholeSets(row.weekSets)}/${row.weekTarget}`) ?? [];
   // shortcut: exceptionally long ratios ellipsize to leave room for names and days, revisit if those targets are common.
   const weekStyle: RecoveryWeekStyle = {
     width: Math.max(compact ? 52 : WEEK_WIDTH, Math.min(WEEK_WIDTH + uiSpace.md, statsTableColumnWidth('', familyFigures))),

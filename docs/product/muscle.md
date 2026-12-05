@@ -89,10 +89,9 @@ Code: `apps/mobile/src/preferences/muscle-targets.ts`; `legacyMuscleTargets` in 
 
 ### muscle.recovery-target-status · calculation · accepted
 
-Recovery family summaries compare credited sets with the sum of the reported
-muscles' weekly targets ([[muscle.weekly-targets]]). Each muscle contributes
-sets up to its own target. The numerator uses the gain colour when every
-reported muscle meets its target.
+Recovery family summaries compare the full week's work with the combined
+weekly target of the reported muscles ([[muscle.weekly-targets]]).
+The numerator takes the gain colour when the family meets its combined target.
 
 Code: `apps/mobile/src/today-plan/calculations.ts` and `apps/mobile/components/today/plan-cards.tsx`.
 
