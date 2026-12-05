@@ -177,7 +177,7 @@ function RecoveryRows({ plan, weekStartIndex, sections, onOpenMuscle, dayWidths,
         <DayCell aggregate compact={compact} count={section.today} edge="end" testID={`${testID}-today`} weekStart={plan.recoveryDays.length === weekStartIndex} width={dayWidths?.[plan.recoveryDays.length]} />
         <Text allowFontScaling={false} ellipsizeMode="middle" numberOfLines={1}
           style={[text.figure, weekStyle]} testID={`${testID}-week`}>
-          <Text allowFontScaling={false} style={section.weekSets >= section.weekTarget ? tone.gain : tone.ink}>{wholeSets(section.weekSets)}</Text>
+          <Text allowFontScaling={false} style={section.targetsMet === section.muscles.length ? tone.gain : tone.ink}>{wholeSets(section.weekSets)}</Text>
           <Text allowFontScaling={false} style={tone.muted}>{`/${section.weekTarget}`}</Text>
         </Text>
         <Icon name={expanded ? 'chevron-down' : 'chevron-right'} size="sm" testID={`${testID}-${expanded ? 'expanded' : 'collapsed'}`} />
@@ -198,8 +198,8 @@ function RecoveryRows({ plan, weekStartIndex, sections, onOpenMuscle, dayWidths,
 // unrounded daily child contributions, including numeric zeros, and stay when
 // collapsed; the Target column uses [[muscle.recovery-target-status]].
 // A neutral gutter divides last week's days from this week's, only when both
-// appear. Today has an accent label and border-free cells. At/above-target
-// totals use the theme's gain colour; the ratio also communicates attainment.
+// appear. Today has an accent label and border-free cells. The theme's gain
+// colour marks a muscle at target or a family with every muscle at target.
 // The first rows show and the rest scroll, with no indicator over the targets.
 function RecoveryCard({ plan, countSecondary, onChangeCountSecondary, onOpenMuscle, onOpenProgress }: TodayPlanCardsProps) {
   const { accountRevision, values: { progressGrouped: grouped } } = useAccountLocalPreferenceState();
