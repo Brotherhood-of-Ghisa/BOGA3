@@ -163,7 +163,7 @@ export function ExerciseOptionsSheet({
       />
       <ListRow
         label="Add note for this session"
-        leading={<Icon name="plus" />}
+        leading={<Icon name="notes" />}
         onPress={onAddNote}
         testID="exercise-options-add-note"
       />
