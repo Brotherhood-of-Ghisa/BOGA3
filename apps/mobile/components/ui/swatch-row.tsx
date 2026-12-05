@@ -18,12 +18,15 @@ export type SwatchRowProps = {
   onChange: (hex: string) => void;
   // A last chip that opens a custom colour; selected while `value` is off the list.
   onCustom?: () => void;
-  // `<prefix>-<swatch name, lower case>` on each chip, `<prefix>-custom` on the custom one.
+  // `<prefix>-<swatch name, lower case>` on each chip, `<prefix>-custom` on the custom one, `<prefix>-chips` on the group.
   testIDPrefix: string;
   divider?: boolean;
 };
 
 const CHIP = Math.round(uiGeometry.tapTarget * 0.62);
+// Each chip keeps a full tap target by hit slop; the gap lets neighbours' slops meet without overlapping.
+export const SWATCH_HIT_SLOP = (uiGeometry.tapTarget - CHIP) / 2;
+const CHIP_GAP = uiGeometry.tapTarget - CHIP;
 
 /**
  * One colour from a short palette, inline in its row: the label and the
@@ -38,7 +41,7 @@ export function SwatchRow({ label, swatches, value, onChange, onCustom, testIDPr
   const meta = <Text allowFontScaling={false} numberOfLines={1} style={[textRoles.body, textTones.muted]}>{chosen?.name ?? 'Custom'}</Text>;
   return (
     <ListRow density="list" divider={divider} label={label} meta={meta}>
-      <View accessibilityLabel={label} accessibilityRole="radiogroup" style={styles.chips}>
+      <View accessibilityLabel={label} accessibilityRole="radiogroup" style={styles.chips} testID={`${testIDPrefix}-chips`}>
         {swatches.map((swatch) => (
           <Chip
             key={swatch.hex}
@@ -73,7 +76,7 @@ function Chip({ label, selected, onPress, style, testID, children }: {
       accessibilityLabel={label}
       accessibilityRole="radio"
       accessibilityState={{ checked: selected }}
-      hitSlop={uiSpace.md / 2}
+      hitSlop={SWATCH_HIT_SLOP}
       onPress={onPress}
       style={[styles.chip, style, selected ? styles.selected : null]}
       testID={testID}>
@@ -86,7 +89,7 @@ const useStyles = makeStyles((roles) => ({
   chips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: uiSpace.md,
+    gap: CHIP_GAP,
     paddingBottom: uiSpace.sm,
     paddingTop: uiSpace.xs,
   },

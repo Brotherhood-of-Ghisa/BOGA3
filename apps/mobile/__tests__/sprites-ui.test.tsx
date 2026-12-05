@@ -34,6 +34,9 @@ import type { SessionViewExerciseCard } from '@/src/session-recorder/session-vie
 import { clipById } from '@/src/sprites/clips';
 import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
 import { renderWithTheme } from './helpers/theme';
+import { StyleSheet } from 'react-native';
+import { SWATCH_HIT_SLOP } from '@/components/ui/swatch-row';
+import { uiGeometry } from '@/components/ui/tokens';
 
 const values = () => getAccountLocalPreferenceState().values;
 
@@ -247,6 +250,15 @@ describe('Settings → Sprites', () => {
     fireEvent.press(screen.getByTestId('settings-sprites-accessory-cap'));
     expect(values().spriteCharacter.accessory).toBe('cap');
     expect(values().spriteCharacter.hair).toBe(DEFAULT_SPRITE_CHARACTER.hair);
+  });
+
+  it('gives every swatch chip a full tap target by hit slop, without overlapping its neighbours', () => {
+    renderWithTheme(<CharacterSettingsScreen />);
+    const chip = screen.getByTestId('settings-sprites-colour-top-blue');
+    const size = StyleSheet.flatten(chip.props.style).width as number;
+    expect(size + 2 * SWATCH_HIT_SLOP).toBeGreaterThanOrEqual(uiGeometry.tapTarget);
+    const row = StyleSheet.flatten(screen.getByTestId('settings-sprites-colour-top-chips').props.style);
+    expect(row.gap).toBeGreaterThanOrEqual(2 * SWATCH_HIT_SLOP);
   });
 
   it('selects the custom chip, named Custom, for a colour off the list', () => {

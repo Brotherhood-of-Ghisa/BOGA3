@@ -51,6 +51,10 @@ it('draws no sprite in the standalone timers', () => {
     press('tools-repeat-timer-row');
     press('tool-repeat-timer-focus-primary');
     expect(screen.queryByTestId(/sprite/, { includeHiddenElements: true })).toBeNull();
+    press('tool-repeat-timer-focus-close');
+    press('tools-countdown-timer-row');
+    press('tool-countdown-timer-focus-primary');
+    expect(screen.queryByTestId(/sprite/, { includeHiddenElements: true })).toBeNull();
   } finally {
     updatePreferences({ spritesEnabled: false });
   }
