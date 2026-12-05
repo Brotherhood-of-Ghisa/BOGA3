@@ -96,7 +96,7 @@ describe('SpriteView', () => {
 
   it('steps at 12 fps: a one-shot stops on its last frame, a loop wraps, a new key restarts', () => {
     jest.useFakeTimers();
-    const { result, rerender } = renderHook(({ loop, key }) => useSpriteFrame(3, loop, 2, key), { initialProps: { loop: false, key: 'a' } });
+    const { result, rerender } = renderHook(({ loop, key }: { loop: boolean; key: string }) => useSpriteFrame(3, loop, 2, key), { initialProps: { loop: false, key: 'a' } });
     expect(result.current).toBe(0);
     act(() => { jest.advanceTimersByTime(1000); });
     expect(result.current).toBe(2);
@@ -144,7 +144,7 @@ describe('TimerSprite', () => {
     jest.useFakeTimers({ now: 100_000 });
     startRestTimer('s', 30, 100_000);
     const completed: RestTimerView = { mode: 'rest', status: 'completed', sessionId: 's', remainingSec: 0, formatted: '0:00', durationSec: 30 };
-    const { result, rerender } = renderHook(({ view }) => useRestOverSec(view), { initialProps: { view: running } });
+    const { result, rerender } = renderHook(({ view }: { view: RestTimerView }) => useRestOverSec(view as Exclude<RestTimerView, { status: 'idle' }>), { initialProps: { view: running } });
     expect(result.current).toBe(0);
     act(() => { jest.setSystemTime(100_000 + 45_000); });
     rerender({ view: completed });
@@ -173,7 +173,7 @@ describe('the session card sprite', () => {
   it('loads recent form only for assigned exercises while sprites show in the session', async () => {
     mockLoadRecent.mockResolvedValue(new Map([['def-squat', [100, 90]]]));
     const cards = [card(), card({ id: 'se-2', exerciseDefinitionId: 'def-bench' })];
-    const { result, rerender } = renderHook(({ list }) => useCardSpriteForm(list), { initialProps: { list: cards } });
+    const { result, rerender } = renderHook(({ list }: { list: SessionViewExerciseCard[] }) => useCardSpriteForm(list), { initialProps: { list: cards } });
     expect(result.current.form).toBeNull();
     expect(mockLoadRecent).not.toHaveBeenCalled();
     act(() => {

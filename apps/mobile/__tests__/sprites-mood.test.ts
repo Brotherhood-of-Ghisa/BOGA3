@@ -1,3 +1,4 @@
+/* eslint-disable import/first */
 const mockLoadFacts = jest.fn();
 jest.mock('@/src/data/exercise-session-facts', () => ({ loadExerciseSessionFacts: (id: string) => mockLoadFacts(id) }));
 

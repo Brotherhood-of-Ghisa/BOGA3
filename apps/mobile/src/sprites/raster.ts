@@ -21,37 +21,40 @@ export type SpriteLook = { hairStyle: HairStyle; accessory: Accessory; floor: bo
 type Grid = (Cell | null)[][];
 
 const N = SPRITE_GRID;
+
+/** A cell of `m` at ramp step `l`; a fixed cell keeps its step through shading. */
+const paint = (m: Material, l: RampStep = 1, fixed = false): Cell => ({ m, l, fixed });
 const INK = '#1a1015';
 
 class Canvas {
   readonly grid: Grid = Array.from({ length: N }, () => Array<Cell | null>(N).fill(null));
   readonly overlay: OverlayPixel[] = [];
 
-  set(x: number, y: number, m: Material, l: RampStep = 1, fixed = false) {
+  set(x: number, y: number, cell: Cell) {
     const cx = Math.round(x);
     const cy = Math.round(y);
-    if (cx >= 0 && cy >= 0 && cx < N && cy < N) this.grid[cy][cx] = { m, l, fixed };
+    if (cx >= 0 && cy >= 0 && cx < N && cy < N) this.grid[cy][cx] = cell;
   }
 
-  disc(x: number, y: number, r: number, m: Material, l: RampStep = 1, fixed = false) {
+  disc(x: number, y: number, r: number, cell: Cell) {
     const cx = Math.round(x);
     const cy = Math.round(y);
     const reach = Math.ceil(r);
     for (let dy = -reach; dy <= reach; dy += 1) {
       for (let dx = -reach; dx <= reach; dx += 1) {
-        if (dx * dx + dy * dy <= r * r + r * 0.5) this.set(cx + dx, cy + dy, m, l, fixed);
+        if (dx * dx + dy * dy <= r * r + r * 0.5) this.set(cx + dx, cy + dy, cell);
       }
     }
   }
 
-  limb(from: Point, to: Point, width: number, m: Material, l: RampStep = 1, fixed = false) {
+  limb(from: Point, to: Point, width: number, cell: Cell) {
     const steps = Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) * 2) + 1;
     for (let index = 0; index <= steps; index += 1) {
       const t = index / steps;
       const x = lerp(from[0], to[0], t);
       const y = lerp(from[1], to[1], t);
-      if (width <= 1) this.set(x, y, m, l, fixed);
-      else this.disc(x, y, width / 2 - 0.01, m, l, fixed);
+      if (width <= 1) this.set(x, y, cell);
+      else this.disc(x, y, width / 2 - 0.01, cell);
     }
   }
 
@@ -75,20 +78,20 @@ const shaken = (pose: Pose, dx: number): Pose => {
 };
 
 const drawBody = (canvas: Canvas, pose: Pose, look: SpriteLook) => {
-  if (look.floor) for (let x = 3; x < 29; x += 1) canvas.set(x, 30, 'floor', 1, true);
+  if (look.floor) for (let x = 3; x < 29; x += 1) canvas.set(x, 30, paint('floor', 1, true));
   // The far leg, a pixel behind and in shadow.
-  canvas.limb(shifted(pose.hip, -1), shifted(pose.knee, -1), 3, 'bottoms', 2, true);
-  canvas.limb(shifted(pose.knee, -1), shifted(pose.ankle, -1), 2, 'skin', 2, true);
-  canvas.limb(pose.hip, pose.knee, 3, 'bottoms');
-  canvas.limb(pose.knee, pose.ankle, 2, 'skin');
-  canvas.limb(pose.ankle, pose.toe, 2, 'shoe');
-  canvas.limb(pose.hip, pose.neck, 4, 'top');
-  canvas.disc(pose.hip[0], pose.hip[1], 1.6, 'bottoms');
-  if (look.accessory === 'belt') canvas.limb(along(pose.hip, pose.neck, 0.14), along(pose.hip, pose.neck, 0.3), 4.2, 'acc');
+  canvas.limb(shifted(pose.hip, -1), shifted(pose.knee, -1), 3, paint('bottoms', 2, true));
+  canvas.limb(shifted(pose.knee, -1), shifted(pose.ankle, -1), 2, paint('skin', 2, true));
+  canvas.limb(pose.hip, pose.knee, 3, paint('bottoms'));
+  canvas.limb(pose.knee, pose.ankle, 2, paint('skin'));
+  canvas.limb(pose.ankle, pose.toe, 2, paint('shoe'));
+  canvas.limb(pose.hip, pose.neck, 4, paint('top'));
+  canvas.disc(pose.hip[0], pose.hip[1], 1.6, paint('bottoms'));
+  if (look.accessory === 'belt') canvas.limb(along(pose.hip, pose.neck, 0.14), along(pose.hip, pose.neck, 0.3), 4.2, paint('acc'));
   const sleeve = along(pose.neck, pose.elb, 0.45);
-  canvas.limb(pose.neck, sleeve, 2, 'top');
-  canvas.limb(sleeve, pose.elb, 2, 'skin');
-  canvas.limb(pose.elb, pose.hand, 2, 'skin');
+  canvas.limb(pose.neck, sleeve, 2, paint('top'));
+  canvas.limb(sleeve, pose.elb, 2, paint('skin'));
+  canvas.limb(pose.elb, pose.hand, 2, paint('skin'));
 };
 
 const drawPlate = (canvas: Canvas, pose: Pose, fx: Effects) => {
@@ -97,12 +100,12 @@ const drawPlate = (canvas: Canvas, pose: Pose, fx: Effects) => {
   const y = Math.round(pose.plate[1]);
   const radius = pose.plate[2];
   const material = fx.gold ? 'gold' : 'plate';
-  canvas.disc(x, y, radius, material, 1, true);
-  canvas.disc(x, y, radius - 1.6, material, 2, true);
-  canvas.set(x, y, 'bar', 0, true);
-  canvas.set(x - 1, y - 3, material, 0, true);
-  canvas.set(x - 2, y - 2, material, 0, true);
-  canvas.set(x - 3, y - 1, material, 0, true);
+  canvas.disc(x, y, radius, paint(material, 1, true));
+  canvas.disc(x, y, radius - 1.6, paint(material, 2, true));
+  canvas.set(x, y, paint('bar', 0, true));
+  canvas.set(x - 1, y - 3, paint(material, 0, true));
+  canvas.set(x - 2, y - 2, paint(material, 0, true));
+  canvas.set(x - 3, y - 1, paint(material, 0, true));
 };
 
 const HAIR: Readonly<Record<HairStyle, readonly Point[]>> = {
@@ -113,22 +116,22 @@ const HAIR: Readonly<Record<HairStyle, readonly Point[]>> = {
 };
 
 const drawHeadwear = (canvas: Canvas, hx: number, hy: number, accessory: Accessory) => {
-  if (accessory === 'headband') for (let x = -2; x <= 2; x += 1) canvas.set(hx + x, hy - 2, 'acc');
+  if (accessory === 'headband') for (let x = -2; x <= 2; x += 1) canvas.set(hx + x, hy - 2, paint('acc'));
   if (accessory !== 'cap') return;
   for (let x = -2; x <= 1; x += 1) {
-    canvas.set(hx + x, hy - 3, 'acc');
-    canvas.set(hx + x, hy - 2, 'acc');
+    canvas.set(hx + x, hy - 3, paint('acc'));
+    canvas.set(hx + x, hy - 2, paint('acc'));
   }
-  for (let x = 2; x <= 4; x += 1) canvas.set(hx + x, hy - 2, 'acc', 2);
+  for (let x = 2; x <= 4; x += 1) canvas.set(hx + x, hy - 2, paint('acc', 2));
 };
 
 const drawHead = (canvas: Canvas, pose: Pose, fx: Effects, look: SpriteLook) => {
   const hx = Math.round(pose.head[0]);
   const hy = Math.round(pose.head[1]);
   const face = fx.red ? 'flush' : 'skin';
-  canvas.disc(hx, hy, 2.5, face);
-  canvas.set(hx + 3, hy, face);
-  for (const [x, y] of HAIR[look.hairStyle]) canvas.set(hx + x, hy + y, 'hair');
+  canvas.disc(hx, hy, 2.5, paint(face));
+  canvas.set(hx + 3, hy, paint(face));
+  for (const [x, y] of HAIR[look.hairStyle]) canvas.set(hx + x, hy + y, paint('hair'));
   drawHeadwear(canvas, hx, hy, look.accessory);
 };
 
@@ -136,11 +139,11 @@ const drawProps = (canvas: Canvas, pose: Pose, fx: Effects, look: SpriteLook) =>
   const hx = Math.round(pose.hand[0]);
   const hy = Math.round(pose.hand[1]);
   // Wrist wraps show in front of the plate the hand grips behind.
-  if (look.accessory === 'wraps') canvas.set(pose.hand[0] - 0.6, pose.hand[1] + 0.3, 'acc');
-  if (fx.phone) for (const [x, y] of [[0, -1], [0, -2], [1, -1], [1, -2]]) canvas.set(hx + x, hy + y, 'phone', 1, true);
+  if (look.accessory === 'wraps') canvas.set(pose.hand[0] - 0.6, pose.hand[1] + 0.3, paint('acc'));
+  if (fx.phone) for (const [x, y] of [[0, -1], [0, -2], [1, -1], [1, -2]]) canvas.set(hx + x, hy + y, paint('phone', 1, true));
   if (!fx.paper) return;
-  for (let x = 0; x < 3; x += 1) for (let y = -3; y < 0; y += 1) canvas.set(hx + x, hy + y, 'paper', 1, true);
-  canvas.set(hx + (fx.paper === 2 ? 2 : 0), hy - 2, 'paper', 3, true);
+  for (let x = 0; x < 3; x += 1) for (let y = -3; y < 0; y += 1) canvas.set(hx + x, hy + y, paint('paper', 1, true));
+  canvas.set(hx + (fx.paper === 2 ? 2 : 0), hy - 2, paint('paper', 3, true));
 };
 
 // ---- shading ----
@@ -252,9 +255,9 @@ const drawSparkles = (canvas: Canvas, tick: number) => {
   });
 };
 
-const drawGlyph = (canvas: Canvas, rows: readonly string[], x: number, y: number, colour: string, alpha = 1) => {
+const drawGlyph = (canvas: Canvas, rows: readonly string[], at: Point, ink: { colour: string; alpha?: number }) => {
   rows.forEach((row, dy) => [...row].forEach((char, dx) => {
-    if (char === '#') canvas.fx(x + dx, y + dy, colour, alpha);
+    if (char === '#') canvas.fx(at[0] + dx, at[1] + dy, ink.colour, ink.alpha ?? 1);
   }));
 };
 
@@ -269,7 +272,7 @@ const drawGhost = (canvas: Canvas, hx: number, hy: number, fx: Effects & { tick:
   const gx = Math.round(fx.ghost.x ?? hx - 3) + wobble;
   const gy = Math.round(fx.ghost.y ?? hy - 4) + Math.round(fx.ghost.dy);
   const hem = fx.tick % 4 < 2 ? '#.#.#.#' : '.#.#.#.';
-  drawGlyph(canvas, [...GHOST_TOP, hem], gx, gy, '#dfe9ff', fx.ghost.alpha);
+  drawGlyph(canvas, [...GHOST_TOP, hem], [gx, gy], { colour: '#dfe9ff', alpha: fx.ghost.alpha });
   canvas.fx(gx + 2, gy + 2, '#26304a', fx.ghost.alpha);
   canvas.fx(gx + 4, gy + 2, '#26304a', fx.ghost.alpha);
 };
@@ -292,7 +295,9 @@ const drawChalk = (canvas: Canvas, pose: Pose, tick: number) => {
 const drawZzz = (canvas: Canvas, tick: number) => {
   for (let z = 0; z < 3; z += 1) {
     const age = (tick + z * 6) % 18;
-    drawGlyph(canvas, age < 9 ? SMALL_Z : BIG_Z, 23 + Math.round(age * 0.25) + z, Math.round(16 - age * 0.7), '#6f6a8a', Math.max(0, 1 - age / 18));
+    drawGlyph(canvas, age < 9 ? SMALL_Z : BIG_Z, [23 + Math.round(age * 0.25) + z, Math.round(16 - age * 0.7)], {
+      colour: '#6f6a8a', alpha: Math.max(0, 1 - age / 18),
+    });
   }
 };
 
@@ -304,7 +309,7 @@ const drawHeadEffects = (canvas: Canvas, hx: number, hy: number, fx: Effects & {
   drawFace(canvas, hx, hy, fx);
   if (fx.cigar) drawCigar(canvas, hx, hy, fx.tick);
   if (fx.sweat) drawSweat(canvas, hx, hy, fx.tick);
-  if (fx.qmark) drawGlyph(canvas, QUESTION, hx - 1, hy - 10, '#e9ecf3');
+  if (fx.qmark) drawGlyph(canvas, QUESTION, [hx - 1, hy - 10], { colour: '#e9ecf3' });
   if (fx.fly !== undefined) drawFly(canvas, hx, hy, fx.fly);
   drawGhost(canvas, hx, hy, fx);
 };
