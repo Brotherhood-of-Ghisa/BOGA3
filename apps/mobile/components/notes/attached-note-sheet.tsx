@@ -92,7 +92,10 @@ export function AttachedNoteSheet({ visible, target, sessionId, onDismiss, onSav
 }
 
 const styles = StyleSheet.create({
+  // Sheet rows bring their own inset; a form inside the sheet needs one.
   form: {
+    paddingHorizontal: uiSpace.lg,
+    paddingBottom: uiSpace.md,
     gap: uiSpace.md,
   },
 });
