@@ -248,7 +248,7 @@ function OptionsSection({ form }: { form: EditorFormState }) {
         testID="exercise-editor-split-by-gym"
         value={form.splitByGym}
       />
-      {/* [[sprites.settings]]: only once sprites are on; kept on this device, written on Save. */}
+      {/* [[sprites.settings]]: only once sprites are on; saved with the exercise. */}
       {preferences.spritesEnabled ? <AnimationRow divider onChange={form.setSpriteAnimation} value={form.spriteAnimation} /> : null}
     </FormSection>
   );
