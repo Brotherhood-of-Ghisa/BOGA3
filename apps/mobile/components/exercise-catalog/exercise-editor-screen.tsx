@@ -227,7 +227,8 @@ function MusclesSection({ form, error }: { form: EditorFormState; error: string 
 
 /** Settings that change how the app behaves, not the exercise's figures. */
 function OptionsSection({ form, animation }: { form: EditorFormState; animation: SpriteAnimationChoice }) {
-  const globalRestTimerSec = useAccountLocalPreferenceState().values.restTimerDurationSec;
+  const preferences = useAccountLocalPreferenceState().values;
+  const globalRestTimerSec = preferences.restTimerDurationSec;
   return (
     <FormSection error={form.restTimerError} errorTestID="exercise-editor-rest-timer-error" title="Options">
       {/* Blank uses the global rest timer, shown as the placeholder ([[timer.rest-default]]). */}
@@ -249,8 +250,8 @@ function OptionsSection({ form, animation }: { form: EditorFormState; animation:
         testID="exercise-editor-split-by-gym"
         value={form.splitByGym}
       />
-      {/* [[sprites.settings]]: kept on this device, written on Save. */}
-      <AnimationRow choice={animation} divider />
+      {/* [[sprites.settings]]: only once sprites are on; kept on this device, written on Save. */}
+      {preferences.spritesEnabled ? <AnimationRow choice={animation} divider /> : null}
     </FormSection>
   );
 }

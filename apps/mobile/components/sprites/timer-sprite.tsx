@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { getRestTimerEntry, subscribeRestTimer, type RestTimerView } from '@/src/session-recorder/rest-timer';
 import { timerClip, type TimerSpriteInput } from '@/src/sprites/mood';
@@ -32,10 +33,18 @@ export const timerSpriteInput = (view: ActiveTimerView, overSec: number): TimerS
     : { mode: 'repeating', status: view.status, round: view.round };
 
 /** The workout timer's sprite (`timerClip`); nothing while sprites are off in the timer. */
-export function TimerSprite({ view, size, testID }: { view: RestTimerView; size: number; testID: string }) {
+export function TimerSprite({ view, size, testID, style }: {
+  view: RestTimerView; size: number; testID: string;
+  // On the sprite's own wrapper, so a hidden sprite leaves no gap in its row.
+  style?: StyleProp<ViewStyle>;
+}) {
   const settings = useSpriteSettings();
   if (!settings.inTimer || view.status === 'idle') return null;
-  return <ActiveTimerSprite character={settings.character} size={size} testID={testID} view={view} />;
+  return (
+    <View style={style}>
+      <ActiveTimerSprite character={settings.character} size={size} testID={testID} view={view} />
+    </View>
+  );
 }
 
 function ActiveTimerSprite({ view, size, testID, character }: {

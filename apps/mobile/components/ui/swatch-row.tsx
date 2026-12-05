@@ -73,7 +73,7 @@ function Chip({ label, selected, onPress, style, testID, children }: {
       accessibilityLabel={label}
       accessibilityRole="radio"
       accessibilityState={{ checked: selected }}
-      hitSlop={(uiGeometry.tapTarget - CHIP) / 2}
+      hitSlop={uiSpace.md / 2}
       onPress={onPress}
       style={[styles.chip, style, selected ? styles.selected : null]}
       testID={testID}>
@@ -86,7 +86,7 @@ const useStyles = makeStyles((roles) => ({
   chips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: uiSpace.sm,
+    gap: uiSpace.md,
     paddingBottom: uiSpace.sm,
     paddingTop: uiSpace.xs,
   },

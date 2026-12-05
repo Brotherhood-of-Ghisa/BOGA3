@@ -6,6 +6,7 @@ import { playRepeatingTimerCue } from '@/src/session-recorder/repeating-timer-na
 import { __resetRestTimerForTests, getRestTimerEntry, startRestTimer } from '@/src/session-recorder/rest-timer';
 
 import { renderWithTheme } from './helpers/theme';
+import { updatePreferences } from '@/src/preferences/hooks';
 
 jest.mock('expo-keep-awake', () => ({ useKeepAwake: jest.fn() }));
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }) }));
@@ -40,6 +41,19 @@ it.each(['ios', 'android'] as const)('offers both timers on %s with Bench angle 
   expect(Boolean(screen.queryByTestId('tools-bench-angle-row'))).toBe(platform === 'ios');
   expect(screen.queryByTestId('tool-repeat-timer-focus')).toBeNull();
   expect(screen.queryByTestId('tool-countdown-timer-focus')).toBeNull();
+});
+
+// [[sprites.settings]]: Tools' timers never show a sprite, even with sprites on in the timer.
+it('draws no sprite in the standalone timers', () => {
+  updatePreferences({ spritesEnabled: true, spritesInTimer: true });
+  try {
+    renderWithTheme(<ToolsRoute />);
+    press('tools-repeat-timer-row');
+    press('tool-repeat-timer-focus-primary');
+    expect(screen.queryByTestId(/sprite/, { includeHiddenElements: true })).toBeNull();
+  } finally {
+    updatePreferences({ spritesEnabled: false });
+  }
 });
 
 it('starts Repeat on demand, cues preparation and successive rounds, and resets to ready', () => {

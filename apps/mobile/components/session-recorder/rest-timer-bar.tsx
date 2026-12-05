@@ -208,9 +208,7 @@ function TimerReadout({ view }: { view: Exclude<RestTimerView, { status: 'idle' 
         testID={isRepeating ? 'repeating-timer-countdown' : 'rest-timer-countdown'}>
         {view.formatted}
       </Text>
-      <View style={styles.sprite}>
-        <TimerSprite size={32} testID="rest-timer-sprite" view={view} />
-      </View>
+      <TimerSprite size={32} style={styles.sprite} testID="rest-timer-sprite" view={view} />
     </View>
   );
 }

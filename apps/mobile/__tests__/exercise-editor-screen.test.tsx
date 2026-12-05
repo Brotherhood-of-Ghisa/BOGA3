@@ -171,12 +171,20 @@ describe('editing an existing exercise', () => {
   // [[sprites.settings]]: chosen by hand, kept on this device, written on Save.
   it('keeps the Animation choice until Save, then stores it for the saved exercise', async () => {
     renderEditor({ editing: exercise() });
-    fireEvent.press(screen.getByTestId('exercise-editor-animation'));
-    fireEvent.press(screen.getByTestId('exercise-editor-animation-squat'));
-    expect(getAccountLocalPreferenceState().values.spriteAssignments).toEqual({});
-    await save();
-    expect(getAccountLocalPreferenceState().values.spriteAssignments).toEqual({ [exercise().id]: 'squat' });
-    updatePreferences({ spriteAssignments: {} });
+    // No Animation row until sprites are on.
+    expect(screen.queryByTestId('exercise-editor-animation')).toBeNull();
+    screen.unmount();
+    updatePreferences({ spritesEnabled: true });
+    try {
+      renderEditor({ editing: exercise() });
+      fireEvent.press(screen.getByTestId('exercise-editor-animation'));
+      fireEvent.press(screen.getByTestId('exercise-editor-animation-squat'));
+      expect(getAccountLocalPreferenceState().values.spriteAssignments).toEqual({});
+      await save();
+      expect(getAccountLocalPreferenceState().values.spriteAssignments).toEqual({ [exercise().id]: 'squat' });
+    } finally {
+      updatePreferences({ spritesEnabled: false, spriteAssignments: {} });
+    }
   });
 
   it('is titled with the exercise name and saves with "Save"', () => {
