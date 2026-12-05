@@ -267,7 +267,7 @@ describe('Today: the Plan page over real data', () => {
     expect(loadPlan).toHaveBeenCalledTimes(4);
     expect(loadPlan.mock.calls.every(([, options]) => options.recoveryDays === 7)).toBe(true);
   });
-  it('shows capped target credit on collapsed families and toggles only the pressed header', async () => {
+  it('shows the full weekly total on collapsed families and toggles only the pressed header', async () => {
     await bootLocalApp();
     act(() => updatePreferences({ progressGrouped: true, progressCountSecondary: true,
       muscleTargetMode: 'per-muscle', muscleTargetOverrides: { biceps: 1, triceps: 2 },
@@ -286,10 +286,10 @@ describe('Today: the Plan page over real data', () => {
     const arms = text('today-plan-group-Arms');
     expect(arms).toHaveProp('accessibilityRole', 'button');
     expect(arms).toHaveProp('accessibilityLabel',
-      'Arms, 2.5 of 19 target sets credited this week, 1 of 4 weekly targets met, Wednesday 28-10-2026: 0 sets, Thursday 29-10-2026: 0 sets, Friday 30-10-2026: 3 sets, today: 0 sets');
+      'Arms, this week 3 of 19 sets, 1 of 4 muscle targets met, Wednesday 28-10-2026: 0 sets, Thursday 29-10-2026: 0 sets, Friday 30-10-2026: 3 sets, today: 0 sets');
     const armsWeek = text('today-plan-group-Arms-week');
-    expect(armsWeek).toHaveTextContent('2/19');
-    expect(within(armsWeek).getByText('2')).toHaveStyle({ color: roles.ink });
+    expect(armsWeek).toHaveTextContent('3/19');
+    expect(within(armsWeek).getByText('3')).toHaveStyle({ color: roles.ink });
     expect(text('today-plan-group-Arms-day-0')).toHaveTextContent('0');
     expect(text('today-plan-group-Arms-day-1')).toHaveTextContent('0');
     expect(text('today-plan-group-Arms-day-2')).toHaveTextContent('3');
@@ -320,7 +320,7 @@ describe('Today: the Plan page over real data', () => {
     fireEvent.press(arms);
     expect(text('today-plan-group-Arms')).toHaveProp('accessibilityState', { expanded: false });
     expect(screen.getByTestId('today-plan-group-Arms-collapsed', { includeHiddenElements: true })).toBeTruthy();
-    expect(armsWeek).toHaveTextContent('2/19');
+    expect(armsWeek).toHaveTextContent('3/19');
     expect(text('today-plan-group-Arms-day-2')).toHaveTextContent('3');
     expect(text('today-plan-group-Arms-today')).toHaveTextContent('0');
     expect(screen.queryByTestId('today-plan-muscle-biceps')).toBeNull();
@@ -334,7 +334,7 @@ describe('Today: the Plan page over real data', () => {
 
     act(() => updatePreferences({ progressCountSecondary: false }));
     await waitFor(() => expect(text('today-plan-group-Arms-week')).toHaveTextContent('0/19'));
-    expect(arms.props.accessibilityLabel).toContain('0 of 4 weekly targets met');
+    expect(arms.props.accessibilityLabel).toContain('0 of 4 muscle targets met');
     expect(text('today-plan-group-Arms')).toHaveProp('accessibilityState', { expanded: true });
     expect(text('today-plan-group-Arms-day-2')).toHaveTextContent('0');
     expect(text('today-plan-muscle-biceps-day-2')).toHaveTextContent('');
@@ -346,42 +346,48 @@ describe('Today: the Plan page over real data', () => {
     expect(screen.queryByTestId('today-plan-muscle-biceps')).toBeNull();
   });
 
-  it('grades targets from this week only and follows a live dark theme', async () => {
+  it('grades the combined target using this week only and follows a live dark theme', async () => {
     await bootLocalApp();
     await setMuscleTracked(['brachialis', 'forearms_grip'], false);
     act(() => updatePreferences({ progressGrouped: true, progressCountSecondary: true,
-      muscleTargetMode: 'per-muscle', muscleTargetOverrides: { biceps: 1, triceps: 2 },
+      muscleTargetMode: 'per-muscle', muscleTargetOverrides: { biceps: 1, triceps: 3 },
     }));
     await exerciseCatalogData.saveExerciseCatalogExercise({ id: BENCH.id, name: BENCH.name,
-      mappings: ['biceps', 'triceps'].map(muscleGroupId => ({ muscleGroupId, role: 'secondary', weight: 1 })),
+      mappings: [
+        { muscleGroupId: 'biceps', role: 'primary', weight: 1 },
+        { muscleGroupId: 'triceps', role: 'secondary', weight: 1 },
+      ],
     });
     await logSession('sat', local(2026, 11, 7, 9), [{ ...BENCH, count: 3 }]);
     await logSession('tue', local(2026, 11, 10, 9), [{ ...BENCH, count: 2 }]);
     await renderToday({ now: () => local(2026, 11, 10, 15) });
     fireEvent.press(text('today-plan-group-Arms'));
-    expect(text('today-plan-group-Arms-day-0')).toHaveTextContent('3');
+    expect(text('today-plan-group-Arms-day-0')).toHaveTextContent('4');
     expect(text('today-plan-group-Arms-day-1')).toHaveTextContent('0');
     expect(text('today-plan-group-Arms-day-2')).toHaveTextContent('0');
-    expect(text('today-plan-group-Arms-today')).toHaveTextContent('2');
-    expect(text('today-plan-muscle-biceps-today')).toHaveTextContent('1');
-    expect(text('today-plan-group-Arms-week')).toHaveTextContent('2/3');
-    expect(within(text('today-plan-group-Arms-week')).getByText('2')).toHaveStyle({ color: roles.ink });
+    expect(text('today-plan-group-Arms-today')).toHaveTextContent('3');
+    expect(text('today-plan-muscle-biceps-today')).toHaveTextContent('2');
+    expect(text('today-plan-group-Arms-week')).toHaveTextContent('3/4');
+    expect(within(text('today-plan-group-Arms-week')).getByText('3')).toHaveStyle({ color: roles.ink });
 
-    act(() => updatePreferences({ muscleTargetOverrides: { biceps: 1, triceps: 1 } }));
-    await waitFor(() => expect(text('today-plan-group-Arms-week')).toHaveTextContent('2/2'));
-    expect(within(text('today-plan-group-Arms-week')).getByText('2')).toHaveStyle({ color: roles.gain });
+    act(() => updatePreferences({ muscleTargetOverrides: { biceps: 1, triceps: 2 } }));
+    await waitFor(() => expect(text('today-plan-group-Arms-week')).toHaveTextContent('3/3'));
+    expect(within(text('today-plan-group-Arms-week')).getByText('3')).toHaveStyle({ color: roles.gain });
+    expect(text('today-plan-group-Arms').props.accessibilityLabel).toContain('1 of 2 muscle targets met');
+    expect(text('today-plan-muscle-triceps-week')).toHaveTextContent('1/2');
+    expect(within(text('today-plan-muscle-triceps-week')).getByText('1')).toHaveStyle({ color: roles.ink });
     const dark = { theme: 'sage', mode: 'dark', custom: null } as const;
     try {
       await switchTheme(dark);
       const darkRoles = rolesFor(dark);
       expect(text('today-plan-group-Arms')).toHaveStyle({ backgroundColor: darkRoles.accentWash });
       expect(text('today-plan-group-Arms-today')).toHaveStyle({ backgroundColor: darkRoles.accent });
-      expect(within(text('today-plan-group-Arms-today')).getByText('2')).toHaveStyle({ color: darkRoles.onAccent });
+      expect(within(text('today-plan-group-Arms-today')).getByText('3')).toHaveStyle({ color: darkRoles.onAccent });
       expect(text('today-plan-group-Arms-day-1')).toHaveStyle({ backgroundColor: darkRoles.surface, borderColor: darkRoles.accent });
       expect(text('today-plan-muscle-biceps-today')).toHaveStyle({ backgroundColor: darkRoles.viz2 });
-      expect(within(text('today-plan-group-Arms-week')).getByText('2')).toHaveStyle({ color: darkRoles.gain });
-      expect(within(text('today-plan-group-Arms-week')).getByText('/2')).toHaveStyle({ color: darkRoles.inkMuted });
-      expect(within(text('today-plan-muscle-biceps-week')).getByText('1')).toHaveStyle({ color: darkRoles.gain });
+      expect(within(text('today-plan-group-Arms-week')).getByText('3')).toHaveStyle({ color: darkRoles.gain });
+      expect(within(text('today-plan-group-Arms-week')).getByText('/3')).toHaveStyle({ color: darkRoles.inkMuted });
+      expect(within(text('today-plan-muscle-biceps-week')).getByText('2')).toHaveStyle({ color: darkRoles.gain });
     } finally {
       await switchTheme(DEFAULT_APPEARANCE);
     }
@@ -403,7 +409,7 @@ describe('Today: the Plan page over real data', () => {
     await act(() => applyBroadTemplate());
     await waitForGone(() => screen.queryByTestId('today-plan-muscle-brachialis'));
     expect(text('today-plan-group-Arms-week')).toHaveTextContent('1/24');
-    expect(text('today-plan-group-Arms').props.accessibilityLabel).toContain('Arms, 1.5 of 24 target sets credited this week');
+    expect(text('today-plan-group-Arms').props.accessibilityLabel).toContain('Arms, this week 1.5 of 24 sets');
     expect(text('today-plan-group-Arms-day-2')).toHaveTextContent('1');
     expect(text('today-plan-muscle-cm_biceps-week')).toHaveTextContent('1/8');
 

@@ -91,7 +91,7 @@ export type RecoverySection = {
   muscles: RecoveryRow[];
   days: number[];
   today: number;
-  creditedWeekSets: number;
+  weekSets: number;
   weekTarget: number;
   targetsMet: number;
 };
@@ -109,7 +109,7 @@ export const groupRecoveryRows = (rows: RecoveryRow[]): RecoverySection[] => {
     muscles,
     days: muscles[0].days.map((_, index) => sumNumbers(muscles.map(row => row.days[index] ?? 0))),
     today: sumNumbers(muscles.map(row => row.today ?? 0)),
-    creditedWeekSets: sumNumbers(muscles.map(row => Math.min(row.weekSets, row.target))),
+    weekSets: sumNumbers(muscles.map(row => row.weekSets)),
     weekTarget: sumNumbers(muscles.map(row => row.target)),
     targetsMet: muscles.filter(recoveryTargetMet).length,
   }));
