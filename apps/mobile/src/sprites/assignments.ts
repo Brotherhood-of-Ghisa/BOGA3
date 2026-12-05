@@ -1,7 +1,4 @@
-/**
- * Which exercise plays which animation: chosen by hand in the exercise editor
- * and kept on this device only, keyed by exercise definition id.
- */
+/** Which exercise plays which animation ([[sprites.settings]]), keyed by exercise definition id. */
 
 export const SPRITE_ANIMATIONS = ['squat'] as const;
 export type SpriteAnimation = (typeof SPRITE_ANIMATIONS)[number];

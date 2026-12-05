@@ -142,9 +142,8 @@ export type SessionViewScreenProps = {
 
 const NO_CARDS: SessionViewExerciseCard[] = [];
 
-// The exercise cards. On the workout in progress, a card whose exercise plays
-// an animation carries its sprite (`cardClip`); a finished session's
-// edit shows none, as its own 1RM is already in its history.
+// The exercise cards, each with its sprite where [[sprites.settings]] places one
+// (`cardClip` picks the clip).
 function SessionExerciseCards({ cards, active, challengeExerciseIds, onOpen }: {
   cards: SessionViewExerciseCard[];
   active: boolean;
