@@ -86,6 +86,15 @@ order use each reported muscle's effective target.
 Why: individual training goals without losing a shared fallback.
 Code: `apps/mobile/src/preferences/muscle-targets.ts`; `legacyMuscleTargets` in `apps/mobile/src/data/combined-muscles.ts`; `deriveRecoveryRows` in `apps/mobile/src/today-plan/calculations.ts`; `apps/mobile/src/sync/muscle-target-adoption.ts`.
 
+### muscle.recovery-target-status · presentation · accepted
+
+Recovery family summaries show one dot per reported muscle in expanded-row
+order. Below its weekly target ([[muscle.weekly-targets]]) the dot is hollow.
+At or above target it fills with the same colour as that muscle's weekly
+set count.
+
+Code: `apps/mobile/components/today/plan-cards.tsx`.
+
 ### muscle.no-breakdown · presentation · accepted
 
 Every screen, the exercise editor and search show only the user's muscles, never

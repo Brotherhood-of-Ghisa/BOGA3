@@ -47,6 +47,8 @@ const targetSets = (count: number) => `${count} ${count === 1 ? 'target set' : '
 // The grid shows whole sets ([[muscle.set-count]]); spoken labels keep one decimal.
 export const wholeSets = formatWholeSetCount;
 
+const recoveryTargetMet = (row: RecoveryRow) => row.weekSets >= row.target;
+
 // No sets that day reads as a rest day ([[copy.blank-history]]); none yet today, as none.
 const recoveryRowLabel = (row: RecoveryRow, days: Date[], dateFormat: ExerciseDateFormat) =>
   [
@@ -59,6 +61,7 @@ const recoveryRowLabel = (row: RecoveryRow, days: Date[], dateFormat: ExerciseDa
 const recoveryGroupLabel = (section: RecoverySection, days: Date[], dateFormat: ExerciseDateFormat) =>
   [
     `${section.name}, ${sets(section.weekSets)} this week`,
+    `${section.muscles.filter(recoveryTargetMet).length} of ${section.muscles.length} weekly targets met`,
     ...section.days.map((count, index) => `${spokenDate(days[index], dateFormat)}: ${sets(count)}`),
     `today: ${sets(section.today)}`,
   ].join(', ');
@@ -111,7 +114,7 @@ function RecoveryMuscleRow({ row, days, weekStartIndex, grouped, onPress, dayWid
   const text = useUiText();
   const tone = useUiTextTone();
   const testID = `today-plan-muscle-${row.muscleGroupId}`;
-  const met = row.weekSets >= row.target;
+  const met = recoveryTargetMet(row);
   const compact = days.length === 6;
   return (
     <Pressable
@@ -155,7 +158,6 @@ function RecoveryRows({ plan, weekStartIndex, grouped, onOpenMuscle, dayWidths }
   if (!grouped) return <>{plan.muscles.map(renderRow)}</>;
   return <>{groupRecoveryRows(plan.muscles).map(section => {
     const expanded = expandedGroups.has(section.name);
-    const figure = wholeSets(section.weekSets);
     const testID = `today-plan-group-${section.name}`;
     return <View key={section.name}>
       <Pressable accessibilityRole="button" accessibilityLabel={recoveryGroupLabel(section, plan.recoveryDays, dateFormat)}
@@ -171,10 +173,12 @@ function RecoveryRows({ plan, weekStartIndex, grouped, onOpenMuscle, dayWidths }
         {section.days.map((count, index) => <DayCell aggregate compact={compact} count={count} edge={index === 0 ? 'start' : undefined}
           key={plan.recoveryDays[index].getTime()} testID={`${testID}-day-${index}`} weekStart={index === weekStartIndex} width={dayWidths?.[index]} />)}
         <DayCell aggregate compact={compact} count={section.today} edge="end" testID={`${testID}-today`} weekStart={plan.recoveryDays.length === weekStartIndex} width={dayWidths?.[plan.recoveryDays.length]} />
-        <Text allowFontScaling={false} style={[styles.weekCell, compact ? styles.compactWeek : null]} testID={`${testID}-total`}>
-          <Text allowFontScaling={false} style={text.figure}>{figure}</Text>
-          <Text allowFontScaling={false} style={[text.body, tone.muted]}>{figure === '1' ? ' set' : ' sets'}</Text>
-        </Text>
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+          style={[styles.weekCell, styles.weekFigures, styles.targetDots, compact ? styles.compactWeek : null]}
+          testID={`${testID}-targets`}>
+          {section.muscles.map(row => <View key={row.muscleGroupId} testID={`${testID}-target-${row.muscleGroupId}`}
+            style={recoveryTargetMet(row) ? styles.targetMet : styles.targetPending} />)}
+        </View>
         <Icon name={expanded ? 'chevron-down' : 'chevron-right'} size="sm" testID={`${testID}-${expanded ? 'expanded' : 'collapsed'}`} />
       </Pressable>
       {expanded ? <View>
@@ -191,10 +195,10 @@ function RecoveryRows({ plan, weekStartIndex, grouped, onOpenMuscle, dayWidths }
 // Settings' family grouping adds initially collapsed sections over the same
 // reported muscles, preserving recovery order within each. Family tiles sum
 // unrounded daily child contributions, including numeric zeros, and stay when
-// collapsed; their trailing total remains weekly ([[muscle.set-count]]).
+// collapsed; the Target column uses [[muscle.recovery-target-status]].
 // A neutral gutter divides last week's days from this week's, only when both
 // appear. Today has an accent label and border-free cells. At/above-target
-// totals turn green; the numeric ratio also communicates whether it is met.
+// totals use the theme's gain colour; the ratio also communicates attainment.
 // The first rows show and the rest scroll, with no indicator over the targets.
 function RecoveryCard({ plan, countSecondary, onChangeCountSecondary, onOpenMuscle, onOpenProgress }: TodayPlanCardsProps) {
   const { accountRevision, values: { progressGrouped: grouped } } = useAccountLocalPreferenceState();
@@ -514,6 +518,9 @@ const useStyles = makeStyles((roles) => ({
     textAlign: 'right',
   },
   weekFigures: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end' },
+  targetDots: { gap: uiSpace.xs },
+  targetMet: { ...uiMark.round(MARK), backgroundColor: roles.gain },
+  targetPending: uiMark.ring(roles.inkMuted, MARK),
   targetFigure: { flexShrink: 1 },
   // Seven days trade gutters for columns, retaining the existing type and full wrapping names/figures.
   compactRow: { gap: uiSpace.xs / 4 },
