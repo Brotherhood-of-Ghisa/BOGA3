@@ -69,6 +69,8 @@ type ExerciseOptionsSheetProps = {
   onOpenHistory: () => void;
   // Opens this exercise's training notes.
   onOpenNotes: () => void;
+  // A note on this exercise within this session (`AttachedNoteSheet`).
+  onAddNote: () => void;
   onOpenTechniqueVideos?: () => void;
   // Opens the injury / discomfort editor for this exercise's anatomy.
   onReportInjury?: () => void;
@@ -84,7 +86,7 @@ type ExerciseOptionsSheetProps = {
 };
 
 // The exercise's ⋮: Edit / Link to group exercise / Swap / Exercise history /
-// Notes / Complete block (sourced cards) / Remove from session. Removing lives here, not on the
+// Notes / Add note for this session / Complete block (sourced cards) / Remove from session. Removing lives here, not on the
 // session view's card (spec 08, "Read-only link card pattern").
 export function ExerciseOptionsSheet({
   visible,
@@ -93,6 +95,7 @@ export function ExerciseOptionsSheet({
   onSwap,
   onOpenHistory,
   onOpenNotes,
+  onAddNote,
   onOpenTechniqueVideos,
   onReportInjury,
   onLink,
@@ -157,6 +160,12 @@ export function ExerciseOptionsSheet({
         leading={<Icon name="notes" />}
         onPress={onOpenNotes}
         testID="exercise-options-notes"
+      />
+      <ListRow
+        label="Add note for this session"
+        leading={<Icon name="notes" />}
+        onPress={onAddNote}
+        testID="exercise-options-add-note"
       />
       {onReportInjury ? (
         <ListRow

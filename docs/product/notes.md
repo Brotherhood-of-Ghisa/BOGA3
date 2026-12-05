@@ -3,9 +3,11 @@
 ### notes.definition · definition · accepted
 
 A training note is short dated plain text, general or about exactly one exercise,
-workout session, set or imported health activity. Session/set/activity notes are
-agent-write only; the app displays them read-only and allows removal. Their
-identity and saved label survive target deletion. Notes sync to every device.
+workout session, set, imported health activity, or exercise within a session.
+Set and activity notes are agent-write only; the recorder's ⋮ adds session and
+exercise-in-session notes, dated today, naming the target. The app never edits a
+note; it allows removal. A target's identity and saved label survive
+its deletion. Notes sync to every device.
 The applies-from date defaults to today and may be earlier, never later.
 Notes are added and soft-removed, never edited; removal hides them everywhere
 while retaining the row for a future restore. Lists sort newest applies-from

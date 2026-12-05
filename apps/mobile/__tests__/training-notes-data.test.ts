@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 
 import { __resetClockForTests, type Transaction } from '@/src/data/clock';
-import { exerciseDefinitions, trainingNotes } from '@/src/data/schema';
+import { exerciseDefinitions, sessions, trainingNotes } from '@/src/data/schema';
 import {
   addTrainingNote,
   listTrainingNotes,
@@ -69,6 +69,48 @@ describe('addTrainingNote', () => {
   ])('rejects %s without writing', async (_label, input, message) => {
     await expect(addTrainingNote({ ...input, now: NOW })).rejects.toThrow(message);
     expect(mockFixture.database.select().from(trainingNotes).all()).toHaveLength(0);
+  });
+
+  describe('on a session', () => {
+    const STARTED = new Date(2026, 10, 12, 17, 0);
+    beforeEach(() => {
+      mockFixture.database.insert(sessions).values({ id: 'session-1', status: 'active', startedAt: STARTED }).run();
+    });
+
+    it('attaches a whole-session note labelled Workout with the session start', async () => {
+      const note = await addTrainingNote({ body: 'Slept badly', notedOn: '2026-11-12', sessionId: 'session-1', now: NOW });
+      expect(note).toMatchObject({
+        sessionId: 'session-1', exerciseId: null, targetLabel: 'Workout', targetStartedAt: STARTED, source: 'app', author: 'user',
+      });
+      expect(rawNote(note.id)).toMatchObject({ sessionId: 'session-1', targetLabel: 'Workout', localDirty: true });
+    });
+
+    it('attaches an exercise-within-session note to both, labelled with the exercise', async () => {
+      const note = await addTrainingNote({
+        body: 'Grip slipped on set 3', notedOn: '2026-11-12', exerciseId: 'bench', sessionId: 'session-1', now: NOW,
+      });
+      expect(note).toMatchObject({
+        sessionId: 'session-1', exerciseId: 'bench', exerciseName: 'Bench Press', targetLabel: 'Bench Press', targetStartedAt: STARTED,
+      });
+      expect(await listTrainingNotes({ exerciseId: 'bench' })).toHaveLength(1);
+    });
+
+    it.each([
+      ['an unknown session', 'gone'],
+      ['a deleted session', 'session-1'],
+    ])('refuses %s without writing', async (_label, sessionId) => {
+      mockFixture.database.update(sessions).set({ deletedAt: NOW }).where(eq(sessions.id, 'session-1')).run();
+      await expect(addTrainingNote({ body: 'ok', notedOn: '2026-11-12', sessionId, now: NOW }))
+        .rejects.toThrow('This session is no longer available.');
+      expect(mockFixture.database.select().from(trainingNotes).all()).toHaveLength(0);
+    });
+
+    it('carries the session target on the wire', async () => {
+      const note = await addTrainingNote({ body: 'ok', notedOn: '2026-11-12', sessionId: 'session-1', now: NOW });
+      expect(entityToWire(rawNote(note.id) as Record<string, unknown>, 'training_notes').fields).toMatchObject({
+        session_id: 'session-1', target_label: 'Workout', target_started_at: STARTED.getTime(),
+      });
+    });
   });
 
   it('refuses a note on a deleted exercise', async () => {

@@ -13,7 +13,10 @@ timestamps. `noted_on` is a local calendar date stored as `YYYY-MM-DD` text,
 not epoch ms: a note applies from a day, not an instant. `source` is `app` or `agent`; `author` records `user` or `agent` separately.
 Nullable `session_id`, `set_id`, or the pair `activity_source` +
 `activity_external_id` provide alternative targets. Agent writes allow at most
-one target, including an exercise. These retained references deliberately have
+one target, including an exercise. App writes may pair `session_id` with
+`exercise_definition_id` (an exercise within a session); a session note's
+`target_label` is the exercise's name, or `Workout` for the whole session,
+as the agent writer labels it. These retained references deliberately have
 no FK: notes stay in layer 1, health activities are outside sync, and target
 removal must retain notes. `target_label` and epoch-ms `target_started_at` snapshot the scope at creation;
 the app formats that instant in its local date preference.

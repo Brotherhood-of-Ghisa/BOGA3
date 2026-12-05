@@ -97,6 +97,7 @@ import { BROAD_MUSCLE_PRESET } from '@/src/data/muscle-report-presets';
 import { invalidateExerciseCatalogCache } from '@/src/exercise-catalog/invalidation';
 import * as sessionFacts from '@/src/data/exercise-session-facts';
 import * as sessionDrafts from '@/src/data/session-drafts';
+import { listTrainingNotes } from '@/src/data/training-notes';
 import { setSessionDeletedState } from '@/src/data/session-list';
 import { EXERCISE_BLOCK_HISTORY_FIXTURE } from '@/src/maestro/exercise-block-history-fixture';
 import { SESSION_VIEW_FIXTURE } from '@/src/maestro/session-view-fixture';
@@ -391,6 +392,23 @@ describe('Session view', () => {
     fireEvent.press(screen.getByTestId('session-view-compare'));
 
     expect(mockPush).toHaveBeenCalledWith(`/session/${SESSION}/compare`);
+  });
+
+  it('adds a note to the whole session from the ⋮ sheet, saying where it goes', async () => {
+    await openSession();
+
+    fireEvent.press(screen.getByTestId('session-view-options-button'));
+    fireEvent.press(screen.getByTestId('session-view-add-note'));
+
+    expect(screen.queryByTestId('session-view-options-sheet')).toBeNull();
+    expect(screen.getByTestId('attached-note-target')).toHaveTextContent('Attached to this session');
+    fireEvent.changeText(screen.getByTestId('attached-note-body'), 'Slept badly, kept it light');
+    fireEvent.press(screen.getByTestId('attached-note-save'));
+
+    await waitForGone(() => screen.queryByTestId('attached-note-sheet'));
+    expect(await listTrainingNotes()).toEqual([expect.objectContaining({
+      body: 'Slept badly, kept it light', sessionId: SESSION, exerciseId: null, targetLabel: 'Workout',
+    })]);
   });
 
   it('shows no record, and keeps the cards, when the earlier-bests read fails', async () => {
