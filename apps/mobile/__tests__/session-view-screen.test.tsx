@@ -401,6 +401,22 @@ describe('Session view', () => {
     act(() => updatePreferences({ spritesEnabled: false, spritesInSession: true, spriteAssignments: {} }));
   });
 
+  it('draws no sprite on a finished session\'s cards, even with sprites on and the exercise assigned', async () => {
+    await seed();
+    localDatabase().update(sessions).set({ status: 'completed', completedAt: new Date(), durationSec: 3600 })
+      .where(eq(sessions.id, SESSION)).run();
+    updatePreferences({
+      spritesEnabled: true,
+      spriteAssignments: { [EXERCISE_BLOCK_HISTORY_FIXTURE.secondaryExerciseId]: 'squat' },
+    });
+    try {
+      await renderReady();
+      expect(screen.queryByTestId(`session-view-exercise-${BENCH}-sprite`, { includeHiddenElements: true })).toBeNull();
+    } finally {
+      updatePreferences({ spritesEnabled: false, spriteAssignments: {} });
+    }
+  });
+
   it('leaves the history comparison off the view and opens it from the ⋮ sheet', async () => {
     await openSession();
 

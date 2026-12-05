@@ -72,8 +72,8 @@ function Chip({ label, selected, onPress, style, testID, children }: {
     <Pressable
       accessibilityLabel={label}
       accessibilityRole="radio"
-      accessibilityState={{ selected }}
-      hitSlop={uiSpace.xs}
+      accessibilityState={{ checked: selected }}
+      hitSlop={(uiGeometry.tapTarget - CHIP) / 2}
       onPress={onPress}
       style={[styles.chip, style, selected ? styles.selected : null]}
       testID={testID}>

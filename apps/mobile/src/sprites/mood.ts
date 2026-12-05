@@ -55,7 +55,7 @@ export type CardSpriteInput = {
 export const cardClip = (input: CardSpriteInput): CardClipId => {
   if (input.oneRepMaxRecord) return 'pr';
   const allDone = input.totalCount > 0 && input.doneCount >= input.totalCount;
-  if (allDone && input.recentBestsKg !== null) return oneRmMood(input.sessionBestE1rmKg, input.recentBestsKg);
+  if (allDone) return input.recentBestsKg === null ? 'waiting' : oneRmMood(input.sessionBestE1rmKg, input.recentBestsKg);
   if (input.doneCount > 0) return 'rep';
   return input.recentBestsKg?.length === 0 ? 'first' : 'waiting';
 };

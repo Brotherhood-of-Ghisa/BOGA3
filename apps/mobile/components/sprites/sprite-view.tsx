@@ -30,12 +30,16 @@ export function useSpriteFrame(frameCount: number, loop: boolean, still: number,
   const [step, setStep] = useState({ key: restartKey, index: 0 });
   useEffect(() => {
     if (reduced) return undefined;
+    let index = 0;
+    // A one-shot stops its clock on the last frame, so a frozen sprite never re-renders.
     const timer = setInterval(() => {
-      setStep((current) => {
-        const index = current.key === restartKey ? current.index : 0;
-        if (index + 1 < frameCount) return { key: restartKey, index: index + 1 };
-        return { key: restartKey, index: loop ? 0 : index };
-      });
+      if (index + 1 < frameCount) index += 1;
+      else if (loop) index = 0;
+      else {
+        clearInterval(timer);
+        return;
+      }
+      setStep({ key: restartKey, index });
     }, 1000 / SPRITE_FPS);
     return () => clearInterval(timer);
   }, [frameCount, loop, reduced, restartKey]);

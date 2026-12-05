@@ -21,15 +21,18 @@ export type SpriteAnimationChoice = {
  * exercise gets its choice under the id it is saved with.
  */
 export function useSpriteAnimationChoice(exerciseDefinitionId: string | null): SpriteAnimationChoice {
-  const { values } = useAccountLocalPreferenceState();
-  const stored = exerciseDefinitionId ? values.spriteAssignments[exerciseDefinitionId] ?? null : null;
-  const [value, setValue] = useState<SpriteAnimation | null>(stored);
+  const { values, pending } = useAccountLocalPreferenceState();
+  const assignments = pending.spriteAssignments ?? values.spriteAssignments;
+  const stored = exerciseDefinitionId ? assignments[exerciseDefinitionId] ?? null : null;
+  // Untouched, the row shows what is stored now and Save writes nothing.
+  const [chosen, setChosen] = useState<{ value: SpriteAnimation | null } | null>(null);
+  const value = chosen ? chosen.value : stored;
   return {
     value,
-    change: setValue,
+    change: (next) => setChosen({ value: next }),
     commit: (savedId) => {
-      if ((values.spriteAssignments[savedId] ?? null) === value) return;
-      updatePreferences({ spriteAssignments: assignSpriteAnimation(values.spriteAssignments, savedId, value) });
+      if (!chosen || (assignments[savedId] ?? null) === chosen.value) return;
+      updatePreferences({ spriteAssignments: assignSpriteAnimation(assignments, savedId, chosen.value) });
     },
   };
 }

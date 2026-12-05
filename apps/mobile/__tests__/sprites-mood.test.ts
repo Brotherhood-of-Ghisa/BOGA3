@@ -58,8 +58,8 @@ describe('cardClip', () => {
     expect(cardClip({ ...done, sessionBestE1rmKg: 95 })).toBe('below');
     expect(cardClip({ ...done, sessionBestE1rmKg: 50 })).toBe('way-below');
     expect(cardClip({ ...done, sessionBestE1rmKg: 50, recentBestsKg: [] })).toBe('first');
-    // History still loading: the last rep stands.
-    expect(cardClip({ ...done, recentBestsKg: null })).toBe('rep');
+    // History still loading: it waits rather than flashing a rep before the mood.
+    expect(cardClip({ ...done, recentBestsKg: null })).toBe('waiting');
     // An empty card waits.
     expect(cardClip({ ...base, totalCount: 0 })).toBe('waiting');
   });

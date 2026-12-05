@@ -107,6 +107,19 @@ describe('SpriteView', () => {
     expect(result.current).toBe(0);
   });
 
+  it('stops re-rendering once a one-shot clip has frozen on its last frame', () => {
+    jest.useFakeTimers();
+    let renders = 0;
+    renderHook(() => {
+      renders += 1;
+      return useSpriteFrame(3, false, 2, 'a');
+    });
+    act(() => { jest.advanceTimersByTime(1000); });
+    const frozen = renders;
+    act(() => { jest.advanceTimersByTime(5000); });
+    expect(renders).toBe(frozen);
+  });
+
   it('shows only the still frame when the phone reduces motion', () => {
     jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
     jest.useFakeTimers();
@@ -222,11 +235,11 @@ describe('Settings → Sprites', () => {
   it('picks swatches in place, opens a custom colour, and chooses hair and the extra by segment', () => {
     renderWithTheme(<CharacterSettingsScreen />);
     const chip = (id: string) => screen.getByTestId(id);
-    expect(chip('settings-sprites-colour-top-blue')).toHaveProp('accessibilityState', { selected: true });
+    expect(chip('settings-sprites-colour-top-blue')).toHaveProp('accessibilityState', { checked: true });
     fireEvent.press(chip('settings-sprites-colour-top-olive'));
     expect(values().spriteCharacter.top).toBe('#5d7d4a');
-    expect(chip('settings-sprites-colour-top-olive')).toHaveProp('accessibilityState', { selected: true });
-    expect(chip('settings-sprites-colour-top-custom')).toHaveProp('accessibilityState', { selected: false });
+    expect(chip('settings-sprites-colour-top-olive')).toHaveProp('accessibilityState', { checked: true });
+    expect(chip('settings-sprites-colour-top-custom')).toHaveProp('accessibilityState', { checked: false });
     fireEvent.press(chip('settings-sprites-colour-top-custom'));
     expect(mockPush).toHaveBeenCalledWith('/settings-sprites-colour?part=top');
     fireEvent.press(screen.getByTestId('settings-sprites-hair-ponytail'));
@@ -239,7 +252,7 @@ describe('Settings → Sprites', () => {
   it('selects the custom chip, named Custom, for a colour off the list', () => {
     updatePreferences({ spriteCharacter: { ...DEFAULT_SPRITE_CHARACTER, top: '#123456' } });
     renderWithTheme(<CharacterSettingsScreen />);
-    expect(screen.getByTestId('settings-sprites-colour-top-custom')).toHaveProp('accessibilityState', { selected: true });
+    expect(screen.getByTestId('settings-sprites-colour-top-custom')).toHaveProp('accessibilityState', { checked: true });
     expect(screen.getAllByText('Custom').length).toBeGreaterThan(0);
   });
 
@@ -290,10 +303,20 @@ describe('the exercise editor\'s Animation', () => {
     expect(values().spriteAssignments).toEqual({});
   });
 
+  it('shows what is stored now until touched, and writes nothing on an untouched Save', () => {
+    const { result } = renderHook(() => useSpriteAnimationChoice('def-late'));
+    expect(result.current.value).toBeNull();
+    act(() => updatePreferences({ spriteAssignments: { 'def-late': 'squat' } }));
+    expect(result.current.value).toBe('squat');
+    act(() => result.current.commit('def-late'));
+    expect(values().spriteAssignments).toEqual({ 'def-late': 'squat' });
+  });
+
   it('leaves the store alone when the choice did not change', () => {
     updatePreferences({ spriteAssignments: { 'def-squat': 'squat' } });
     const before = values().spriteAssignments;
     const { result } = renderHook(() => useSpriteAnimationChoice('def-squat'));
+    act(() => result.current.change('squat'));
     act(() => result.current.commit('def-squat'));
     expect(values().spriteAssignments).toBe(before);
   });

@@ -20,7 +20,7 @@ Code: `apps/mobile/src/preferences/model.ts`;
 
 Once every set is done, a card compares the session's best estimated 1RM
 with the median of the best estimates from the exercise's last 6 completed
-sessions, across every gym and any age:
+sessions that have one, across every gym and any age:
 
 | This session vs that median | Mood |
 | --- | --- |
@@ -28,7 +28,7 @@ sessions, across every gym and any age:
 | within ±2.5% | Your usual |
 | −2.5% to −10% | Below your usual |
 | lower | Way below |
-| no earlier session | First time |
+| no earlier estimate | First time |
 
 A 1RM record plays the PR at any point. Decorative, so it keeps neither the
 History look-back ([[comparison.allowed-periods]]) nor the gym split

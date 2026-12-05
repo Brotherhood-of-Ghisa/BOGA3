@@ -392,12 +392,6 @@ const definitionBlocks = (exerciseDefinitionId: string, exercises: SessionInsigh
     .sort(compareSessionPosition)
     .map((exercise) => ({ ...exercise, loadContext: exercise.loadContext ?? ordinaryLoadContext() }));
 
-/**
- * The records one definition took in the session, over every block of it:
- * its best 1RM, top Weight and Volume (`summarizeSessionBests`), each
- * where it beats the record before. Null without a baseline, or when nothing
- * beats it.
- */
 /** The exercise's best estimated 1RM in the session from its working sets, or null without one. */
 export const sessionBestEstimatedOneRepMax = (
   exerciseDefinitionId: string,
@@ -405,6 +399,12 @@ export const sessionBestEstimatedOneRepMax = (
 ): number | null =>
   summarizeSessionBests(definitionBlocks(exerciseDefinitionId, exercises))?.oneRepMax?.estimatedOneRepMaxKg ?? null;
 
+/**
+ * The records one definition took in the session, over every block of it:
+ * its best 1RM, top Weight and Volume (`summarizeSessionBests`), each
+ * where it beats the record before. Null without a baseline, or when nothing
+ * beats it.
+ */
 export const deriveExercisePersonalRecord = (
   input: ExercisePersonalRecordInput,
 ): ExercisePersonalRecord | null => {

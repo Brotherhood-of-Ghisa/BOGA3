@@ -52,7 +52,6 @@ export function CardSprite({ card, character, recentBestsKg }: {
   return (
     <Pressable
       accessibilityElementsHidden
-      hitSlop={8}
       importantForAccessibility="no-hide-descendants"
       onPress={() => setReplays((count) => count + 1)}
       style={styles.slot}
