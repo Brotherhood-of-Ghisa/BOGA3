@@ -92,6 +92,10 @@ export function RootStack() {
         <Stack.Screen name="settings-rest-timer" options={{ title: 'Rest timer' }} />
         <Stack.Screen name="settings-progress" options={{ title: 'Progress' }} />
         <Stack.Screen name="settings-recovery" options={{ title: 'Recovery' }} />
+        <Stack.Screen name="settings-sprites" options={{ title: 'Sprites' }} />
+        <Stack.Screen name="settings-sprites-character" options={{ title: 'Character' }} />
+        {/* The colour page replaces this title with its part's name. */}
+        <Stack.Screen name="settings-sprites-colour" options={{ title: 'Colour' }} />
         <Stack.Screen name="settings-muscles" options={{ title: 'Muscles' }} />
         <Stack.Screen name="settings-muscle-targets" options={{ title: 'Per muscle targets' }} />
         <Stack.Screen name="settings-muscle-list" options={{ title: 'Muscles' }} />

@@ -38,7 +38,14 @@ export const SETTINGS_SUB_PAGES = {
   everythingElse: '/settings-everything-else',
   dataSync: '/settings-data-sync',
   reviewChanges: '/settings-review-changes',
+  sprites: '/settings-sprites',
+  spritesCharacter: '/settings-sprites-character',
+  spritesColour: '/settings-sprites-colour',
 } as const;
+
+/** One part's colours on Settings → Sprites → Character. */
+export const spritesColourHref = (part: string): Href =>
+  `${SETTINGS_SUB_PAGES.spritesColour}?part=${encodeURIComponent(part)}` as Href;
 
 /** One muscle's page in Settings → Muscles: Off, On or a combined muscle ([[muscle.report-groups]]). */
 export const settingsMuscleHref = (muscleId: string): Href =>

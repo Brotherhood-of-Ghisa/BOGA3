@@ -398,6 +398,13 @@ const definitionBlocks = (exerciseDefinitionId: string, exercises: SessionInsigh
  * where it beats the record before. Null without a baseline, or when nothing
  * beats it.
  */
+/** The exercise's best estimated 1RM in the session from its working sets, or null without one. */
+export const sessionBestEstimatedOneRepMax = (
+  exerciseDefinitionId: string,
+  exercises: SessionInsightExerciseInput[],
+): number | null =>
+  summarizeSessionBests(definitionBlocks(exerciseDefinitionId, exercises))?.oneRepMax?.estimatedOneRepMaxKg ?? null;
+
 export const deriveExercisePersonalRecord = (
   input: ExercisePersonalRecordInput,
 ): ExercisePersonalRecord | null => {

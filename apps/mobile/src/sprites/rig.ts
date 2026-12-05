@@ -1,0 +1,131 @@
+/**
+ * The character's rig: ten joints in a 32×32 side view facing right, floor at
+ * y = 30. A pose places the joints (and, optionally, the near plate as
+ * `[x, y, radius]`); animations are timelines of poses tweened by easing.
+ */
+
+export type Point = readonly [number, number];
+
+export type Pose = {
+  head: Point;
+  neck: Point;
+  hip: Point;
+  knee: Point;
+  ankle: Point;
+  toe: Point;
+  elb: Point;
+  hand: Point;
+  plate?: readonly [number, number, number];
+};
+
+export type Effects = {
+  gold?: boolean;
+  flash?: boolean;
+  // A number slides the shades down from that many px above the eyes.
+  shades?: number;
+  cigar?: boolean;
+  sparkle?: boolean;
+  red?: boolean;
+  eyes?: 'dot' | 'flat' | 'closed' | 'wide' | 'x';
+  mouth?: 'open' | 'grit' | 'smirk';
+  sweat?: boolean;
+  shake?: number;
+  phone?: boolean;
+  paper?: 1 | 2;
+  qmark?: boolean;
+  fly?: number;
+  chalk?: boolean;
+  zzz?: boolean;
+  ghost?: { dy: number; alpha: number; x?: number; y?: number };
+};
+
+export type Keyframe = { pose: Pose; fx: Effects & { tick: number } };
+
+export const lerp = (from: number, to: number, t: number) => from + (to - from) * t;
+export const easeInOut = (t: number) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
+export const easeOut = (t: number) => 1 - Math.pow(1 - t, 3);
+
+const lerpPoint = (from: Point, to: Point, t: number): Point => [lerp(from[0], to[0], t), lerp(from[1], to[1], t)];
+
+const JOINTS = ['head', 'neck', 'hip', 'knee', 'ankle', 'toe', 'elb', 'hand'] as const;
+
+const mixPlate = (from: Pose['plate'], to: Pose['plate'], t: number): Pose['plate'] => {
+  const a = from ?? to;
+  const b = to ?? from;
+  if (!a || !b) return undefined;
+  return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+};
+
+/** The pose `t` of the way from `from` to `to`; a plate only one side has stays put. */
+export const mixPose = (from: Pose, to: Pose, t: number): Pose => {
+  const pose = { ...from };
+  for (const joint of JOINTS) pose[joint] = lerpPoint(from[joint], to[joint], t);
+  const plate = mixPlate(from.plate, to.plate, t);
+  if (plate) pose.plate = plate;
+  else delete pose.plate;
+  return pose;
+};
+
+export const withoutPlate = (pose: Pose): Pose => {
+  const rest = { ...pose };
+  delete rest.plate;
+  return rest;
+};
+
+type EffectsAt = Effects | ((index: number, count: number) => Effects);
+
+/** A timeline builder: `hold` repeats a pose; `to` tweens from the last pose to a new one. */
+export class Timeline {
+  readonly frames: Keyframe[] = [];
+  private current: Pose | null = null;
+
+  hold(pose: Pose, count: number, fx: EffectsAt = {}): this {
+    for (let index = 0; index < count; index += 1) this.push(pose, fx, index, count);
+    this.current = pose;
+    return this;
+  }
+
+  to(pose: Pose, count: number, fx: EffectsAt = {}, ease: (t: number) => number = easeInOut): this {
+    const from = this.current ?? pose;
+    for (let index = 1; index <= count; index += 1) this.push(mixPose(from, pose, ease(index / count)), fx, index - 1, count);
+    this.current = pose;
+    return this;
+  }
+
+  private push(pose: Pose, fx: EffectsAt, index: number, count: number) {
+    const effects = typeof fx === 'function' ? fx(index, count) : fx;
+    this.frames.push({ pose, fx: { ...effects, tick: this.frames.length } });
+  }
+}
+
+// ---- the poses ----
+
+export const STAND: Pose = {
+  head: [15, 5], neck: [14, 10], hip: [14, 18], knee: [15, 23], ankle: [14, 29], toe: [17, 29],
+  elb: [10, 14], hand: [12, 10], plate: [11, 10, 3.5],
+};
+export const BOTTOM: Pose = {
+  head: [20, 15], neck: [18, 18], hip: [12, 24], knee: [18, 24], ankle: [14, 29], toe: [17, 29],
+  elb: [15, 21], hand: [17, 17], plate: [15, 17, 3.5],
+};
+export const SIT: Pose = {
+  head: [15, 15], neck: [14, 19], hip: [11, 27], knee: [17, 25], ankle: [20, 29], toe: [23, 29],
+  elb: [17, 22], hand: [19, 24], plate: [7, 26, 3.5],
+};
+export const PINNED: Pose = {
+  head: [25, 27], neck: [22, 28], hip: [14, 28], knee: [9, 24], ankle: [6, 29], toe: [4, 29],
+  elb: [20, 24], hand: [19, 22], plate: [18, 25, 3.5],
+};
+export const SELFIE: Pose = { ...STAND, elb: [17, 13], hand: [20, 9] };
+export const READING: Pose = { ...STAND, elb: [17, 14], hand: [20, 12] };
+export const QUARTER: Pose = mixPose(STAND, BOTTOM, 0.3);
+export const LOOK_AROUND: Pose = { ...STAND, head: [16, 5] };
+
+// Resting between sets: the bar is back in the rack.
+export const REST_STAND: Pose = withoutPlate(STAND);
+export const REST_PHONE: Pose = { ...REST_STAND, elb: [16, 15], hand: [18, 13], head: [15, 6] };
+export const REST_CHALK: Pose = { ...REST_STAND, elb: [17, 15], hand: [18, 13] };
+export const REST_CHALK_LOW: Pose = { ...REST_STAND, elb: [16, 16], hand: [18, 15] };
+export const REST_WATCH: Pose = { ...REST_STAND, elb: [18, 12], hand: [17, 9] };
+export const REST_TAP: Pose = { ...REST_STAND, toe: [17, 27] };
+export const REST_ASLEEP: Pose = withoutPlate({ ...PINNED, elb: [23, 26], hand: [19, 27] });

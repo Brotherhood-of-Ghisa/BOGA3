@@ -1,4 +1,4 @@
-import { useRef, useState, type RefObject } from 'react';
+import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
   AccessibilityInfo, findNodeHandle, Modal, ScrollView, StyleSheet,
   Text, View, useWindowDimensions, type TextInstance, type ViewInstance,
@@ -6,6 +6,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 
+import { TimerSprite } from '@/components/sprites/timer-sprite';
 import { TechniqueVideoModalCover } from '@/components/technique-video/playback-context';
 import { ActionButton, IconButton, Screen, makeStyles, uiBorder, uiFonts, uiGeometry, uiSpace, uiTypography, useUiRoles, useUiText } from '@/components/ui';
 import { MAX_REPEATING_TIMER_INTERVAL_SECONDS, MIN_REPEATING_TIMER_INTERVAL_SECONDS } from '@/src/preferences/model';
@@ -49,6 +50,7 @@ export function TimerFocus({ view, onAdjust, onPrimary, onReset }: Props) {
         testID={isRepeating ? 'repeating-timer-expand' : 'rest-timer-expand'}
       />
       <TimerFocusModal
+        sprite={(size) => <TimerSprite size={size} testID={isRepeating ? 'repeating-timer-focus-sprite' : 'rest-timer-focus-sprite'} view={view} />}
         controls={{
           adjust: onAdjust,
           close: () => setExpanded(false),
@@ -106,11 +108,16 @@ type FocusDisplay = {
   primaryID: string;
 };
 
-export function TimerFocusModal({ controls, display, visible, returnFocus }: {
+// The ring's diameter from which its sprite draws at 96 pt rather than 64.
+const FULL_SPRITE_RING = 300;
+
+export function TimerFocusModal({ controls, display, visible, returnFocus, sprite }: {
   controls: { adjust: (deltaSec: number) => void; close: () => void; primary: () => void; reset?: () => void };
   display: FocusDisplay;
   visible: boolean;
   returnFocus: RefObject<ViewInstance | null>;
+  // The workout timer's sprite (`timerClip`) at a size for the ring, under its digits.
+  sprite?: (size: number) => ReactNode;
 }) {
   const styles = useStyles();
   const text = useUiText();
@@ -173,6 +180,11 @@ export function TimerFocusModal({ controls, display, visible, returnFocus }: {
                   {formatRestTimerSeconds(display.remainingSec)}
                 </Text>
               </View>
+              {sprite ? (
+                <View pointerEvents="none" style={[styles.sprite, { bottom: diameter / 9 }]}>
+                  {sprite(diameter >= FULL_SPRITE_RING ? 96 : 64)}
+                </View>
+              ) : null}
             </View>
             <FocusAdjustments adjustment={display.adjustment} diameter={diameter} onAdjust={controls.adjust} prefix={prefix} />
             <View style={styles.primary}>
@@ -245,6 +257,7 @@ const useStyles = makeStyles((roles) => ({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: uiSpace.lg, paddingVertical: uiSpace.sm, borderBottomWidth: uiBorder.width, borderBottomColor: roles.ruleSoft },
   body: { flexGrow: 1, alignItems: 'center', padding: uiSpace.lg, gap: uiSpace.lg },
   meter: { alignItems: 'center', justifyContent: 'center' },
+  sprite: { position: 'absolute', alignSelf: 'center' },
   readout: { width: '80%', alignItems: 'center', gap: uiSpace.sm },
   phase: { alignSelf: 'stretch', textAlign: 'center', fontFamily: uiFonts.display.family, fontWeight: '800', fontSize: uiTypography.size.xxl * 2, lineHeight: uiTypography.lineHeight.xxl * 2, color: roles.ink },
   countdown: { alignSelf: 'stretch', textAlign: 'center', fontFamily: uiFonts.figure.family, fontWeight: '700', fontVariant: ['tabular-nums'], color: roles.ink },

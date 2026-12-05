@@ -12,6 +12,13 @@ import type { SyncStatusSnapshot } from '@/src/sync/sync-status';
 export const restTimerStatus = (values: AccountLocalPreferences): string =>
   `${values.restTimerDurationSec} s · Auto-start ${values.restTimerAutoStart ? 'on' : 'off'}`;
 
+/** Off, or where sprites show ([[sprites.settings]]). */
+export const spritesStatus = (values: AccountLocalPreferences): string => {
+  if (!values.spritesEnabled) return 'Off';
+  const places = [values.spritesInSession ? 'Session' : null, values.spritesInTimer ? 'Timer' : null].filter(Boolean);
+  return places.length > 0 ? places.join(' · ') : 'On';
+};
+
 export const progressStatus = (values: AccountLocalPreferences): string =>
   `${values.progressMuscleLayout === '3d' ? '3D' : 'List'} · ${values.targetWindowWeeks}-week period`;
 

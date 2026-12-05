@@ -1,0 +1,332 @@
+import type { Accessory, HairStyle } from './character';
+import type { Material, RampStep } from './palette';
+import { lerp, type Effects, type Point, type Pose } from './rig';
+
+/**
+ * Rasterises a pose to a 32×32 pixel frame. Body parts are drawn as material
+ * cells; a shading pass lights them from the top-left and gives the silhouette
+ * a selective outline (each material's own deep shade). Effects that should
+ * not be outlined — eyes, smoke, sweat, the ghost — are overlay pixels with
+ * their own colour and alpha.
+ */
+
+export const SPRITE_GRID = 32;
+
+export type Cell = { m: Material; l: RampStep; fixed: boolean };
+export type PixelRun = { x: number; y: number; w: number; m: Material; l: RampStep };
+export type OverlayPixel = { x: number; y: number; colour: string; alpha: number };
+export type SpriteFrame = { pixels: PixelRun[]; overlay: OverlayPixel[] };
+export type SpriteLook = { hairStyle: HairStyle; accessory: Accessory; floor: boolean };
+
+type Grid = (Cell | null)[][];
+
+const N = SPRITE_GRID;
+const INK = '#1a1015';
+
+class Canvas {
+  readonly grid: Grid = Array.from({ length: N }, () => Array<Cell | null>(N).fill(null));
+  readonly overlay: OverlayPixel[] = [];
+
+  set(x: number, y: number, m: Material, l: RampStep = 1, fixed = false) {
+    const cx = Math.round(x);
+    const cy = Math.round(y);
+    if (cx >= 0 && cy >= 0 && cx < N && cy < N) this.grid[cy][cx] = { m, l, fixed };
+  }
+
+  disc(x: number, y: number, r: number, m: Material, l: RampStep = 1, fixed = false) {
+    const cx = Math.round(x);
+    const cy = Math.round(y);
+    const reach = Math.ceil(r);
+    for (let dy = -reach; dy <= reach; dy += 1) {
+      for (let dx = -reach; dx <= reach; dx += 1) {
+        if (dx * dx + dy * dy <= r * r + r * 0.5) this.set(cx + dx, cy + dy, m, l, fixed);
+      }
+    }
+  }
+
+  limb(from: Point, to: Point, width: number, m: Material, l: RampStep = 1, fixed = false) {
+    const steps = Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) * 2) + 1;
+    for (let index = 0; index <= steps; index += 1) {
+      const t = index / steps;
+      const x = lerp(from[0], to[0], t);
+      const y = lerp(from[1], to[1], t);
+      if (width <= 1) this.set(x, y, m, l, fixed);
+      else this.disc(x, y, width / 2 - 0.01, m, l, fixed);
+    }
+  }
+
+  fx(x: number, y: number, colour: string, alpha = 1) {
+    this.overlay.push({ x: Math.round(x), y: Math.round(y), colour, alpha });
+  }
+}
+
+const along = (from: Point, to: Point, t: number): Point => [lerp(from[0], to[0], t), lerp(from[1], to[1], t)];
+const shifted = (point: Point, dx: number): Point => [point[0] + dx, point[1]];
+
+/** The upper body moves with a shake; the feet stay planted. */
+const shaken = (pose: Pose, dx: number): Pose => {
+  if (!dx) return pose;
+  return {
+    ...pose,
+    head: shifted(pose.head, dx), neck: shifted(pose.neck, dx), hip: shifted(pose.hip, dx),
+    elb: shifted(pose.elb, dx), hand: shifted(pose.hand, dx),
+    ...(pose.plate ? { plate: [pose.plate[0] + dx, pose.plate[1], pose.plate[2]] as const } : {}),
+  };
+};
+
+const drawBody = (canvas: Canvas, pose: Pose, look: SpriteLook) => {
+  if (look.floor) for (let x = 3; x < 29; x += 1) canvas.set(x, 30, 'floor', 1, true);
+  // The far leg, a pixel behind and in shadow.
+  canvas.limb(shifted(pose.hip, -1), shifted(pose.knee, -1), 3, 'bottoms', 2, true);
+  canvas.limb(shifted(pose.knee, -1), shifted(pose.ankle, -1), 2, 'skin', 2, true);
+  canvas.limb(pose.hip, pose.knee, 3, 'bottoms');
+  canvas.limb(pose.knee, pose.ankle, 2, 'skin');
+  canvas.limb(pose.ankle, pose.toe, 2, 'shoe');
+  canvas.limb(pose.hip, pose.neck, 4, 'top');
+  canvas.disc(pose.hip[0], pose.hip[1], 1.6, 'bottoms');
+  if (look.accessory === 'belt') canvas.limb(along(pose.hip, pose.neck, 0.14), along(pose.hip, pose.neck, 0.3), 4.2, 'acc');
+  const sleeve = along(pose.neck, pose.elb, 0.45);
+  canvas.limb(pose.neck, sleeve, 2, 'top');
+  canvas.limb(sleeve, pose.elb, 2, 'skin');
+  canvas.limb(pose.elb, pose.hand, 2, 'skin');
+};
+
+const drawPlate = (canvas: Canvas, pose: Pose, fx: Effects) => {
+  if (!pose.plate) return;
+  const x = Math.round(pose.plate[0]);
+  const y = Math.round(pose.plate[1]);
+  const radius = pose.plate[2];
+  const material = fx.gold ? 'gold' : 'plate';
+  canvas.disc(x, y, radius, material, 1, true);
+  canvas.disc(x, y, radius - 1.6, material, 2, true);
+  canvas.set(x, y, 'bar', 0, true);
+  canvas.set(x - 1, y - 3, material, 0, true);
+  canvas.set(x - 2, y - 2, material, 0, true);
+  canvas.set(x - 3, y - 1, material, 0, true);
+};
+
+const HAIR: Readonly<Record<HairStyle, readonly Point[]>> = {
+  short: [[-1, -3], [0, -3], [1, -3], [-2, -2], [-1, -2], [0, -2], [1, -2], [-2, -1], [-2, 0], [-3, -1]],
+  ponytail: [[-1, -3], [0, -3], [1, -3], [-2, -2], [-1, -2], [0, -2], [1, -2], [-2, -1], [-3, -1], [-4, 0], [-4, 1], [-3, 2]],
+  buzz: [[-1, -2], [0, -2], [1, -2], [-2, -1]],
+  bald: [],
+};
+
+const drawHeadwear = (canvas: Canvas, hx: number, hy: number, accessory: Accessory) => {
+  if (accessory === 'headband') for (let x = -2; x <= 2; x += 1) canvas.set(hx + x, hy - 2, 'acc');
+  if (accessory !== 'cap') return;
+  for (let x = -2; x <= 1; x += 1) {
+    canvas.set(hx + x, hy - 3, 'acc');
+    canvas.set(hx + x, hy - 2, 'acc');
+  }
+  for (let x = 2; x <= 4; x += 1) canvas.set(hx + x, hy - 2, 'acc', 2);
+};
+
+const drawHead = (canvas: Canvas, pose: Pose, fx: Effects, look: SpriteLook) => {
+  const hx = Math.round(pose.head[0]);
+  const hy = Math.round(pose.head[1]);
+  const face = fx.red ? 'flush' : 'skin';
+  canvas.disc(hx, hy, 2.5, face);
+  canvas.set(hx + 3, hy, face);
+  for (const [x, y] of HAIR[look.hairStyle]) canvas.set(hx + x, hy + y, 'hair');
+  drawHeadwear(canvas, hx, hy, look.accessory);
+};
+
+const drawProps = (canvas: Canvas, pose: Pose, fx: Effects, look: SpriteLook) => {
+  const hx = Math.round(pose.hand[0]);
+  const hy = Math.round(pose.hand[1]);
+  // Wrist wraps show in front of the plate the hand grips behind.
+  if (look.accessory === 'wraps') canvas.set(pose.hand[0] - 0.6, pose.hand[1] + 0.3, 'acc');
+  if (fx.phone) for (const [x, y] of [[0, -1], [0, -2], [1, -1], [1, -2]]) canvas.set(hx + x, hy + y, 'phone', 1, true);
+  if (!fx.paper) return;
+  for (let x = 0; x < 3; x += 1) for (let y = -3; y < 0; y += 1) canvas.set(hx + x, hy + y, 'paper', 1, true);
+  canvas.set(hx + (fx.paper === 2 ? 2 : 0), hy - 2, 'paper', 3, true);
+};
+
+// ---- shading ----
+
+const NEIGHBOURS: readonly Point[] = [[0, 1], [-1, 0], [1, 0], [0, -1]];
+
+const litStep = (grid: Grid, x: number, y: number, cell: Cell): RampStep => {
+  if (cell.fixed) return cell.l;
+  const up = grid[y - 1]?.[x];
+  const down = grid[y + 1]?.[x];
+  const right = grid[y][x + 1];
+  if (!up || up.m !== cell.m) return 0;
+  if (!down || down.m !== cell.m || !right) return 2;
+  return cell.l;
+};
+
+const outlineOf = (grid: Grid, x: number, y: number): Cell | null => {
+  for (const [dx, dy] of NEIGHBOURS) {
+    const neighbour = grid[y + dy]?.[x + dx];
+    if (neighbour && neighbour.m !== 'floor') return { m: neighbour.m, l: 3, fixed: true };
+  }
+  return null;
+};
+
+/** Lights each body cell and outlines the silhouette in its neighbour's deep shade. */
+export const shadeGrid = (grid: Grid): Grid =>
+  grid.map((row, y) => row.map((cell, x) => (cell ? { ...cell, l: litStep(grid, x, y, cell) } : outlineOf(grid, x, y))));
+
+/** Horizontal runs of one colour, so a frame draws as a few dozen rectangles. */
+export const toRuns = (grid: Grid): PixelRun[] => {
+  const runs: PixelRun[] = [];
+  grid.forEach((row, y) => {
+    let run: PixelRun | null = null;
+    row.forEach((cell, x) => {
+      if (run && cell && cell.m === run.m && cell.l === run.l) {
+        run.w += 1;
+        return;
+      }
+      run = cell ? { x, y, w: 1, m: cell.m, l: cell.l } : null;
+      if (run) runs.push(run);
+    });
+  });
+  return runs;
+};
+
+// ---- overlay effects ----
+
+const drawEyes = (canvas: Canvas, hx: number, ey: number, eyes: Effects['eyes']) => {
+  if (eyes === 'x') {
+    canvas.fx(hx + 1, ey, INK);
+    canvas.fx(hx + 2, ey + 1, INK);
+    canvas.fx(hx + 2, ey - 1, INK);
+  } else if (eyes === 'closed' || eyes === 'flat') {
+    canvas.fx(hx + 1, ey, '#2a1a1a');
+    canvas.fx(hx + 2, ey, '#2a1a1a');
+  } else if (eyes === 'wide') {
+    canvas.fx(hx + 1, ey, '#ffffff');
+    canvas.fx(hx + 2, ey, '#111111');
+  } else {
+    canvas.fx(hx + 1, ey, INK);
+  }
+};
+
+const drawShades = (canvas: Canvas, hx: number, ey: number, drop: number) => {
+  const sy = ey - drop;
+  for (let x = -1; x <= 3; x += 1) canvas.fx(hx + x, sy, '#0b0b0e');
+  canvas.fx(hx + 2, sy + 1, '#0b0b0e');
+  canvas.fx(hx + 3, sy + 1, '#0b0b0e');
+  canvas.fx(hx + 2, sy, '#e9f1ff');
+};
+
+const MOUTHS: Readonly<Record<NonNullable<Effects['mouth']>, readonly (readonly [number, number, string])[]>> = {
+  open: [[2, 1, '#3a1414'], [2, 2, '#3a1414']],
+  grit: [[1, 1, '#f4f4f4'], [2, 1, '#f4f4f4']],
+  smirk: [[2, 1, '#5a2a2a']],
+};
+
+const drawFace = (canvas: Canvas, hx: number, hy: number, fx: Effects) => {
+  if (fx.shades === undefined) drawEyes(canvas, hx, hy - 1, fx.eyes);
+  else drawShades(canvas, hx, hy - 1, fx.shades);
+  for (const [x, y, colour] of fx.mouth ? MOUTHS[fx.mouth] : []) canvas.fx(hx + x, hy + y, colour);
+};
+
+const drawCigar = (canvas: Canvas, hx: number, hy: number, tick: number) => {
+  canvas.fx(hx + 3, hy + 1, '#4a2a18');
+  canvas.fx(hx + 4, hy + 1, '#6b3e22');
+  canvas.fx(hx + 5, hy + 1, '#6b3e22');
+  canvas.fx(hx + 6, hy + 1, tick % 4 < 2 ? '#ff6a3d' : '#ffb25c');
+  for (let puff = 0; puff < 3; puff += 1) {
+    const age = (tick + puff * 5) % 15;
+    canvas.fx(hx + 6 + Math.round(Math.sin(age * 0.7)), hy - 1 - age * 0.8, '#b9bfcc', Math.max(0, 0.7 - age * 0.05));
+  }
+};
+
+const drawSweat = (canvas: Canvas, hx: number, hy: number, tick: number) => {
+  for (let drop = 0; drop < 2; drop += 1) {
+    const age = (tick + drop * 3) % 6;
+    canvas.fx(hx - 2 - drop * 3 - age * 0.4, hy - 1 + age, '#7fd3ff', 1 - age * 0.12);
+  }
+};
+
+const SPARKLES: readonly Point[] = [[5, 4], [26, 6], [27, 16], [4, 13], [23, 2], [8, 22]];
+
+const drawSparkles = (canvas: Canvas, tick: number) => {
+  SPARKLES.forEach(([x, y], index) => {
+    if ((tick + index) % 3 !== 0) return;
+    canvas.fx(x, y, '#fff3b0');
+    for (const [dx, dy] of NEIGHBOURS) canvas.fx(x + dx, y + dy, '#e0a325', 0.6);
+  });
+};
+
+const drawGlyph = (canvas: Canvas, rows: readonly string[], x: number, y: number, colour: string, alpha = 1) => {
+  rows.forEach((row, dy) => [...row].forEach((char, dx) => {
+    if (char === '#') canvas.fx(x + dx, y + dy, colour, alpha);
+  }));
+};
+
+const QUESTION = ['.##.', '#..#', '..#.', '....', '..#.'];
+const GHOST_TOP = ['..###..', '.#####.', '##.#.##', '#######', '#######', '#######'];
+const SMALL_Z = ['###', '.#.', '###'];
+const BIG_Z = ['####', '..#.', '.#..', '####'];
+
+const drawGhost = (canvas: Canvas, hx: number, hy: number, fx: Effects & { tick: number }) => {
+  if (!fx.ghost) return;
+  const wobble = Math.round(Math.sin(fx.tick * 0.5));
+  const gx = Math.round(fx.ghost.x ?? hx - 3) + wobble;
+  const gy = Math.round(fx.ghost.y ?? hy - 4) + Math.round(fx.ghost.dy);
+  const hem = fx.tick % 4 < 2 ? '#.#.#.#' : '.#.#.#.';
+  drawGlyph(canvas, [...GHOST_TOP, hem], gx, gy, '#dfe9ff', fx.ghost.alpha);
+  canvas.fx(gx + 2, gy + 2, '#26304a', fx.ghost.alpha);
+  canvas.fx(gx + 4, gy + 2, '#26304a', fx.ghost.alpha);
+};
+
+const drawFly = (canvas: Canvas, hx: number, hy: number, tick: number) => {
+  const t = tick * 0.8;
+  const x = hx - 1 + Math.round(5 * Math.cos(t));
+  const y = hy - 5 + Math.round(2 * Math.sin(t * 2));
+  canvas.fx(x, y, '#0a0a0c');
+  canvas.fx(x, y - 1, '#9aa3b5', tick % 2 ? 0.9 : 0.3);
+};
+
+const drawChalk = (canvas: Canvas, pose: Pose, tick: number) => {
+  for (let puff = 0; puff < 4; puff += 1) {
+    const age = (tick + puff * 2) % 6;
+    canvas.fx(pose.hand[0] - 1 + puff, pose.hand[1] - 2 - age, '#ffffff', Math.max(0, 0.8 - age * 0.14));
+  }
+};
+
+const drawZzz = (canvas: Canvas, tick: number) => {
+  for (let z = 0; z < 3; z += 1) {
+    const age = (tick + z * 6) % 18;
+    drawGlyph(canvas, age < 9 ? SMALL_Z : BIG_Z, 23 + Math.round(age * 0.25) + z, Math.round(16 - age * 0.7), '#6f6a8a', Math.max(0, 1 - age / 18));
+  }
+};
+
+const drawFlash = (canvas: Canvas) => {
+  for (let y = 0; y < N; y += 1) for (let x = 0; x < N; x += 1) canvas.fx(x, y, '#ffffff', 0.55);
+};
+
+const drawHeadEffects = (canvas: Canvas, hx: number, hy: number, fx: Effects & { tick: number }) => {
+  drawFace(canvas, hx, hy, fx);
+  if (fx.cigar) drawCigar(canvas, hx, hy, fx.tick);
+  if (fx.sweat) drawSweat(canvas, hx, hy, fx.tick);
+  if (fx.qmark) drawGlyph(canvas, QUESTION, hx - 1, hy - 10, '#e9ecf3');
+  if (fx.fly !== undefined) drawFly(canvas, hx, hy, fx.fly);
+  drawGhost(canvas, hx, hy, fx);
+};
+
+const drawSceneEffects = (canvas: Canvas, pose: Pose, fx: Effects & { tick: number }) => {
+  if (fx.sparkle) drawSparkles(canvas, fx.tick);
+  if (fx.chalk) drawChalk(canvas, pose, fx.tick);
+  if (fx.zzz) drawZzz(canvas, fx.tick);
+  if (fx.flash) drawFlash(canvas);
+};
+
+const inside = (pixel: OverlayPixel) => pixel.x >= 0 && pixel.y >= 0 && pixel.x < N && pixel.y < N && pixel.alpha > 0;
+
+export const drawPose = (source: Pose, fx: Effects & { tick: number }, look: SpriteLook): SpriteFrame => {
+  const pose = shaken(source, fx.shake ?? 0);
+  const canvas = new Canvas();
+  drawBody(canvas, pose, look);
+  drawPlate(canvas, pose, fx);
+  drawHead(canvas, pose, fx, look);
+  drawProps(canvas, pose, fx, look);
+  const pixels = toRuns(shadeGrid(canvas.grid));
+  drawHeadEffects(canvas, Math.round(pose.head[0]), Math.round(pose.head[1]), fx);
+  drawSceneEffects(canvas, pose, fx);
+  return { pixels, overlay: canvas.overlay.filter(inside) };
+};
