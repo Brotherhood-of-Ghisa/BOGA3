@@ -49,6 +49,8 @@ export type RecoveryRow = {
 /** The default weekly target, and the per-muscle overrides in force, by reported muscle id. */
 export type RecoveryTargets = { weeklyTarget: number; overrides: Readonly<Record<string, number>> };
 
+export const recoveryTargetMet = (row: RecoveryRow): boolean => row.weekSets >= row.target;
+
 const sumDays = (byDay: Record<string, number>, keys: string[]) => sumNumbers(keys.map(key => byDay[key] ?? 0));
 
 /**
@@ -78,7 +80,7 @@ export const deriveRecoveryRows = (daily: MuscleDailySets, window: TodayPlanWind
       },
     };
   });
-  const reached = ({ row }: (typeof rows)[number]) => Number(row.weekSets >= row.target);
+  const reached = ({ row }: (typeof rows)[number]) => Number(recoveryTargetMet(row));
   rows.sort((left, right) => reached(left) - reached(right) || left.row.weekSets - right.row.weekSets
     || left.recent - right.recent || left.order - right.order);
   return rows.map(({ row }) => row);
@@ -89,10 +91,12 @@ export type RecoverySection = {
   muscles: RecoveryRow[];
   days: number[];
   today: number;
-  weekSets: number;
+  creditedWeekSets: number;
+  weekTarget: number;
+  targetsMet: number;
 };
 
-/** Family sections retain the recovery order; their total is attributed child work, not unique sets. */
+/** Family sections retain recovery order and summarize [[muscle.recovery-target-status]]. */
 export const groupRecoveryRows = (rows: RecoveryRow[]): RecoverySection[] => {
   const families = new Map<string, RecoveryRow[]>();
   for (const row of rows) {
@@ -105,7 +109,9 @@ export const groupRecoveryRows = (rows: RecoveryRow[]): RecoverySection[] => {
     muscles,
     days: muscles[0].days.map((_, index) => sumNumbers(muscles.map(row => row.days[index] ?? 0))),
     today: sumNumbers(muscles.map(row => row.today ?? 0)),
-    weekSets: sumNumbers(muscles.map(row => row.weekSets)),
+    creditedWeekSets: sumNumbers(muscles.map(row => Math.min(row.weekSets, row.target))),
+    weekTarget: sumNumbers(muscles.map(row => row.target)),
+    targetsMet: muscles.filter(recoveryTargetMet).length,
   }));
 };
 

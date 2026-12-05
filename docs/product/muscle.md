@@ -6,8 +6,9 @@ A Primary muscle gets one working set and an included Secondary gets ½
 ([[muscle.secondary-filter]]).
 Reported muscles and Progress selections count each set once at its strongest
 eligible role. Expanded Timeline stacks split tied credit equally. Recovery
-family totals sum eligible children before rounding. Other family figures
-deduplicate. Neither family figure is a physical-session total.
+daily family totals and [[muscle.recovery-target-status]] add eligible
+children before rounding. Other family figures deduplicate. Neither family
+figure is a physical-session total.
 
 Volume divides its base equally among Primaries, plus a ½ pool among included
 Secondaries. Allocation precedes filtering and combining. Combined muscles
@@ -85,6 +86,15 @@ order use each reported muscle's effective target.
 
 Why: individual training goals without losing a shared fallback.
 Code: `apps/mobile/src/preferences/muscle-targets.ts`; `legacyMuscleTargets` in `apps/mobile/src/data/combined-muscles.ts`; `deriveRecoveryRows` in `apps/mobile/src/today-plan/calculations.ts`; `apps/mobile/src/sync/muscle-target-adoption.ts`.
+
+### muscle.recovery-target-status · calculation · accepted
+
+Recovery family summaries compare credited sets with the sum of the reported
+muscles' weekly targets ([[muscle.weekly-targets]]). Each muscle contributes
+sets up to its own target. The numerator uses the gain colour when every
+reported muscle meets its target.
+
+Code: `apps/mobile/src/today-plan/calculations.ts` and `apps/mobile/components/today/plan-cards.tsx`.
 
 ### muscle.no-breakdown · presentation · accepted
 

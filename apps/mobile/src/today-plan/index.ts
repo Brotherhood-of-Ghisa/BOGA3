@@ -1,6 +1,7 @@
 export {
   deriveRecoveryRows,
   groupRecoveryRows,
+  recoveryTargetMet,
   derivePlanWeek,
   NEXT_PLANNED_LIMIT,
   selectNextPlans,
