@@ -74,7 +74,7 @@ describe('deriveRecoveryRows', () => {
     expect(long.map(row => row.muscleGroupId)).toEqual(['b', 'a']);
     expect(long.find(row => row.muscleGroupId === 'a')).toMatchObject({ days: [2.5, null, null, null, null, 1], weekSets: 1, target: 8 });
     expect(long.map(({ weekSets, target }) => ({ weekSets, target }))).toEqual(short.map(({ weekSets, target }) => ({ weekSets, target })));
-    expect(groupRecoveryRows(long)[0]).toMatchObject({ days: [2.5, 0, 0, 0, 0, 2], weekSets: 2, today: 0 });
+    expect(groupRecoveryRows(long)[0]).toMatchObject({ days: [2.5, 0, 0, 0, 0, 2], creditedWeekSets: 2, weekTarget: 16, today: 0 });
   });
   const daily: MuscleDailySets = {
     muscles: [muscle('chest', 1), muscle('back', 2), muscle('biceps', 3), muscle('quads', 4), muscle('calves', 5)],
@@ -164,13 +164,13 @@ it('groups using reported family names, retaining child recovery order, unrounde
   };
   const rows = deriveRecoveryRows(daily, window, TARGETS);
   expect(groupRecoveryRows(rows)).toEqual([
-    { name: 'Other', muscles: [rows[0]], days: [0, 0, 0], today: 0, weekSets: 0 },
-    { name: 'My custom family', muscles: [rows[1], rows[2]], days: [0, 0, 3], today: 0, weekSets: 3 },
+    { name: 'Other', muscles: [rows[0]], days: [0, 0, 0], today: 0, creditedWeekSets: 0, weekTarget: 8, targetsMet: 0 },
+    { name: 'My custom family', muscles: [rows[1], rows[2]], days: [0, 0, 3], today: 0, creditedWeekSets: 3, weekTarget: 16, targetsMet: 0 },
   ]);
   expect(groupRecoveryRows([])).toEqual([]);
 });
 
-it('keeps family daily, today and weekly sums separate, including fractional and absent contributions', () => {
+it('caps weekly credit on fractional sets without capping daily or today totals', () => {
   const window = todayPlanWindow(local(2026, 11, 10, 15));
   const rows = deriveRecoveryRows({
     muscles: [muscle('a', 1), muscle('b', 2)],
@@ -179,11 +179,23 @@ it('keeps family daily, today and weekly sums separate, including fractional and
       b: { '2026-11-07': 1.5, '2026-11-09': 0.5, '2026-11-10': 0.5 },
     },
     sessionDays: [],
-  }, window, TARGETS);
+  }, window, { weeklyTarget: 8, overrides: { a: 2 } });
   expect(groupRecoveryRows(rows)).toEqual([
-    { name: 'F', muscles: rows, days: [3, 0, 1], today: 2.5, weekSets: 3.5 },
+    { name: 'F', muscles: rows, days: [3, 0, 1], today: 2.5, creditedWeekSets: 3, weekTarget: 10, targetsMet: 1 },
   ]);
 });
+
+it.each([[3, 9, 1], [6, 12, 2], [7, 12, 2]])(
+  'credits only work up to each muscle target when biceps has 9 sets and triceps has %s',
+  (triceps, creditedWeekSets, targetsMet) => {
+    const rows = deriveRecoveryRows({
+      muscles: [muscle('biceps', 1), muscle('triceps', 2)],
+      sets: { biceps: { '2026-10-30': 9 }, triceps: { '2026-10-30': triceps } },
+      sessionDays: [],
+    }, window, { weeklyTarget: 8, overrides: { biceps: 6, triceps: 6 } });
+    expect(groupRecoveryRows(rows)[0]).toMatchObject({ creditedWeekSets, weekTarget: 12, targetsMet });
+  },
+);
 
 describe('the next planned sessions and the week', () => {
   const plan = (planId: string, scheduledFor: Date, completed = false): PlannedSessionInput => ({ planId, title: planId, scheduledFor, completed });

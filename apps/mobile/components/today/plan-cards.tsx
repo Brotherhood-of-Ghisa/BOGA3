@@ -17,7 +17,7 @@ import { uiBorder, uiGeometry, uiIconSize, uiSpace } from '@/components/ui/token
 import { formatWholeSetCount, formatWorkingSetCount } from '@/src/exercise-calculations/format';
 import { localDateKey } from '@/src/utils/calendar-weeks';
 import { localWeekWindow } from '@/src/utils/local-calendar';
-import { groupRecoveryRows, type NextPlannedSession, type PlanWeekDay, type RecoveryRow, type RecoverySection, type TodayPlan } from '@/src/today-plan';
+import { groupRecoveryRows, recoveryTargetMet, type NextPlannedSession, type PlanWeekDay, type RecoveryRow, type RecoverySection, type TodayPlan } from '@/src/today-plan';
 import { formatClockTime, formatShortDate } from '@/src/utils/local-time';
 
 export type TodayPlanCardsProps = {
@@ -47,8 +47,6 @@ const targetSets = (count: number) => `${count} ${count === 1 ? 'target set' : '
 // The grid shows whole sets ([[muscle.set-count]]); spoken labels keep one decimal.
 export const wholeSets = formatWholeSetCount;
 
-const recoveryTargetMet = (row: RecoveryRow) => row.weekSets >= row.target;
-
 // No sets that day reads as a rest day ([[copy.blank-history]]); none yet today, as none.
 const recoveryRowLabel = (row: RecoveryRow, days: Date[], dateFormat: ExerciseDateFormat) =>
   [
@@ -60,8 +58,8 @@ const recoveryRowLabel = (row: RecoveryRow, days: Date[], dateFormat: ExerciseDa
 
 const recoveryGroupLabel = (section: RecoverySection, days: Date[], dateFormat: ExerciseDateFormat) =>
   [
-    `${section.name}, ${sets(section.weekSets)} this week`,
-    `${section.muscles.filter(recoveryTargetMet).length} of ${section.muscles.length} weekly targets met`,
+    `${section.name}, ${formatWorkingSetCount(section.creditedWeekSets)} of ${section.weekTarget} target sets credited this week`,
+    `${section.targetsMet} of ${section.muscles.length} weekly targets met`,
     ...section.days.map((count, index) => `${spokenDate(days[index], dateFormat)}: ${sets(count)}`),
     `today: ${sets(section.today)}`,
   ].join(', ');
@@ -106,8 +104,11 @@ function DayCell({ count, weekStart, testID, aggregate = false, compact = false,
   );
 }
 
-function RecoveryMuscleRow({ row, days, weekStartIndex, grouped, onPress, dayWidths }: {
+type RecoveryWeekStyle = { width: number; marginLeft: number; textAlign: 'right' };
+
+function RecoveryMuscleRow({ row, days, weekStartIndex, grouped, onPress, dayWidths, weekStyle }: {
   row: RecoveryRow; days: Date[]; weekStartIndex: number; grouped: boolean; onPress: () => void; dayWidths?: number[];
+  weekStyle: RecoveryWeekStyle;
 }) {
   const dateFormat = useDateFormat();
   const styles = useStyles();
@@ -132,7 +133,7 @@ function RecoveryMuscleRow({ row, days, weekStartIndex, grouped, onPress, dayWid
           testID={`${testID}-day-${index}`} weekStart={index === weekStartIndex} width={dayWidths?.[index]} />
       ))}
       <DayCell compact={compact} count={row.today} edge={grouped ? 'end' : undefined} testID={`${testID}-today`} weekStart={days.length === weekStartIndex} width={dayWidths?.[days.length]} />
-      <View style={[styles.weekCell, styles.weekFigures, compact ? styles.compactWeek : null]} testID={`${testID}-week`}>
+      <View style={[weekStyle, styles.weekFigures]} testID={`${testID}-week`}>
         <Text allowFontScaling={false} style={[text.figure, met ? tone.gain : tone.ink]}>{wholeSets(row.weekSets)}</Text>
         <Text allowFontScaling={false} style={[text.figure, tone.muted, styles.targetFigure]}>{`/${row.target}`}</Text>
       </View>
@@ -143,8 +144,9 @@ function RecoveryMuscleRow({ row, days, weekStartIndex, grouped, onPress, dayWid
 
 // A full-width header owns expansion, never child navigation. Collapsed children
 // unmount, so neither touch nor accessibility can reach them. All start collapsed.
-function RecoveryRows({ plan, weekStartIndex, grouped, onOpenMuscle, dayWidths }: {
-  plan: TodayPlan; weekStartIndex: number; grouped: boolean; onOpenMuscle: TodayPlanCardsProps['onOpenMuscle']; dayWidths?: number[];
+function RecoveryRows({ plan, weekStartIndex, sections, onOpenMuscle, dayWidths, weekStyle }: {
+  plan: TodayPlan; weekStartIndex: number; sections: RecoverySection[] | null;
+  onOpenMuscle: TodayPlanCardsProps['onOpenMuscle']; dayWidths?: number[]; weekStyle: RecoveryWeekStyle;
 }) {
   const styles = useStyles();
   const text = useUiText();
@@ -153,10 +155,10 @@ function RecoveryRows({ plan, weekStartIndex, grouped, onOpenMuscle, dayWidths }
   const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(new Set());
   const compact = plan.recoveryDays.length === 6;
   const renderRow = (row: RecoveryRow) => <RecoveryMuscleRow
-    days={plan.recoveryDays} dayWidths={dayWidths} grouped={grouped} key={row.muscleGroupId}
-    onPress={() => onOpenMuscle(row.muscleGroupId)} row={row} weekStartIndex={weekStartIndex} />;
-  if (!grouped) return <>{plan.muscles.map(renderRow)}</>;
-  return <>{groupRecoveryRows(plan.muscles).map(section => {
+    days={plan.recoveryDays} dayWidths={dayWidths} grouped={sections !== null} key={row.muscleGroupId}
+    onPress={() => onOpenMuscle(row.muscleGroupId)} row={row} weekStartIndex={weekStartIndex} weekStyle={weekStyle} />;
+  if (sections === null) return <>{plan.muscles.map(renderRow)}</>;
+  return <>{sections.map(section => {
     const expanded = expandedGroups.has(section.name);
     const testID = `today-plan-group-${section.name}`;
     return <View key={section.name}>
@@ -173,12 +175,11 @@ function RecoveryRows({ plan, weekStartIndex, grouped, onOpenMuscle, dayWidths }
         {section.days.map((count, index) => <DayCell aggregate compact={compact} count={count} edge={index === 0 ? 'start' : undefined}
           key={plan.recoveryDays[index].getTime()} testID={`${testID}-day-${index}`} weekStart={index === weekStartIndex} width={dayWidths?.[index]} />)}
         <DayCell aggregate compact={compact} count={section.today} edge="end" testID={`${testID}-today`} weekStart={plan.recoveryDays.length === weekStartIndex} width={dayWidths?.[plan.recoveryDays.length]} />
-        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-          style={[styles.weekCell, styles.weekFigures, styles.targetDots, compact ? styles.compactWeek : null]}
-          testID={`${testID}-targets`}>
-          {section.muscles.map(row => <View key={row.muscleGroupId} testID={`${testID}-target-${row.muscleGroupId}`}
-            style={recoveryTargetMet(row) ? styles.targetMet : styles.targetPending} />)}
-        </View>
+        <Text allowFontScaling={false} ellipsizeMode="middle" numberOfLines={1}
+          style={[text.figure, weekStyle]} testID={`${testID}-week`}>
+          <Text allowFontScaling={false} style={section.targetsMet === section.muscles.length ? tone.gain : tone.ink}>{wholeSets(section.creditedWeekSets)}</Text>
+          <Text allowFontScaling={false} style={tone.muted}>{`/${section.weekTarget}`}</Text>
+        </Text>
         <Icon name={expanded ? 'chevron-down' : 'chevron-right'} size="sm" testID={`${testID}-${expanded ? 'expanded' : 'collapsed'}`} />
       </Pressable>
       {expanded ? <View>
@@ -210,7 +211,15 @@ function RecoveryCard({ plan, countSecondary, onChangeCountSecondary, onOpenMusc
   const firstCurrentDay = [...plan.recoveryDays, plan.today].findIndex((day) => day >= weekStart);
   const weekStartIndex = firstCurrentDay > 0 ? firstCurrentDay : -1;
   const compact = plan.recoveryDays.length === 6;
-  const rows = [...plan.muscles, ...(grouped ? groupRecoveryRows(plan.muscles) : [])];
+  const sections = grouped ? groupRecoveryRows(plan.muscles) : null;
+  const rows = [...plan.muscles, ...(sections ?? [])];
+  const familyFigures = sections?.map(row => `${wholeSets(row.creditedWeekSets)}/${row.weekTarget}`) ?? [];
+  // shortcut: exceptionally long ratios ellipsize to leave room for names and days, revisit if those targets are common.
+  const weekStyle: RecoveryWeekStyle = {
+    width: Math.max(compact ? 52 : WEEK_WIDTH, Math.min(WEEK_WIDTH + uiSpace.md, statsTableColumnWidth('', familyFigures))),
+    marginLeft: compact ? uiSpace.xs : uiSpace.md,
+    textAlign: 'right',
+  };
   const dayWidths = compact ? [...plan.recoveryDays, plan.today].map((_, index) => {
     const figures = rows.map(row => wholeSets((index === plan.recoveryDays.length ? row.today : row.days[index]) ?? 0));
     // Reserve three-digit figures where needed, keeping the grid bounded on small phones.
@@ -241,13 +250,13 @@ function RecoveryCard({ plan, countSecondary, onChangeCountSecondary, onOpenMusc
           </Text>
           {compact ? <Text allowFontScaling={false} style={[text.figureSmall, tone.accent, styles.dayLabel]}>{plan.today.getDate()}</Text> : null}
         </RecoveryDayColumn>
-        <Text allowFontScaling={false} style={[...label, styles.weekCell, compact ? styles.compactWeek : null]}>Target</Text>
+        <Text allowFontScaling={false} style={[...label, weekStyle]}>Target</Text>
         {grouped ? <View style={styles.chevronGutter} /> : null}
       </View>
       <ScrollView alwaysBounceVertical={false} contentContainerStyle={styles.rowsContent} nestedScrollEnabled
         showsVerticalScrollIndicator={false} style={styles.fillRows} testID="today-plan-recovery-rows">
-        <RecoveryRows grouped={grouped} key={`${accountRevision}-${grouped}`} onOpenMuscle={onOpenMuscle}
-          dayWidths={dayWidths} plan={plan} weekStartIndex={weekStartIndex} />
+        <RecoveryRows sections={sections} key={`${accountRevision}-${grouped}`} onOpenMuscle={onOpenMuscle}
+          dayWidths={dayWidths} plan={plan} weekStartIndex={weekStartIndex} weekStyle={weekStyle} />
       </ScrollView>
     </Card>
   );
@@ -512,22 +521,13 @@ const useStyles = makeStyles((roles) => ({
     ...uiHairline(roles, { shape: 'control', tone: 'accent' }),
   },
   groupFigureTrained: { color: roles.onAccent },
-  weekCell: {
-    width: WEEK_WIDTH,
-    marginLeft: uiSpace.md,
-    textAlign: 'right',
-  },
   weekFigures: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end' },
-  targetDots: { gap: uiSpace.xs },
-  targetMet: { ...uiMark.round(MARK), backgroundColor: roles.gain },
-  targetPending: uiMark.ring(roles.inkMuted, MARK),
   targetFigure: { flexShrink: 1 },
   // Seven days trade gutters for columns, retaining the existing type and full wrapping names/figures.
   compactRow: { gap: uiSpace.xs / 4 },
   compactName: { marginRight: uiSpace.xs / 2 },
   compactDayColumn: { width: 20 },
   compactDayCell: { width: '100%', height: 'auto', minHeight: DAY_CELL_HEIGHT },
-  compactWeek: { width: 52, marginLeft: uiSpace.xs },
   week: {
     flexDirection: 'row',
     gap: uiSpace.xs,
