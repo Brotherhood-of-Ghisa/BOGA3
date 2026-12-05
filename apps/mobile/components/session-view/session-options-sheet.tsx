@@ -19,7 +19,7 @@ type SessionOptionsSheetProps = {
   };
 };
 
-// The session ⋮: Session vs history, Add session note, then Abandon session.
+// The session ⋮: the AI-agent choice while choosing one, else the option rows.
 export function SessionOptionsSheet({ visible, onDismiss, onAbandon, onCompare, onAddNote, control, completed }: SessionOptionsSheetProps) {
   const choosing = control?.choices !== null && control?.choices !== undefined;
   return (
@@ -35,7 +35,17 @@ export function SessionOptionsSheet({ visible, onDismiss, onAbandon, onCompare, 
       )) : (
         <ListRow label="Enable workout logging" onPress={control?.onManageAgents}
           testID="session-control-manage-agents" trailing={<Icon name="chevron-right" size="sm" />} />
-      ) : <>
+      ) : <SessionOptionRows completed={completed} control={control} onAbandon={onAbandon} onAddNote={onAddNote} onCompare={onCompare} />}
+      {control?.notice ? <Notice live message={control.notice} testID="session-control-notice" tone="danger" /> : null}
+    </Sheet>
+  );
+}
+
+type SessionOptionRowsProps = Pick<SessionOptionsSheetProps, 'completed' | 'control' | 'onAbandon' | 'onAddNote' | 'onCompare'>;
+
+// Session vs history, Add session note, the AI handoff, then Abandon session.
+function SessionOptionRows({ completed, control, onAbandon, onAddNote, onCompare }: SessionOptionRowsProps) {
+  return <>
       <ListRow
         label="Session vs history"
         leading={<Icon colorRole="inkMuted" name="list" size="md" />}
@@ -66,8 +76,5 @@ export function SessionOptionsSheet({ visible, onDismiss, onAbandon, onCompare, 
         tone="danger"
         trailing={control?.aiControlled || control?.pending ? <Icon name="lock" size="sm" colorRole="inkMuted" /> : undefined}
       /> : null}
-      </>}
-      {control?.notice ? <Notice live message={control.notice} testID="session-control-notice" tone="danger" /> : null}
-    </Sheet>
-  );
+  </>;
 }
