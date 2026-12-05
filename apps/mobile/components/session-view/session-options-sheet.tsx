@@ -46,35 +46,35 @@ type SessionOptionRowsProps = Pick<SessionOptionsSheetProps, 'completed' | 'cont
 // Session vs history, Add session note, the AI handoff, then Abandon session.
 function SessionOptionRows({ completed, control, onAbandon, onAddNote, onCompare }: SessionOptionRowsProps) {
   return <>
-      <ListRow
-        label="Session vs history"
-        leading={<Icon colorRole="inkMuted" name="list" size="md" />}
-        onPress={onCompare}
-        testID="session-view-compare"
-        trailing={<Icon colorRole="inkMuted" name="chevron-right" size="sm" />}
-      />
-      {onAddNote ? <ListRow
-        label="Add session note"
-        leading={<Icon colorRole="inkMuted" name="notes" size="md" />}
-        onPress={onAddNote}
-        testID="session-view-add-note"
-      /> : null}
-      {control ? <ListRow
-        disabled={control.busy}
-        label={control.pending ? 'Retry handoff' : control.aiControlled ? 'Take over logging' : 'Let AI log this session'}
-        leading={<Icon name={control.aiControlled ? 'pencil' : 'ai-logging'} size="md" />}
-        onPress={control.onControl}
-        testID="session-view-control-action"
-      /> : null}
-      {!completed ? <ListRow
-        disabled={control?.aiControlled || control?.pending || control?.busy}
-        divider
-        label="Abandon session"
-        leading={<Icon colorRole="danger" name="trash" size="md" />}
-        onPress={onAbandon}
-        testID="session-view-abandon"
-        tone="danger"
-        trailing={control?.aiControlled || control?.pending ? <Icon name="lock" size="sm" colorRole="inkMuted" /> : undefined}
-      /> : null}
+    <ListRow
+      label="Session vs history"
+      leading={<Icon colorRole="inkMuted" name="list" size="md" />}
+      onPress={onCompare}
+      testID="session-view-compare"
+      trailing={<Icon colorRole="inkMuted" name="chevron-right" size="sm" />}
+    />
+    {onAddNote ? <ListRow
+      label="Add session note"
+      leading={<Icon colorRole="inkMuted" name="notes" size="md" />}
+      onPress={onAddNote}
+      testID="session-view-add-note"
+    /> : null}
+    {control ? <ListRow
+      disabled={control.busy}
+      label={control.pending ? 'Retry handoff' : control.aiControlled ? 'Take over logging' : 'Let AI log this session'}
+      leading={<Icon name={control.aiControlled ? 'pencil' : 'ai-logging'} size="md" />}
+      onPress={control.onControl}
+      testID="session-view-control-action"
+    /> : null}
+    {!completed ? <ListRow
+      disabled={control?.aiControlled || control?.pending || control?.busy}
+      divider
+      label="Abandon session"
+      leading={<Icon colorRole="danger" name="trash" size="md" />}
+      onPress={onAbandon}
+      testID="session-view-abandon"
+      tone="danger"
+      trailing={control?.aiControlled || control?.pending ? <Icon name="lock" size="sm" colorRole="inkMuted" /> : undefined}
+    /> : null}
   </>;
 }

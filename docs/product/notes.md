@@ -5,8 +5,8 @@
 A training note is short dated plain text, general or about exactly one exercise,
 workout session, set, imported health activity, or exercise within a session.
 Set and activity notes are agent-write only; the recorder's ⋮ adds session and
-exercise-in-session notes, dated today, naming the target. Notes are read-only
-in the app, which allows removal. A target's identity and saved label survive
+exercise-in-session notes, dated today, naming the target. The app never edits a
+note; it allows removal. A target's identity and saved label survive
 its deletion. Notes sync to every device.
 The applies-from date defaults to today and may be earlier, never later.
 Notes are added and soft-removed, never edited; removal hides them everywhere

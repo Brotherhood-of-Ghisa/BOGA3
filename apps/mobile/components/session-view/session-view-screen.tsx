@@ -224,6 +224,8 @@ function SessionViewBody({ state, sessionId, model, times, control, reload, endW
   return body ?? null;
 }
 
+const SESSION_NOTE_TARGET = { kind: 'session' } as const;
+
 /**
  * The session view: the active session, read-only and
  * navigational. Each exercise card links to its exercise page, where editing
@@ -238,8 +240,6 @@ function SessionViewBody({ state, sessionId, model, times, control, reload, endW
  * completed-edit save — replaces Finish and Abandon. It never replays
  * completion.
  */
-const SESSION_NOTE_TARGET = { kind: 'session' } as const;
-
 export function SessionViewScreen(props: SessionViewScreenProps) {
   const { sessionId } = props;
   const styles = useStyles();
