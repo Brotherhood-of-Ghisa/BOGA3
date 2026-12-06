@@ -283,5 +283,9 @@ describe('sprite clips', () => {
       expect(benchMaterial(cardClipId('deadlift', mood)).some(Boolean)).toBe(false);
     }
     expect(benchMaterial('resting').some(Boolean)).toBe(false);
+    // The rack's upright stands past the head in every bench frame, and nowhere else.
+    const upright = (id: ClipId) => clipFrames(id, LOOK)[0].pixels.some((run) => run.m === 'bar' && run.y === 20 && run.x <= 2 && 2 < run.x + run.w);
+    expect(upright('bench/waiting')).toBe(true);
+    expect(upright('squat/waiting')).toBe(false);
   });
 });

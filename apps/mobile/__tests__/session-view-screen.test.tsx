@@ -385,7 +385,7 @@ describe('Session view', () => {
     expect(screen.getAllByText('1RM').length).toBeGreaterThan(0);
   });
 
-  // `cardClip`: only an exercise given an animation, only with sprites on in the session.
+  // `CardSprite`: only an exercise given an animation, only with sprites on in the session.
   it('draws a sprite on the cards of exercises given an animation, once sprites show in the session', async () => {
     const sprite = (id: string) => screen.queryByTestId(`session-view-exercise-${id}-sprite`, { includeHiddenElements: true });
     await openSession();

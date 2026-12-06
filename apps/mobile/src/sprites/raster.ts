@@ -98,7 +98,7 @@ const shaken = (pose: Pose, dx: number): Pose => {
   };
 };
 
-// The flat bench and its rack, under a lifter lying from x 4 (head) to 21 (hips).
+// The flat bench (x 3 to 21) and its rack's upright at x 2.
 const drawBench = (canvas: Canvas) => {
   for (let x = 3; x <= 21; x += 1) {
     canvas.set(x, 23, paint('bench', 0, true));
