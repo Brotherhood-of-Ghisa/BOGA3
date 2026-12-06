@@ -16,6 +16,8 @@ export type Pose = {
   elb: Point;
   hand: Point;
   plate?: readonly [number, number, number];
+  // The cable's handle, on the pushdown's stack.
+  handle?: Point;
   // Lying on the back: the head is turned so the face looks up.
   face?: 'up';
 };
@@ -39,9 +41,11 @@ export type Effects = {
   chalk?: boolean;
   zzz?: boolean;
   ghost?: { dy: number; alpha: number; x?: number; y?: number };
-  // Scenery drawn behind the character: the flat bench.
-  bench?: boolean;
+  // Scenery drawn behind the character: the flat bench, the pull-up bar or the cable stack.
+  scene?: Scene;
 };
+
+export type Scene = 'bench' | 'pullup' | 'cable';
 
 export type Keyframe = { pose: Pose; fx: Effects & { tick: number } };
 
@@ -60,9 +64,15 @@ const mixPlate = (from: Pose['plate'], to: Pose['plate'], t: number): Pose['plat
   return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 };
 
+const mixHandle = (from: Point | undefined, to: Point | undefined, t: number): Point | undefined => {
+  const a = from ?? to;
+  const b = to ?? from;
+  return a && b ? lerpPoint(a, b, t) : undefined;
+};
+
 /**
- * The pose `t` of the way from `from` to `to`; a plate only one side has stays
- * put, and the head turns at the halfway point.
+ * The pose `t` of the way from `from` to `to`; a plate or handle only one side
+ * has stays put, and the head turns at the halfway point.
  */
 export const mixPose = (from: Pose, to: Pose, t: number): Pose => {
   const pose = { ...from };
@@ -70,6 +80,9 @@ export const mixPose = (from: Pose, to: Pose, t: number): Pose => {
   const plate = mixPlate(from.plate, to.plate, t);
   if (plate) pose.plate = plate;
   else delete pose.plate;
+  const handle = mixHandle(from.handle, to.handle, t);
+  if (handle) pose.handle = handle;
+  else delete pose.handle;
   // The head turns over at the halfway point.
   const face = t < 0.5 ? from.face : to.face;
   if (face) pose.face = face;

@@ -95,6 +95,7 @@ const shaken = (pose: Pose, dx: number): Pose => {
     head: shifted(pose.head, dx), neck: shifted(pose.neck, dx), hip: shifted(pose.hip, dx),
     elb: shifted(pose.elb, dx), hand: shifted(pose.hand, dx),
     ...(pose.plate ? { plate: [pose.plate[0] + dx, pose.plate[1], pose.plate[2]] as const } : {}),
+    ...(pose.handle ? { handle: shifted(pose.handle, dx) } : {}),
   };
 };
 
@@ -111,6 +112,50 @@ const drawBench = (canvas: Canvas) => {
   canvas.set(3, 11, paint('bar', 2, true));
   canvas.limb([4, 29], [6, 29], 1, paint('bar', 2, true));
   canvas.limb([18, 29], [20, 29], 1, paint('bar', 2, true));
+};
+
+// The pull-up bar at y 6, reaching left from a post at x 28 to x 14, so a
+// character standing back from it stands clear.
+export const PULLUP_BAR: readonly [number, number, number] = [14, 28, 6];
+const drawPullupBar = (canvas: Canvas, fx: Effects) => {
+  const [from, post, y] = PULLUP_BAR;
+  canvas.limb([from, y], [post, y], 1, paint(fx.gold ? 'gold' : 'bar', 1, true));
+  canvas.limb([post, y + 1], [post, 29], 1, paint('bar', 2, true));
+  canvas.limb([post - 1, 29], [post + 1, 29], 1, paint('bar', 2, true));
+};
+
+// The cable stack in front of the character: a frame at x 29, a pulley at the
+// top and a weight stack that rises as the handle comes down from y 12.
+export const CABLE_PULLEY: Point = [22, 3];
+const STACK_X = [25, 28] as const;
+const stackLift = (pose: Pose) => (pose.handle ? Math.max(0, Math.min(6, Math.round((pose.handle[1] - 12) * 0.7))) : 0);
+const drawCableStack = (canvas: Canvas, pose: Pose) => {
+  canvas.limb([29, 2], [29, 29], 1, paint('bar', 2, true));
+  canvas.limb([CABLE_PULLEY[0], 2], [29, 2], 1, paint('bar', 2, true));
+  canvas.limb([28, 29], [30, 29], 1, paint('bar', 2, true));
+  const top = 22 - stackLift(pose);
+  for (let y = top; y <= top + 7; y += 1) {
+    canvas.limb([STACK_X[0], y], [STACK_X[1], y], 1, paint('plate', (y - top) % 2 ? 2 : 1, true));
+  }
+  canvas.limb([27, 3], [27, top - 1], 1, paint('bar', 2, true));
+  canvas.set(CABLE_PULLEY[0], CABLE_PULLEY[1], paint('plate', 0, true));
+};
+
+const drawScene = (canvas: Canvas, pose: Pose, fx: Effects) => {
+  if (fx.scene === 'bench') drawBench(canvas);
+  else if (fx.scene === 'pullup') drawPullupBar(canvas, fx);
+  else if (fx.scene === 'cable') drawCableStack(canvas, pose);
+};
+
+// The cable is a thin unoutlined line from the pulley to the handle, which shows across the grip.
+const CABLE = '#9aa0ae';
+const drawHandle = (canvas: Canvas, pose: Pose, fx: Effects) => {
+  if (!pose.handle) return;
+  const [hx, hy] = pose.handle;
+  const steps = Math.ceil(Math.hypot(hx - CABLE_PULLEY[0], hy - CABLE_PULLEY[1]));
+  for (let index = 1; index < steps; index += 1) canvas.fx(...along(CABLE_PULLEY, pose.handle, index / steps), CABLE);
+  const material = fx.gold ? 'gold' : 'bar';
+  canvas.limb([pose.handle[0] - 1, pose.handle[1]], [pose.handle[0] + 1, pose.handle[1]], 1, paint(material, 0, true));
 };
 
 const drawBody = (canvas: Canvas, pose: Pose, look: SpriteLook) => {
@@ -365,9 +410,10 @@ const inside = (pixel: OverlayPixel) => pixel.x >= 0 && pixel.y >= 0 && pixel.x 
 export const drawPose = (source: Pose, fx: Effects & { tick: number }, look: SpriteLook): SpriteFrame => {
   const pose = shaken(source, fx.shake ?? 0);
   const canvas = new Canvas();
-  if (fx.bench) drawBench(canvas);
+  drawScene(canvas, pose, fx);
   drawBody(canvas, pose, look);
   drawPlate(canvas, pose, fx);
+  drawHandle(canvas, pose, fx);
   const hx = Math.round(pose.head[0]);
   const hy = Math.round(pose.head[1]);
   const face = headPainter(canvas, pose, hx, hy);

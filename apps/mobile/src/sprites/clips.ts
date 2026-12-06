@@ -1,6 +1,9 @@
 import type { SpriteAnimation } from './animations';
 import { BENCH_CLIPS } from './clips-bench';
+import { CURL_CLIPS } from './clips-curl';
 import { DEADLIFT_CLIPS } from './clips-deadlift';
+import { PULLUP_CLIPS } from './clips-pullup';
+import { PUSHDOWN_CLIPS } from './clips-pushdown';
 import { SQUAT_CLIPS } from './clips-squat';
 import { CARD_MOODS, type CardMood, type LiftClips } from './lift-clips';
 import { drawPose, type SpriteFrame, type SpriteLook } from './raster';
@@ -25,7 +28,10 @@ export type ClipId = CardClipId | TimerClipId;
 
 export type Clip = { id: ClipId; keyframes: Keyframe[]; loop: boolean; still: number };
 
-const LIFTS: Readonly<Record<SpriteAnimation, LiftClips>> = { squat: SQUAT_CLIPS, deadlift: DEADLIFT_CLIPS, bench: BENCH_CLIPS };
+const LIFTS: Readonly<Record<SpriteAnimation, LiftClips>> = {
+  squat: SQUAT_CLIPS, deadlift: DEADLIFT_CLIPS, bench: BENCH_CLIPS,
+  pullup: PULLUP_CLIPS, curl: CURL_CLIPS, pushdown: PUSHDOWN_CLIPS,
+};
 
 export const cardClipId = (lift: SpriteAnimation, mood: CardMood): CardClipId => `${lift}/${mood}`;
 
