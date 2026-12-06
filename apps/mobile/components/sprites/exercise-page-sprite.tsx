@@ -56,7 +56,8 @@ export function ExercisePageSprite({ lift, exerciseDefinitionId, facts, timer }:
   );
 }
 
-// The rig's floor is two sprite pixels above the frame's foot, so the feet meet the button's top.
+// The feet meet the button's top: the page's scroll puts `uiSpace.md` between
+// its children, and the rig's floor is two sprite pixels above the frame's foot.
 const styles = StyleSheet.create({
-  slot: { alignSelf: 'flex-end', marginRight: uiSpace.md, marginBottom: -(PAGE_SPRITE_SIZE * 2) / 32 },
+  slot: { alignSelf: 'flex-end', marginRight: uiSpace.md, marginBottom: -uiSpace.md - (PAGE_SPRITE_SIZE * 2) / 32 },
 });

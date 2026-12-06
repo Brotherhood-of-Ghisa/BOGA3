@@ -62,8 +62,7 @@ export type MoodSpriteFacts = Omit<CardSpriteInput, 'recentBestsKg'>;
 
 /**
  * A lift's take on `cardMood`, looping once played; a rep replays on each set
- * done, and a tap replays. Its slot overhangs by a quarter of its size, so it
- * grows its row by half of it.
+ * done, and a tap replays.
  */
 export function MoodSprite({ facts, lift, character, recentBestsKg, size, floor = false, testID, style }: {
   facts: MoodSpriteFacts;
@@ -96,7 +95,11 @@ export function MoodSprite({ facts, lift, character, recentBestsKg, size, floor 
   );
 }
 
-/** A session card's sprite ([[sprites.placement]]), at the session size, overhanging the title's line rather than growing the header. */
+/**
+ * A session card's sprite ([[sprites.placement]]), at the session size: it
+ * overhangs the header by an eighth of its size above and below, so a larger
+ * sprite grows the header rather than covering the first set row.
+ */
 export function CardSprite({ card, lift, character, recentBestsKg, size }: {
   card: SessionViewExerciseCard;
   lift: SpriteAnimation;
@@ -111,7 +114,7 @@ export function CardSprite({ card, lift, character, recentBestsKg, size }: {
       lift={lift}
       recentBestsKg={recentBestsKg}
       size={size}
-      style={{ marginVertical: -size / 4 }}
+      style={{ marginVertical: -size / 8 }}
       testID={`session-view-exercise-${card.id}-sprite`}
     />
   );

@@ -72,11 +72,11 @@ describe('the session sprite size', () => {
     expect(screen.getByTestId('settings-sprites-size-32')).toHaveProp('accessibilityState', expect.objectContaining({ disabled: true }));
   });
 
-  it('sizes the card sprite, which overhangs the title line by a quarter of its size', () => {
+  it('sizes the card sprite, which overhangs the header by an eighth of its size', () => {
     renderWithTheme(<CardSprite card={card()} character={DEFAULT_SPRITE_CHARACTER} lift="squat" recentBestsKg={[100]} size={64} />);
     expect(screen.getByTestId('session-view-exercise-se-1-sprite', hidden).props.width).toBe(64);
     const slot = StyleSheet.flatten(screen.getByTestId('session-view-exercise-se-1-sprite-replay', hidden).props.style);
-    expect(slot.marginVertical).toBe(-16);
+    expect(slot.marginVertical).toBe(-8);
   });
 
   it('stands right after the name, the count after it', () => {
@@ -191,7 +191,7 @@ describe('the exercise page sprite', () => {
     expect(screen.getByTestId('exercise-page-sprite', hidden).props.width).toBe(PAGE_SPRITE_SIZE);
     await waitFor(() => expect(mockLoadRecent).toHaveBeenCalledWith(['def-squat']));
     const slot = StyleSheet.flatten(screen.getByTestId('exercise-page-sprite-replay', hidden).props.style);
-    expect(slot).toMatchObject({ alignSelf: 'flex-end', marginBottom: -4 });
+    expect(slot).toMatchObject({ alignSelf: 'flex-end', marginBottom: -16 });
   });
 
   it('plays the timer\'s clip while the timer runs, and the mood again with sprites off in the timer', () => {
