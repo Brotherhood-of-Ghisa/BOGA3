@@ -9,7 +9,7 @@ export type RampStep = 0 | 1 | 2 | 3;
 export type Ramp = readonly [string, string, string, string];
 
 export type CharacterMaterial = 'hair' | 'skin' | 'top' | 'bottoms' | 'acc';
-export type FixedMaterial = 'plate' | 'gold' | 'bar' | 'shoe' | 'phone' | 'paper' | 'floor';
+export type FixedMaterial = 'plate' | 'gold' | 'bar' | 'shoe' | 'phone' | 'paper' | 'floor' | 'bench';
 export type Material = CharacterMaterial | FixedMaterial | 'flush';
 export type Ramps = Readonly<Record<Material, Ramp>>;
 
@@ -21,6 +21,7 @@ const FIXED_COLOURS: Readonly<Record<FixedMaterial, string>> = {
   phone: '#1c1e24',
   paper: '#ece3cb',
   floor: '#2a2e38',
+  bench: '#6b2f3a',
 };
 
 const FLUSH = '#d8463c';
@@ -98,6 +99,7 @@ export const buildRamps = (colours: CharacterColours): Ramps => ({
   phone: buildRamp(FIXED_COLOURS.phone),
   paper: buildRamp(FIXED_COLOURS.paper),
   floor: buildRamp(FIXED_COLOURS.floor),
+  bench: buildRamp(FIXED_COLOURS.bench),
   hair: buildRamp(colours.hair),
   skin: buildRamp(colours.skin),
   top: buildRamp(colours.top),

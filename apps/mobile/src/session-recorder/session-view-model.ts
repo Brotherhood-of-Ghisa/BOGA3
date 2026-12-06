@@ -51,7 +51,7 @@ export type SessionViewExerciseCard = {
   // The card's `record` band: a line per record it holds, empty without one.
   record: RecordLine[];
   injuryWarning?: 'acute' | 'managing' | 'monitoring' | null;
-  // What the card's sprite reads (`cardClip`): the definition, whether
+  // What the card's sprite reads (`cardMood`): the definition, whether
   // the session took its 1RM record and the session's best estimated 1RM.
   exerciseDefinitionId: string;
   oneRepMaxRecord: boolean;

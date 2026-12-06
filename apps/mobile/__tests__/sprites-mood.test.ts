@@ -2,10 +2,10 @@
 const mockLoadFacts = jest.fn();
 jest.mock('@/src/data/exercise-session-facts', () => ({ loadExerciseSessionFacts: (id: string) => mockLoadFacts(id) }));
 
-import { cardClip, median, oneRmMood, timerClip, type CardSpriteInput } from '@/src/sprites/mood';
+import { cardMood, median, oneRmMood, timerClip, type CardSpriteInput } from '@/src/sprites/mood';
 import { loadRecentBestE1rms } from '@/src/sprites/recent-form';
 
-// `cardClip`: this session's best 1RM against the median of the last six.
+// `cardMood`: this session's best 1RM against the median of the last six.
 describe('oneRmMood', () => {
   it('takes the median of an odd or even sample', () => {
     expect(median([3, 1, 2])).toBe(2);
@@ -36,32 +36,32 @@ describe('oneRmMood', () => {
   });
 });
 
-describe('cardClip', () => {
+describe('cardMood', () => {
   const base: CardSpriteInput = { doneCount: 0, totalCount: 3, oneRepMaxRecord: false, sessionBestE1rmKg: null, recentBestsKg: [100] };
 
   it('waits before the first set, or reads the manual the first time', () => {
-    expect(cardClip(base)).toBe('waiting');
-    expect(cardClip({ ...base, recentBestsKg: null })).toBe('waiting');
-    expect(cardClip({ ...base, recentBestsKg: [] })).toBe('first');
+    expect(cardMood(base)).toBe('waiting');
+    expect(cardMood({ ...base, recentBestsKg: null })).toBe('waiting');
+    expect(cardMood({ ...base, recentBestsKg: [] })).toBe('first');
   });
 
   it('plays a rep while sets remain, and the PR on a 1RM record at any point', () => {
-    expect(cardClip({ ...base, doneCount: 1, sessionBestE1rmKg: 80 })).toBe('rep');
-    expect(cardClip({ ...base, doneCount: 1, oneRepMaxRecord: true })).toBe('pr');
-    expect(cardClip({ ...base, doneCount: 3, oneRepMaxRecord: true, sessionBestE1rmKg: 50 })).toBe('pr');
+    expect(cardMood({ ...base, doneCount: 1, sessionBestE1rmKg: 80 })).toBe('rep');
+    expect(cardMood({ ...base, doneCount: 1, oneRepMaxRecord: true })).toBe('pr');
+    expect(cardMood({ ...base, doneCount: 3, oneRepMaxRecord: true, sessionBestE1rmKg: 50 })).toBe('pr');
   });
 
   it('settles on the recent-form mood once every set is done', () => {
     const done = { ...base, doneCount: 3 };
-    expect(cardClip({ ...done, sessionBestE1rmKg: 110 })).toBe('above');
-    expect(cardClip({ ...done, sessionBestE1rmKg: 100 })).toBe('usual');
-    expect(cardClip({ ...done, sessionBestE1rmKg: 95 })).toBe('below');
-    expect(cardClip({ ...done, sessionBestE1rmKg: 50 })).toBe('way-below');
-    expect(cardClip({ ...done, sessionBestE1rmKg: 50, recentBestsKg: [] })).toBe('first');
+    expect(cardMood({ ...done, sessionBestE1rmKg: 110 })).toBe('above');
+    expect(cardMood({ ...done, sessionBestE1rmKg: 100 })).toBe('usual');
+    expect(cardMood({ ...done, sessionBestE1rmKg: 95 })).toBe('below');
+    expect(cardMood({ ...done, sessionBestE1rmKg: 50 })).toBe('way-below');
+    expect(cardMood({ ...done, sessionBestE1rmKg: 50, recentBestsKg: [] })).toBe('first');
     // History still loading: it waits rather than flashing a rep before the mood.
-    expect(cardClip({ ...done, recentBestsKg: null })).toBe('waiting');
+    expect(cardMood({ ...done, recentBestsKg: null })).toBe('waiting');
     // An empty card waits.
-    expect(cardClip({ ...base, totalCount: 0 })).toBe('waiting');
+    expect(cardMood({ ...base, totalCount: 0 })).toBe('waiting');
   });
 });
 

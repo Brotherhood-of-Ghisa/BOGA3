@@ -3,9 +3,10 @@ import { Pressable, StyleSheet } from 'react-native';
 
 import { useExerciseCatalog } from '@/src/exercise-catalog/cache';
 import type { SessionViewExerciseCard } from '@/src/session-recorder/session-view-model';
-import { isSpriteAnimation } from '@/src/sprites/animations';
+import { isSpriteAnimation, type SpriteAnimation } from '@/src/sprites/animations';
 import type { SpriteCharacter } from '@/src/sprites/character';
-import { cardClip } from '@/src/sprites/mood';
+import { cardClipId } from '@/src/sprites/clips';
+import { cardMood } from '@/src/sprites/mood';
 import { loadRecentBestE1rms } from '@/src/sprites/recent-form';
 
 import { SpriteView } from './sprite-view';
@@ -13,13 +14,16 @@ import { useSpriteSettings } from './use-sprite-settings';
 
 export const CARD_SPRITE_SIZE = 32;
 
-/** The definitions whose exercise plays an animation this app lists ([[sprites.settings]]). */
-function useAnimatedDefinitionIds(): ReadonlySet<string> {
+/** Each definition's lift, for exercises given an animation this app lists ([[sprites.settings]]). */
+function useDefinitionLifts(): ReadonlyMap<string, SpriteAnimation> {
   const { exercises } = useExerciseCatalog();
-  return useMemo(
-    () => new Set(exercises.filter((exercise) => isSpriteAnimation(exercise.spriteAnimation)).map((exercise) => exercise.id)),
-    [exercises],
-  );
+  return useMemo(() => {
+    const lifts = new Map<string, SpriteAnimation>();
+    for (const exercise of exercises) {
+      if (isSpriteAnimation(exercise.spriteAnimation)) lifts.set(exercise.id, exercise.spriteAnimation);
+    }
+    return lifts;
+  }, [exercises]);
 }
 
 /**
@@ -28,10 +32,10 @@ function useAnimatedDefinitionIds(): ReadonlySet<string> {
  */
 export function useCardSpriteForm(cards: readonly SessionViewExerciseCard[]) {
   const settings = useSpriteSettings();
-  const animated = useAnimatedDefinitionIds();
+  const lifts = useDefinitionLifts();
   const ids = useMemo(() => (settings.inSession
-    ? [...new Set(cards.map((card) => card.exerciseDefinitionId).filter((id) => animated.has(id)))].sort()
-    : []), [cards, settings.inSession, animated]);
+    ? [...new Set(cards.map((card) => card.exerciseDefinitionId).filter((id) => lifts.has(id)))].sort()
+    : []), [cards, settings.inSession, lifts]);
   const key = ids.join('|');
   const [form, setForm] = useState<{ key: string; bests: Map<string, number[]> } | null>(null);
   useEffect(() => {
@@ -46,25 +50,29 @@ export function useCardSpriteForm(cards: readonly SessionViewExerciseCard[]) {
   }, [key]);
   return {
     settings,
-    animates: (card: SessionViewExerciseCard) => settings.inSession && animated.has(card.exerciseDefinitionId),
+    // The card's lift, or null when it plays none.
+    liftOf: (card: SessionViewExerciseCard): SpriteAnimation | null =>
+      (settings.inSession ? lifts.get(card.exerciseDefinitionId) ?? null : null),
     form: form?.key === key ? form.bests : null,
   };
 }
 
-/** A card's sprite (`cardClip`): each change plays once and freezes; a tap replays. */
-export function CardSprite({ card, character, recentBestsKg }: {
+/** A card's sprite: its lift's take on `cardMood`; each change plays once and freezes; a tap replays. */
+export function CardSprite({ card, lift, character, recentBestsKg }: {
   card: SessionViewExerciseCard;
+  lift: SpriteAnimation;
   character: SpriteCharacter;
   recentBestsKg: readonly number[] | null;
 }) {
   const [replays, setReplays] = useState(0);
-  const clip = cardClip({
+  const mood = cardMood({
     doneCount: card.doneCount,
     totalCount: card.totalCount,
     oneRepMaxRecord: card.oneRepMaxRecord,
     sessionBestE1rmKg: card.sessionBestE1rmKg,
     recentBestsKg,
   });
+  const clip = cardClipId(lift, mood);
   return (
     <Pressable
       accessibilityElementsHidden
@@ -75,7 +83,7 @@ export function CardSprite({ card, character, recentBestsKg }: {
       <SpriteView
         character={character}
         clip={clip}
-        playKey={`${clip === 'rep' ? card.doneCount : ''}:${replays}`}
+        playKey={`${mood === 'rep' ? card.doneCount : ''}:${replays}`}
         size={CARD_SPRITE_SIZE}
         testID={`session-view-exercise-${card.id}-sprite`}
       />

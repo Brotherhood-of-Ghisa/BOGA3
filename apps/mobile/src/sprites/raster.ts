@@ -61,7 +61,28 @@ class Canvas {
   fx(x: number, y: number, colour: string, alpha = 1) {
     this.overlay.push({ x: Math.round(x), y: Math.round(y), colour, alpha });
   }
+
+  at(x: number, y: number): Point {
+    return [x, y];
+  }
 }
+
+/** What the head and face draw on: the canvas, or the canvas turned about the head. */
+type Painter = Pick<Canvas, 'set' | 'disc' | 'fx' | 'at'>;
+
+/** Paints a right-facing head turned a quarter to face up: right becomes up, up becomes left. */
+const turnedUp = (canvas: Canvas, hx: number, hy: number): Painter => {
+  const at = (x: number, y: number): Point => [hx + (y - hy), hy - (x - hx)];
+  return {
+    at,
+    set: (x, y, cell) => canvas.set(...at(x, y), cell),
+    disc: (x, y, r, cell) => canvas.disc(...at(x, y), r, cell),
+    fx: (x, y, colour, alpha) => canvas.fx(...at(x, y), colour, alpha),
+  };
+};
+
+const headPainter = (canvas: Canvas, pose: Pose, hx: number, hy: number): Painter =>
+  (pose.face === 'up' ? turnedUp(canvas, hx, hy) : canvas);
 
 const along = (from: Point, to: Point, t: number): Point => [lerp(from[0], to[0], t), lerp(from[1], to[1], t)];
 const shifted = (point: Point, dx: number): Point => [point[0] + dx, point[1]];
@@ -75,6 +96,21 @@ const shaken = (pose: Pose, dx: number): Pose => {
     elb: shifted(pose.elb, dx), hand: shifted(pose.hand, dx),
     ...(pose.plate ? { plate: [pose.plate[0] + dx, pose.plate[1], pose.plate[2]] as const } : {}),
   };
+};
+
+// The flat bench (x 3 to 21) and its rack's upright at x 2.
+const drawBench = (canvas: Canvas) => {
+  for (let x = 3; x <= 21; x += 1) {
+    canvas.set(x, 23, paint('bench', 0, true));
+    canvas.set(x, 24, paint('bench', 2, true));
+  }
+  for (const x of [5, 19]) canvas.limb([x, 25], [x, 29], 1, paint('bar', 2, true));
+  // The rack's upright past the head, its hook under a racked bar.
+  canvas.limb([2, 11], [2, 29], 1, paint('bar', 2, true));
+  canvas.limb([1, 29], [3, 29], 1, paint('bar', 2, true));
+  canvas.set(3, 11, paint('bar', 2, true));
+  canvas.limb([4, 29], [6, 29], 1, paint('bar', 2, true));
+  canvas.limb([18, 29], [20, 29], 1, paint('bar', 2, true));
 };
 
 const drawBody = (canvas: Canvas, pose: Pose, look: SpriteLook) => {
@@ -115,7 +151,7 @@ const HAIR: Readonly<Record<HairStyle, readonly Point[]>> = {
   bald: [],
 };
 
-const drawHeadwear = (canvas: Canvas, hx: number, hy: number, accessory: Accessory) => {
+const drawHeadwear = (canvas: Painter, hx: number, hy: number, accessory: Accessory) => {
   if (accessory === 'headband') for (let x = -2; x <= 2; x += 1) canvas.set(hx + x, hy - 2, paint('acc'));
   if (accessory !== 'cap') return;
   for (let x = -2; x <= 1; x += 1) {
@@ -125,7 +161,7 @@ const drawHeadwear = (canvas: Canvas, hx: number, hy: number, accessory: Accesso
   for (let x = 2; x <= 4; x += 1) canvas.set(hx + x, hy - 2, paint('acc', 2));
 };
 
-const drawHead = (canvas: Canvas, pose: Pose, fx: Effects, look: SpriteLook) => {
+const drawHead = (canvas: Painter, pose: Pose, fx: Effects, look: SpriteLook) => {
   const hx = Math.round(pose.head[0]);
   const hy = Math.round(pose.head[1]);
   const face = fx.red ? 'flush' : 'skin';
@@ -191,7 +227,7 @@ export const toRuns = (grid: Grid): PixelRun[] => {
 
 // ---- overlay effects ----
 
-const drawEyes = (canvas: Canvas, hx: number, ey: number, eyes: Effects['eyes']) => {
+const drawEyes = (canvas: Painter, hx: number, ey: number, eyes: Effects['eyes']) => {
   if (eyes === 'x') {
     canvas.fx(hx + 1, ey, INK);
     canvas.fx(hx + 2, ey + 1, INK);
@@ -207,7 +243,7 @@ const drawEyes = (canvas: Canvas, hx: number, ey: number, eyes: Effects['eyes'])
   }
 };
 
-const drawShades = (canvas: Canvas, hx: number, ey: number, drop: number) => {
+const drawShades = (canvas: Painter, hx: number, ey: number, drop: number) => {
   const sy = ey - drop;
   for (let x = -1; x <= 3; x += 1) canvas.fx(hx + x, sy, '#0b0b0e');
   canvas.fx(hx + 2, sy + 1, '#0b0b0e');
@@ -221,20 +257,22 @@ const MOUTHS: Readonly<Record<NonNullable<Effects['mouth']>, readonly (readonly 
   smirk: [[2, 1, '#5a2a2a']],
 };
 
-const drawFace = (canvas: Canvas, hx: number, hy: number, fx: Effects) => {
+const drawFace = (canvas: Painter, hx: number, hy: number, fx: Effects) => {
   if (fx.shades === undefined) drawEyes(canvas, hx, hy - 1, fx.eyes);
   else drawShades(canvas, hx, hy - 1, fx.shades);
   for (const [x, y, colour] of fx.mouth ? MOUTHS[fx.mouth] : []) canvas.fx(hx + x, hy + y, colour);
 };
 
-const drawCigar = (canvas: Canvas, hx: number, hy: number, tick: number) => {
-  canvas.fx(hx + 3, hy + 1, '#4a2a18');
-  canvas.fx(hx + 4, hy + 1, '#6b3e22');
-  canvas.fx(hx + 5, hy + 1, '#6b3e22');
-  canvas.fx(hx + 6, hy + 1, tick % 4 < 2 ? '#ff6a3d' : '#ffb25c');
+// The cigar turns with the face; its smoke rises from the tip whichever way that points.
+const drawCigar = (canvas: Canvas, face: Painter, hx: number, hy: number, tick: number) => {
+  face.fx(hx + 3, hy + 1, '#4a2a18');
+  face.fx(hx + 4, hy + 1, '#6b3e22');
+  face.fx(hx + 5, hy + 1, '#6b3e22');
+  face.fx(hx + 6, hy + 1, tick % 4 < 2 ? '#ff6a3d' : '#ffb25c');
+  const [tx, ty] = face.at(hx + 6, hy + 1);
   for (let puff = 0; puff < 3; puff += 1) {
     const age = (tick + puff * 5) % 15;
-    canvas.fx(hx + 6 + Math.round(Math.sin(age * 0.7)), hy - 1 - age * 0.8, '#b9bfcc', Math.max(0, 0.7 - age * 0.05));
+    canvas.fx(tx + Math.round(Math.sin(age * 0.7)), ty - 2 - age * 0.8, '#b9bfcc', Math.max(0, 0.7 - age * 0.05));
   }
 };
 
@@ -305,9 +343,10 @@ const drawFlash = (canvas: Canvas) => {
   for (let y = 0; y < N; y += 1) for (let x = 0; x < N; x += 1) canvas.fx(x, y, '#ffffff', 0.55);
 };
 
-const drawHeadEffects = (canvas: Canvas, hx: number, hy: number, fx: Effects & { tick: number }) => {
-  drawFace(canvas, hx, hy, fx);
-  if (fx.cigar) drawCigar(canvas, hx, hy, fx.tick);
+/** The face turns with the head; sweat, the question mark, the fly and the ghost stay upright. */
+const drawHeadEffects = (canvas: Canvas, face: Painter, hx: number, hy: number, fx: Effects & { tick: number }) => {
+  drawFace(face, hx, hy, fx);
+  if (fx.cigar) drawCigar(canvas, face, hx, hy, fx.tick);
   if (fx.sweat) drawSweat(canvas, hx, hy, fx.tick);
   if (fx.qmark) drawGlyph(canvas, QUESTION, [hx - 1, hy - 10], { colour: '#e9ecf3' });
   if (fx.fly !== undefined) drawFly(canvas, hx, hy, fx.fly);
@@ -326,12 +365,16 @@ const inside = (pixel: OverlayPixel) => pixel.x >= 0 && pixel.y >= 0 && pixel.x 
 export const drawPose = (source: Pose, fx: Effects & { tick: number }, look: SpriteLook): SpriteFrame => {
   const pose = shaken(source, fx.shake ?? 0);
   const canvas = new Canvas();
+  if (fx.bench) drawBench(canvas);
   drawBody(canvas, pose, look);
   drawPlate(canvas, pose, fx);
-  drawHead(canvas, pose, fx, look);
+  const hx = Math.round(pose.head[0]);
+  const hy = Math.round(pose.head[1]);
+  const face = headPainter(canvas, pose, hx, hy);
+  drawHead(face, pose, fx, look);
   drawProps(canvas, pose, fx, look);
   const pixels = toRuns(shadeGrid(canvas.grid));
-  drawHeadEffects(canvas, Math.round(pose.head[0]), Math.round(pose.head[1]), fx);
+  drawHeadEffects(canvas, face, hx, hy, fx);
   drawSceneEffects(canvas, pose, fx);
   return { pixels, overlay: canvas.overlay.filter(inside) };
 };

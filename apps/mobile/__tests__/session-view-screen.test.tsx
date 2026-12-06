@@ -393,7 +393,7 @@ describe('Session view', () => {
     expect(screen.getAllByText('1RM').length).toBeGreaterThan(0);
   });
 
-  // `cardClip`: only an exercise whose definition has an animation ([[sprites.settings]]),
+  // `CardSprite`: only an exercise whose definition has an animation ([[sprites.settings]]),
   // only with sprites on in the session; a synced change shows once the catalogue reloads.
   it('draws a sprite on the cards of exercises given an animation, once sprites show in the session', async () => {
     const sprite = (id: string) => screen.queryByTestId(`session-view-exercise-${id}-sprite`, { includeHiddenElements: true });

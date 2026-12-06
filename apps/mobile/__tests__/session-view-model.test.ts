@@ -115,7 +115,7 @@ describe('session view model', () => {
     expect(firstTime.record).toEqual([]);
   });
 
-  // `cardClip` reads these three.
+  // `cardMood` reads these three.
   it('gives each card its definition, the session\'s best 1RM and whether it took the 1RM record', () => {
     const beaten = buildSessionViewModel(session([bench]), new Map([['def_bench', baseline(197.9, 165, 5)]])).cards[0];
     expect(beaten.exerciseDefinitionId).toBe('def_bench');

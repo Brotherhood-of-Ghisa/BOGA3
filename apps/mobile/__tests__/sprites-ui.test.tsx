@@ -15,6 +15,7 @@ jest.mock('expo-router', () => ({
 
 import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react-native';
 import * as Reanimated from 'react-native-reanimated';
+import { Rect } from 'react-native-svg';
 
 import { AnimationRow } from '@/components/sprites/animation-picker';
 import { CardSprite, useCardSpriteForm } from '@/components/sprites/card-sprite';
@@ -34,7 +35,7 @@ import {
   __resetRestTimerForTests, startRestTimer, type RestTimerView,
 } from '@/src/session-recorder/rest-timer';
 import type { SessionViewExerciseCard } from '@/src/session-recorder/session-view-model';
-import { clipById } from '@/src/sprites/clips';
+import { clipById, clipFrames } from '@/src/sprites/clips';
 import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
 import { renderWithTheme } from './helpers/theme';
 import { useState } from 'react';
@@ -95,7 +96,7 @@ describe('sprite preferences', () => {
 
 describe('SpriteView', () => {
   it('draws the clip\'s frame as pixel rectangles, hidden from assistive technology', () => {
-    renderWithTheme(<SpriteView character={DEFAULT_SPRITE_CHARACTER} clip="pr" size={64} testID="sprite" />);
+    renderWithTheme(<SpriteView character={DEFAULT_SPRITE_CHARACTER} clip="squat/pr" size={64} testID="sprite" />);
     const svg = screen.getByTestId('sprite', { includeHiddenElements: true });
     expect(svg.props.width).toBe(64);
     expect(screen.queryByTestId('sprite')).toBeNull();
@@ -177,42 +178,61 @@ describe('the session card sprite', () => {
   it('draws in the card only when given, before the count', () => {
     const { rerender } = renderWithTheme(<SessionExerciseCard card={card()} />);
     expect(screen.queryByTestId('session-view-exercise-se-1-sprite', { includeHiddenElements: true })).toBeNull();
-    rerender(<SessionExerciseCard card={card()} sprite={<CardSprite card={card()} character={DEFAULT_SPRITE_CHARACTER} recentBestsKg={[100]} />} />);
+    rerender(<SessionExerciseCard card={card()} sprite={<CardSprite card={card()} character={DEFAULT_SPRITE_CHARACTER} lift="squat" recentBestsKg={[100]} />} />);
     expect(screen.getByTestId('session-view-exercise-se-1-sprite', { includeHiddenElements: true })).toBeTruthy();
+  });
+
+  it('plays the clips of the lift the exercise is given', () => {
+    const rects = (lift: 'squat' | 'bench') => {
+      const view = renderWithTheme(<CardSprite card={card()} character={DEFAULT_SPRITE_CHARACTER} lift={lift} recentBestsKg={[100]} />);
+      const count = view.UNSAFE_getAllByType(Rect).length;
+      view.unmount();
+      return count;
+    };
+    const look = { hairStyle: DEFAULT_SPRITE_CHARACTER.hairStyle, accessory: DEFAULT_SPRITE_CHARACTER.accessory, floor: false };
+    const expected = (id: 'squat/waiting' | 'bench/waiting') => {
+      const frame = clipFrames(id, look)[0];
+      return frame.pixels.length + frame.overlay.length;
+    };
+    expect(rects('squat')).toBe(expected('squat/waiting'));
+    expect(rects('bench')).toBe(expected('bench/waiting'));
+    expect(expected('bench/waiting')).not.toBe(expected('squat/waiting'));
   });
 
   it('replays on a tap', () => {
     jest.useFakeTimers();
-    renderWithTheme(<CardSprite card={card({ doneCount: 1 })} character={DEFAULT_SPRITE_CHARACTER} recentBestsKg={[100]} />);
-    const frames = clipById('rep').keyframes.length;
+    renderWithTheme(<CardSprite card={card({ doneCount: 1 })} character={DEFAULT_SPRITE_CHARACTER} lift="squat" recentBestsKg={[100]} />);
+    const frames = clipById('squat/rep').keyframes.length;
     act(() => { jest.advanceTimersByTime((frames * 1000) / 12 + 200); });
     fireEvent.press(screen.getByTestId('session-view-exercise-se-1-sprite-replay', { includeHiddenElements: true }));
     expect(screen.getByTestId('session-view-exercise-se-1-sprite', { includeHiddenElements: true })).toBeTruthy();
   });
 
-  it('animates, and loads recent form for, only exercises whose definition has a listed animation', async () => {
-    mockLoadRecent.mockResolvedValue(new Map([['def-squat', [100, 90]]]));
+  it('plays each card\'s lift, and loads recent form, only for exercises whose definition has a listed animation', async () => {
+    mockLoadRecent.mockResolvedValue(new Map([['def-squat', [100, 90]], ['def-dead', [140]]]));
     mockCatalogExercises = [
       { id: 'def-squat', spriteAnimation: 'squat' },
+      { id: 'def-dead', spriteAnimation: 'deadlift' },
       { id: 'def-bench', spriteAnimation: null },
       // A newer app's animation: this one does not know it, so it plays nothing.
       { id: 'def-later', spriteAnimation: 'a-later-animation' },
     ];
     const squat = card();
+    const dead = card({ id: 'se-4', exerciseDefinitionId: 'def-dead' });
     const bench = card({ id: 'se-2', exerciseDefinitionId: 'def-bench' });
     const later = card({ id: 'se-3', exerciseDefinitionId: 'def-later' });
-    const cards = [squat, bench, later];
+    const cards = [squat, dead, bench, later];
     const { result, rerender } = renderHook(({ list }: { list: SessionViewExerciseCard[] }) => useCardSpriteForm(list), { initialProps: { list: cards } });
     expect(result.current.form).toBeNull();
-    expect(result.current.animates(squat)).toBe(false);
+    expect(result.current.liftOf(squat)).toBeNull();
     expect(mockLoadRecent).not.toHaveBeenCalled();
     act(() => spritesOn());
     rerender({ list: [...cards] });
     await waitFor(() => expect(result.current.form?.get('def-squat')).toEqual([100, 90]));
-    expect(mockLoadRecent).toHaveBeenCalledWith(['def-squat']);
-    expect([squat, bench, later].map(result.current.animates)).toEqual([true, false, false]);
+    expect(mockLoadRecent).toHaveBeenCalledWith(['def-dead', 'def-squat']);
+    expect(cards.map(result.current.liftOf)).toEqual(['squat', 'deadlift', null, null]);
     act(() => updatePreferences({ spritesInSession: false }));
-    expect(result.current.animates(squat)).toBe(false);
+    expect(result.current.liftOf(squat)).toBeNull();
   });
 
   it('treats a failed history read as no history', async () => {
@@ -321,6 +341,17 @@ describe('the exercise editor\'s Animation', () => {
     fireEvent.press(screen.getByTestId('exercise-editor-animation'));
     fireEvent.press(screen.getByTestId('exercise-editor-animation-none'));
     expect(held()).toBe('null');
+  });
+
+  it('offers every lift and picks Bench press', () => {
+    renderWithTheme(<Editor initial={null} />);
+    fireEvent.press(screen.getByTestId('exercise-editor-animation'));
+    const options = ['none', 'squat', 'deadlift', 'bench'];
+    for (const option of options) expect(screen.getByTestId(`exercise-editor-animation-${option}`)).toBeTruthy();
+    expect(screen.getByTestId('exercise-editor-animation-deadlift')).toHaveProp('accessibilityLabel', 'Animation Deadlift');
+    fireEvent.press(screen.getByTestId('exercise-editor-animation-bench'));
+    expect(screen.getByTestId('exercise-editor-animation')).toHaveProp('accessibilityLabel', 'Animation: Bench press');
+    expect(held()).toBe('bench');
   });
 
   it('shows an animation this app does not list as None and keeps it until one is picked', () => {

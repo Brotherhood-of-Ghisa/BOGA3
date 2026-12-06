@@ -7,6 +7,7 @@
 | Sprites | Off by default; kept for this account on this device, never synced |
 | Where | The workout timer (its bar and fullscreen, never Tools' timers) and the cards of the workout in progress, each with its own switch under Sprites |
 | Which exercises | Only those given an animation by hand in the exercise editor (its row shows while Sprites is on), stored on Save; nothing is assigned automatically |
+| Animations | Squat, Deadlift or Bench press; each plays every card mood its own way, and the timer is the same for all |
 | Never | The set logger's rows and a finished session's cards |
 | Character | One: a listed or custom colour per part, a hair style and an accessory |
 
