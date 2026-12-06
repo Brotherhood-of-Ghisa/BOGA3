@@ -7,14 +7,17 @@ import { healthImportApi, type HealthImportApi } from './api';
 import { runHealthImport } from './importer';
 import { HealthImportError } from './mapping';
 import { getHealthStoreAdapter } from './native-adapter';
-import { healthImportStore, type HealthImportStore } from './storage';
+import {
+  healthImportStore, type HealthImportStatus, type HealthImportStore, type HealthImportWorkoutSummary,
+} from './storage';
 
 // The Apple Health import's state and triggers: on enabling (once the
 // permission sheet closes) and on every app foreground while enabled. The
 // switch is the person's choice in the app only; iOS never says whether
 // reading was allowed, so nothing here claims a verified connection.
 
-export type HealthImportSnapshot = {
+/** The switch's state, shared with the bodyweight import. */
+export type HealthImportSwitchSnapshot = {
   supported: boolean;
   signedIn: boolean;
   enabled: boolean;
@@ -25,8 +28,13 @@ export type HealthImportSnapshot = {
   error: string | null;
 };
 
+export type HealthImportSnapshot = HealthImportSwitchSnapshot & {
+  /** The last finished import's result on this phone, kept across launches; null before the first. */
+  lastSync: HealthImportStatus | null;
+};
+
 const initial = (): HealthImportSnapshot => ({
-  supported: false, signedIn: false, enabled: false, busy: false, enabling: false, error: null,
+  supported: false, signedIn: false, enabled: false, busy: false, enabling: false, error: null, lastSync: null,
 });
 let state = initial();
 let deps: { api: HealthImportApi; store: HealthImportStore; now: () => Date } = {
@@ -61,7 +69,7 @@ const failureMessage = (error: unknown): string => {
 const syncAccount = (): void => {
   const userId = getAuthSnapshot().user?.id ?? null;
   if (userId === currentUserId) return;
-  if (currentUserId !== null) deps.store.clearAnchor();
+  if (currentUserId !== null) { deps.store.clearAnchor(); deps.store.clearStatus(); }
   currentUserId = userId;
   accountRevision += 1;
   rerunQueued = false;
@@ -73,7 +81,25 @@ const syncAccount = (): void => {
     busy: false,
     enabling: false,
     error: null,
+    lastSync: userId === null ? null : deps.store.readStatus(userId),
   });
+};
+
+const newer = (
+  a: HealthImportWorkoutSummary | null, b: HealthImportWorkoutSummary | null,
+): HealthImportWorkoutSummary | null => {
+  if (a === null || b === null) return a ?? b;
+  return Date.parse(b.startedAt) > Date.parse(a.startedAt) ? b : a;
+};
+
+/** Saves and shows one finished import's result; the newest workout read survives a sync that read none. */
+const recordSync = (userId: string, outcome: HealthImportStatus['outcome'], upserted: number, read: HealthImportWorkoutSummary | null) => {
+  const lastSync: HealthImportStatus = {
+    at: deps.now().toISOString(), outcome, upserted,
+    newestWorkout: newer(deps.store.readStatus(userId)?.newestWorkout ?? null, read),
+  };
+  deps.store.writeStatus(userId, lastSync);
+  return lastSync;
 };
 
 const importOnce = async (): Promise<void> => {
@@ -87,13 +113,13 @@ const importOnce = async (): Promise<void> => {
   try {
     const outcome = await runHealthImport({ userId, adapter, api: deps.api, store: deps.store, now: deps.now(), isCurrent });
     if (outcome.status === 'imported' && isCurrent()) {
-      publish({ error: null });
+      publish({ error: null, lastSync: recordSync(userId, 'imported', outcome.upserted, outcome.newestWorkout) });
       void logEvent({ level: 'info', event: 'health_import.completed', userId,
         context: { backfill: outcome.backfill, upserted: outcome.upserted, deleted: outcome.deleted, pruned: outcome.pruned } });
     }
   } catch (error) {
     if (!isCurrent()) return;
-    publish({ error: failureMessage(error) });
+    publish({ error: failureMessage(error), lastSync: recordSync(userId, 'failed', 0, null) });
     void logEvent({ level: 'warn', event: 'health_import.failed', userId,
       message: error instanceof Error ? error.message : String(error),
       context: { code: error instanceof HealthImportError ? error.code : 'UNKNOWN' } });
@@ -151,8 +177,9 @@ export const disableHealthImport = (): void => {
   switchGeneration += 1;
   deps.store.writeEnabled(currentUserId, false);
   deps.store.clearAnchor();
+  deps.store.clearStatus();
   rerunQueued = false;
-  publish({ enabled: false, enabling: false, error: null });
+  publish({ enabled: false, enabling: false, error: null, lastSync: null });
 };
 
 let stopLifecycle: (() => void) | null = null;

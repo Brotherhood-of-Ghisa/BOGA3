@@ -20,6 +20,12 @@ export const activityTypeName = (storeName: string): string => {
   return snake;
 };
 
+/** `traditional_strength_training` → `Traditional strength training`, for display. */
+export const activityTypeLabel = (activityType: string): string => {
+  const words = activityType.replace(/_/g, ' ').trim();
+  return words.length === 0 ? 'Workout' : words.charAt(0).toUpperCase() + words.slice(1);
+};
+
 const DISTANCE_TO_METRES: Record<string, number> = { m: 1, meters: 1, km: 1000, cm: 0.01, ft: 0.3048, yd: 0.9144, mi: 1609.344 };
 const ENERGY_TO_KCAL: Record<string, number> = { kcal: 1, Cal: 1, cal: 0.001, kJ: 1 / 4.184, J: 1 / 4184 };
 

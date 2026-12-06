@@ -7,9 +7,9 @@ import { getSyncGateStateSnapshot, subscribeToSyncGateState } from '@/src/sync/s
 import { runBodyWeightImport } from './bodyweight-importer';
 import { bodyWeightImportStore } from './bodyweight-storage';
 import { getBodyWeightHealthStoreAdapter } from './native-adapter';
-import type { HealthImportSnapshot } from './lifecycle';
+import type { HealthImportSwitchSnapshot } from './lifecycle';
 
-const initial = (): HealthImportSnapshot => ({ supported: false, signedIn: false, enabled: false,
+const initial = (): HealthImportSwitchSnapshot => ({ supported: false, signedIn: false, enabled: false,
   busy: false, enabling: false, error: null });
 let state = initial();
 let userId: string | null = null;
@@ -20,15 +20,15 @@ let stopLifecycle: (() => void) | null = null;
 let deps = { store: bodyWeightImportStore, adapter: getBodyWeightHealthStoreAdapter,
   run: runBodyWeightImport, now: () => new Date() };
 const listeners = new Set<() => void>();
-const publish = (patch: Partial<HealthImportSnapshot>) => {
+const publish = (patch: Partial<HealthImportSwitchSnapshot>) => {
   state = { ...state, ...patch };
   for (const listener of listeners) listener();
 };
-export const getBodyWeightImportSnapshot = (): HealthImportSnapshot => state;
+export const getBodyWeightImportSnapshot = (): HealthImportSwitchSnapshot => state;
 export const subscribeBodyWeightImport = (listener: () => void): (() => void) => {
   listeners.add(listener); return () => { listeners.delete(listener); };
 };
-export const useBodyWeightImport = (): HealthImportSnapshot => useSyncExternalStore(
+export const useBodyWeightImport = (): HealthImportSwitchSnapshot => useSyncExternalStore(
   subscribeBodyWeightImport, getBodyWeightImportSnapshot, getBodyWeightImportSnapshot,
 );
 const clearAnchor = () => {

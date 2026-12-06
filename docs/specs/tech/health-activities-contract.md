@@ -118,6 +118,10 @@ the only code that touches it; Android and web report the store unsupported.
   advances only after every call succeeded, so a failure re-sends the same
   changes next time. Signing out, switching account or turning the switch off
   discards it, so the next import is a fresh backfill.
+- **Status.** While on, the row's muted line gives the last import's time and
+  outcome (workouts sent, or failed) and the newest workout ever read (type and
+  start). It is kept device-local per account beside the anchor and discarded
+  with it; an import that reads nothing keeps the newest workout.
 - **Failures** throw from the importer and stay on the row as a `Notice` with
   Retry until an import succeeds; a workout in an unknown unit stops the batch
   rather than being guessed or dropped.

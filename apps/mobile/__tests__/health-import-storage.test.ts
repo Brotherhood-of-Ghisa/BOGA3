@@ -30,3 +30,32 @@ it.each(['not json', '{"userId":"user-a","anchor":"x"}', '{"userId":"user-a","an
     expect(healthImportStore.readAnchor('user-a')).toBeNull();
   },
 );
+
+const STATUS = {
+  at: '2026-11-10T12:00:00.000Z', outcome: 'imported' as const, upserted: 2,
+  newestWorkout: { activityType: 'running', startedAt: '2026-11-09T07:00:00.000Z' },
+};
+
+it('returns the last sync status only to the account that saved it, and clears it', () => {
+  healthImportStore.writeStatus('user-a', STATUS);
+  expect(healthImportStore.readStatus('user-a')).toEqual(STATUS);
+  expect(healthImportStore.readStatus('user-b')).toBeNull();
+  healthImportStore.writeStatus('user-a', { ...STATUS, outcome: 'failed', upserted: 0, newestWorkout: null });
+  expect(healthImportStore.readStatus('user-a')).toMatchObject({ outcome: 'failed', newestWorkout: null });
+  healthImportStore.clearStatus();
+  expect(healthImportStore.readStatus('user-a')).toBeNull();
+});
+
+it.each([
+  'not json',
+  '{"userId":"user-a","at":"soon","outcome":"imported","upserted":1,"newestWorkout":null}',
+  '{"userId":"user-a","at":"2026-11-10T12:00:00.000Z","outcome":"maybe","upserted":1,"newestWorkout":null}',
+  '{"userId":"user-a","at":"2026-11-10T12:00:00.000Z","outcome":"imported","upserted":"1","newestWorkout":null}',
+  '{"userId":"user-a","at":"2026-11-10T12:00:00.000Z","outcome":"imported","upserted":1,"newestWorkout":{"activityType":"running"}}',
+  '{"userId":"user-a","at":"2026-11-10T12:00:00.000Z","outcome":"imported","upserted":1}',
+])('treats a stored status it cannot read (%s) as none', (raw) => {
+  healthImportStore.writeStatus('user-a', STATUS);
+  const [statusKey] = (Storage.getAllKeysSync() as string[]).filter((entry) => entry.startsWith('boga-health-import-status:'));
+  Storage.setItemSync(statusKey, raw);
+  expect(healthImportStore.readStatus('user-a')).toBeNull();
+});
