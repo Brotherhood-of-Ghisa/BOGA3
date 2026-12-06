@@ -2,7 +2,7 @@ import { assignSpriteAnimation, isSpriteAnimation, isSpriteAssignments } from '@
 import {
   ACCESSORIES, CHARACTER_SWATCHES, DEFAULT_SPRITE_CHARACTER, HAIR_STYLES, isSpriteCharacter, swatchName,
 } from '@/src/sprites/character';
-import { BENCH_PINNED } from '@/src/sprites/clips-bench';
+import { BENCH_FLEX, BENCH_GRIP, BENCH_PINNED, BENCH_RACK, BENCH_SEATED } from '@/src/sprites/clips-bench';
 import { DL_FLAT, DL_LOCKOUT, DL_SETUP } from '@/src/sprites/clips-deadlift';
 import { CARD_CLIP_IDS, cardClipId, clipById, clipFrames, type ClipId } from '@/src/sprites/clips';
 import { CARD_MOODS } from '@/src/sprites/lift-clips';
@@ -101,6 +101,10 @@ describe('sprite rig', () => {
     expect(frames[1].fx.red).toBe(true);
     expect(frames[4].pose).toEqual(mixPose(STAND, BOTTOM, 1));
     expect(frames[3].fx.shake).toBe(1);
+    // The head turns over at the halfway point.
+    expect(mixPose(STAND, { ...BOTTOM, face: 'up' }, 0.4).face).toBeUndefined();
+    expect(mixPose(STAND, { ...BOTTOM, face: 'up' }, 0.5).face).toBe('up');
+    expect(mixPose({ ...STAND, face: 'up' }, BOTTOM, 0.6).face).toBeUndefined();
     // Scenery set on the timeline reaches every frame; a frame's own effects win.
     const scenery = new Timeline({ bench: true, eyes: 'flat' }).hold(STAND, 1).to(BOTTOM, 1, { eyes: 'x' }).frames;
     expect(scenery.map((frame) => [frame.fx.bench, frame.fx.eyes])).toEqual([[true, 'flat'], [true, 'x']]);
@@ -230,6 +234,42 @@ describe('sprite clips', () => {
     expect(rep.at(-1)!.pose).toEqual(DL_SETUP);
     // The bar starts on the floor and rises to the hips.
     expect(DL_SETUP.plate![1]).toBeGreaterThan(DL_LOCKOUT.plate![1]);
+  });
+
+  it('turns a face-up head a quarter: the nose points up and the hair lies past the crown', () => {
+    const at = (frame: ReturnType<typeof drawPose>, x: number, y: number) =>
+      frame.pixels.find((run) => run.y === y && run.x <= x && x < run.x + run.w)?.m;
+    const head = { ...STAND, head: [15, 15] as const };
+    const upright = drawPose(head, { tick: 0 }, { ...LOOK, accessory: 'none' });
+    const turned = drawPose({ ...head, face: 'up' }, { tick: 0 }, { ...LOOK, accessory: 'none' });
+    expect(at(upright, 18, 15)).toBe('skin');
+    expect(at(turned, 15, 12)).toBe('skin');
+    expect(at(upright, 15, 12)).toBe('hair');
+    expect(at(turned, 12, 15)).toBe('hair');
+    // The eye turns with the face.
+    expect(upright.overlay[0]).toMatchObject({ x: 16, y: 14 });
+    expect(turned.overlay[0]).toMatchObject({ x: 14, y: 14 });
+  });
+
+  it('never leaves the bench bar in the air: each clip ends with it on the rack, in the hands or on the chest', () => {
+    for (const mood of CARD_MOODS) {
+      const pose = clipById(cardClipId('bench', mood)).keyframes.at(-1)!.pose;
+      const onRack = pose.plate?.[0] === BENCH_RACK.plate![0] && pose.plate?.[1] === BENCH_RACK.plate![1];
+      const inHands = pose.plate?.[0] === pose.hand[0] && pose.plate?.[1] === pose.hand[1];
+      expect({ mood, held: onRack || inHands }).toEqual({ mood, held: true });
+    }
+    // The rack holds it where the grip takes it.
+    expect(BENCH_GRIP.plate).toEqual(BENCH_RACK.plate);
+    expect(BENCH_GRIP.hand).toEqual(BENCH_RACK.plate!.slice(0, 2));
+  });
+
+  it('celebrates on the bench by sitting up: a gold flex for a record, a selfie above the usual', () => {
+    const last = (id: ClipId) => clipById(id).keyframes.at(-1)!;
+    expect(last('bench/pr').pose).toEqual(BENCH_FLEX);
+    expect(last('bench/pr').fx).toMatchObject({ gold: true, cigar: true, shades: 0 });
+    expect(last('bench/above').pose).toEqual(BENCH_SEATED);
+    expect(BENCH_SEATED.face).toBeUndefined();
+    expect(clipById('bench/above').keyframes.some((frame) => frame.fx.phone && frame.fx.flash)).toBe(true);
   });
 
   it('draws the bench under every bench frame, and never under the other lifts or the timer', () => {

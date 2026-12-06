@@ -16,6 +16,8 @@ export type Pose = {
   elb: Point;
   hand: Point;
   plate?: readonly [number, number, number];
+  // Lying on the back: the head is turned so the face looks up.
+  face?: 'up';
 };
 
 export type Effects = {
@@ -58,13 +60,20 @@ const mixPlate = (from: Pose['plate'], to: Pose['plate'], t: number): Pose['plat
   return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 };
 
-/** The pose `t` of the way from `from` to `to`; a plate only one side has stays put. */
+/**
+ * The pose `t` of the way from `from` to `to`; a plate only one side has stays
+ * put, and the head turns at the halfway point.
+ */
 export const mixPose = (from: Pose, to: Pose, t: number): Pose => {
   const pose = { ...from };
   for (const joint of JOINTS) pose[joint] = lerpPoint(from[joint], to[joint], t);
   const plate = mixPlate(from.plate, to.plate, t);
   if (plate) pose.plate = plate;
   else delete pose.plate;
+  // The head turns over at the halfway point.
+  const face = t < 0.5 ? from.face : to.face;
+  if (face) pose.face = face;
+  else delete pose.face;
   return pose;
 };
 
