@@ -139,6 +139,28 @@ describe('a sprite that never freezes', () => {
     expect(result.current).toBe(true);
   });
 
+  it('holds a SpriteView\'s frame while its screen is away', () => {
+    jest.useFakeTimers();
+    const listeners: Record<string, () => void> = {};
+    const navigation = {
+      isFocused: () => true,
+      addListener: (event: string, callback: () => void) => { listeners[event] = callback; return () => undefined; },
+    };
+    const view = renderWithTheme(
+      <NavigationContext.Provider value={navigation as never}>
+        <SpriteView character={DEFAULT_SPRITE_CHARACTER} clip="squat/waiting" size={32} testID="sprite" />
+      </NavigationContext.Provider>,
+    );
+    const frame = () => JSON.stringify(view.UNSAFE_getAllByType(Rect).map((rect) => rect.props));
+    act(() => listeners.blur());
+    const held = frame();
+    act(() => { jest.advanceTimersByTime(3000); });
+    expect(frame()).toBe(held);
+    act(() => listeners.focus());
+    act(() => { jest.advanceTimersByTime(3000); });
+    expect(frame()).not.toBe(held);
+  });
+
   it('runs outside a navigator', () => {
     expect(renderHook(() => useSpriteActive()).result.current).toBe(true);
   });
