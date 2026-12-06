@@ -12,6 +12,7 @@ import { statusBarStyleFor, useNavigationTheme } from '@/components/navigation/n
 import { HealthImportBridge } from '@/components/navigation/health-import-bridge';
 import { NotificationTapBridge } from '@/components/navigation/notification-tap-bridge';
 import { RootStack } from '@/components/navigation/root-stack';
+import { WorkoutMiniHost } from '@/components/sprites/workout-mini-host';
 import { TechniqueVideoHost } from '@/components/technique-video/playback-host';
 import { AppThemeProvider, useUiRoles } from '@/components/ui/theme-context';
 import { launchTheme } from '@/components/ui/theme-launch';
@@ -92,6 +93,7 @@ export default function RootLayout() {
               <AuthRouteGuard>
                 <TechniqueVideoHost>
                   <RootStack />
+                  <WorkoutMiniHost />
                   <NotificationTapBridge />
                   <HealthImportBridge />
                 </TechniqueVideoHost>
