@@ -1,0 +1,1 @@
+ALTER TABLE `exercise_definitions` ADD `sprite_animation` text;

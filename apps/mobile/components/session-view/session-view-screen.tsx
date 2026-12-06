@@ -150,11 +150,9 @@ function SessionExerciseCards({ cards, active, challengeExerciseIds, onOpen }: {
   challengeExerciseIds: ReadonlySet<string>;
   onOpen?: (cardId: string) => void;
 }) {
-  const { settings, form } = useCardSpriteForm(active ? cards : NO_CARDS);
-  const liftOf = (card: SessionViewExerciseCard) =>
-    (active && settings.inSession ? settings.assignments[card.exerciseDefinitionId] : undefined);
+  const { settings, liftOf, form } = useCardSpriteForm(active ? cards : NO_CARDS);
   const spriteOf = (card: SessionViewExerciseCard) => {
-    const lift = liftOf(card);
+    const lift = active ? liftOf(card) : null;
     if (!lift) return null;
     return <CardSprite card={card} character={settings.character} lift={lift} recentBestsKg={form?.get(card.exerciseDefinitionId) ?? null} />;
   };

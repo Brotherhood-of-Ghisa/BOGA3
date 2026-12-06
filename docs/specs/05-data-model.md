@@ -270,8 +270,9 @@ the data-model-level invariants.
    (default 1). Seeding never writes either. Null definitions read legacy Broad
    keys as the template until a one-time migration stores them; m0031 re-pulls
    first ([[muscle.report-groups]]).
-11. `exercise_definitions.rest_timer_sec` is `in sync scope`, unchecked
-   ([[timer.rest-default]]).
+11. `exercise_definitions.rest_timer_sec` and `sprite_animation` are `in sync
+   scope`, unchecked ([[timer.rest-default]], [[sprites.settings]]); readers
+   ignore an animation they do not list.
 12. `user_settings` weekly muscle targets (`weekly_working_set_target`,
    `muscle_target_mode`, `muscle_targets`; legacy `muscle_target_overrides`
    only migrates) and counting choices

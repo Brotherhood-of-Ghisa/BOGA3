@@ -38,6 +38,8 @@ export type ExerciseCatalogExercise = {
   splitByGym: boolean;
   /** Rest timer default in seconds; null uses the global timer ([[timer.rest-default]]). */
   restTimerSec: number | null;
+  /** The card's sprite animation ([[sprites.settings]]); null plays none. Unchecked: readers ignore an unknown value. */
+  spriteAnimation: string | null;
   deletedAt: Date | null;
   mappings: ExerciseCatalogExerciseMuscleMapping[];
 };
@@ -57,6 +59,8 @@ export type SaveExerciseCatalogExerciseInput = {
   splitByGym?: boolean;
   /** Null clears it back to the global timer; omission preserves the stored value. */
   restTimerSec?: number | null;
+  /** Null clears it (no animation); omission preserves the stored value. */
+  spriteAnimation?: string | null;
   mappings: {
     muscleGroupId: string;
     weight: number;
@@ -79,6 +83,7 @@ type DrizzleExerciseRow = {
   recordingMode?: RecordingMode;
   splitByGym: boolean;
   restTimerSec: number | null;
+  spriteAnimation: string | null;
   deletedAt: Date | null;
 };
 
@@ -93,6 +98,7 @@ export type ExerciseCatalogStore = {
   recordingMode?: RecordingMode;
     splitByGym?: boolean;
     restTimerSec?: number | null;
+    spriteAnimation?: string | null;
     mappings: {
       muscleGroupId: string;
       weight: number;
@@ -144,6 +150,7 @@ const mapExerciseGraph = (
     bodyweightContribution: exerciseRow.bodyweightContribution,
     splitByGym: exerciseRow.splitByGym,
     restTimerSec: exerciseRow.restTimerSec,
+    spriteAnimation: exerciseRow.spriteAnimation ?? null,
     deletedAt: exerciseRow.deletedAt,
     mappings: mappingRows
       .filter((mapping) => mapping.exerciseDefinitionId === exerciseRow.id)
@@ -169,6 +176,7 @@ const listExerciseGraphs = async (
       bodyweightContribution: exerciseDefinitions.bodyweightContribution,
       splitByGym: exerciseDefinitions.splitByGym,
       restTimerSec: exerciseDefinitions.restTimerSec,
+      spriteAnimation: exerciseDefinitions.spriteAnimation,
       deletedAt: exerciseDefinitions.deletedAt,
     })
     .from(exerciseDefinitions);
@@ -218,6 +226,8 @@ export type ExerciseGraphWrite = {
   splitByGym?: boolean;
   /** Omission preserves the stored value; null clears it. */
   restTimerSec?: number | null;
+  /** Omission preserves the stored value; null clears it. */
+  spriteAnimation?: string | null;
   mappings: {
     muscleGroupId: string;
     weight: number;
@@ -260,6 +270,7 @@ export const writeExerciseGraph = (tx: Transaction, input: ExerciseGraphWrite): 
         // Undefined keeps the stored value: Drizzle drops undefined keys.
         splitByGym: input.splitByGym,
         restTimerSec: input.restTimerSec,
+        spriteAnimation: input.spriteAnimation,
         name: input.name,
         loadInputMode: input.loadInputMode,
         recordingMode: input.recordingMode,
@@ -277,6 +288,7 @@ export const writeExerciseGraph = (tx: Transaction, input: ExerciseGraphWrite): 
         ...contributionUpdate,
         splitByGym: input.splitByGym,
         restTimerSec: input.restTimerSec,
+        spriteAnimation: input.spriteAnimation,
         name: input.name,
         loadInputMode: input.loadInputMode,
         recordingMode: input.recordingMode,
@@ -369,6 +381,7 @@ export const readExerciseGraph = (database: LocalDatabase, exerciseId: string): 
       bodyweightContribution: exerciseDefinitions.bodyweightContribution,
       splitByGym: exerciseDefinitions.splitByGym,
       restTimerSec: exerciseDefinitions.restTimerSec,
+      spriteAnimation: exerciseDefinitions.spriteAnimation,
       deletedAt: exerciseDefinitions.deletedAt,
     })
     .from(exerciseDefinitions)
@@ -430,6 +443,7 @@ export const createDrizzleExerciseCatalogStore = (): ExerciseCatalogStore => ({
         bodyweightContribution: input.bodyweightContribution,
         splitByGym: input.splitByGym,
         restTimerSec: input.restTimerSec,
+        spriteAnimation: input.spriteAnimation,
         mappings: input.mappings,
         now: input.now,
       });
@@ -539,6 +553,7 @@ export const normalizeExerciseGraphInput = (
     ...(checkedContribution?.ok ? { bodyweightContribution: checkedContribution.value } : {}),
     splitByGym: input.splitByGym,
     ...(checkedRestTimer?.ok ? { restTimerSec: checkedRestTimer.value } : {}),
+    ...(input.spriteAnimation !== undefined ? { spriteAnimation: input.spriteAnimation } : {}),
   };
 };
 

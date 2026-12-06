@@ -1,4 +1,4 @@
-import type { SpriteAnimation } from './assignments';
+import type { SpriteAnimation } from './animations';
 import { BENCH_CLIPS } from './clips-bench';
 import { DEADLIFT_CLIPS } from './clips-deadlift';
 import { SQUAT_CLIPS } from './clips-squat';

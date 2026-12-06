@@ -11,8 +11,8 @@
 | Never | The set logger's rows and a finished session's cards |
 | Character | One: a listed or custom colour per part, a hair style and an accessory |
 
-Why: an experiment the lifter opts into, so it needs no schema or sync change
-and appears only where it was asked for.
+Why: an experiment the lifter opts into, so it appears only where it was
+asked for.
 Code: `apps/mobile/src/preferences/model.ts`;
 `apps/mobile/components/sprites/use-sprite-settings.ts`;
 `apps/mobile/components/sprites/animation-picker.tsx`.

@@ -1,4 +1,4 @@
-import { assignSpriteAnimation, isSpriteAnimation, isSpriteAssignments } from '@/src/sprites/assignments';
+import { isSpriteAnimation } from '@/src/sprites/animations';
 import {
   ACCESSORIES, CHARACTER_SWATCHES, DEFAULT_SPRITE_CHARACTER, HAIR_STYLES, isSpriteCharacter, swatchName,
 } from '@/src/sprites/character';
@@ -50,7 +50,7 @@ describe('sprite palette', () => {
   });
 });
 
-describe('sprite character and assignments', () => {
+describe('sprite character and animations', () => {
   it('accepts a swatch or custom `#rrggbb` colour and listed styles, with no extra keys', () => {
     expect(isSpriteCharacter(DEFAULT_SPRITE_CHARACTER)).toBe(true);
     expect(isSpriteCharacter({ ...DEFAULT_SPRITE_CHARACTER, hair: '#123456' })).toBe(true);
@@ -72,17 +72,11 @@ describe('sprite character and assignments', () => {
     expect(swatchName('hair', '#123456')).toBe('Custom');
   });
 
-  it('keeps a map of exercise → animation', () => {
+  it('knows only the animations it lists', () => {
     for (const lift of ['squat', 'deadlift', 'bench']) expect(isSpriteAnimation(lift)).toBe(true);
     expect(isSpriteAnimation('lunge')).toBe(false);
-    expect(isSpriteAssignments({ a: 'squat', b: 'deadlift', c: 'bench' })).toBe(true);
-    expect(isSpriteAssignments({ a: 'lunge' })).toBe(false);
-    expect(isSpriteAssignments({ '': 'squat' })).toBe(false);
-    expect(isSpriteAssignments([])).toBe(false);
-    expect(isSpriteAssignments(null)).toBe(false);
-    const assigned = assignSpriteAnimation({ a: 'squat' }, 'b', 'squat');
-    expect(assigned).toEqual({ a: 'squat', b: 'squat' });
-    expect(assignSpriteAnimation(assigned, 'a', null)).toEqual({ b: 'squat' });
+    expect(isSpriteAnimation(null)).toBe(false);
+    expect(isSpriteAnimation(undefined)).toBe(false);
   });
 });
 
