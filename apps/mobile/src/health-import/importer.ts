@@ -1,6 +1,6 @@
 import type { HealthImportApi, HealthImportApplyResult } from './api';
 import { HealthImportError, toImportedActivity } from './mapping';
-import type { HealthImportStore } from './storage';
+import type { HealthImportStore, HealthImportWorkoutSummary } from './storage';
 import type { HealthStoreAdapter } from './types';
 
 /** How far back the first import (and every fresh backfill) reads. */
@@ -21,7 +21,11 @@ export type HealthImportRun = {
 };
 
 export type HealthImportOutcome =
-  | { status: 'imported'; backfill: boolean; upserted: number; deleted: number; pruned: number }
+  | {
+    status: 'imported'; backfill: boolean; upserted: number; deleted: number; pruned: number;
+    /** The newest-starting workout this import read, or null when it read none. */
+    newestWorkout: HealthImportWorkoutSummary | null;
+  }
   | { status: 'stale' };
 
 const chunks = <T>(values: readonly T[], size: number): T[][] => {
@@ -49,6 +53,10 @@ export const runHealthImport = async (run: HealthImportRun): Promise<HealthImpor
   }
   const upserts = changes.workouts.filter((workout) => workout.startDate >= since).map(toImportedActivity);
 
+  const newest = upserts.reduce<(typeof upserts)[number] | null>(
+    (best, row) => (best === null || Date.parse(row.started_at) > Date.parse(best.started_at) ? row : best), null);
+  const newestWorkout = newest && { activityType: newest.activity_type, startedAt: newest.started_at };
+
   const totals: HealthImportApplyResult = { upserted: 0, deleted: 0, pruned: 0 };
   const apply = async (input: Parameters<HealthImportApi['apply']>[0]): Promise<boolean> => {
     if (!run.isCurrent()) return false;
@@ -68,7 +76,7 @@ export const runHealthImport = async (run: HealthImportRun): Promise<HealthImpor
   // therefore proves nothing: it prunes nothing and keeps no anchor, so once
   // access is allowed the next import backfills the 90 days again.
   if (saved === null && upserts.length === 0 && changes.deletedIds.length === 0) {
-    return { status: 'imported', backfill: true, ...totals };
+    return { status: 'imported', backfill: true, ...totals, newestWorkout };
   }
   if (saved === null) {
     const complete = { upserts: [], deletes: [], completeSince: since.toISOString(), completeIds: upserts.map((row) => row.external_id) };
@@ -76,5 +84,5 @@ export const runHealthImport = async (run: HealthImportRun): Promise<HealthImpor
   }
   if (!run.isCurrent()) return { status: 'stale' };
   run.store.writeAnchor(run.userId, changes.newAnchor, since);
-  return { status: 'imported', backfill: saved === null, ...totals };
+  return { status: 'imported', backfill: saved === null, ...totals, newestWorkout };
 };

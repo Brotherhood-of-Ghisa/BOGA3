@@ -326,3 +326,49 @@ it('stops listening when stopped', () => {
   expect(appStateListener).toBeNull();
   expect(mockAuth.listeners.size).toBe(0);
 });
+
+it('keeps the last sync on the phone: time, outcome, and the newest workout read, which an empty sync keeps', async () => {
+  const { store, server } = setup();
+  healthImportStore.writeEnabled('user-a', true);
+  healthImportStore.writeAnchor('user-a', 'anchor-1', SINCE);
+  store.queue({ workouts: [healthWorkout('a'), healthWorkout('b', { startDate: new Date('2026-11-10T06:00:00.000Z'), endDate: new Date('2026-11-10T06:20:00.000Z') })], deletedIds: [], newAnchor: 'anchor-2' });
+  startHealthImportLifecycle();
+  await settle();
+
+  const newest = { activityType: 'running', startedAt: '2026-11-10T06:00:00.000Z' };
+  const first = { at: NOW.toISOString(), outcome: 'imported', upserted: 2, newestWorkout: newest };
+  expect(getHealthImportSnapshot().lastSync).toEqual(first);
+  expect(healthImportStore.readStatus('user-a')).toEqual(first);
+
+  const later = new Date('2026-11-10T13:00:00.000Z');
+  __setHealthImportDepsForTests({ now: () => later });
+  await importHealthActivitiesNow();
+  expect(getHealthImportSnapshot().lastSync).toEqual({ at: later.toISOString(), outcome: 'imported', upserted: 0, newestWorkout: newest });
+
+  store.queue(new Error('denied'));
+  await importHealthActivitiesNow();
+  expect(getHealthImportSnapshot().lastSync).toEqual({ at: later.toISOString(), outcome: 'failed', upserted: 0, newestWorkout: newest });
+
+  // A failed upload after reading a newer workout does not claim it was read into the app.
+  store.queue({ workouts: [healthWorkout('c', { startDate: new Date('2026-11-10T12:30:00.000Z'), endDate: new Date('2026-11-10T12:50:00.000Z') })], deletedIds: [], newAnchor: 'anchor-3' });
+  server.failNext(new Error('timeout'));
+  await importHealthActivitiesNow();
+  expect(getHealthImportSnapshot().lastSync?.newestWorkout).toEqual(newest);
+});
+
+it('reads the saved last sync at launch, and forgets it on turning off or signing out', async () => {
+  setup();
+  const saved = { at: NOW.toISOString(), outcome: 'failed' as const, upserted: 0, newestWorkout: null };
+  healthImportStore.writeStatus('user-a', saved);
+  startHealthImportLifecycle();
+  expect(getHealthImportSnapshot().lastSync).toEqual(saved);
+  disableHealthImport();
+  expect(getHealthImportSnapshot().lastSync).toBeNull();
+  expect(healthImportStore.readStatus('user-a')).toBeNull();
+
+  healthImportStore.writeStatus('user-a', saved);
+  signInAs(null);
+  expect(getHealthImportSnapshot().lastSync).toBeNull();
+  signInAs('user-a');
+  expect(getHealthImportSnapshot().lastSync).toBeNull();
+});

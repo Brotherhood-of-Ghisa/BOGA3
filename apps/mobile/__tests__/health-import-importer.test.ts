@@ -25,7 +25,10 @@ it('backfills the last 90 days the first time and closes with the complete id li
   const { store, server, run } = setup();
   store.queue({ workouts: [healthWorkout('a'), healthWorkout('b')], deletedIds: [], newAnchor: 'anchor-1' });
 
-  await expect(run()).resolves.toEqual({ status: 'imported', backfill: true, upserted: 2, deleted: 0, pruned: 1 });
+  await expect(run()).resolves.toEqual({
+    status: 'imported', backfill: true, upserted: 2, deleted: 0, pruned: 1,
+    newestWorkout: { activityType: 'running', startedAt: '2026-11-09T07:00:00.000Z' },
+  });
   expect(store.reads).toEqual([{ anchor: null, since: SINCE }]);
   expect(server.calls.map((call) => [call.upserts.map((row) => row.external_id), call.completeSince ?? null])).toEqual([
     [['a', 'b'], null],
@@ -76,7 +79,7 @@ it('a backfill that read nothing prunes nothing and keeps no anchor, so allowing
   const { store, server, run } = setup();
   store.queue({ workouts: [], deletedIds: [], newAnchor: 'anchor-1' });
 
-  await expect(run()).resolves.toEqual({ status: 'imported', backfill: true, upserted: 0, deleted: 0, pruned: 0 });
+  await expect(run()).resolves.toEqual({ status: 'imported', backfill: true, upserted: 0, deleted: 0, pruned: 0, newestWorkout: null });
   expect(server.calls).toEqual([]);
   expect(healthImportStore.readAnchor('user-a')).toBeNull();
 
@@ -137,4 +140,20 @@ it('ignores an anchor saved for another account and backfills afresh', async () 
 
   await run();
   expect(store.reads).toEqual([{ anchor: null, since: SINCE }]);
+});
+
+it('reports the newest-starting workout it read, whatever order the store returns them in', async () => {
+  const { store, run } = setup();
+  healthImportStore.writeAnchor('user-a', 'anchor-1', SINCE);
+  store.queue({
+    workouts: [
+      healthWorkout('older', { startDate: new Date('2026-11-01T07:00:00.000Z'), endDate: new Date('2026-11-01T07:20:00.000Z') }),
+      healthWorkout('newest', { activityType: 'traditionalStrengthTraining', startDate: new Date('2026-11-09T18:00:00.000Z'), endDate: new Date('2026-11-09T18:20:00.000Z') }),
+      healthWorkout('middle', { startDate: new Date('2026-11-05T07:00:00.000Z'), endDate: new Date('2026-11-05T07:20:00.000Z') }),
+    ],
+    deletedIds: [], newAnchor: 'anchor-2',
+  });
+  await expect(run()).resolves.toMatchObject({
+    newestWorkout: { activityType: 'traditional_strength_training', startedAt: '2026-11-09T18:00:00.000Z' },
+  });
 });

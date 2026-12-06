@@ -1,5 +1,5 @@
 /** A store workout becomes the server's upsert: type names, units, nulls, and loud failures. */
-import { activityTypeName, HealthImportError, toImportedActivity } from '@/src/health-import/mapping';
+import { activityTypeLabel, activityTypeName, HealthImportError, toImportedActivity } from '@/src/health-import/mapping';
 
 import { healthWorkout } from './helpers/health-import-fakes';
 
@@ -16,6 +16,17 @@ describe('activityTypeName', () => {
   it('refuses a name the server would reject', () => {
     expect(() => activityTypeName('9lives')).toThrow(HealthImportError);
     expect(() => activityTypeName('')).toThrow('Unsupported workout type name');
+  });
+});
+
+describe('activityTypeLabel', () => {
+  it.each([
+    ['traditional_strength_training', 'Traditional strength training'],
+    ['running', 'Running'],
+    ['type_84', 'Type 84'],
+    ['', 'Workout'],
+  ])('shows %s as %s', (type, label) => {
+    expect(activityTypeLabel(type)).toBe(label);
   });
 });
 
