@@ -1,4 +1,4 @@
-import type { SpriteAnimation } from './animations';
+import { BACK_SQUAT_ANIMATION, type SpriteAnimation } from './animations';
 import { BENCH_CLIPS } from './clips-bench';
 import { CURL_CLIPS } from './clips-curl';
 import { DEADLIFT_CLIPS } from './clips-deadlift';
@@ -22,26 +22,29 @@ import {
 
 export const SPRITE_FPS = 12;
 
-export type CardClipId = `${SpriteAnimation}/${CardMood}`;
+type NativeLift = Exclude<SpriteAnimation, typeof BACK_SQUAT_ANIMATION>;
+export type CardClipId = `${NativeLift}/${CardMood}`;
 export type TimerClipId = 'resting' | 'ready' | 'over' | 'asleep' | 'round';
 export type ClipId = CardClipId | TimerClipId;
 
 export type Clip = { id: ClipId; keyframes: Keyframe[]; loop: boolean; still: number };
 
-const LIFTS: Readonly<Record<SpriteAnimation, LiftClips>> = {
+const LIFTS: Readonly<Record<NativeLift, LiftClips>> = {
   squat: SQUAT_CLIPS, deadlift: DEADLIFT_CLIPS, bench: BENCH_CLIPS,
   pullup: PULLUP_CLIPS, curl: CURL_CLIPS, pushdown: PUSHDOWN_CLIPS,
 };
 
-export const cardClipId = (lift: SpriteAnimation, mood: CardMood): CardClipId => `${lift}/${mood}`;
+// The imported back squat uses the native squat clips for its card reactions.
+export const cardClipId = (lift: SpriteAnimation, mood: CardMood): CardClipId =>
+  `${lift === BACK_SQUAT_ANIMATION ? 'squat' : lift}/${mood}`;
 
-export const CARD_CLIP_IDS: readonly CardClipId[] = (Object.keys(LIFTS) as SpriteAnimation[])
+export const CARD_CLIP_IDS: readonly CardClipId[] = (Object.keys(LIFTS) as NativeLift[])
   .flatMap((lift) => CARD_MOODS.map((mood) => cardClipId(lift, mood)));
 
 const lastIndex = (keyframes: Keyframe[]) => keyframes.length - 1;
 
 const card = (id: CardClipId): Clip => {
-  const [lift, mood] = id.split('/') as [SpriteAnimation, CardMood];
+  const [lift, mood] = id.split('/') as [NativeLift, CardMood];
   const keyframes = LIFTS[lift][mood]();
   return { id, keyframes, loop: false, still: lastIndex(keyframes) };
 };

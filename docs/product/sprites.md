@@ -7,7 +7,7 @@
 | Sprites | Off by default; kept for this account on this device, never synced |
 | Where | The workout timer (bar and fullscreen), active workout cards and Workout Mini each have their own switch. Mini defaults off even when Sprites is on. |
 | Which exercises | Assign animations by hand in the exercise editor while Sprites is on. Save stores the assignment. |
-| Animations | Squat, Deadlift, Bench press, Pull-up, Bicep curl or Tricep pushdown. Each lift has its own card moods. Timer clips are shared. |
+| Animations | Squat, Barbell Back Squat (imported picker and card reps), Deadlift, Bench press, Pull-up, Bicep curl or Tricep pushdown. Timer clips are shared. |
 | Mini | During an active workout, demonstrates the lift most recently opened in its logger, across app pages. Completing or removing that exercise clears the selection. |
 | Never | Tools' timers, the set logger's rows and finished session cards |
 | Character | One character with listed or custom part colours, hair and accessory |

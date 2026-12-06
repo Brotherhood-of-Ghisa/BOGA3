@@ -77,6 +77,8 @@ describe('sprite character and animations', () => {
 
   it('knows only the animations it lists', () => {
     for (const lift of LIFTS) expect(isSpriteAnimation(lift)).toBe(true);
+    expect(isSpriteAnimation('barbell-back-squat')).toBe(true);
+    expect(cardClipId('barbell-back-squat', 'pr')).toBe('squat/pr');
     expect(isSpriteAnimation('lunge')).toBe(false);
     expect(isSpriteAnimation(null)).toBe(false);
     expect(isSpriteAnimation(undefined)).toBe(false);
