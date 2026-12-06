@@ -61,6 +61,15 @@ export function SpritesSettingsScreen() {
           testID="settings-sprites-in-timer"
           value={current.spritesInTimer}
         />
+        <SwitchRow
+          density="list"
+          disabled={!current.spritesEnabled}
+          divider
+          label="Workout Mini"
+          onValueChange={(spritesInMini) => updatePreferences({ spritesInMini })}
+          testID="settings-sprites-in-mini"
+          value={current.spritesInMini}
+        />
       </FormSection>
       <FormSection title="Character">
         <ChoiceRow

@@ -65,6 +65,7 @@ import { useExerciseRecords, type LoadExerciseRecords } from '@/src/session-reco
 import { useSessionExerciseDraft, type SessionExerciseMutationKind } from '@/src/session-recorder/use-session-exercise-draft';
 import { RestTimerBar } from '@/components/session-recorder/rest-timer-bar';
 import { useTitleBarTimer } from '@/components/session-recorder/title-bar-timer';
+import { useWorkoutMiniExercise } from '@/components/sprites/workout-mini-selection';
 
 import {
   EffortSheet,
@@ -298,7 +299,8 @@ export function ExercisePageScreen({
   };
   const currentGymId = draft.state.status === 'ready' ? draft.state.gymId : null;
   const [listPreferences] = useExerciseListPreferences();
-  const { values: trainingPreferences } = useAccountLocalPreferenceState();
+  const { values: trainingPreferences, accountRevision } = useAccountLocalPreferenceState();
+  const clearMiniExercise = useWorkoutMiniExercise(sessionId, sessionExerciseId, draft.state, accountRevision);
   const restTimer = useSessionRestTimer(sessionId, {
     defaultDurationSec: resolveRestTimerSec(editingExercise?.restTimerSec, trainingPreferences.restTimerDurationSec),
     defaultRepeatingIntervalSec: trainingPreferences.repeatingTimerIntervalSec,
@@ -514,7 +516,7 @@ export function ExercisePageScreen({
     updateSets(() => nextSets, 'structural');
     const saved = await draft.flush();
     setIsCompleting(false);
-    if (saved) goBack();
+    if (saved) leaveMiniExercise();
   };
 
   const onComplete = () => {
@@ -534,9 +536,14 @@ export function ExercisePageScreen({
     ]);
   };
 
+  const leaveMiniExercise = () => {
+    clearMiniExercise();
+    goBack();
+  };
+
   const performSkip = () => {
     setOpenSheet('none');
-    removeExerciseAndGoBack(draft, goBack, 'Could not skip', exercise?.sourcePlanExerciseId);
+    removeExerciseAndGoBack(draft, leaveMiniExercise, 'Could not skip', exercise?.sourcePlanExerciseId);
   };
 
   const onRemove = () => {
@@ -550,7 +557,7 @@ export function ExercisePageScreen({
         {
           text: 'Remove',
           style: 'destructive',
-          onPress: () => removeExerciseAndGoBack(draft, goBack, 'Could not remove'),
+          onPress: () => removeExerciseAndGoBack(draft, leaveMiniExercise, 'Could not remove'),
         },
       ]
     );

@@ -44,7 +44,9 @@ export function TechniqueVideoHost({ children }: { children: ReactNode }) {
 
   // The logger can regain native focus when Android leaves YouTube fullscreen.
   const blocksLoggerKeyboard = Platform.OS === 'android' && current !== null;
-  const context = useMemo(() => ({ play, cover, stop, blocksLoggerKeyboard }), [play, cover, stop, blocksLoggerKeyboard]);
+  const coversOverlays = covers > 0 || current !== null;
+  const context = useMemo(() => ({ play, cover, stop, blocksLoggerKeyboard, coversOverlays }),
+    [play, cover, stop, blocksLoggerKeyboard, coversOverlays]);
   const activeVideo = current ? <ActiveVideo key={current.serial} clip={current.clip}
     covered={covers > 0} close={close} /> : null;
 

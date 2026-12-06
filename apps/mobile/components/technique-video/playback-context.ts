@@ -11,6 +11,7 @@ export const TechniqueVideoContext = createContext<{
   stop?: (groupId: string, clipId?: string) => void;
   cover: () => () => void;
   blocksLoggerKeyboard?: boolean;
+  coversOverlays?: boolean;
 } | null>(null);
 
 export const useTechniqueVideo = () => useContext(TechniqueVideoContext);

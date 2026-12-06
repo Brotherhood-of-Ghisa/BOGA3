@@ -64,6 +64,7 @@ export type AccountLocalPreferences = {
   spritesEnabled: boolean;
   spritesInSession: boolean;
   spritesInTimer: boolean;
+  spritesInMini: boolean;
   spriteCharacter: SpriteCharacter;
 };
 export type ExerciseListPreferences = Pick<AccountLocalPreferences, 'sort' | 'showNeverDone' | 'dateFormat' | 'pastRecordsGymScope'>;
@@ -104,6 +105,7 @@ export const DEFAULT_ACCOUNT_LOCAL_PREFERENCES: AccountLocalPreferences = {
   spritesEnabled: false,
   spritesInSession: true,
   spritesInTimer: true,
+  spritesInMini: false,
   spriteCharacter: DEFAULT_SPRITE_CHARACTER,
 };
 
@@ -117,7 +119,7 @@ export const textPreferenceFields: (keyof AccountLocalPreferences)[] = [
 // Stored as `true` / `false`.
 export const booleanPreferenceFields: (keyof AccountLocalPreferences)[] = [
   'showNeverDone', 'restTimerAutoStart', 'developerMode', 'progressGrouped', 'progressCountSecondary', 'muscleVolumePrimaryOnly',
-  'timerInTitleBar', 'spritesEnabled', 'spritesInSession', 'spritesInTimer',
+  'timerInTitleBar', 'spritesEnabled', 'spritesInSession', 'spritesInTimer', 'spritesInMini',
 ];
 export const preferenceFields = Object.keys(DEFAULT_ACCOUNT_LOCAL_PREFERENCES) as (keyof AccountLocalPreferences)[];
 export const isNonNegativeSafeInteger = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
@@ -154,6 +156,7 @@ export const preferenceValidationMessages: Record<keyof AccountLocalPreferences,
   spritesEnabled: 'Choose whether to show sprites.',
   spritesInSession: 'Choose whether sprites show in the session.',
   spritesInTimer: 'Choose whether sprites show in the timer.',
+  spritesInMini: 'Choose whether to show the Workout Mini.',
   spriteCharacter: 'Choose a colour for each part and a listed hair style and accessory.',
   repeatingTimerIntervalSec: `Repeating interval must be a whole number of seconds from ${MIN_REPEATING_TIMER_INTERVAL_SECONDS} to ${MAX_REPEATING_TIMER_INTERVAL_SECONDS}.`,
 };
@@ -172,6 +175,7 @@ export function isPreferenceValue<K extends keyof AccountLocalPreferences>(
     case 'spritesEnabled':
     case 'spritesInSession':
     case 'spritesInTimer':
+    case 'spritesInMini':
     case 'developerMode': return typeof value === 'boolean';
     case 'spriteCharacter': return isSpriteCharacter(value);
     case 'dateFormat': return value === 'DD-MM-YYYY' || value === 'MM-DD-YYYY' || value === 'YYYY-MM-DD';

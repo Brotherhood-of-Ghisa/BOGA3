@@ -5,16 +5,18 @@
 | Choice | Rule |
 | --- | --- |
 | Sprites | Off by default; kept for this account on this device, never synced |
-| Where | The workout timer (its bar and fullscreen, never Tools' timers) and the cards of the workout in progress, each with its own switch under Sprites |
-| Which exercises | Only those given an animation by hand in the exercise editor (its row shows while Sprites is on), stored on Save; nothing is assigned automatically |
-| Animations | Squat, Deadlift, Bench press, Pull-up, Bicep curl or Tricep pushdown; each plays every card mood its own way, and the timer is the same for all |
-| Never | The set logger's rows and a finished session's cards |
-| Character | One: a listed or custom colour per part, a hair style and an accessory |
+| Where | The workout timer (bar and fullscreen), active workout cards and Workout Mini each have their own switch. Mini defaults off even when Sprites is on. |
+| Which exercises | Assign animations by hand in the exercise editor while Sprites is on. Save stores the assignment. |
+| Animations | Squat, Deadlift, Bench press, Pull-up, Bicep curl or Tricep pushdown. Each lift has its own card moods. Timer clips are shared. |
+| Mini | During an active workout, demonstrates the lift most recently opened in its logger, across app pages. Completing or removing that exercise clears the selection. |
+| Never | Tools' timers, the set logger's rows and finished session cards |
+| Character | One character with listed or custom part colours, hair and accessory |
 
 Why: an experiment the lifter opts into, so it appears only where it was
 asked for.
 Code: `apps/mobile/src/preferences/model.ts`;
 `apps/mobile/components/sprites/use-sprite-settings.ts`;
+`apps/mobile/components/sprites/workout-mini-host.tsx`;
 `apps/mobile/components/sprites/animation-picker.tsx`.
 
 ### sprites.card-mood · calculation · accepted

@@ -59,7 +59,7 @@ beforeEach(async () => {
   setAccountLocalPreferenceAccount('A', true);
   await ensureAccountLocalPreferencesLoaded();
   updatePreferences({
-    spritesEnabled: false, spritesInSession: true, spritesInTimer: true,
+    spritesEnabled: false, spritesInSession: true, spritesInTimer: true, spritesInMini: false,
     spriteCharacter: DEFAULT_SPRITE_CHARACTER,
   });
   mockCatalogExercises = [];
@@ -76,11 +76,12 @@ afterEach(() => {
 describe('sprite preferences', () => {
   it('are off by default, on this device; which exercise animates is not a preference', () => {
     expect(DEFAULT_ACCOUNT_LOCAL_PREFERENCES).toMatchObject({
-      spritesEnabled: false, spritesInSession: true, spritesInTimer: true,
+      spritesEnabled: false, spritesInSession: true, spritesInTimer: true, spritesInMini: false,
       spriteCharacter: DEFAULT_SPRITE_CHARACTER,
     });
     expect('spriteAssignments' in DEFAULT_ACCOUNT_LOCAL_PREFERENCES).toBe(false);
     expect(isPreferenceValue('spritesEnabled', 'yes')).toBe(false);
+    expect(isPreferenceValue('spritesInMini', 'yes')).toBe(false);
     expect(isPreferenceValue('spriteCharacter', { ...DEFAULT_SPRITE_CHARACTER, top: 'blue' })).toBe(false);
   });
 
@@ -91,6 +92,7 @@ describe('sprite preferences', () => {
     expect(spritesStatus({ ...base, spritesEnabled: true, spritesInTimer: false })).toBe('Session');
     expect(spritesStatus({ ...base, spritesEnabled: true, spritesInSession: false })).toBe('Timer');
     expect(spritesStatus({ ...base, spritesEnabled: true, spritesInSession: false, spritesInTimer: false })).toBe('On');
+    expect(spritesStatus({ ...base, spritesEnabled: true, spritesInMini: true })).toBe('Session · Timer · Mini');
   });
 });
 
@@ -248,8 +250,11 @@ describe('Settings → Sprites', () => {
   it('switches sprites on, and greys the places while the master is off', () => {
     renderWithTheme(<SpritesSettingsScreen />);
     expect(screen.getByTestId('settings-sprites-in-session')).toHaveProp('accessibilityState', expect.objectContaining({ disabled: true }));
+    expect(screen.getByTestId('settings-sprites-in-mini')).toHaveProp('accessibilityState', expect.objectContaining({ checked: false, disabled: true }));
     fireEvent.press(screen.getByTestId('settings-sprites-enabled'));
     expect(values().spritesEnabled).toBe(true);
+    fireEvent.press(screen.getByTestId('settings-sprites-in-mini'));
+    expect(values()).toMatchObject({ spritesInMini: true, spritesInTimer: true, spritesInSession: true });
     expect(screen.getByTestId('settings-sprites-in-session')).not.toHaveProp('accessibilityState', expect.objectContaining({ disabled: true }));
     fireEvent.press(screen.getByTestId('settings-sprites-in-timer'));
     expect(values().spritesInTimer).toBe(false);
