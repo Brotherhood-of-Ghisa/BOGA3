@@ -346,9 +346,12 @@ describe('the exercise editor\'s Animation', () => {
   it('offers every lift and picks Bench press', () => {
     renderWithTheme(<Editor initial={null} />);
     fireEvent.press(screen.getByTestId('exercise-editor-animation'));
-    const options = ['none', 'squat', 'deadlift', 'bench'];
+    const options = ['none', 'squat', 'deadlift', 'bench', 'pullup', 'curl', 'pushdown'];
     for (const option of options) expect(screen.getByTestId(`exercise-editor-animation-${option}`)).toBeTruthy();
     expect(screen.getByTestId('exercise-editor-animation-deadlift')).toHaveProp('accessibilityLabel', 'Animation Deadlift');
+    expect(screen.getByTestId('exercise-editor-animation-pullup')).toHaveProp('accessibilityLabel', 'Animation Pull-up');
+    expect(screen.getByTestId('exercise-editor-animation-curl')).toHaveProp('accessibilityLabel', 'Animation Bicep curl');
+    expect(screen.getByTestId('exercise-editor-animation-pushdown')).toHaveProp('accessibilityLabel', 'Animation Tricep pushdown');
     fireEvent.press(screen.getByTestId('exercise-editor-animation-bench'));
     expect(screen.getByTestId('exercise-editor-animation')).toHaveProp('accessibilityLabel', 'Animation: Bench press');
     expect(held()).toBe('bench');

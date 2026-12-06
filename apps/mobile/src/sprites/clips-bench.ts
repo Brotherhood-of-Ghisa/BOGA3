@@ -31,7 +31,7 @@ export const BENCH_SEATED: Pose = {
 export const BENCH_FLEX: Pose = { ...BENCH_SEATED, elb: [17, 12], hand: [17, 7] };
 export const BENCH_SELFIE: Pose = { ...BENCH_SEATED, elb: [17, 13], hand: [20, 9] };
 
-const bench = () => new Timeline({ bench: true });
+const bench = () => new Timeline({ scene: 'bench' });
 const unrack = (timeline: Timeline) => timeline.to(BENCH_GRIP, 2).to(BENCH_LOCKOUT, 2);
 const rerack = (timeline: Timeline, fx: Effects = {}) => timeline.to(BENCH_GRIP, 2, fx).to(BENCH_RACK, 2, fx);
 const press = (timeline: Timeline, count: number) => timeline.to(BENCH_BOTTOM, count).to(BENCH_LOCKOUT, count);
