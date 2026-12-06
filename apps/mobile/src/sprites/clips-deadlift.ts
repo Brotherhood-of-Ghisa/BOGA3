@@ -23,14 +23,20 @@ export const DL_LOCKOUT: Pose = {
 export const DL_KNEE: Pose = mixPose(DL_SETUP, DL_LOCKOUT, 0.45);
 // The back gives way and the bar stays down.
 export const DL_ROUNDED: Pose = { ...DL_SETUP, head: [21, 17], neck: [18, 17], hip: [11, 19], elb: [18, 21] };
-// Sat down behind the bar, then flat on the back.
-export const DL_SAT: Pose = {
-  head: [9, 18], neck: [9, 22], hip: [8, 28], knee: [13, 24], ankle: [15, 29], toe: [18, 29],
-  elb: [12, 25], hand: [15, 26], plate: FLOOR_PLATE,
+// The grip slips: arms fly up, falling back, the bar still on the floor.
+export const DL_SLIP: Pose = {
+  head: [8, 9], neck: [9, 14], hip: [10, 22], knee: [14, 24], ankle: [14, 29], toe: [17, 29],
+  elb: [12, 9], hand: [14, 4], plate: FLOOR_PLATE,
 };
+// Landed on the backside, bracing behind, as the bar starts to roll away.
+export const DL_SAT: Pose = {
+  head: [7, 18], neck: [8, 22], hip: [9, 28], knee: [14, 24], ankle: [17, 29], toe: [20, 29],
+  elb: [6, 25], hand: [4, 28], plate: [22, 26, 3.5],
+};
+// Flat on the back, face up; the bar has rolled clear.
 export const DL_FLAT: Pose = {
-  head: [4, 27], neck: [7, 28], hip: [12, 28], knee: [14, 24], ankle: [15, 29], toe: [18, 29],
-  elb: [9, 25], hand: [8, 22], plate: FLOOR_PLATE,
+  head: [3, 27], neck: [6, 28], hip: [13, 28], knee: [17, 25], ankle: [19, 29], toe: [22, 29],
+  elb: [9, 28], hand: [12, 28], plate: [27, 26, 3.5], face: 'up',
 };
 
 const pull = (timeline: Timeline, count: number) => timeline.to(DL_LOCKOUT, count).to(DL_SETUP, count);
@@ -58,11 +64,14 @@ const below = () => new Timeline()
   .hold(DL_KNEE, 2, { red: true, eyes: 'wide', mouth: 'grit' })
   .to(DL_LOCKOUT, 8, { red: true, mouth: 'grit', sweat: true }).hold(DL_LOCKOUT, 6, { red: true, eyes: 'flat', sweat: true }).frames;
 
+// The bar won't leave the floor: a long grind, the back rounds, the grip slips,
+// a fall onto the backside as the bar rolls away, then flat out.
 const wayBelow = () => new Timeline()
-  .hold(DL_OVER, 2).to(DL_SETUP, 3).hold(DL_SETUP, 8, grinding)
-  .to(DL_ROUNDED, 3, grinding).hold(DL_ROUNDED, 3, { red: true, eyes: 'wide' })
-  .to(DL_SAT, 3, { red: true, eyes: 'wide' }, easeOut).hold(DL_SAT, 3, { eyes: 'wide' })
-  .to(DL_FLAT, 3, { eyes: 'x' }).hold(DL_FLAT, 34, flattenedFx({ x: 6, y: 20 })).frames;
+  .hold(DL_OVER, 2).to(DL_SETUP, 3).hold(DL_SETUP, 10, grinding)
+  .to(DL_ROUNDED, 4, grinding).hold(DL_ROUNDED, 4, grinding)
+  .to(DL_SLIP, 2, { red: true, eyes: 'wide', mouth: 'open' }, easeOut).hold(DL_SLIP, 2, { red: true, eyes: 'wide', mouth: 'open' })
+  .to(DL_SAT, 3, { eyes: 'wide', mouth: 'open' }).hold(DL_SAT, 4, { eyes: 'wide', mouth: 'open' })
+  .to(DL_FLAT, 4, { eyes: 'x' }).hold(DL_FLAT, 34, flattenedFx({ x: 1, y: 19 })).frames;
 
 const first = () => new Timeline()
   .hold(DL_READING, 8, { paper: 1, qmark: true }).hold(DL_READING, 6, { paper: 2, qmark: true })

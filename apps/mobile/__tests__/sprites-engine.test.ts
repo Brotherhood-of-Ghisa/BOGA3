@@ -224,6 +224,9 @@ describe('sprite clips', () => {
     const last = (id: ClipId) => clipById(id).keyframes.at(-1)!.pose;
     expect(last('squat/way-below')).toEqual(PINNED);
     expect(last('deadlift/way-below')).toEqual(DL_FLAT);
+    // Flat out face up, the bar rolled clear of the feet.
+    expect(DL_FLAT.face).toBe('up');
+    expect(DL_FLAT.plate![0] - DL_FLAT.plate![2]).toBeGreaterThan(DL_FLAT.toe[0]);
     expect(last('bench/way-below')).toEqual(BENCH_PINNED);
   });
 
