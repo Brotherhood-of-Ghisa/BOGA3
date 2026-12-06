@@ -8,7 +8,7 @@ import type { SpriteCharacter } from '@/src/sprites/character';
 
 import { SpritePreview } from './sprite-preview';
 
-const PREVIEW_CLIPS = ['pr', 'below', 'way-below'] as const;
+const PREVIEW_CLIPS = ['squat/pr', 'squat/below', 'squat/way-below'] as const;
 
 const HAIR_LABELS: Readonly<Record<SpriteCharacter['hairStyle'], string>> = {
   short: 'Short', ponytail: 'Ponytail', buzz: 'Buzz', bald: 'Bald',

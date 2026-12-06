@@ -1,4 +1,5 @@
-import type { CardClipId, TimerClipId } from './clips';
+import type { TimerClipId } from './clips';
+import type { CardMood } from './lift-clips';
 
 /**
  * Which clip a sprite plays: a card's mood is [[sprites.card-mood]], pinned by
@@ -14,7 +15,7 @@ export const BELOW_RATIO = 0.9;
 export const READY_SEC = 10;
 export const ASLEEP_AFTER_SEC = 60;
 
-export type OneRmMood = Extract<CardClipId, 'first' | 'above' | 'usual' | 'below' | 'way-below'>;
+export type OneRmMood = Extract<CardMood, 'first' | 'above' | 'usual' | 'below' | 'way-below'>;
 
 export const median = (values: readonly number[]): number => {
   const sorted = [...values].sort((a, b) => a - b);
@@ -52,7 +53,7 @@ export type CardSpriteInput = {
  * A 1RM record plays the PR; every set done settles on the recent-form mood;
  * a set done plays a rep; before any set, a first time or waiting.
  */
-export const cardClip = (input: CardSpriteInput): CardClipId => {
+export const cardMood = (input: CardSpriteInput): CardMood => {
   if (input.oneRepMaxRecord) return 'pr';
   const allDone = input.totalCount > 0 && input.doneCount >= input.totalCount;
   if (allDone) return input.recentBestsKg === null ? 'waiting' : oneRmMood(input.sessionBestE1rmKg, input.recentBestsKg);

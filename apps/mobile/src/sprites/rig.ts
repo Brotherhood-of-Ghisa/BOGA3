@@ -16,6 +16,8 @@ export type Pose = {
   elb: Point;
   hand: Point;
   plate?: readonly [number, number, number];
+  // Lying on the back: the head is turned so the face looks up.
+  face?: 'up';
 };
 
 export type Effects = {
@@ -37,6 +39,8 @@ export type Effects = {
   chalk?: boolean;
   zzz?: boolean;
   ghost?: { dy: number; alpha: number; x?: number; y?: number };
+  // Scenery drawn behind the character: the flat bench.
+  bench?: boolean;
 };
 
 export type Keyframe = { pose: Pose; fx: Effects & { tick: number } };
@@ -56,13 +60,20 @@ const mixPlate = (from: Pose['plate'], to: Pose['plate'], t: number): Pose['plat
   return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 };
 
-/** The pose `t` of the way from `from` to `to`; a plate only one side has stays put. */
+/**
+ * The pose `t` of the way from `from` to `to`; a plate only one side has stays
+ * put, and the head turns at the halfway point.
+ */
 export const mixPose = (from: Pose, to: Pose, t: number): Pose => {
   const pose = { ...from };
   for (const joint of JOINTS) pose[joint] = lerpPoint(from[joint], to[joint], t);
   const plate = mixPlate(from.plate, to.plate, t);
   if (plate) pose.plate = plate;
   else delete pose.plate;
+  // The head turns over at the halfway point.
+  const face = t < 0.5 ? from.face : to.face;
+  if (face) pose.face = face;
+  else delete pose.face;
   return pose;
 };
 
@@ -74,10 +85,15 @@ export const withoutPlate = (pose: Pose): Pose => {
 
 type EffectsAt = Effects | ((index: number, count: number) => Effects);
 
-/** A timeline builder: `hold` repeats a pose; `to` tweens from the last pose to a new one. */
+/**
+ * A timeline builder: `hold` repeats a pose; `to` tweens from the last pose to
+ * a new one. `base` effects (scenery) apply to every frame.
+ */
 export class Timeline {
   readonly frames: Keyframe[] = [];
   private current: Pose | null = null;
+
+  constructor(private readonly base: Effects = {}) {}
 
   hold(pose: Pose, count: number, fx: EffectsAt = {}): this {
     for (let index = 0; index < count; index += 1) this.push(pose, fx, index, count);
@@ -94,7 +110,7 @@ export class Timeline {
 
   private push(pose: Pose, fx: EffectsAt, index: number, count: number) {
     const effects = typeof fx === 'function' ? fx(index, count) : fx;
-    this.frames.push({ pose, fx: { ...effects, tick: this.frames.length } });
+    this.frames.push({ pose, fx: { ...this.base, ...effects, tick: this.frames.length } });
   }
 }
 
