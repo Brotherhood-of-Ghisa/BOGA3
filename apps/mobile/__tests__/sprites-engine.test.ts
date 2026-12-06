@@ -328,8 +328,9 @@ describe('sprite clips', () => {
     const benchMaterial = (id: ClipId) => clipFrames(id, LOOK).map((frame) => materials(frame).has('bench'));
     for (const mood of CARD_MOODS) {
       expect(benchMaterial(cardClipId('bench', mood)).every(Boolean)).toBe(true);
-      expect(benchMaterial(cardClipId('squat', mood)).some(Boolean)).toBe(false);
-      expect(benchMaterial(cardClipId('deadlift', mood)).some(Boolean)).toBe(false);
+      for (const lift of LIFTS.filter((entry) => entry !== 'bench')) {
+        expect(benchMaterial(cardClipId(lift, mood)).some(Boolean)).toBe(false);
+      }
     }
     expect(benchMaterial('resting').some(Boolean)).toBe(false);
     // The rack's upright stands past the head in every bench frame, and nowhere else.
