@@ -724,14 +724,12 @@ export function ExercisePageScreen({
           ) : null}
           {/* In the scroll, after the set list — not a pinned footer, which
               cost a row of screen above the keyboard on every set. */}
-          {spriteLift ? (
-            <ExercisePageSprite
-              exerciseDefinitionId={exercise.exerciseDefinitionId}
-              facts={pageSpriteFacts(sets, baseline, loadContext, recordSession)}
-              lift={spriteLift}
-              timer={restTimer.view}
-            />
-          ) : null}
+          <ExercisePageSprite
+            exerciseDefinitionId={exercise.exerciseDefinitionId}
+            facts={() => pageSpriteFacts(sets, baseline, loadContext, recordSession)}
+            lift={spriteLift}
+            timer={restTimer.view}
+          />
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ busy: isCompleting }}

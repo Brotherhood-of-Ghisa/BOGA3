@@ -165,7 +165,7 @@ describe('the exercise page sprite', () => {
   });
 
   it('plays the exercise\'s mood at 64 pt on its recent form, standing on the button', async () => {
-    renderWithTheme(<ExercisePageSprite exerciseDefinitionId="def-squat" facts={facts} lift="squat" timer={{ status: 'idle' }} />);
+    renderWithTheme(<ExercisePageSprite exerciseDefinitionId="def-squat" facts={() => facts} lift="squat" timer={{ status: 'idle' }} />);
     expect(screen.getByTestId('exercise-page-sprite', hidden).props.width).toBe(PAGE_SPRITE_SIZE);
     await waitFor(() => expect(mockLoadRecent).toHaveBeenCalledWith(['def-squat']));
     const slot = StyleSheet.flatten(screen.getByTestId('exercise-page-sprite-replay', hidden).props.style);
@@ -173,13 +173,19 @@ describe('the exercise page sprite', () => {
   });
 
   it('plays the timer\'s clip while the timer runs, and the mood again with sprites off in the timer', () => {
-    const view = renderWithTheme(<ExercisePageSprite exerciseDefinitionId="def-squat" facts={facts} lift="squat" timer={running} />);
+    const view = renderWithTheme(<ExercisePageSprite exerciseDefinitionId="def-squat" facts={() => facts} lift="squat" timer={running} />);
     expect(screen.getByTestId('exercise-page-sprite', hidden)).toBeTruthy();
     expect(screen.queryByTestId('exercise-page-sprite-replay', hidden)).toBeNull();
     expect(mockLoadRecent).not.toHaveBeenCalled();
     act(() => updatePreferences({ spritesInTimer: false }));
-    view.rerender(<ExercisePageSprite exerciseDefinitionId="def-squat" facts={facts} lift="squat" timer={running} />);
+    view.rerender(<ExercisePageSprite exerciseDefinitionId="def-squat" facts={() => facts} lift="squat" timer={running} />);
     expect(screen.getByTestId('exercise-page-sprite-replay', hidden)).toBeTruthy();
+  });
+
+  it('draws nothing without a lift, and reads no form', () => {
+    renderWithTheme(<ExercisePageSprite exerciseDefinitionId="def-row" facts={() => facts} lift={null} timer={{ status: 'idle' }} />);
+    expect(screen.queryByTestId('exercise-page-sprite', hidden)).toBeNull();
+    expect(mockLoadRecent).not.toHaveBeenCalled();
   });
 
   it('takes the timer bar\'s sprite away where the page plays the timer', () => {

@@ -26,17 +26,19 @@ export function usePageSpriteLift(exerciseDefinitionId: string | null, activeSes
 /**
  * The exercise page's sprite, standing on Complete exercise: the session
  * card's mood for this exercise, or the timer's clip while the timer runs (the
- * timer bar then draws none, so the page shows one character).
+ * timer bar then draws none, so the page shows one character). Nothing
+ * without a lift (`usePageSpriteLift`); `facts` is read only when it draws.
  */
 export function ExercisePageSprite({ lift, exerciseDefinitionId, facts, timer }: {
-  lift: SpriteAnimation;
+  lift: SpriteAnimation | null;
   exerciseDefinitionId: string;
-  facts: MoodSpriteFacts;
+  facts: () => MoodSpriteFacts;
   timer: RestTimerView;
 }) {
   const settings = useSpriteSettings();
   const timerPlays = settings.inTimer && timer.status !== 'idle';
-  const form = useRecentForm(timerPlays ? NO_IDS : [exerciseDefinitionId]);
+  const form = useRecentForm(lift === null || timerPlays ? NO_IDS : [exerciseDefinitionId]);
+  if (lift === null) return null;
   return timer.status !== 'idle' && timerPlays ? (
     <View style={styles.slot}>
       <ActiveTimerSprite character={settings.character} floor={false} size={PAGE_SPRITE_SIZE} testID="exercise-page-sprite" view={timer} />
@@ -44,7 +46,7 @@ export function ExercisePageSprite({ lift, exerciseDefinitionId, facts, timer }:
   ) : (
     <MoodSprite
       character={settings.character}
-      facts={facts}
+      facts={facts()}
       lift={lift}
       recentBestsKg={form?.get(exerciseDefinitionId) ?? null}
       size={PAGE_SPRITE_SIZE}
