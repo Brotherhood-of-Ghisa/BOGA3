@@ -1,5 +1,6 @@
 import type { SpriteAnimation } from './animations';
 import { BENCH_CLIPS } from './clips-bench';
+import { idleLoop } from './idle';
 import { DEADLIFT_CLIPS } from './clips-deadlift';
 import { SQUAT_CLIPS } from './clips-squat';
 import { CARD_MOODS, type CardMood, type LiftClips } from './lift-clips';
@@ -11,10 +12,11 @@ import {
 
 /**
  * Every animation the character plays, at 12 frames a second. A card clip is
- * a lift's take on a mood (`squat/pr`): it plays once and freezes on its last
- * frame. A timer clip is the same for every lift (the bar is racked) and loops
- * while its state lasts. `still` is the frame shown when the phone asks for
- * reduced motion.
+ * a lift's take on a mood (`squat/pr`): it plays once, then loops its `tail`
+ * so the sprite never freezes (`idleLoop`; a rep goes back to waiting, and
+ * waiting loops itself). A timer clip is the same for every lift (the bar is
+ * racked) and loops while its state lasts; a round plays once. `still` is the
+ * frame shown when the phone asks for reduced motion.
  */
 
 export const SPRITE_FPS = 12;
@@ -23,7 +25,8 @@ export type CardClipId = `${SpriteAnimation}/${CardMood}`;
 export type TimerClipId = 'resting' | 'ready' | 'over' | 'asleep' | 'round';
 export type ClipId = CardClipId | TimerClipId;
 
-export type Clip = { id: ClipId; keyframes: Keyframe[]; loop: boolean; still: number };
+// `keyframes` play first; then `loop` repeats them, else a `tail` repeats, else the clip stops.
+export type Clip = { id: ClipId; keyframes: Keyframe[]; loop: boolean; tail: Keyframe[]; still: number };
 
 const LIFTS: Readonly<Record<SpriteAnimation, LiftClips>> = { squat: SQUAT_CLIPS, deadlift: DEADLIFT_CLIPS, bench: BENCH_CLIPS };
 
@@ -34,12 +37,18 @@ export const CARD_CLIP_IDS: readonly CardClipId[] = (Object.keys(LIFTS) as Sprit
 
 const lastIndex = (keyframes: Keyframe[]) => keyframes.length - 1;
 
+const cardTail = (lift: SpriteAnimation, mood: CardMood, keyframes: Keyframe[]): Keyframe[] => {
+  if (mood === 'waiting') return [];
+  if (mood === 'rep') return LIFTS[lift].waiting();
+  return idleLoop(keyframes[lastIndex(keyframes)], mood);
+};
+
 const card = (id: CardClipId): Clip => {
   const [lift, mood] = id.split('/') as [SpriteAnimation, CardMood];
   const keyframes = LIFTS[lift][mood]();
-  return { id, keyframes, loop: false, still: lastIndex(keyframes) };
+  return { id, keyframes, loop: mood === 'waiting', tail: cardTail(lift, mood, keyframes), still: lastIndex(keyframes) };
 };
-const timer = (id: TimerClipId, keyframes: Keyframe[], still = 0): Clip => ({ id, keyframes, loop: id !== 'round', still });
+const timer = (id: TimerClipId, keyframes: Keyframe[], still = 0): Clip => ({ id, keyframes, loop: id !== 'round', tail: [], still });
 
 const restingClip = () => new Timeline()
   .hold(REST_PHONE, 14, { phone: true, eyes: 'flat' }).hold(REST_PHONE, 6, { phone: true, eyes: 'closed', mouth: 'open' })
@@ -81,12 +90,13 @@ export const clipById = (id: ClipId): Clip => {
 
 const frameCache = new Map<string, SpriteFrame[]>();
 
-/** A clip's rasterised frames for one look; colours are applied at paint time. */
+/** A clip's rasterised frames, its tail after them, for one look; colours are applied at paint time. */
 export const clipFrames = (id: ClipId, look: SpriteLook): SpriteFrame[] => {
   const key = `${id}:${look.hairStyle}:${look.accessory}:${look.floor ? 'floor' : 'bare'}`;
   const cached = frameCache.get(key);
   if (cached) return cached;
-  const frames = clipById(id).keyframes.map((keyframe) => drawPose(keyframe.pose, keyframe.fx, look));
+  const clip = clipById(id);
+  const frames = [...clip.keyframes, ...clip.tail].map((keyframe) => drawPose(keyframe.pose, keyframe.fx, look));
   frameCache.set(key, frames);
   return frames;
 };

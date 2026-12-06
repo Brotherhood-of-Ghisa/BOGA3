@@ -26,7 +26,10 @@ export type ProgressExerciseMetric = ProgressMetric | 'estimatedOneRepMax';
 // bars show the running timer as a countdown pill; tap starts or stops it,
 // long press opens the timer card (`components/session-recorder/title-bar-timer.tsx`).
 // Settings › Sprites ([[sprites.settings]]): the master switch, where sprites
-// show, the character's look and which exercises play which animation.
+// show, the session cards' sprite size in points, the character's look and
+// which exercises play which animation.
+export const SPRITE_SESSION_SIZES = [32, 48, 64] as const;
+export type SpriteSessionSize = (typeof SPRITE_SESSION_SIZES)[number];
 export const MAX_HISTORY_LOOKBACK_WEEKS = 520;
 export const DEFAULT_REST_TIMER_SECONDS = 90;
 export const MIN_REPEATING_TIMER_INTERVAL_SECONDS = 15;
@@ -64,6 +67,7 @@ export type AccountLocalPreferences = {
   spritesEnabled: boolean;
   spritesInSession: boolean;
   spritesInTimer: boolean;
+  spriteSessionSize: SpriteSessionSize;
   spriteCharacter: SpriteCharacter;
 };
 export type ExerciseListPreferences = Pick<AccountLocalPreferences, 'sort' | 'showNeverDone' | 'dateFormat' | 'pastRecordsGymScope'>;
@@ -104,6 +108,7 @@ export const DEFAULT_ACCOUNT_LOCAL_PREFERENCES: AccountLocalPreferences = {
   spritesEnabled: false,
   spritesInSession: true,
   spritesInTimer: true,
+  spriteSessionSize: 48,
   spriteCharacter: DEFAULT_SPRITE_CHARACTER,
 };
 
@@ -154,6 +159,7 @@ export const preferenceValidationMessages: Record<keyof AccountLocalPreferences,
   spritesEnabled: 'Choose whether to show sprites.',
   spritesInSession: 'Choose whether sprites show in the session.',
   spritesInTimer: 'Choose whether sprites show in the timer.',
+  spriteSessionSize: 'Choose Small, Medium or Large sprites in the session.',
   spriteCharacter: 'Choose a colour for each part and a listed hair style and accessory.',
   repeatingTimerIntervalSec: `Repeating interval must be a whole number of seconds from ${MIN_REPEATING_TIMER_INTERVAL_SECONDS} to ${MAX_REPEATING_TIMER_INTERVAL_SECONDS}.`,
 };
@@ -174,6 +180,7 @@ export function isPreferenceValue<K extends keyof AccountLocalPreferences>(
     case 'spritesInTimer':
     case 'developerMode': return typeof value === 'boolean';
     case 'spriteCharacter': return isSpriteCharacter(value);
+    case 'spriteSessionSize': return (SPRITE_SESSION_SIZES as readonly unknown[]).includes(value);
     case 'dateFormat': return value === 'DD-MM-YYYY' || value === 'MM-DD-YYYY' || value === 'YYYY-MM-DD';
     case 'pastRecordsGymScope': return value === 'all' || value === 'current-gym';
     case 'weeklyWorkingSetTarget': return isPositiveSafeInteger(value);

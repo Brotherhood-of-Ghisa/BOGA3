@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { PixelRatio, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import Svg, { Rect } from 'react-native-svg';
 
@@ -8,33 +8,41 @@ import { clipById, clipFrames, SPRITE_FPS, type ClipId } from '@/src/sprites/cli
 import { buildRamps } from '@/src/sprites/palette';
 import { SPRITE_GRID, type SpriteFrame } from '@/src/sprites/raster';
 
+import { useSpriteActive } from './use-sprite-active';
+
 type SpriteViewProps = {
   clip: ClipId;
   character: SpriteCharacter;
-  // On-screen size in points; a multiple of 32 keeps every pixel square.
+  // On-screen size in points. A multiple of 32 gives every sprite pixel the
+  // same width; any other size (48) is snapped to device pixels, so widths
+  // differ by one device pixel but no edge blurs.
   size: number;
   // A change restarts the clip, so a card's rep replays on every logged set.
   playKey?: string | number;
   floor?: boolean;
-  // Loops a one-shot clip (a picker's preview).
+  // Loops the clip's own frames, without its tail (a picker's preview).
   loop?: boolean;
   testID?: string;
 };
 
 /**
- * The step through a clip's frames at 12 fps: a loop wraps, a one-shot stops
- * on its last frame, and reduced motion shows the clip's still frame only.
+ * The step through a clip's frames at 12 fps. After the last frame it goes
+ * back to `loopFrom`, or with `null` stops there (a one-shot). Reduced motion
+ * shows the clip's still frame only; while paused the frame holds.
  */
-export function useSpriteFrame(frameCount: number, loop: boolean, still: number, restartKey: string): number {
+export function useSpriteFrame(
+  frameCount: number, loopFrom: number | null, still: number, restartKey: string, paused = false,
+): number {
   const reduced = useReducedMotion();
   const [step, setStep] = useState({ key: restartKey, index: 0 });
+  const current = step.key === restartKey ? step.index : 0;
   useEffect(() => {
-    if (reduced) return undefined;
-    let index = 0;
+    if (reduced || paused) return undefined;
+    let index = current;
     // A one-shot stops its clock on the last frame, so a frozen sprite never re-renders.
     const timer = setInterval(() => {
       if (index + 1 < frameCount) index += 1;
-      else if (loop) index = 0;
+      else if (loopFrom !== null) index = loopFrom;
       else {
         clearInterval(timer);
         return;
@@ -42,40 +50,61 @@ export function useSpriteFrame(frameCount: number, loop: boolean, still: number,
       setStep({ key: restartKey, index });
     }, 1000 / SPRITE_FPS);
     return () => clearInterval(timer);
-  }, [frameCount, loop, reduced, restartKey]);
+    // `current` only seeds a resumed clock; a step must not restart it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [frameCount, loopFrom, reduced, restartKey, paused]);
   if (reduced) return Math.min(still, frameCount - 1);
-  return Math.min(step.key === restartKey ? step.index : 0, frameCount - 1);
+  return Math.min(current, frameCount - 1);
 }
 
-function FramePixels({ frame, ramps }: { frame: SpriteFrame; ramps: ReturnType<typeof buildRamps> }) {
+/** Where a sprite pixel's edge lands, in points on a device pixel. */
+const snapper = (size: number) => {
+  const ratio = PixelRatio.get();
+  return (value: number) => Math.round((value * size * ratio) / SPRITE_GRID) / ratio;
+};
+
+function FramePixels({ frame, ramps, size }: { frame: SpriteFrame; ramps: ReturnType<typeof buildRamps>; size: number }) {
+  const at = snapper(size);
+  const box = (x: number, y: number, w: number) => ({ x: at(x), y: at(y), width: at(x + w) - at(x), height: at(y + 1) - at(y) });
   return (
     <>
       {frame.pixels.map((run) => (
-        <Rect fill={ramps[run.m][run.l]} height={1} key={`p${run.x}-${run.y}`} width={run.w} x={run.x} y={run.y} />
+        <Rect fill={ramps[run.m][run.l]} key={`p${run.x}-${run.y}`} {...box(run.x, run.y, run.w)} />
       ))}
       {frame.overlay.map((pixel, index) => (
-        <Rect fill={pixel.colour} height={1} key={`o${index}`} opacity={pixel.alpha} width={1} x={pixel.x} y={pixel.y} />
+        <Rect fill={pixel.colour} key={`o${index}`} opacity={pixel.alpha} {...box(pixel.x, pixel.y, 1)} />
       ))}
     </>
   );
 }
 
+/** Where a clip goes after its last frame: its start, its tail's start, or nowhere. */
+const loopStart = (clip: ClipId, forceLoop: boolean | undefined): number | null => {
+  const definition = clipById(clip);
+  if (forceLoop || definition.loop) return 0;
+  return definition.tail.length > 0 ? definition.keyframes.length : null;
+};
+
 /**
- * One sprite: the character playing a clip as square pixels. Decorative —
- * hidden from assistive technology; the screen's words carry the meaning.
+ * One sprite: the character playing a clip as square pixels, its tail looping
+ * after it; the clock stops while its screen is away. Decorative — hidden from
+ * assistive technology; the screen's words carry the meaning.
  */
 export function SpriteView({ clip, character, size, playKey = '', floor = false, loop, testID }: SpriteViewProps) {
   const definition = clipById(clip);
-  const frames = useMemo(
+  const all = useMemo(
     () => clipFrames(clip, { hairStyle: character.hairStyle, accessory: character.accessory, floor }),
     [clip, character.hairStyle, character.accessory, floor],
   );
+  // A forced loop plays the clip's own frames only.
+  const frames = loop ? all.slice(0, definition.keyframes.length) : all;
   const ramps = useMemo(() => buildRamps(character), [character]);
-  const index = useSpriteFrame(frames.length, loop ?? definition.loop, definition.still, `${clip}:${playKey}`);
+  const active = useSpriteActive();
+  const index = useSpriteFrame(frames.length, loopStart(clip, loop), definition.still, `${clip}:${playKey}`, !active);
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none">
-      <Svg height={size} testID={testID} viewBox={`0 0 ${SPRITE_GRID} ${SPRITE_GRID}`} width={size}>
-        <FramePixels frame={frames[index]} ramps={ramps} />
+      <Svg height={size} testID={testID} width={size}>
+        <FramePixels frame={frames[index]} ramps={ramps} size={size} />
       </Svg>
     </View>
   );

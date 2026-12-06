@@ -1,21 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet } from 'react-native';
+import { Pressable, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useExerciseCatalog } from '@/src/exercise-catalog/cache';
 import type { SessionViewExerciseCard } from '@/src/session-recorder/session-view-model';
 import { isSpriteAnimation, type SpriteAnimation } from '@/src/sprites/animations';
 import type { SpriteCharacter } from '@/src/sprites/character';
 import { cardClipId } from '@/src/sprites/clips';
-import { cardMood } from '@/src/sprites/mood';
+import { cardMood, type CardSpriteInput } from '@/src/sprites/mood';
 import { loadRecentBestE1rms } from '@/src/sprites/recent-form';
 
 import { SpriteView } from './sprite-view';
 import { useSpriteSettings } from './use-sprite-settings';
 
-export const CARD_SPRITE_SIZE = 32;
-
 /** Each definition's lift, for exercises given an animation this app lists ([[sprites.settings]]). */
-function useDefinitionLifts(): ReadonlyMap<string, SpriteAnimation> {
+export function useDefinitionLifts(): ReadonlyMap<string, SpriteAnimation> {
   const { exercises } = useExerciseCatalog();
   return useMemo(() => {
     const lifts = new Map<string, SpriteAnimation>();
@@ -26,6 +24,21 @@ function useDefinitionLifts(): ReadonlyMap<string, SpriteAnimation> {
   }, [exercises]);
 }
 
+/** The recent best 1RMs of each definition in `ids`, or null while they load; reads nothing for no ids. */
+export function useRecentForm(ids: readonly string[]): Map<string, number[]> | null {
+  const key = [...ids].sort().join('|');
+  const [form, setForm] = useState<{ key: string; bests: Map<string, number[]> } | null>(null);
+  useEffect(() => {
+    if (key === '') return undefined;
+    let live = true;
+    loadRecentBestE1rms(key.split('|'))
+      .then((bests) => { if (live) setForm({ key, bests }); })
+      .catch(() => { if (live) setForm({ key, bests: new Map() }); });
+    return () => { live = false; };
+  }, [key]);
+  return form?.key === key ? form.bests : null;
+}
+
 /**
  * Which cards play an animation and the recent form of each, or null while it
  * loads. Reads no form when sprites are off in the session.
@@ -34,64 +47,72 @@ export function useCardSpriteForm(cards: readonly SessionViewExerciseCard[]) {
   const settings = useSpriteSettings();
   const lifts = useDefinitionLifts();
   const ids = useMemo(() => (settings.inSession
-    ? [...new Set(cards.map((card) => card.exerciseDefinitionId).filter((id) => lifts.has(id)))].sort()
+    ? [...new Set(cards.map((card) => card.exerciseDefinitionId).filter((id) => lifts.has(id)))]
     : []), [cards, settings.inSession, lifts]);
-  const key = ids.join('|');
-  const [form, setForm] = useState<{ key: string; bests: Map<string, number[]> } | null>(null);
-  useEffect(() => {
-    if (ids.length === 0) return undefined;
-    let live = true;
-    loadRecentBestE1rms(ids)
-      .then((bests) => { if (live) setForm({ key, bests }); })
-      .catch(() => { if (live) setForm({ key, bests: new Map() }); });
-    return () => { live = false; };
-    // `key` names the ids.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
   return {
     settings,
     // The card's lift, or null when it plays none.
     liftOf: (card: SessionViewExerciseCard): SpriteAnimation | null =>
       (settings.inSession ? lifts.get(card.exerciseDefinitionId) ?? null : null),
-    form: form?.key === key ? form.bests : null,
+    form: useRecentForm(ids),
   };
 }
 
-/** A card's sprite: its lift's take on `cardMood`; each change plays once and freezes; a tap replays. */
-export function CardSprite({ card, lift, character, recentBestsKg }: {
-  card: SessionViewExerciseCard;
+export type MoodSpriteFacts = Omit<CardSpriteInput, 'recentBestsKg'>;
+
+/**
+ * A lift's take on `cardMood`, looping once played; a rep replays on each set
+ * done, and a tap replays. Its slot overhangs by a quarter of its size, so it
+ * grows its row by half of it.
+ */
+export function MoodSprite({ facts, lift, character, recentBestsKg, size, floor = false, testID, style }: {
+  facts: MoodSpriteFacts;
   lift: SpriteAnimation;
   character: SpriteCharacter;
   recentBestsKg: readonly number[] | null;
+  size: number;
+  floor?: boolean;
+  testID: string;
+  style?: StyleProp<ViewStyle>;
 }) {
   const [replays, setReplays] = useState(0);
-  const mood = cardMood({
-    doneCount: card.doneCount,
-    totalCount: card.totalCount,
-    oneRepMaxRecord: card.oneRepMaxRecord,
-    sessionBestE1rmKg: card.sessionBestE1rmKg,
-    recentBestsKg,
-  });
-  const clip = cardClipId(lift, mood);
+  const mood = cardMood({ ...facts, recentBestsKg });
   return (
     <Pressable
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       onPress={() => setReplays((count) => count + 1)}
-      style={styles.slot}
-      testID={`session-view-exercise-${card.id}-sprite-replay`}>
+      style={style}
+      testID={`${testID}-replay`}>
       <SpriteView
         character={character}
-        clip={clip}
-        playKey={`${mood === 'rep' ? card.doneCount : ''}:${replays}`}
-        size={CARD_SPRITE_SIZE}
-        testID={`session-view-exercise-${card.id}-sprite`}
+        clip={cardClipId(lift, mood)}
+        floor={floor}
+        playKey={`${mood === 'rep' ? facts.doneCount : ''}:${replays}`}
+        size={size}
+        testID={testID}
       />
     </Pressable>
   );
 }
 
-// The sprite overhangs the title's line rather than growing the header.
-const styles = StyleSheet.create({
-  slot: { marginVertical: -CARD_SPRITE_SIZE / 4 },
-});
+/** A session card's sprite ([[sprites.placement]]), at the session size, overhanging the title's line rather than growing the header. */
+export function CardSprite({ card, lift, character, recentBestsKg, size }: {
+  card: SessionViewExerciseCard;
+  lift: SpriteAnimation;
+  character: SpriteCharacter;
+  recentBestsKg: readonly number[] | null;
+  size: number;
+}) {
+  return (
+    <MoodSprite
+      character={character}
+      facts={card}
+      lift={lift}
+      recentBestsKg={recentBestsKg}
+      size={size}
+      style={{ marginVertical: -size / 4 }}
+      testID={`session-view-exercise-${card.id}-sprite`}
+    />
+  );
+}

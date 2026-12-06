@@ -16,6 +16,7 @@ import {
   findCursorIndex,
   isPerformed,
   planCompleteExercise,
+  pageSpriteFacts,
   recordBandFor,
   toggleSetPerformed,
   updateLoggerValues,
@@ -512,5 +513,27 @@ describe('exercise page model', () => {
     expect(formatWeight(60)).toBe('60.0');
     expect(formatWeight(82.5)).toBe('82.5');
     expect(formatWeight(2.25)).toBe('2.25');
+  });
+});
+
+// The page sprite reads what the session view's card reads ([[sprites.card-mood]]).
+describe('pageSpriteFacts', () => {
+  it('counts this block\'s sets done, with no record or best before a working set', () => {
+    expect(pageSpriteFacts(quietSets(), null, ordinaryLoadContext())).toMatchObject({
+      doneCount: 2, totalCount: 5, oneRepMaxRecord: false,
+    });
+    expect(pageSpriteFacts([plannedSet('p1', '80', '5', 'rir_1')], null, ordinaryLoadContext()))
+      .toEqual({ doneCount: 0, totalCount: 1, oneRepMaxRecord: false, sessionBestE1rmKg: null });
+  });
+
+  it('takes the 1RM record and the session best over every block of the exercise', () => {
+    const baseline = { oneRepMax: 100, weight: { weight: 85, reps: 5 }, volume: null };
+    const earlier = { id: 'block-1', sets: [performedSet('e1', '100', '5', 'rir_1')] };
+    const thisBlock = [plannedSet('t1', '60', '5', 'rir_1')];
+    const session = { blockId: 'block-2', blocks: [earlier, { id: 'block-2', sets: thisBlock }] };
+    const facts = pageSpriteFacts(thisBlock, baseline, ordinaryLoadContext(), session);
+    expect(facts).toMatchObject({ doneCount: 0, totalCount: 1, oneRepMaxRecord: true });
+    expect(facts.sessionBestE1rmKg).toBeGreaterThan(100);
+    expect(pageSpriteFacts(thisBlock, baseline, ordinaryLoadContext()).oneRepMaxRecord).toBe(false);
   });
 });

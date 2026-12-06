@@ -5,6 +5,7 @@ import {
 import { BENCH_FLEX, BENCH_GRIP, BENCH_PINNED, BENCH_RACK, BENCH_SEATED } from '@/src/sprites/clips-bench';
 import { DL_FLAT, DL_LOCKOUT, DL_SETUP } from '@/src/sprites/clips-deadlift';
 import { CARD_CLIP_IDS, cardClipId, clipById, clipFrames, type ClipId } from '@/src/sprites/clips';
+import { idleLoop, IDLE_FRAMES } from '@/src/sprites/idle';
 import { CARD_MOODS } from '@/src/sprites/lift-clips';
 import { buildRamp, buildRamps, hexToHsl, hslToHex, hueToward, mixHex } from '@/src/sprites/palette';
 import { drawPose, shadeGrid, SPRITE_GRID, toRuns, type Cell, type SpriteLook } from '@/src/sprites/raster';
@@ -189,21 +190,36 @@ describe('sprite clips', () => {
     expect(clipById(id)).toBe(clip);
     const frames = clipFrames(id, LOOK);
     expect(clipFrames(id, LOOK)).toBe(frames);
-    expect(frames).toHaveLength(clip.keyframes.length);
+    expect(frames).toHaveLength(clip.keyframes.length + clip.tail.length);
     expect(clip.still).toBeLessThan(frames.length);
     expect(frames.every((frame) => frame.pixels.length > 0)).toBe(true);
   });
 
-  it('plays card clips once, freezing on their last frame, and loops timer clips', () => {
+  it('plays card clips once, then loops a tail so they never freeze; waiting loops; timer clips loop', () => {
     expect(CARD_CLIP_IDS).toEqual(LIFTS.flatMap((lift) => CARD_MOODS.map((mood) => `${lift}/${mood}`)));
     for (const id of CARD_CLIP_IDS) {
       const clip = clipById(id);
-      expect(clip.loop).toBe(false);
+      const mood = id.split('/')[1];
+      expect(clip.loop).toBe(mood === 'waiting');
       expect(clip.still).toBe(clip.keyframes.length - 1);
+      if (mood === 'waiting') expect(clip.tail).toEqual([]);
+      else if (mood === 'rep') expect(clip.tail).toEqual(clipById(cardClipId(id.split('/')[0] as typeof LIFTS[number], 'waiting')).keyframes);
+      else expect(clip.tail).toHaveLength(IDLE_FRAMES);
     }
-    for (const id of ['resting', 'ready', 'over', 'asleep'] as const) expect(clipById(id).loop).toBe(true);
+    for (const id of ['resting', 'ready', 'over', 'asleep'] as const) expect(clipById(id)).toMatchObject({ loop: true, tail: [] });
     // A round's rep plays once per round.
-    expect(clipById('round').loop).toBe(false);
+    expect(clipById('round')).toMatchObject({ loop: false, tail: [] });
+  });
+
+  it.each(LIFTS)('%s keeps the PR\'s smoke and sparkles ticking, and the flattened fly circling, after the clip', (lift) => {
+    const pr = clipById(cardClipId(lift, 'pr'));
+    const last = pr.keyframes[pr.keyframes.length - 1];
+    expect(pr.tail[0].fx).toMatchObject({ gold: true, cigar: true, sparkle: true, tick: last.fx.tick + 1 });
+    expect(new Set(pr.tail.map((frame) => frame.fx.tick)).size).toBe(IDLE_FRAMES);
+    const flat = clipById(cardClipId(lift, 'way-below'));
+    const flies = flat.tail.map((frame) => frame.fx.fly);
+    expect(flies[1]).toBe((flies[0] as number) + 1);
+    expect(flat.tail.every((frame) => frame.fx.eyes === 'x')).toBe(true);
   });
 
   it.each(LIFTS)('%s ends the PR on gold plates with a cigar, and way-below flattened', (lift) => {
@@ -281,5 +297,45 @@ describe('sprite clips', () => {
     const upright = (id: ClipId) => clipFrames(id, LOOK)[0].pixels.some((run) => run.m === 'bar' && run.y === 20 && run.x <= 2 && 2 < run.x + run.w);
     expect(upright('bench/waiting')).toBe(true);
     expect(upright('squat/waiting')).toBe(false);
+  });
+});
+
+describe('the idle loop', () => {
+  const standing = { pose: STAND, fx: { tick: 40, flash: true, mouth: 'smirk' as const } };
+  const lying = { pose: { ...PINNED, face: 'up' as const }, fx: { tick: 9 } };
+
+  it('holds the last pose for five seconds, its ticks running on and its flash gone', () => {
+    const loop = idleLoop(standing, 'above');
+    expect(loop).toHaveLength(IDLE_FRAMES);
+    expect(loop.map((frame) => frame.fx.tick)).toEqual(Array.from({ length: IDLE_FRAMES }, (_, index) => 41 + index));
+    expect(loop.every((frame) => frame.fx.flash === false)).toBe(true);
+    expect(loop[0].pose).toBe(STAND);
+  });
+
+  it('blinks, and breathes a pixel only while standing', () => {
+    const loop = idleLoop(standing, 'above');
+    expect(loop.filter((frame) => frame.fx.eyes === 'closed')).toHaveLength(4);
+    const sunk = loop[20].pose;
+    expect(sunk.head[1]).toBe(STAND.head[1] + 1);
+    expect(sunk.hip).toEqual(STAND.hip);
+    expect(sunk.plate?.[1]).toBe((STAND.plate?.[1] ?? 0) + 1);
+    expect(idleLoop(lying, 'usual').every((frame) => frame.pose === lying.pose)).toBe(true);
+  });
+
+  it('keeps a bar on the floor still while the lifter breathes', () => {
+    const floorPlate = { pose: { ...STAND, plate: [18, 26, 3.5] as const }, fx: { tick: 0 } };
+    expect(idleLoop(floorPlate, 'first')[20].pose.plate).toEqual([18, 26, 3.5]);
+  });
+
+  it('yawns for your usual and pants below it; x eyes never blink', () => {
+    const usual = idleLoop(standing, 'usual');
+    expect(usual[10].fx).toMatchObject({ eyes: 'closed', mouth: 'open' });
+    expect(usual[0].fx.mouth).toBe('smirk');
+    const below = idleLoop(standing, 'below');
+    expect(below[0].fx.mouth).toBe('open');
+    expect(below[3].fx.mouth).toBe('smirk');
+    const knockedOut = idleLoop({ pose: PINNED, fx: { tick: 0, eyes: 'x', ghost: { dy: -16, alpha: 0.2 } } }, 'way-below');
+    expect(knockedOut.every((frame) => frame.fx.eyes === 'x')).toBe(true);
+    expect(new Set(knockedOut.map((frame) => frame.fx.ghost?.dy)).size).toBeGreaterThan(1);
   });
 });

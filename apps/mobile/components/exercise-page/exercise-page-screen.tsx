@@ -51,6 +51,7 @@ import {
   findCursorIndex,
   isPerformed,
   loggerValuesFor,
+  pageSpriteFacts,
   planCompleteExercise,
   recordBandFor,
   toggleSetPerformed,
@@ -59,6 +60,7 @@ import {
 import { recordBaselineOf } from '@/src/session-recorder/exercise-records';
 import { buildExerciseSwitcherRows } from '@/src/session-recorder/exercise-switcher';
 import { useSessionRestTimer } from '@/src/session-recorder/rest-timer';
+import { ExercisePageSprite, usePageSpriteLift } from '@/components/sprites/exercise-page-sprite';
 import type { SessionDraftExerciseSnapshot } from '@/src/data/session-drafts';
 import type { SessionExerciseDraftClient } from '@/src/session-recorder/session-exercise-draft';
 import { useExerciseRecords, type LoadExerciseRecords } from '@/src/session-recorder/use-exercise-records';
@@ -306,6 +308,7 @@ export function ExercisePageScreen({
     isActiveSession: !isCompletedSession,
   });
   const timerHost = useTitleBarTimer(restTimer, trainingPreferences.timerInTitleBar);
+  const spriteLift = usePageSpriteLift(exercise?.exerciseDefinitionId ?? null, !isCompletedSession);
   const isFilteredByGym = isGymFiltered(listPreferences.pastRecordsGymScope, currentGymId);
   const records = useExerciseRecords(
     exercise?.exerciseDefinitionId ?? null,
@@ -646,6 +649,7 @@ export function ExercisePageScreen({
           onRestart={restTimer.restart}
           onSwitchMode={restTimer.switchMode}
           onToggleRepeating={restTimer.toggleRepeating}
+          sprite={spriteLift === null}
           view={restTimer.view}
         />
       ) : null}
@@ -720,6 +724,14 @@ export function ExercisePageScreen({
           ) : null}
           {/* In the scroll, after the set list — not a pinned footer, which
               cost a row of screen above the keyboard on every set. */}
+          {spriteLift ? (
+            <ExercisePageSprite
+              exerciseDefinitionId={exercise.exerciseDefinitionId}
+              facts={pageSpriteFacts(sets, baseline, loadContext, recordSession)}
+              lift={spriteLift}
+              timer={restTimer.view}
+            />
+          ) : null}
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ busy: isCompleting }}
