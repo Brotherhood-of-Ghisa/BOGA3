@@ -14,6 +14,7 @@ import type { Session } from '@/components/session-recorder/types';
 import { AttachedNoteSheet } from '@/components/notes/attached-note-sheet';
 import { SessionExerciseCard } from '@/components/session-view/session-exercise-card';
 import { SUMMARY_FLOOR, useSessionFloorJump } from '@/components/session-view/session-floor-jump';
+import { clearSessionFloorMini } from '@/components/session-view/session-floor-jump-request';
 import { CardSprite, useCardSpriteForm } from '@/components/sprites/card-sprite';
 import { SessionGymSheet } from '@/components/session-view/session-gym-sheet';
 import { SessionOptionsSheet } from '@/components/session-view/session-options-sheet';
@@ -65,6 +66,9 @@ import { WorkoutChangesSavedForReview, WorkoutLifecycleChanged } from '@/src/dat
 
 const isActiveSessionReady = (state: { status: string; data?: { status: string } }): boolean =>
   state.status === 'ready' && state.data?.status !== 'completed';
+
+const hasWorkoutEnded = (state: ReturnType<typeof useSessionView>['state']): boolean =>
+  state.status === 'missing' || (state.status === 'ready' && state.data.status === 'completed');
 
 // Resolves true when the user confirms. Dismissing the alert (Android back,
 // tapping outside) is a cancel.
@@ -181,7 +185,10 @@ function SessionViewBody({ state, sessionId, model, times, control, reload, endW
   challengeExerciseIds: ReadonlySet<string>;
 }): ReactNode {
   const jump = useSessionFloorJump({
-    sessionId, cards: model?.cards, available: isActiveSessionReady(state) && !control.blocked,
+    sessionId,
+    cards: model?.cards,
+    available: isActiveSessionReady(state) && !control.blocked,
+    ended: hasWorkoutEnded(state),
   });
   let body: ReactNode;
   if (state.status === 'loading') {
@@ -286,7 +293,7 @@ export function SessionViewScreen(props: SessionViewScreenProps) {
   const insets = useSafeAreaInsets();
   const { state, reload } = useSessionView(sessionId);
   const control = useWorkoutControl(sessionId, state.status === 'ready' ? state.data.session.editBaseline : undefined, reload);
-  const { values: trainingPreferences } = useAccountLocalPreferenceState();
+  const { values: trainingPreferences, accountRevision } = useAccountLocalPreferenceState();
   const developerMode = trainingPreferences.developerMode;
   const restTimer = useSessionRestTimer(sessionId, {
     defaultDurationSec: trainingPreferences.restTimerDurationSec,
@@ -461,6 +468,7 @@ export function SessionViewScreen(props: SessionViewScreenProps) {
         startedAt: graph.startedAt,
         completedHistorySession,
       });
+      clearSessionFloorMini(completedSessionId, accountRevision);
       const completionHref = `/completed-session/${completedSessionId}?presentation=completion` as Href;
       // From the tab, the summary covers the tabs; Train shows its disc on return.
       if (props.placement === 'tab') {
@@ -541,6 +549,7 @@ export function SessionViewScreen(props: SessionViewScreenProps) {
     if (!confirmed) return;
     try {
       await abandonActiveSession(sessionId, expectedRevision);
+      clearSessionFloorMini(sessionId, accountRevision);
       endWorkout();
     } catch (error) {
       setNotice(error instanceof WorkoutLifecycleChanged ? error.message : "Couldn't abandon this session. Try again.");

@@ -8,8 +8,9 @@
 | Placement | Session and timer switches. Mini defaults off and suppresses both. |
 | Assignment | Save an animation in the exercise editor while Sprites is on. |
 | Animations | Squat, Barbell Back Squat (imported picker and card reps), Deadlift, Bench press, Pull-up, Bicep curl or Tricep pushdown. Timer clips are shared. |
-| Mini | The active exercise logger plays its lift. A saved completion loops for two seconds before returning. Reopening that exercise loops until a set is added. Returning from the workout picker with a new exercise card plays one jump. |
-| Mini size | Double-tap cycles three sizes. Starts small and remembers the choice. |
+| Exercise logger Mini | Plays the lift. Completion loops for two seconds before returning. Reopening loops until a set is added. |
+| Workout view Mini | Jumps to each new card. Stays until tapped, remembering its ledge for the next jump. Ending the workout clears it. |
+| Mini size | Double-tap in the exercise logger cycles three sizes. Starts small and remembers the choice. |
 | Character | Shared, with customisable colours, hair and accessory |
 
 Why: an experiment the lifter opts into, so it appears only where it was
@@ -30,7 +31,7 @@ Code: `apps/mobile/src/preferences/model.ts`;
 | Always playing | A mood plays once, then its last pose keeps moving; after a rep the lifter waits again; Reduce Motion shows one still frame |
 | Never | The set logger's rows, or a finished session's cards and exercise page |
 
-Why: legible where it shows, one character per screen, and never frozen.
+Why: legible where it shows, with one character per screen.
 Code: `apps/mobile/components/sprites/exercise-page-sprite.tsx`;
 `apps/mobile/src/sprites/idle.ts`.
 

@@ -14,6 +14,7 @@ import type { ViewSessionSection } from '@/components/view-session/view-session-
 import { Card } from '@/components/ui/card';
 import { SessionCompletionScreen } from '@/components/session-complete';
 import { SessionTopBar } from '@/components/session-view';
+import { clearSessionFloorMini } from '@/components/session-view/session-floor-jump-request';
 import { ActionButton } from '@/components/ui/action-button';
 import { StatePanel, type StatePanelKind } from '@/components/ui/state-panel';
 import { makeStyles } from '@/components/ui/theme-context';
@@ -581,6 +582,7 @@ export function CompletedSessionDetailScreenShell({
     setActionFeedback(null);
     setActiveConflictId(null);
     void dataClient.resumeCompletedSession(targetId, session.mergeRevision ?? 0).then(() => {
+      clearSessionFloorMini(targetId, accountAtStart);
       if (isCurrent()) openActiveWorkout(targetId);
     }).catch((error: unknown) => {
       if (!isCurrent()) return;
