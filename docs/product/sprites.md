@@ -4,13 +4,14 @@
 
 | Choice | Rule |
 | --- | --- |
-| Sprites | Off by default; kept for this account on this device, never synced |
-| Where | The workout timer (bar and fullscreen), active workout cards and Workout Mini each have their own switch. Mini defaults off even when Sprites is on. |
-| Which exercises | Assign animations by hand in the exercise editor while Sprites is on. Save stores the assignment. |
+| Sprites | Off by default, saved per account on this device |
+| Placement | Workout cards and timer have separate switches. Mini defaults off and suppresses both. |
+| Assignment | Save an animation in the exercise editor while Sprites is on. |
 | Animations | Squat, Barbell Back Squat (imported picker and card reps), Deadlift, Bench press, Pull-up, Bicep curl or Tricep pushdown. Timer clips are shared. |
-| Mini | During an active workout, demonstrates the lift most recently opened in its logger, across app pages. Completing or removing that exercise clears the selection. |
-| Never | Tools' timers, the set logger's rows and finished session cards |
-| Character | One character with listed or custom part colours, hair and accessory |
+| Mini | Active logger only. A saved completion loops for two seconds before returning. Reopening that exercise loops until a set is added. |
+| Mini size | Double-tap cycles three sizes. Starts small and remembers the choice. |
+| Never | Tools' timers, set rows or finished session cards |
+| Character | Shared, with customisable colours, hair and accessory |
 
 Why: an experiment the lifter opts into, so it appears only where it was
 asked for.

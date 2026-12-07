@@ -42,6 +42,7 @@ export type SessionExerciseDraftState =
 // `text`: typing, saved after the debounce. `structural`: a commit, toggle,
 // add, swap or complete, saved at once.
 export type SessionExerciseMutationKind = 'text' | 'structural';
+type ExerciseDraftSaveOutcome = 'saved' | 'saved-for-review' | 'failed';
 
 export type UseSessionExerciseDraft = {
   state: SessionExerciseDraftState;
@@ -51,8 +52,9 @@ export type UseSessionExerciseDraft = {
     recipe: (exercise: SessionDraftExerciseSnapshot) => SessionDraftExerciseSnapshot,
     kind: SessionExerciseMutationKind
   ) => void;
-  // Resolves once every pending change is written; `false` if the write failed.
+  // A committed save or a change preserved for review lets the caller leave.
   flush: () => Promise<boolean>;
+  flushOutcome: () => Promise<ExerciseDraftSaveOutcome>;
   // Removes the exercise from its session. Pending edits are dropped.
   remove: () => Promise<void>;
   reload: () => Promise<boolean>;
@@ -71,8 +73,7 @@ type ExerciseDraftLive = {
   gymId: string | null;
   sessionBlocks: SessionBlock[];
   editBaseline?: MergeWireEntity[];
-  savedForReview: boolean;
-  saveFailed: boolean;
+  saveOutcome: ExerciseDraftSaveOutcome;
   mounted: boolean;
 };
 
@@ -95,8 +96,7 @@ const createExerciseDraftPersistence = ({
     bodyWeight: { ...EMPTY_SESSION_WEIGHT },
     gymId: null,
     sessionBlocks: [],
-    savedForReview: false,
-    saveFailed: false,
+    saveOutcome: 'saved',
     mounted: true,
   };
   const reloadPreserved = async () => {
@@ -105,7 +105,7 @@ const createExerciseDraftPersistence = ({
       const result = await loadSessionExerciseDraft(sessionId, sessionExerciseId, client);
       if (!live.mounted || prior !== live.exercise) return;
       if (result.status === 'ready') {
-        Object.assign(live, result, { savedForReview: false });
+        Object.assign(live, result);
         setState(result);
       } else {
         live.exercise = null;
@@ -124,7 +124,7 @@ const createExerciseDraftPersistence = ({
         { sessionExerciseId, exercise, sessionStatus: live.sessionStatus, editBaseline: live.editBaseline },
         client
       );
-      live.saveFailed = false;
+      live.saveOutcome = 'saved';
       if (result?.status === 'ready' && live.exercise === exercise) {
         live.exercise = result.exercise;
         live.editBaseline = result.editBaseline;
@@ -134,10 +134,9 @@ const createExerciseDraftPersistence = ({
       if (live.mounted) setSaveError(null);
     },
     onError: (error) => {
-      live.savedForReview = error instanceof WorkoutChangesSavedForReview;
-      live.saveFailed = !live.savedForReview;
+      live.saveOutcome = error instanceof WorkoutChangesSavedForReview ? 'saved-for-review' : 'failed';
       if (live.mounted) setSaveError(describeSaveError(error));
-      if (live.savedForReview) void reloadPreserved();
+      if (live.saveOutcome === 'saved-for-review') void reloadPreserved();
     },
   });
   return {
@@ -216,10 +215,11 @@ export const useSessionExerciseDraft = ({
     [autosave, live, setLive]
   );
 
-  const flush = useCallback(async () => {
+  const flushOutcome = useCallback(async () => {
     await autosave.flushNow();
-    return !live.saveFailed;
+    return live.saveOutcome;
   }, [autosave, live]);
+  const flush = useCallback(async () => (await flushOutcome()) !== 'failed', [flushOutcome]);
 
   const remove = useCallback(async () => {
     await autosave.dispose({ flushDirty: false });
@@ -243,11 +243,11 @@ export const useSessionExerciseDraft = ({
     const result = await loadSessionExerciseDraft(sessionId, sessionExerciseId, client);
     if (!live.mounted || prior !== live.exercise) return false;
     if (result.status === 'ready') {
-      setLive({ exercise: result.exercise, editBaseline: result.editBaseline, savedForReview: false,
+      setLive({ exercise: result.exercise, editBaseline: result.editBaseline,
         sessionStatus: result.sessionStatus, bodyWeight: result.bodyWeight, gymId: result.gymId, sessionBlocks: result.sessionBlocks });
       setState({ status: 'ready', exercise: result.exercise, sessionStatus: result.sessionStatus, bodyWeight: result.bodyWeight, gymId: result.gymId, sessionBlocks: result.sessionBlocks });
     } else {
-      setLive({ exercise: null, savedForReview: false });
+      setLive({ exercise: null });
       setState({ status: 'error', reason: result.status });
     }
     return result.status === 'ready';
@@ -261,5 +261,5 @@ export const useSessionExerciseDraft = ({
     return () => { void lifecycle.onScreenBlur(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- A committed timeline change must reload the focused projection.
   }, [lifecycle, reload, datedWeightRevision]));
-  return { state, saveError, update, flush, remove, reload, setBodyWeight };
+  return { state, saveError, update, flush, flushOutcome, remove, reload, setBodyWeight };
 };

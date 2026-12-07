@@ -78,12 +78,14 @@ afterEach(() => {
 describe('sprite preferences', () => {
   it('are off by default, on this device; which exercise animates is not a preference', () => {
     expect(DEFAULT_ACCOUNT_LOCAL_PREFERENCES).toMatchObject({
-      spritesEnabled: false, spritesInSession: true, spritesInTimer: true, spritesInMini: false,
+      spritesEnabled: false, spritesInSession: true, spritesInTimer: true, spritesInMini: false, workoutMiniSize: 64,
       spriteCharacter: DEFAULT_SPRITE_CHARACTER,
     });
     expect('spriteAssignments' in DEFAULT_ACCOUNT_LOCAL_PREFERENCES).toBe(false);
     expect(isPreferenceValue('spritesEnabled', 'yes')).toBe(false);
     expect(isPreferenceValue('spritesInMini', 'yes')).toBe(false);
+    expect(isPreferenceValue('workoutMiniSize', 96)).toBe(true);
+    expect(isPreferenceValue('workoutMiniSize', 100)).toBe(false);
     expect(isPreferenceValue('spriteCharacter', { ...DEFAULT_SPRITE_CHARACTER, top: 'blue' })).toBe(false);
   });
 
@@ -94,7 +96,7 @@ describe('sprite preferences', () => {
     expect(spritesStatus({ ...base, spritesEnabled: true, spritesInTimer: false })).toBe('Session');
     expect(spritesStatus({ ...base, spritesEnabled: true, spritesInSession: false })).toBe('Timer');
     expect(spritesStatus({ ...base, spritesEnabled: true, spritesInSession: false, spritesInTimer: false })).toBe('On');
-    expect(spritesStatus({ ...base, spritesEnabled: true, spritesInMini: true })).toBe('Session · Timer · Mini');
+    expect(spritesStatus({ ...base, spritesEnabled: true, spritesInMini: true })).toBe('Mini');
   });
 });
 
@@ -150,6 +152,10 @@ describe('TimerSprite', () => {
     expect(screen.queryByTestId('timer-sprite', { includeHiddenElements: true })).toBeNull();
     act(() => spritesOn());
     rerender(<TimerSprite size={32} testID="timer-sprite" view={running} />);
+    expect(screen.getByTestId('timer-sprite', { includeHiddenElements: true })).toBeTruthy();
+    act(() => updatePreferences({ spritesInMini: true }));
+    expect(screen.queryByTestId('timer-sprite', { includeHiddenElements: true })).toBeNull();
+    act(() => updatePreferences({ spritesInMini: false }));
     expect(screen.getByTestId('timer-sprite', { includeHiddenElements: true })).toBeTruthy();
     rerender(<TimerSprite size={32} testID="timer-sprite" view={{ status: 'idle' }} />);
     expect(screen.queryByTestId('timer-sprite', { includeHiddenElements: true })).toBeNull();
@@ -283,6 +289,10 @@ describe('the session card sprite', () => {
     await waitFor(() => expect(result.current.form?.get('def-squat')).toEqual([100, 90]));
     expect(mockLoadRecent).toHaveBeenCalledWith(['def-dead', 'def-squat']);
     expect(cards.map(result.current.liftOf)).toEqual(['squat', 'deadlift', null, null]);
+    act(() => updatePreferences({ spritesInMini: true }));
+    expect(result.current.liftOf(squat)).toBeNull();
+    act(() => updatePreferences({ spritesInMini: false }));
+    expect(result.current.liftOf(squat)).toBe('squat');
     act(() => updatePreferences({ spritesInSession: false }));
     expect(result.current.liftOf(squat)).toBeNull();
   });
@@ -305,7 +315,12 @@ describe('Settings → Sprites', () => {
     expect(values().spritesEnabled).toBe(true);
     fireEvent.press(screen.getByTestId('settings-sprites-in-mini'));
     expect(values()).toMatchObject({ spritesInMini: true, spritesInTimer: true, spritesInSession: true });
-    expect(screen.getByTestId('settings-sprites-in-session')).not.toHaveProp('accessibilityState', expect.objectContaining({ disabled: true }));
+    const placement = (name: string) => screen.getByTestId(`settings-sprites-in-${name}`);
+    expect(placement('session')).toHaveProp('accessibilityState', expect.objectContaining({ checked: false, disabled: true }));
+    expect(placement('timer')).toHaveProp('accessibilityState', expect.objectContaining({ checked: false, disabled: true }));
+    fireEvent.press(placement('mini'));
+    expect(placement('session')).toHaveProp('accessibilityState', expect.objectContaining({ checked: true }));
+    expect(placement('timer')).toHaveProp('accessibilityState', expect.objectContaining({ checked: true }));
     fireEvent.press(screen.getByTestId('settings-sprites-in-timer'));
     expect(values().spritesInTimer).toBe(false);
     fireEvent.press(screen.getByTestId('settings-sprites-in-session'));
