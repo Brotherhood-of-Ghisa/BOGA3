@@ -635,13 +635,14 @@ describe('Session view', () => {
     expect(screen.queryByTestId('session-floor-jump', { includeHiddenElements: true })).toBeNull();
   });
 
-  it('plays one decorative jump on returning to the active workout with Mini enabled', async () => {
+  it('plays one decorative jump and holds the landing on return with Mini enabled', async () => {
     await openSession();
     act(() => setAccountLocalPreferences({ spritesEnabled: true, spritesInMini: true }));
     fireEvent(screen.getByTestId('session-floor-viewport'), 'layout', {
       nativeEvent: { layout: { width: 390, height: 620, x: 0, y: 0 } },
     });
 
+    jest.useFakeTimers();
     await addExerciseThroughPicker(EXERCISE_BLOCK_HISTORY_FIXTURE.noHistoryExerciseName);
 
     const viewport = within(screen.getByTestId('session-floor-viewport'));
@@ -650,7 +651,10 @@ describe('Session view', () => {
     expect(jump.props.pointerEvents).toBe('none');
     expect(jump.props.accessibilityElementsHidden).toBe(true);
     expect(screen.getByLabelText('Lat Pulldown, 0 of 1 sets done')).toBeTruthy();
-    await waitForGone(() => viewport.queryByTestId('session-floor-jump', options));
+    act(() => { jest.advanceTimersByTime(2700); });
+    expect(viewport.getByTestId('session-floor-jump', options)).toBeTruthy();
+    act(() => { jest.advanceTimersByTime(200); });
+    expect(viewport.queryByTestId('session-floor-jump', options)).toBeNull();
     await replayFocus();
     expect(viewport.queryByTestId('session-floor-jump', options)).toBeNull();
   });
