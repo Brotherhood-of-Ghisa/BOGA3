@@ -78,6 +78,10 @@ export function MoodSprite({ facts, lift, character, recentBestsKg, size, floor 
   const [replays, setReplays] = useState(0);
   const mood = cardMood({ ...facts, recentBestsKg });
   const playKey = `${mood === 'rep' ? facts.doneCount : ''}:${replays}`;
+  // The imported rep is one-shot; once it ends the lifter waits, like a native rep's tail.
+  const [repEnded, setRepEnded] = useState<string | null>(null);
+  const importedRep = lift === BACK_SQUAT_ANIMATION && mood === 'rep';
+  const clipMood = importedRep && repEnded === playKey ? 'waiting' : mood;
   return (
     <Pressable
       accessibilityElementsHidden
@@ -85,9 +89,9 @@ export function MoodSprite({ facts, lift, character, recentBestsKg, size, floor 
       onPress={() => setReplays((count) => count + 1)}
       style={style}
       testID={`${testID}-replay`}>
-      {lift === BACK_SQUAT_ANIMATION && mood === 'rep'
-        ? <BackSquatSprite character={character} key={playKey} size={size} testID={testID} />
-        : <SpriteView character={character} clip={cardClipId(lift, mood)} floor={floor} playKey={playKey} size={size} testID={testID} />}
+      {importedRep && repEnded !== playKey
+        ? <BackSquatSprite character={character} key={playKey} onEnd={() => setRepEnded(playKey)} size={size} testID={testID} />
+        : <SpriteView character={character} clip={cardClipId(lift, clipMood)} floor={floor} playKey={playKey} size={size} testID={testID} />}
     </Pressable>
   );
 }

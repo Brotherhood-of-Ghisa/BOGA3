@@ -244,7 +244,7 @@ describe('the session card sprite', () => {
     }
   });
 
-  it('plays one imported rep per set or tap and freezes after the rep', () => {
+  it('plays one imported rep per set or tap, then the lifter waits', () => {
     jest.useFakeTimers();
     const renderCard = (doneCount: number) => (
       <CardSprite card={card({ doneCount })} character={DEFAULT_SPRITE_CHARACTER} lift="barbell-back-squat" recentBestsKg={[100]} size={32} />
@@ -259,7 +259,13 @@ describe('the session card sprite', () => {
     rerender(renderCard(2));
     expect(bodyPath()).toBe(standing);
     tick(4200);
-    expect(bodyPath()).toBe(standing);
+    // The rep is over: the native squat's waiting loop takes over, still moving.
+    expect(screen.UNSAFE_queryAllByType(Path)).toHaveLength(0);
+    const waitingFrame = () => screen.UNSAFE_getAllByType(Rect).map(({ props }) => `${props.x},${props.y},${props.width}`).join('|');
+    const first = waitingFrame();
+    const seen = new Set([first]);
+    for (let step = 0; step < 24; step += 1) { tick(1000 / 12); seen.add(waitingFrame()); }
+    expect(seen.size).toBeGreaterThan(1);
 
     fireEvent.press(screen.getByTestId('session-view-exercise-se-1-sprite-replay', { includeHiddenElements: true }));
     tick(1400);

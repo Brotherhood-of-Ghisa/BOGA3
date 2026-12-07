@@ -6,7 +6,8 @@ import { NavigationContext } from 'expo-router/react-navigation';
  * Whether a sprite's clock should run: its screen is focused and the app is
  * not in the background. A looping sprite never stops on its own, so a screen
  * under another one, or an app put away, stops it here. Outside a navigator
- * (a preview, a test) only the app state counts.
+ * (a preview, a test, or Workout Mini, which floats over every screen from
+ * the root layout) only the app state counts.
  */
 export function useSpriteActive(): boolean {
   const navigation = useContext(NavigationContext);

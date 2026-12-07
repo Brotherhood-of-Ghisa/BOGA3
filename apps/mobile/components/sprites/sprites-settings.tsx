@@ -59,15 +59,6 @@ export function SpritesSettingsScreen() {
           testID="settings-sprites-in-session"
           value={current.spritesInSession && !inMini}
         />
-        <SwitchRow
-          density="list"
-          disabled={!current.spritesEnabled || inMini}
-          divider
-          label="In the timer"
-          onValueChange={(spritesInTimer) => updatePreferences({ spritesInTimer })}
-          testID="settings-sprites-in-timer"
-          value={current.spritesInTimer && !inMini}
-        />
         <SegmentRow
           disabled={!current.spritesEnabled || !current.spritesInSession || inMini}
           divider
@@ -76,6 +67,15 @@ export function SpritesSettingsScreen() {
           options={SIZE_OPTIONS}
           testIDPrefix="settings-sprites-size"
           value={current.spriteSessionSize}
+        />
+        <SwitchRow
+          density="list"
+          disabled={!current.spritesEnabled || inMini}
+          divider
+          label="In the timer"
+          onValueChange={(spritesInTimer) => updatePreferences({ spritesInTimer })}
+          testID="settings-sprites-in-timer"
+          value={current.spritesInTimer && !inMini}
         />
         <SwitchRow
           density="list"
