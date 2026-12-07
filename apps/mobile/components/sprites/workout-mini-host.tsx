@@ -8,7 +8,6 @@ import { useExerciseCatalog } from '@/src/exercise-catalog/cache';
 import { subscribeToExerciseCatalogInvalidation } from '@/src/exercise-catalog/invalidation';
 import { useRootRouteAccess } from '@/src/navigation/root-route-access';
 import { isSpriteAnimation } from '@/src/sprites/animations';
-import { cardClipId } from '@/src/sprites/clips';
 import { subscribeToLocalDataReset } from '@/src/sync/account-wipe';
 import { subscribeToLocalWrites } from '@/src/sync/write-nudge';
 
@@ -96,15 +95,15 @@ function SelectedWorkoutMini({ selection, character, size }: {
   const animation = exercises.find(item => item.id === exercise?.definitionId)?.spriteAnimation;
   const inLogger = exercise && pathname === `/session/${sessionId}/exercise/${exercise.id}`;
   const visible = access === 'app' && inLogger && foreground && !keyboard && !covered;
-  const clip = visible && isSpriteAnimation(animation)
-    ? selection.completed.has(exercise.id) ? 'round' : cardClipId(animation, 'rep')
+  const playback = visible && isSpriteAnimation(animation)
+    ? selection.completed.has(exercise.id) ? 'round' : animation
     : null;
   return (
     <WorkoutMiniOverlay
       character={character}
-      clip={clip}
       exerciseName={exercise?.name ?? ''}
       exerciseId={exercise?.id}
+      playback={playback}
       size={size}
     />
   );

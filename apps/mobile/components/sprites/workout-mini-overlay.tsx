@@ -6,9 +6,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { uiSpace } from '@/components/ui/tokens';
 import { updatePreferences } from '@/src/preferences/hooks';
 import { WORKOUT_MINI_SIZES, type WorkoutMiniSize } from '@/src/preferences/model';
+import { BACK_SQUAT_ANIMATION, type SpriteAnimation } from '@/src/sprites/animations';
 import type { SpriteCharacter } from '@/src/sprites/character';
-import type { ClipId } from '@/src/sprites/clips';
+import { cardClipId } from '@/src/sprites/clips';
 
+import { BackSquatSprite } from './back-squat-sprite';
 import { SpriteView } from './sprite-view';
 
 // Reserve the app chrome above and the bottom tabs / workout actions below.
@@ -30,11 +32,11 @@ function clamp(value: number, low: number, high: number) {
   return Math.max(low, Math.min(high, value));
 }
 
-export function WorkoutMiniOverlay({ character, clip, exerciseName, exerciseId, size }: {
+export function WorkoutMiniOverlay({ character, exerciseName, exerciseId, playback, size }: {
   character: SpriteCharacter;
-  clip: ClipId | null;
   exerciseName: string;
   exerciseId?: string;
+  playback: SpriteAnimation | 'round' | null;
   size: WorkoutMiniSize;
 }) {
   const { width, height } = useWindowDimensions();
@@ -83,7 +85,7 @@ export function WorkoutMiniOverlay({ character, clip, exerciseName, exerciseId, 
   });
   const gesture = useCompetingGestures(pan, doubleTap);
 
-  if (!clip) return null;
+  if (!playback) return null;
   return (
     <View pointerEvents="box-none" style={styles.overlay}>
       <GestureDetector gesture={gesture}>
@@ -105,7 +107,9 @@ export function WorkoutMiniOverlay({ character, clip, exerciseName, exerciseId, 
           }}
           style={[styles.target, { width: size, height: size }, animation]}
           testID="workout-mini">
-          <SpriteView character={character} clip={clip} loop playKey={exerciseId} size={size} />
+          {playback === BACK_SQUAT_ANIMATION
+            ? <BackSquatSprite character={character} key={exerciseId} loop size={size} />
+            : <SpriteView character={character} clip={playback === 'round' ? playback : cardClipId(playback, 'rep')} loop playKey={exerciseId} size={size} />}
         </Animated.View>
       </GestureDetector>
     </View>
