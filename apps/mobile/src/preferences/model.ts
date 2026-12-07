@@ -4,6 +4,7 @@ import { DEFAULT_DISPLAY_EFFORTS, DEFAULT_PERSONAL_EFFORT_POLICY, isEffortSelect
 import { isRestTimerSec, MAX_REST_TIMER_SECONDS, MIN_REST_TIMER_SECONDS, REST_TIMER_RANGE_MESSAGE } from '../exercise-core/rest-timer.ts';
 import { isMuscleTargetOverrides, type MuscleTargetMode, type MuscleTargetOverrides } from './muscle-targets.ts';
 import { DEFAULT_SPRITE_CHARACTER, isSpriteCharacter, type SpriteCharacter } from '../sprites/character.ts';
+import { DEFAULT_SPRITE_REACTIONS, isSpriteReactions, type SpriteReactions } from '../sprites/reactions.ts';
 
 export { MAX_REST_TIMER_SECONDS, MIN_REST_TIMER_SECONDS };
 export type ExerciseDateFormat = 'DD-MM-YYYY' | 'MM-DD-YYYY' | 'YYYY-MM-DD';
@@ -73,6 +74,7 @@ export type AccountLocalPreferences = {
   spritesInMini: boolean;
   workoutMiniSize: WorkoutMiniSize;
   spriteCharacter: SpriteCharacter;
+  spriteReactions: SpriteReactions;
 };
 export type ExerciseListPreferences = Pick<AccountLocalPreferences, 'sort' | 'showNeverDone' | 'dateFormat' | 'pastRecordsGymScope'>;
 
@@ -116,6 +118,7 @@ export const DEFAULT_ACCOUNT_LOCAL_PREFERENCES: AccountLocalPreferences = {
   spritesInMini: false,
   workoutMiniSize: WORKOUT_MINI_SIZES[0],
   spriteCharacter: DEFAULT_SPRITE_CHARACTER,
+  spriteReactions: DEFAULT_SPRITE_REACTIONS,
 };
 
 export const browsingPreferenceFields = Object.keys(DEFAULT_EXERCISE_LIST_PREFERENCES) as (keyof ExerciseListPreferences)[];
@@ -169,6 +172,7 @@ export const preferenceValidationMessages: Record<keyof AccountLocalPreferences,
   spritesInMini: 'Choose whether to show the Workout Mini.',
   workoutMiniSize: 'Choose a valid Workout Mini size.',
   spriteCharacter: 'Choose a colour for each part and a listed hair style and accessory.',
+  spriteReactions: 'Choose a listed sprite for each reaction.',
   repeatingTimerIntervalSec: `Repeating interval must be a whole number of seconds from ${MIN_REPEATING_TIMER_INTERVAL_SECONDS} to ${MAX_REPEATING_TIMER_INTERVAL_SECONDS}.`,
 };
 
@@ -190,6 +194,7 @@ export function isPreferenceValue<K extends keyof AccountLocalPreferences>(
     case 'developerMode': return typeof value === 'boolean';
     case 'workoutMiniSize': return (WORKOUT_MINI_SIZES as readonly unknown[]).includes(value);
     case 'spriteCharacter': return isSpriteCharacter(value);
+    case 'spriteReactions': return isSpriteReactions(value);
     case 'spriteSessionSize': return (SPRITE_SESSION_SIZES as readonly unknown[]).includes(value);
     case 'dateFormat': return value === 'DD-MM-YYYY' || value === 'MM-DD-YYYY' || value === 'YYYY-MM-DD';
     case 'pastRecordsGymScope': return value === 'all' || value === 'current-gym';

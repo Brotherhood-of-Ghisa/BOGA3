@@ -35,6 +35,8 @@ export type Effects = {
   sweat?: boolean;
   shake?: number;
   phone?: boolean;
+  // Fingertip of the scrolling hand, relative to the hand holding the phone.
+  phoneScroll?: Point;
   paper?: 1 | 2;
   qmark?: boolean;
   fly?: number;

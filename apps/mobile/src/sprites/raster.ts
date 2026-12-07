@@ -217,9 +217,32 @@ const drawHead = (canvas: Painter, pose: Pose, fx: Effects, look: SpriteLook) =>
   drawHeadwear(canvas, hx, hy, look.accessory);
 };
 
+const drawScrollingPhone = (canvas: Canvas, pose: Pose, finger: Point) => {
+  const [hx, hy] = pose.hand;
+  for (let y = hy - 6; y <= hy; y += 1) {
+    canvas.limb([hx - 1, y], [hx + 3, y], 1, paint('phone', 1, true));
+  }
+  for (let y = hy - 5; y < hy - 1; y += 1) {
+    canvas.limb([hx, y], [hx + 2, y], 1, paint('bar', 2, true));
+  }
+  canvas.limb([hx + 1, hy - 5], [hx + 2, hy - 5], 1, paint('bar', 0, true));
+  canvas.set(hx + 1, hy - 3, paint('bar', 0, true));
+  canvas.set(hx - 1, hy, paint('skin'));
+
+  const fingertip: Point = [hx + finger[0], hy + finger[1]];
+  const wrist: Point = [fingertip[0] - 2, fingertip[1] + 1];
+  const elbow: Point = [pose.neck[0] - 2, pose.neck[1] + 5];
+  const sleeve = along(pose.neck, elbow, 0.45);
+  canvas.limb(pose.neck, sleeve, 2, paint('top'));
+  canvas.limb(sleeve, elbow, 2, paint('skin'));
+  canvas.limb(elbow, wrist, 2, paint('skin'));
+  canvas.limb(wrist, fingertip, 1, paint('skin'));
+};
+
 const drawProps = (canvas: Canvas, pose: Pose, fx: Effects, look: SpriteLook) => {
   const hx = Math.round(pose.hand[0]);
   const hy = Math.round(pose.hand[1]);
+  if (fx.phoneScroll) drawScrollingPhone(canvas, pose, fx.phoneScroll);
   // Wrist wraps show in front of the plate the hand grips behind.
   if (look.accessory === 'wraps') canvas.set(pose.hand[0] - 0.6, pose.hand[1] + 0.3, paint('acc'));
   if (fx.phone) for (const [x, y] of [[0, -1], [0, -2], [1, -1], [1, -2]]) canvas.set(hx + x, hy + y, paint('phone', 1, true));

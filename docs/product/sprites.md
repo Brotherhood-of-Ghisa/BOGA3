@@ -21,6 +21,15 @@ Code: `apps/mobile/src/preferences/model.ts`;
 `apps/mobile/components/session-view/session-floor-jump.tsx`;
 `apps/mobile/components/sprites/animation-picker.tsx`.
 
+### sprites.workout-reactions · definition · accepted
+
+Save one Celebration, Tough Day and Idle clip per account on this device.
+Each choice defaults to None. Saved choices affect picker previews only.
+
+Why: users can try and save reactions before the workout uses them.
+Code: `apps/mobile/components/sprites/sprites-settings.tsx`;
+`apps/mobile/src/sprites/reactions.ts`.
+
 ### sprites.placement · presentation · accepted
 
 | Place | Rule |
