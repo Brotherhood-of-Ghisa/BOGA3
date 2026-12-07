@@ -1,4 +1,4 @@
-import { useRouter, type Href } from 'expo-router';
+import { Stack, useRouter, type Href } from 'expo-router';
 
 import { SubPage } from '@/components/settings/sub-page';
 import { ChoiceRow, FormSection, SegmentRow, SwitchRow } from '@/components/ui';
@@ -6,7 +6,9 @@ import { SETTINGS_SUB_PAGES } from '@/src/navigation/routes';
 import { updatePreferences, useAccountLocalPreferenceState } from '@/src/preferences/hooks';
 import type { SpriteSessionSize } from '@/src/preferences/model';
 import type { SpriteCharacter } from '@/src/sprites/character';
+import { SPRITE_REACTION_PICKERS, type SpriteReactions } from '@/src/sprites/reactions';
 
+import { SpriteAnimationOptions } from './animation-options';
 import { SpritePreview } from './sprite-preview';
 
 const PREVIEW_CLIPS = ['squat/pr', 'squat/below', 'squat/way-below'] as const;
@@ -95,6 +97,41 @@ export function SpritesSettingsScreen() {
           value={characterSummary(current.spriteCharacter)}
         />
       </FormSection>
+      <FormSection footnote="Preview only for now" title="Workout reactions">
+        {SPRITE_REACTION_PICKERS.map(({ key, label, options }, index) => (
+          <ChoiceRow
+            divider={index > 0}
+            key={key}
+            label={label}
+            onPress={() => router.push({ pathname: SETTINGS_SUB_PAGES.sprites, params: { reaction: key } })}
+            testID={`settings-sprites-${key}`}
+            value={options.find((option) => option.value === current.spriteReactions[key])?.label ?? 'None'}
+          />
+        ))}
+      </FormSection>
     </SubPage>
+  );
+}
+
+export function SpriteReactionSettingsScreen({ picker }: { picker: (typeof SPRITE_REACTION_PICKERS)[number] }) {
+  const { values, pending } = useAccountLocalPreferenceState();
+  const current = pending.spriteReactions ?? values.spriteReactions;
+  const { key, label, options } = picker;
+  return (
+    <>
+      <Stack.Screen options={{ title: label }} />
+      <SubPage testID="settings-sprite-reaction-screen">
+        <FormSection footnote="Preview only for now">
+          <SpriteAnimationOptions<NonNullable<SpriteReactions[keyof SpriteReactions]>>
+            label={label}
+            onChange={(clip) => updatePreferences({ spriteReactions: { ...current, [key]: clip } })}
+            options={options}
+            previewClip={(clip) => clip}
+            testID={`settings-sprites-${key}`}
+            value={current[key]}
+          />
+        </FormSection>
+      </SubPage>
+    </>
   );
 }

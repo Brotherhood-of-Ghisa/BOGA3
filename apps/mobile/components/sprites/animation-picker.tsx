@@ -1,17 +1,15 @@
 import { useState } from 'react';
 import { ScrollView } from 'react-native';
 
-import { ChoiceRow, Icon, ListRow, Sheet } from '@/components/ui';
-import { useAccountLocalPreferenceState } from '@/src/preferences/hooks';
+import { ChoiceRow, Sheet } from '@/components/ui';
 import {
-  BACK_SQUAT_ANIMATION, isSpriteAnimation, SPRITE_ANIMATION_LABELS, SPRITE_ANIMATIONS, type SpriteAnimation,
+  BACK_SQUAT_ANIMATION, SPRITE_ANIMATION_LABELS, SPRITE_ANIMATIONS, type SpriteAnimation,
 } from '@/src/sprites/animations';
 import { cardClipId } from '@/src/sprites/clips';
 
-import { BackSquatSprite } from './back-squat-sprite';
-import { SpriteView } from './sprite-view';
+import { SpriteAnimationOptions } from './animation-options';
 
-const labelOf = (value: SpriteAnimation | null) => (value ? SPRITE_ANIMATION_LABELS[value] : 'None');
+const EXERCISE_OPTIONS = SPRITE_ANIMATIONS.map((value) => ({ value, label: SPRITE_ANIMATION_LABELS[value] }));
 
 /**
  * Options → Animation ([[sprites.settings]]): the exercise's animation, held
@@ -25,13 +23,7 @@ export function AnimationRow({ value, onChange, divider = false }: {
   divider?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const { values } = useAccountLocalPreferenceState();
-  const shown = isSpriteAnimation(value) ? value : null;
-  const pick = (next: SpriteAnimation | null) => {
-    onChange(next);
-    setOpen(false);
-  };
-  const options: (SpriteAnimation | null)[] = [null, ...SPRITE_ANIMATIONS];
+  const shown = EXERCISE_OPTIONS.find((option) => option.value === value);
   return (
     <>
       <ChoiceRow
@@ -39,28 +31,18 @@ export function AnimationRow({ value, onChange, divider = false }: {
         label="Animation"
         onPress={() => setOpen(true)}
         testID="exercise-editor-animation"
-        value={labelOf(shown)}
+        value={shown?.label ?? 'None'}
       />
       <Sheet dismissLabel="Close animation picker" onDismiss={() => setOpen(false)} testID="exercise-editor-animation-sheet" title="Animation" visible={open}>
         <ScrollView>
-          {options.map((option, index) => {
-            const isOn = shown === option;
-            return (
-              <ListRow
-                accessibilityLabel={`Animation ${labelOf(option)}`}
-                divider={index > 0}
-                key={option ?? 'none'}
-                label={labelOf(option)}
-                leading={<Icon colorRole={isOn ? 'accent' : 'inkMuted'} name={isOn ? 'check' : 'circle'} size="md" />}
-                meta={option === BACK_SQUAT_ANIMATION
-                  ? <BackSquatSprite character={values.spriteCharacter} loop size={64} testID="back-squat-preview" />
-                  : option && <SpriteView character={values.spriteCharacter} clip={cardClipId(option, 'rep')} loop size={64} />}
-                onPress={() => pick(option)}
-                selected={isOn}
-                testID={`exercise-editor-animation-${option ?? 'none'}`}
-              />
-            );
-          })}
+          <SpriteAnimationOptions
+            label="Animation"
+            onChange={(next) => { onChange(next); setOpen(false); }}
+            options={EXERCISE_OPTIONS}
+            previewClip={(lift) => lift === BACK_SQUAT_ANIMATION ? lift : cardClipId(lift, 'rep')}
+            testID="exercise-editor-animation"
+            value={value}
+          />
         </ScrollView>
       </Sheet>
     </>

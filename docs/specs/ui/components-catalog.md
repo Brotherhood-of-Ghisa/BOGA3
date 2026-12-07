@@ -170,7 +170,7 @@ Reuse rows, cards and sheets from their owning area.
 | `bodyweight/` | `WeightEntrySheet`, `BodyWeightSettingsRow` (Settings' row), `BodyweightCalculationsRow`, `BodyWeightScreen` — the only bodyweight entry surfaces. No session, logger or analytics component shows or edits a reading (`docs/specs/tech/bodyweight-load-contract.md`) |
 | `injuries/` | `InjuriesScreen` (`/injuries`), `InjuryRow`, `InjuryEditorSheet` (editor/check-in sheet) and `InjuriesSettingsRow` (Settings row) |
 | `sync-status/` | `SyncStatusPanel` (Settings → Data & sync), with `ExerciseMergeReviewScreen` (its Review changes page) for current/saved changes and uncertain operation recovery and the snapshot hook behind its Settings row's status |
-| `sprites/` | `SpriteView`, its settings pages, the editor's `AnimationRow` ([[sprites.settings]]) |
+| `sprites/` | `SpriteView`, `SpriteAnimationOptions`, sprite settings ([[sprites.settings]]) |
 | `settings/` | The home rows' status strings, the sub page screens (`SubPage`), Everything else, Data & sync's `BackupPanel` |
 | `more/` | More's connected-agent read for `Connect an AI` |
 | `notes/` | `NotesScreen` (`/notes`), form, rows; `AttachedNoteSheet` (recorder ⋮) |

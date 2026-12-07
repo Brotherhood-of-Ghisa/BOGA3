@@ -63,7 +63,8 @@ one access level. Screens never redirect to gate themselves:
 
 ## Param rules
 
-- **Params open selections.** Selections stay in-route except leaderboard metric/scope queries; changed tab params re-enter, identical params do not.
+- **Params open selections.** Keep selections in-route except documented pushes.
+  Changed tab params re-enter, identical params do not.
 - **A missing, unknown, deleted or unauthorised target renders an in-route
   unavailable state.** No route crashes on a bad param and none redirects away:
   an out-of-reach `groupId` shows the lost-access state, a dead session or group
@@ -73,11 +74,11 @@ one access level. Screens never redirect to gate themselves:
   state, a callback or a user identifier on the one external transition (the
   first-party `/connect` page); a record sheet never routes private context
   out. Pass an id and let the destination read it.
-- Dev/test-only params exist (`completed-session`'s `maestroShare`,
-  `maestroCatalog`, `maestroInsights`) and are each gated by `isDevMode()`.
+- Dev/test params (`maestroShare`, `maestroCatalog`, `maestroInsights`) require `isDevMode()`.
 
 | Route | Param | Rule |
 | --- | --- | --- |
+| `/settings-sprites` | `reaction` | Pushes picker. Otherwise opens Sprites. |
 | `/progress`, `/stats-history` | `period=7` | This week; absent or any other value uses the configured window |
 | | `breakdown=exercise` | opens exercise browsing; anything else opens muscles |
 | `/progress-history` | `exerciseDefinitionId` \| `exerciseDefinitionIds` \| `muscleGroupId` \| `muscleGroupIds` | one scope; plural: JSON arrays (2–5 IDs). Invalid/ambiguous scopes render unavailable |

@@ -17,6 +17,7 @@ import { act, fireEvent, renderHook, screen, waitFor, within } from '@testing-li
 import * as Reanimated from 'react-native-reanimated';
 import { Path, Rect } from 'react-native-svg';
 
+import SettingsSpritesRoute from '@/app/settings-sprites';
 import { AnimationRow } from '@/components/sprites/animation-picker';
 import { BackSquatSprite } from '@/components/sprites/back-squat-sprite';
 import { CardSprite, useCardSpriteForm } from '@/components/sprites/card-sprite';
@@ -97,6 +98,16 @@ describe('sprite preferences', () => {
     expect(spritesStatus({ ...base, spritesEnabled: true, spritesInSession: false })).toBe('Timer');
     expect(spritesStatus({ ...base, spritesEnabled: true, spritesInSession: false, spritesInTimer: false })).toBe('On');
     expect(spritesStatus({ ...base, spritesEnabled: true, spritesInMini: true })).toBe('Mini');
+  });
+
+  it('only accepts saved clips from the corresponding reaction catalogue', () => {
+    const choices = { celebration: 'squat/pr', toughDay: 'squat/below', idle: 'phone-scroll' };
+    expect(isPreferenceValue('spriteReactions', choices)).toBe(true);
+    expect(isPreferenceValue('spriteReactions', { ...choices, idle: null })).toBe(true);
+    expect(isPreferenceValue('spriteReactions', { ...choices, idle: 'squat/below' })).toBe(false);
+    expect(isPreferenceValue('spriteReactions', { ...choices, celebration: 'phone-scroll' })).toBe(false);
+    expect(isPreferenceValue('spriteReactions', { idle: 'phone-scroll' })).toBe(false);
+    expect(isPreferenceValue('spriteReactions', null)).toBe(false);
   });
 });
 
@@ -313,6 +324,44 @@ describe('the session card sprite', () => {
 });
 
 describe('Settings → Sprites', () => {
+  it('previews and saves each workout reaction independently, per account on this device', async () => {
+    const { rerender } = renderWithTheme(<SettingsSpritesRoute />);
+    const show = (reaction?: string) => {
+      mockParams = { reaction };
+      rerender(<SettingsSpritesRoute />);
+    };
+    const pick = (key: string, option: string) => {
+      const rowID = `settings-sprites-${key}`;
+      fireEvent.press(screen.getByTestId(rowID));
+      expect(mockPush).toHaveBeenLastCalledWith({ pathname: '/settings-sprites', params: { reaction: key } });
+      show(key);
+      const optionID = `${rowID}-${option}`;
+      if (option !== 'none') expect(screen.getByTestId(`${optionID}-preview`, { includeHiddenElements: true })).toBeTruthy();
+      fireEvent.press(screen.getByTestId(optionID));
+      expect(screen.getByTestId(optionID)).toHaveProp('accessibilityState', expect.objectContaining({ checked: true }));
+      show();
+    };
+    pick('celebration', 'bench/above');
+    pick('toughDay', 'deadlift/way-below');
+    pick('idle', 'phone-scroll');
+    expect(screen.getByTestId('settings-sprites-idle')).toHaveProp('accessibilityLabel', 'Idle: Phone scroll');
+    const selected = { celebration: 'bench/above', toughDay: 'deadlift/way-below', idle: 'phone-scroll' };
+    expect(values().spriteReactions).toEqual(selected);
+
+    for (const [account, expectedIdle] of [['B', 'None'], ['A', 'Phone scroll']]) {
+      await act(async () => {
+        setAccountLocalPreferenceAccount(account, true);
+        await ensureAccountLocalPreferencesLoaded();
+      });
+      expect(screen.getByTestId('settings-sprites-idle')).toHaveProp('accessibilityLabel', `Idle: ${expectedIdle}`);
+    }
+    expect(values().spriteReactions).toEqual(selected);
+    pick('idle', 'none');
+    expect(values().spriteReactions).toEqual({ ...selected, idle: null });
+    show('unknown');
+    expect(screen.getByTestId('settings-sprites-screen')).toBeTruthy();
+  });
+
   it('switches sprites on, and greys the places while the master is off', () => {
     renderWithTheme(<SpritesSettingsScreen />);
     expect(screen.getByTestId('settings-sprites-in-session')).toHaveProp('accessibilityState', expect.objectContaining({ disabled: true }));
