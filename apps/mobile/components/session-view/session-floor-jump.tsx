@@ -99,7 +99,7 @@ function SessionFloorJump({ playing, character, onEnd }: {
 }) {
   const { cue, jump } = playing;
   const reduced = useReducedMotion();
-  const frame = useSpriteFrame(FLOOR_JUMP_LAST_FRAME + 1, false, FLOOR_JUMP_LAST_FRAME, cue.to.id);
+  const frame = useSpriteFrame(FLOOR_JUMP_LAST_FRAME + 1, null, FLOOR_JUMP_LAST_FRAME, cue.to.id);
   const { at, pose } = floorJumpFrame(jump, frame);
   const { exercises } = useExerciseCatalog();
   const ink = useUiRoles().accent;

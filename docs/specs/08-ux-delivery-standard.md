@@ -138,8 +138,8 @@ Use this section as the single source of truth for reusable UX patterns.
 
 17. Decorative sprite pattern
    - Intent: a small joke that reacts to training without carrying information.
-   - Usage: the workout timer, session exercise cards and Workout Mini (`components/sprites/`), opt-in ([[sprites.settings]]).
-   - Rules: pixels are decorative and Reduce Motion shows a still frame. Inline sprites overhang their row. The Mini floats in the safe area, moves by drag, resizes by double-tap and offers both actions to assistive technology. Sheets, fullscreen content and keyboards take priority. Touches outside its bounds reach the page.
+   - Usage: the workout timer, the session's exercise cards, the exercise page and Workout Mini (`components/sprites/`), opt-in ([[sprites.settings]], [[sprites.placement]]).
+   - Rules: hidden from assistive technology except the Mini's actions, so the screen's words carry the meaning. A change plays once, then keeps moving in a loop; the clock stops while its screen is away; Reduce Motion shows a still frame. Inline sprites overhang their row. The Mini floats in the safe area, moves by drag, resizes by double-tap and offers both actions to assistive technology. Sheets, fullscreen content and keyboards take priority. Touches outside its bounds reach the page.
 
 ## Quality and closeout
 

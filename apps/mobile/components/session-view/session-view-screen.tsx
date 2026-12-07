@@ -143,7 +143,7 @@ export type SessionViewScreenProps = {
 
 const NO_CARDS: SessionViewExerciseCard[] = [];
 
-// The exercise cards, each with its sprite where [[sprites.settings]] places one
+// The exercise cards, each with its sprite where [[sprites.placement]] places one
 // (`CardSprite` picks the clip).
 function SessionExerciseCards({ cards, active, challengeExerciseIds, onOpen, anchor }: {
   cards: SessionViewExerciseCard[];
@@ -156,7 +156,7 @@ function SessionExerciseCards({ cards, active, challengeExerciseIds, onOpen, anc
   const spriteOf = (card: SessionViewExerciseCard) => {
     const lift = active ? liftOf(card) : null;
     if (!lift) return null;
-    return <CardSprite card={card} character={settings.character} lift={lift} recentBestsKg={form?.get(card.exerciseDefinitionId) ?? null} />;
+    return <CardSprite card={card} character={settings.character} lift={lift} recentBestsKg={form?.get(card.exerciseDefinitionId) ?? null} size={settings.sessionSize} />;
   };
   return cards.map((card) => (
     <View key={card.id} onLayout={anchor(card.id)}>

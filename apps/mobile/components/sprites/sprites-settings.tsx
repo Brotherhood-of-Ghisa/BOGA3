@@ -1,9 +1,10 @@
 import { useRouter, type Href } from 'expo-router';
 
 import { SubPage } from '@/components/settings/sub-page';
-import { ChoiceRow, FormSection, SwitchRow } from '@/components/ui';
+import { ChoiceRow, FormSection, SegmentRow, SwitchRow } from '@/components/ui';
 import { SETTINGS_SUB_PAGES } from '@/src/navigation/routes';
 import { updatePreferences, useAccountLocalPreferenceState } from '@/src/preferences/hooks';
+import type { SpriteSessionSize } from '@/src/preferences/model';
 import type { SpriteCharacter } from '@/src/sprites/character';
 
 import { SpritePreview } from './sprite-preview';
@@ -17,14 +18,19 @@ const ACCESSORY_LABELS: Readonly<Record<SpriteCharacter['accessory'], string>> =
   headband: 'Headband', cap: 'Cap', belt: 'Belt', wraps: 'Wraps', none: 'No accessory',
 };
 
+const SIZE_OPTIONS: readonly { value: SpriteSessionSize; label: string }[] = [
+  { value: 32, label: 'Small' }, { value: 48, label: 'Medium' }, { value: 64, label: 'Large' },
+];
+
 export const characterSummary = (character: SpriteCharacter): string =>
   `${HAIR_LABELS[character.hairStyle]} · ${ACCESSORY_LABELS[character.accessory]}`;
 
 
 /**
  * Settings → Sprites ([[sprites.settings]]): the master switch, then a switch
- * per place, which keeps its value but is disabled while the master is off;
- * and the character, edited on its own page.
+ * per place, which keeps its value but is disabled while the master is off,
+ * with the session cards' sprite size under the session's; and the character,
+ * edited on its own page.
  */
 export function SpritesSettingsScreen() {
   const router = useRouter();
@@ -52,6 +58,15 @@ export function SpritesSettingsScreen() {
           onValueChange={(spritesInSession) => updatePreferences({ spritesInSession })}
           testID="settings-sprites-in-session"
           value={current.spritesInSession && !inMini}
+        />
+        <SegmentRow
+          disabled={!current.spritesEnabled || !current.spritesInSession || inMini}
+          divider
+          label="Size in the session"
+          onChange={(spriteSessionSize) => updatePreferences({ spriteSessionSize })}
+          options={SIZE_OPTIONS}
+          testIDPrefix="settings-sprites-size"
+          value={current.spriteSessionSize}
         />
         <SwitchRow
           density="list"

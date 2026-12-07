@@ -404,11 +404,14 @@ describe('Session view', () => {
       expect(sprite(BENCH)).toBeNull();
       await act(async () => setSpriteAnimation(EXERCISE_BLOCK_HISTORY_FIXTURE.secondaryExerciseId, 'squat'));
       await waitFor(() => expect(sprite(BENCH)).toBeTruthy());
+      expect(sprite(BENCH)?.props.width).toBe(48);
+      act(() => updatePreferences({ spriteSessionSize: 64 }));
+      expect(sprite(BENCH)?.props.width).toBe(64);
       expect(sprite(FLY)).toBeNull();
       act(() => updatePreferences({ spritesInSession: false }));
       expect(sprite(BENCH)).toBeNull();
     } finally {
-      act(() => updatePreferences({ spritesEnabled: false, spritesInSession: true }));
+      act(() => updatePreferences({ spritesEnabled: false, spritesInSession: true, spriteSessionSize: 48 }));
       await act(async () => setSpriteAnimation(EXERCISE_BLOCK_HISTORY_FIXTURE.secondaryExerciseId, null));
     }
   });

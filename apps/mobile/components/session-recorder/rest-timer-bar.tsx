@@ -30,6 +30,8 @@ export type RestTimerBarProps = {
   onResetRepeating?: () => void;
   // The title-bar timer's card: hides the card and leaves the timer running.
   onCollapse?: () => void;
+  // False where the page's own sprite plays the timer (the exercise page).
+  sprite?: boolean;
 };
 
 const MODE_OPTIONS: readonly SegmentedControlOption<TimerMode>[] = [
@@ -52,6 +54,7 @@ export function RestTimerBar({
   onToggleRepeating,
   onResetRepeating,
   onCollapse,
+  sprite = true,
 }: RestTimerBarProps) {
   const styles = useStyles();
   if (view.status === 'idle') {
@@ -105,7 +108,7 @@ export function RestTimerBar({
         </View>
         <View style={styles.actionRow}>
           <View style={styles.adjustmentRow}>
-            <TimerReadout view={view} />
+            <TimerReadout sprite={sprite} view={view} />
             <View style={styles.controls}>
               <ActionButton
                 accessibilityLabel={`Subtract ${stepSec} seconds`}
@@ -162,7 +165,7 @@ export function RestTimerBar({
   );
 }
 
-function TimerReadout({ view }: { view: Exclude<RestTimerView, { status: 'idle' }> }) {
+function TimerReadout({ view, sprite }: { view: Exclude<RestTimerView, { status: 'idle' }>; sprite: boolean }) {
   const styles = useStyles();
   const text = useUiText();
   const tone = useUiTextTone();
@@ -208,7 +211,7 @@ function TimerReadout({ view }: { view: Exclude<RestTimerView, { status: 'idle' 
         testID={isRepeating ? 'repeating-timer-countdown' : 'rest-timer-countdown'}>
         {view.formatted}
       </Text>
-      <TimerSprite size={32} style={styles.sprite} testID="rest-timer-sprite" view={view} />
+      {sprite ? <TimerSprite size={32} style={styles.sprite} testID="rest-timer-sprite" view={view} /> : null}
     </View>
   );
 }

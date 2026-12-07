@@ -1,10 +1,12 @@
 import { useAccountLocalPreferenceState } from '@/src/preferences/hooks';
-import type { WorkoutMiniSize } from '@/src/preferences/model';
+import type { SpriteSessionSize, WorkoutMiniSize } from '@/src/preferences/model';
 import type { SpriteCharacter } from '@/src/sprites/character';
 
 export type SpriteSettings = {
   inSession: boolean;
   inTimer: boolean;
+  // The session cards' sprite, in points.
+  sessionSize: SpriteSessionSize;
   inMini: boolean;
   miniSize: WorkoutMiniSize;
   accountRevision: number;
@@ -19,6 +21,7 @@ export function useSpriteSettings(): SpriteSettings {
   return {
     inSession: current.spritesEnabled && !inMini && current.spritesInSession,
     inTimer: current.spritesEnabled && !inMini && current.spritesInTimer,
+    sessionSize: current.spriteSessionSize,
     inMini,
     miniSize: current.workoutMiniSize,
     accountRevision,

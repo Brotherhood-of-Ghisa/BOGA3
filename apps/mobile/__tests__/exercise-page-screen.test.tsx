@@ -503,6 +503,36 @@ describe('ExercisePageScreen', () => {
     expect(order.indexOf('exercise-complete')).toBeGreaterThan(order.indexOf('exercise-set-list'));
   });
 
+  // [[sprites.placement]]: the page's sprite stands on Complete exercise and
+  // plays the timer while it runs, the timer bar then drawing none.
+  it('stands a sprite on Complete exercise for an exercise given an animation, playing the timer while it runs', async () => {
+    await seedPage(async () => {
+      await saveExerciseCatalogExercise({ id: BENCH_DEF, name: 'Barbell Bench Press', loadInputMode: 'total_load',
+        spriteAnimation: 'bench', mappings: [{ muscleGroupId: 'chest', weight: 1, role: 'primary' }] });
+    });
+    act(() => updatePreferences({ spritesEnabled: true, spritesInSession: true, spritesInTimer: true }));
+    await renderPage();
+    const hidden = { includeHiddenElements: true };
+    // Render order, hidden elements included: the set list, the sprite, then the button.
+    const tree = JSON.stringify(screen.toJSON());
+    const at = (testID: string) => tree.indexOf(`"testID":"${testID}"`);
+    expect(at('exercise-page-sprite-replay')).toBeGreaterThan(at('exercise-set-list'));
+    expect(at('exercise-set-list')).toBeGreaterThan(-1);
+    expect(at('exercise-complete')).toBeGreaterThan(at('exercise-page-sprite-replay'));
+
+    fireEvent(screen.getByTestId('exercise-set-logger-header'), 'accessibilityAction', {
+      nativeEvent: { actionName: 'confirm' },
+    });
+    await screen.findByTestId('rest-timer-countdown');
+    expect(screen.getByTestId('exercise-page-sprite', hidden)).toBeTruthy();
+    expect(screen.queryByTestId('exercise-page-sprite-replay', hidden)).toBeNull();
+    expect(screen.queryByTestId('rest-timer-sprite', hidden)).toBeNull();
+
+    act(() => updatePreferences({ spritesInSession: false }));
+    expect(screen.queryByTestId('exercise-page-sprite', hidden)).toBeNull();
+    expect(screen.getByTestId('rest-timer-sprite', hidden)).toBeTruthy();
+  });
+
   it('highlights only records: today\'s top set stays plain, a record weight and 1RM take `record`', async () => {
     await openPage();
 

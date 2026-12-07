@@ -47,10 +47,12 @@ export function TimerSprite({ view, size, testID, style }: {
   );
 }
 
-function ActiveTimerSprite({ view, size, testID, character }: {
+/** The timer's clip for a running timer; a 64 pt sprite or larger stands on a floor unless told not to. */
+export function ActiveTimerSprite({ view, size, testID, character, floor = size >= 64 }: {
   view: ActiveTimerView; size: number; testID: string; character: ReturnType<typeof useSpriteSettings>['character'];
+  floor?: boolean;
 }) {
   const overSec = useRestOverSec(view);
   const choice = timerClip(timerSpriteInput(view, overSec));
-  return <SpriteView character={character} clip={choice.clip} floor={size >= 64} playKey={choice.key} size={size} testID={testID} />;
+  return <SpriteView character={character} clip={choice.clip} floor={floor} playKey={choice.key} size={size} testID={testID} />;
 }

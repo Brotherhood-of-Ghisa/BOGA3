@@ -110,7 +110,7 @@ describe('SpriteView', () => {
 
   it('steps at 12 fps: a one-shot stops on its last frame, a loop wraps, a new key restarts', () => {
     jest.useFakeTimers();
-    const { result, rerender } = renderHook(({ loop, key }: { loop: boolean; key: string }) => useSpriteFrame(3, loop, 2, key), { initialProps: { loop: false, key: 'a' } });
+    const { result, rerender } = renderHook(({ loop, key }: { loop: boolean; key: string }) => useSpriteFrame(3, loop ? 0 : null, 2, key), { initialProps: { loop: false, key: 'a' } });
     expect(result.current).toBe(0);
     act(() => { jest.advanceTimersByTime(1000); });
     expect(result.current).toBe(2);
@@ -126,7 +126,7 @@ describe('SpriteView', () => {
     let renders = 0;
     renderHook(() => {
       renders += 1;
-      return useSpriteFrame(3, false, 2, 'a');
+      return useSpriteFrame(3, null, 2, 'a');
     });
     act(() => { jest.advanceTimersByTime(1000); });
     const frozen = renders;
@@ -137,7 +137,7 @@ describe('SpriteView', () => {
   it('shows only the still frame when the phone reduces motion', () => {
     jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
     jest.useFakeTimers();
-    const { result } = renderHook(() => useSpriteFrame(10, true, 7, 'a'));
+    const { result } = renderHook(() => useSpriteFrame(10, 0, 7, 'a'));
     act(() => { jest.advanceTimersByTime(1000); });
     expect(result.current).toBe(7);
   });
@@ -185,16 +185,16 @@ describe('TimerSprite', () => {
 });
 
 describe('the session card sprite', () => {
-  it('draws in the card only when given, before the count', () => {
+  it('draws in the card only when given, right after the name', () => {
     const { rerender } = renderWithTheme(<SessionExerciseCard card={card()} />);
     expect(screen.queryByTestId('session-view-exercise-se-1-sprite', { includeHiddenElements: true })).toBeNull();
-    rerender(<SessionExerciseCard card={card()} sprite={<CardSprite card={card()} character={DEFAULT_SPRITE_CHARACTER} lift="squat" recentBestsKg={[100]} />} />);
+    rerender(<SessionExerciseCard card={card()} sprite={<CardSprite card={card()} character={DEFAULT_SPRITE_CHARACTER} lift="squat" recentBestsKg={[100]} size={48} />} />);
     expect(screen.getByTestId('session-view-exercise-se-1-sprite', { includeHiddenElements: true })).toBeTruthy();
   });
 
   it('plays the clips of the lift the exercise is given', () => {
     const rects = (lift: 'squat' | 'bench') => {
-      const view = renderWithTheme(<CardSprite card={card()} character={DEFAULT_SPRITE_CHARACTER} lift={lift} recentBestsKg={[100]} />);
+      const view = renderWithTheme(<CardSprite card={card()} character={DEFAULT_SPRITE_CHARACTER} lift={lift} recentBestsKg={[100]} size={48} />);
       const count = view.UNSAFE_getAllByType(Rect).length;
       view.unmount();
       return count;
@@ -211,7 +211,7 @@ describe('the session card sprite', () => {
 
   it('replays on a tap', () => {
     jest.useFakeTimers();
-    renderWithTheme(<CardSprite card={card({ doneCount: 1 })} character={DEFAULT_SPRITE_CHARACTER} lift="squat" recentBestsKg={[100]} />);
+    renderWithTheme(<CardSprite card={card({ doneCount: 1 })} character={DEFAULT_SPRITE_CHARACTER} lift="squat" recentBestsKg={[100]} size={48} />);
     const frames = clipById('squat/rep').keyframes.length;
     act(() => { jest.advanceTimersByTime((frames * 1000) / 12 + 200); });
     fireEvent.press(screen.getByTestId('session-view-exercise-se-1-sprite-replay', { includeHiddenElements: true }));
@@ -224,7 +224,7 @@ describe('the session card sprite', () => {
       ...DEFAULT_SPRITE_CHARACTER, top: '#556677', hairStyle: 'ponytail', accessory: 'cap',
     } as const;
     const renderCard = (lift: 'squat' | 'barbell-back-squat', overrides: Partial<SessionViewExerciseCard>) =>
-      <CardSprite card={card({ doneCount: 1, ...overrides })} character={character} lift={lift} recentBestsKg={[100]} />;
+      <CardSprite card={card({ doneCount: 1, ...overrides })} character={character} lift={lift} recentBestsKg={[100]} size={32} />;
     const { rerender } = renderWithTheme(renderCard('barbell-back-squat', {}));
     const sprite = screen.getByTestId('session-view-exercise-se-1-sprite', { includeHiddenElements: true });
     expect(sprite).toHaveProp('width', 32);
@@ -244,10 +244,10 @@ describe('the session card sprite', () => {
     }
   });
 
-  it('plays one imported rep per set or tap and freezes after the rep', () => {
+  it('plays one imported rep per set or tap, then the lifter waits', () => {
     jest.useFakeTimers();
     const renderCard = (doneCount: number) => (
-      <CardSprite card={card({ doneCount })} character={DEFAULT_SPRITE_CHARACTER} lift="barbell-back-squat" recentBestsKg={[100]} />
+      <CardSprite card={card({ doneCount })} character={DEFAULT_SPRITE_CHARACTER} lift="barbell-back-squat" recentBestsKg={[100]} size={32} />
     );
     const { rerender } = renderWithTheme(renderCard(1));
     const bodyPath = () => screen.UNSAFE_getAllByType(Path)[1].props.d;
@@ -259,7 +259,13 @@ describe('the session card sprite', () => {
     rerender(renderCard(2));
     expect(bodyPath()).toBe(standing);
     tick(4200);
-    expect(bodyPath()).toBe(standing);
+    // The rep is over: the native squat's waiting loop takes over, still moving.
+    expect(screen.UNSAFE_queryAllByType(Path)).toHaveLength(0);
+    const waitingFrame = () => screen.UNSAFE_getAllByType(Rect).map(({ props }) => `${props.x},${props.y},${props.width}`).join('|');
+    const first = waitingFrame();
+    const seen = new Set([first]);
+    for (let step = 0; step < 24; step += 1) { tick(1000 / 12); seen.add(waitingFrame()); }
+    expect(seen.size).toBeGreaterThan(1);
 
     fireEvent.press(screen.getByTestId('session-view-exercise-se-1-sprite-replay', { includeHiddenElements: true }));
     tick(1400);

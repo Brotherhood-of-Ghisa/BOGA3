@@ -30,8 +30,9 @@ type ExerciseSetsCardBaseProps = {
   summary?: ReactNode;
   // An inline glyph after the count (the session view's chevron).
   accessory?: ReactNode;
-  // Drawn just before the count (the session view's sprite).
-  beforeCount?: ReactNode;
+  // Drawn right after the name, the count pushed to the end (the session
+  // view's sprite); the name then takes only the width it needs.
+  afterName?: ReactNode;
   // `<testID>-count`, `-set-<n>` and `-record` hang off it.
   testID: string;
   // A row's testID, when a caller has its own (the group view keeps
@@ -67,7 +68,7 @@ export function ExerciseSetsCard({
   record = [],
   summary,
   accessory,
-  beforeCount = null,
+  afterName = null,
   testID,
   rowTestID,
   onPress,
@@ -80,10 +81,11 @@ export function ExerciseSetsCard({
   const content = (
     <>
       {hideHeader ? null : <View style={styles.header}>
-        <Text allowFontScaling={false} ellipsizeMode="tail" numberOfLines={embedded ? undefined : 1} style={[text.title, styles.name]}>
+        <Text allowFontScaling={false} ellipsizeMode="tail" numberOfLines={embedded ? undefined : 1} style={[text.title, afterName ? styles.nameBeside : styles.name]}>
           <FigureText strong>{name}</FigureText>
         </Text>
-        {beforeCount}
+        {afterName}
+        {afterName ? <View style={styles.spacer} /> : null}
         <Text allowFontScaling={false} numberOfLines={embedded ? undefined : 1} style={[text.meta, styles.count, countMuted ? tone.faint : null]} testID={`${testID}-count`}>
           <FigureText>{count}</FigureText>
         </Text>
@@ -135,6 +137,12 @@ const styles = StyleSheet.create({
     paddingBottom: uiSpace.xs,
   },
   name: {
+    flex: 1,
+  },
+  nameBeside: {
+    flexShrink: 1,
+  },
+  spacer: {
     flex: 1,
   },
   count: {

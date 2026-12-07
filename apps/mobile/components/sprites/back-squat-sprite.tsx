@@ -13,6 +13,7 @@ const durationMs = frames[frames.length - 1].atMs;
 function useBackSquatFrame(loop: boolean) {
   const reduced = useReducedMotion();
   const [index, setIndex] = useState(0);
+  const [ended, setEnded] = useState(false);
   useEffect(() => {
     if (reduced) return undefined;
     const startedAt = performance.now();
@@ -20,6 +21,7 @@ function useBackSquatFrame(loop: boolean) {
       const elapsed = performance.now() - startedAt;
       if (!loop && elapsed >= durationMs) {
         setIndex(frames.length - 1);
+        setEnded(true);
         return;
       }
       const playhead = elapsed % durationMs;
@@ -30,7 +32,7 @@ function useBackSquatFrame(loop: boolean) {
     let timer = setTimeout(advance, frames[1].atMs);
     return () => clearTimeout(timer);
   }, [loop, reduced]);
-  return frames[reduced ? 0 : index];
+  return { frame: frames[reduced ? 0 : index], ended };
 }
 
 function paint(paths: readonly string[][], fills: Readonly<Record<string, string>>) {
@@ -38,13 +40,18 @@ function paint(paths: readonly string[][], fills: Readonly<Record<string, string
 }
 
 /** The imported side-view rep, with the saved character in the picker and on workout cards. */
-export function BackSquatSprite({ character, size, loop = false, testID }: {
+export function BackSquatSprite({ character, size, loop = false, onEnd, testID }: {
   character: SpriteCharacter;
   size: number;
   loop?: boolean;
+  // Called once a one-shot rep has played its last frame.
+  onEnd?: () => void;
   testID?: string;
 }) {
-  const frame = useBackSquatFrame(loop);
+  const { frame, ended } = useBackSquatFrame(loop);
+  useEffect(() => {
+    if (ended) onEnd?.();
+  }, [ended, onEnd]);
   const fills = useMemo(() => {
     const { hair, skin, top, bottoms, acc } = buildRamps(character);
     return {

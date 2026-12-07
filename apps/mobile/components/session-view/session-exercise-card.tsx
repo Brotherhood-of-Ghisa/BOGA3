@@ -13,7 +13,7 @@ type SessionExerciseCardProps = {
   // A challenge exercise of a meet this session is joined to ([[meets.linking]]).
   challenge?: boolean;
   onPress?: () => void;
-  // The card's sprite (`CardSprite`), left of the done count.
+  // The card's sprite (`CardSprite`), right after the name.
   sprite?: ReactNode;
 };
 
@@ -48,7 +48,7 @@ export function SessionExerciseCard({ card, challenge = false, onPress, sprite =
     <ExerciseSetsCard
       accessibilityLabel={label}
       accessory={accessory}
-      beforeCount={sprite}
+      afterName={sprite}
       count={`${card.doneCount}/${card.totalCount}`}
       countMuted={card.doneCount === 0}
       name={card.name}
