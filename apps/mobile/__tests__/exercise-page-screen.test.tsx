@@ -112,6 +112,7 @@ const SQUAT = EXERCISE_PAGE_FIXTURE.squatSessionExerciseId;
 const BENCH_DEF = EXERCISE_PAGE_FIXTURE.benchExerciseId;
 const loggerPath = (exerciseId: string = BENCH) => `/session/${SESSION}/exercise/${exerciseId}`;
 const miniIdle = () => screen.queryByTestId('workout-mini-idle', { includeHiddenElements: true });
+const phoneIdle = () => screen.queryByTestId('workout-mini-idle-phone', { includeHiddenElements: true });
 const miniKeyboard = (shown: boolean) => act(() => {
   DeviceEventEmitter.emit(shown ? 'keyboardWillShow' : 'keyboardDidHide');
 });
@@ -282,7 +283,10 @@ describe('ExercisePageScreen', () => {
     jest.replaceProperty(AppState, 'currentState', 'active');
     jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(false);
     await seedMiniBench();
-    act(() => updatePreferences({ spritesEnabled: true, spritesInMini: true }));
+    act(() => updatePreferences({
+      spritesEnabled: true, spritesInMini: true,
+      spriteReactions: { idle: 'phone-scroll', celebration: null, toughDay: null },
+    }));
     mockPathname = loggerPath();
     jest.useFakeTimers();
     renderWithTheme(<>
@@ -290,15 +294,16 @@ describe('ExercisePageScreen', () => {
       <WorkoutMiniHost />
     </>);
     await screen.findByLabelText('Workout Mini, Barbell Bench Press');
-    expect(miniIdle()).toBeTruthy();
+    expect(phoneIdle()).toBeTruthy();
 
     miniKeyboard(true);
     fireEvent.press(screen.getByTestId('exercise-set-logger-commit'));
     expect(screen.queryByTestId('workout-mini')).toBeNull();
     miniKeyboard(false);
     expect(within(screen.getByTestId('workout-mini')).UNSAFE_getByType(SpriteView).props.clip).toBe('bench/rep');
+    expect(phoneIdle()).toBeNull();
     await act(async () => jest.advanceTimersByTime(clipById('bench/rep').keyframes.length * 1000 / SPRITE_FPS));
-    expect(miniIdle()).toBeTruthy();
+    expect(phoneIdle()).toBeTruthy();
   });
 
   it('plays the imported Back Squat selected in the editor and returns to waiting', async () => {
@@ -398,6 +403,30 @@ describe('ExercisePageScreen', () => {
       invalidateExerciseCatalogCache();
     });
     await waitForGone(() => screen.queryByTestId('workout-mini'));
+  });
+
+  it('shows the selected Medal celebration on completion with Reduce Motion enabled', async () => {
+    jest.replaceProperty(AppState, 'currentState', 'active');
+    jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
+    await seedMiniBench(true);
+    act(() => updatePreferences({
+      spritesEnabled: true, spritesInMini: true,
+      spriteReactions: { idle: 'phone-scroll', celebration: 'medal', toughDay: null },
+    }));
+    mockPathname = loggerPath();
+    renderWithTheme(<><ExercisePageScreen sessionExerciseId={BENCH} sessionId={SESSION} /><WorkoutMiniHost /></>);
+    await screen.findByTestId('workout-mini');
+    expect(phoneIdle()).toBeTruthy();
+
+    jest.useFakeTimers();
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('exercise-complete'));
+      pressAlertButton('Complete');
+    });
+    expect(phoneIdle()).toBeNull();
+    expect(screen.getByTestId('workout-mini-celebration-medal', { includeHiddenElements: true })).toBeTruthy();
+    act(() => jest.advanceTimersByTime(2000));
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
   });
 
   it.each([

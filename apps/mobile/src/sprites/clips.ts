@@ -10,7 +10,7 @@ import { CARD_MOODS, type CardMood, type LiftClips } from './lift-clips';
 import { drawPose, type SpriteFrame, type SpriteLook } from './raster';
 import {
   BOTTOM, REST_ASLEEP, REST_CHALK, REST_CHALK_LOW, REST_PHONE, REST_STAND, REST_TAP, REST_WATCH, Timeline,
-  withoutPlate, type Keyframe, type Pose,
+  withoutPlate, type Keyframe,
 } from './rig';
 
 /**
@@ -27,8 +27,7 @@ export const SPRITE_FPS = 12;
 type NativeLift = Exclude<SpriteAnimation, typeof BACK_SQUAT_ANIMATION>;
 export type CardClipId = `${NativeLift}/${CardMood}`;
 export type TimerClipId = 'resting' | 'ready' | 'over' | 'asleep' | 'round';
-type StandaloneClipId = TimerClipId | 'phone-scroll';
-export type ClipId = CardClipId | StandaloneClipId;
+export type ClipId = CardClipId | TimerClipId;
 
 // `keyframes` play first; then `loop` repeats them, else a `tail` repeats, else the clip stops.
 export type Clip = { id: ClipId; keyframes: Keyframe[]; loop: boolean; tail: Keyframe[]; still: number };
@@ -78,39 +77,22 @@ const asleepClip = () => new Timeline().hold(REST_ASLEEP, 36, { eyes: 'closed', 
 const roundClip = () => new Timeline()
   .hold(REST_STAND, 1).to(withoutPlate(BOTTOM), 4).to(REST_STAND, 4, { mouth: 'grit' }).hold(REST_STAND, 2).frames;
 
-const PHONE_SCROLL_POSE: Pose = { ...REST_PHONE, head: [16, 7], elb: [18, 17], hand: [23, 15] };
-
-const phoneScrollClip = (): Clip => ({
-  id: 'phone-scroll',
-  keyframes: new Timeline()
-    .hold(PHONE_SCROLL_POSE, 10, { phoneScroll: [-4, -2] })
-    .hold(PHONE_SCROLL_POSE, 4, (index) => ({ phoneScroll: [index - 3, -2] }))
-    .hold(PHONE_SCROLL_POSE, 4, (index) => ({ phoneScroll: [0, -2.5 - index * 0.5] }))
-    .hold(PHONE_SCROLL_POSE, 4, (index) => ({ phoneScroll: [-1 - index, -4] }))
-    .hold(PHONE_SCROLL_POSE, 4, (index) => ({ phoneScroll: [-4, -3.5 + index * 0.5] }))
-    .frames,
-  loop: true,
-  tail: [],
-  still: 0,
-});
-
-const STANDALONE_CLIPS: Readonly<Record<StandaloneClipId, () => Clip>> = {
+const TIMERS: Readonly<Record<TimerClipId, () => Clip>> = {
   resting: () => timer('resting', restingClip()),
   ready: () => timer('ready', readyClip()),
   over: () => timer('over', overClip()),
   asleep: () => timer('asleep', asleepClip()),
   round: () => ({ ...timer('round', roundClip()), still: 0 }),
-  'phone-scroll': phoneScrollClip,
 };
 
-const isStandaloneClip = (id: ClipId): id is StandaloneClipId => id in STANDALONE_CLIPS;
+const isTimerClip = (id: ClipId): id is TimerClipId => id in TIMERS;
 
 const clipCache = new Map<ClipId, Clip>();
 
 export const clipById = (id: ClipId): Clip => {
   const cached = clipCache.get(id);
   if (cached) return cached;
-  const clip = isStandaloneClip(id) ? STANDALONE_CLIPS[id]() : card(id);
+  const clip = isTimerClip(id) ? TIMERS[id]() : card(id);
   clipCache.set(id, clip);
   return clip;
 };

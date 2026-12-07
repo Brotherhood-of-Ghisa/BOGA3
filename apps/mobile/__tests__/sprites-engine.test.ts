@@ -12,10 +12,11 @@ import { idleLoop, IDLE_FRAMES } from '@/src/sprites/idle';
 import { CARD_MOODS } from '@/src/sprites/lift-clips';
 import { buildRamp, buildRamps, hexToHsl, hslToHex, hueToward, mixHex } from '@/src/sprites/palette';
 import { drawPose, PULLUP_BAR, shadeGrid, SPRITE_GRID, toRuns, type Cell, type SpriteLook } from '@/src/sprites/raster';
+import { REACTION_ARTWORK } from '@/src/sprites/reaction-artwork';
 import { BOTTOM, mixPose, PINNED, STAND, Timeline, withoutPlate } from '@/src/sprites/rig';
 
 const LOOK: SpriteLook = { hairStyle: 'short', accessory: 'headband', floor: true };
-const ALL_CLIPS: ClipId[] = [...CARD_CLIP_IDS, 'resting', 'ready', 'over', 'asleep', 'round', 'phone-scroll'];
+const ALL_CLIPS: ClipId[] = [...CARD_CLIP_IDS, 'resting', 'ready', 'over', 'asleep', 'round'];
 const LIFTS = ['squat', 'deadlift', 'bench', 'pullup', 'curl', 'pushdown'] as const;
 
 const materials = (frame: ReturnType<typeof drawPose>) => new Set(frame.pixels.map((run) => run.m));
@@ -195,22 +196,17 @@ describe('sprite raster', () => {
 });
 
 describe('sprite clips', () => {
-  it('holds the phone in place while the other hand swipes up and returns to rest', () => {
-    const clip = clipById('phone-scroll');
-    const frames = clipFrames(clip.id, LOOK);
-    const still = frames[clip.still];
-    const phoneEdge = (frame: typeof still) => frame.pixels.filter((run) =>
-      run.m === 'phone' && run.l === 1 && run.x <= 26 && run.x + run.w > 26).map((run) => run.y);
-    const touching = (frame: typeof still, y: number) =>
-      frame.pixels.some((run) => run.m === 'skin' && run.y === y && run.x <= 23 && run.x + run.w > 23);
+  it('imports a looping phone swipe and a one-shot medal bite with their intended stills', () => {
+    const { 'phone-scroll': phone, medal } = REACTION_ARTWORK;
+    expect(phone.loop).toBe(true);
+    expect(phone.frames[phone.still]).toEqual(phone.frames[0]);
+    expect(phone.frames[10].front).not.toEqual(phone.frames[0].front);
+    expect(phone.frames.at(-1)).toEqual(phone.frames[0]);
 
-    expect(clip.loop).toBe(true);
-    expect(phoneEdge(still).length).toBeGreaterThan(0);
-    const touch = frames.findIndex((frame) => touching(frame, 13));
-    expect(touch).toBeGreaterThan(0);
-    expect(frames.findIndex((frame) => touching(frame, 11))).toBeGreaterThan(touch);
-    for (const frame of frames) expect(phoneEdge(frame)).toEqual(phoneEdge(still));
-    expect(frames[frames.length - 1]).toEqual(still);
+    expect(medal.loop).toBe(false);
+    expect(medal.frames[medal.still].head).not.toEqual(medal.frames[0].head);
+    expect(medal.frames[medal.still].front).not.toEqual(medal.frames[0].front);
+    expect(medal.frames.at(-1)).toEqual(medal.frames[0]);
   });
 
   it.each(ALL_CLIPS)('%s draws every frame at 32×32', (id) => {

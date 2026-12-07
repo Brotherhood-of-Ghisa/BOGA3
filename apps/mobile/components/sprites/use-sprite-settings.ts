@@ -1,6 +1,7 @@
 import { useAccountLocalPreferenceState } from '@/src/preferences/hooks';
 import type { SpriteSessionSize, WorkoutMiniSize } from '@/src/preferences/model';
 import type { SpriteCharacter } from '@/src/sprites/character';
+import type { SpriteReactions } from '@/src/sprites/reactions';
 
 export type SpriteSettings = {
   inSession: boolean;
@@ -11,6 +12,7 @@ export type SpriteSettings = {
   miniSize: WorkoutMiniSize;
   accountRevision: number;
   character: SpriteCharacter;
+  reactions: SpriteReactions;
 };
 
 /** Effective workout placements ([[sprites.settings]]). */
@@ -26,5 +28,6 @@ export function useSpriteSettings(): SpriteSettings {
     miniSize: current.workoutMiniSize,
     accountRevision,
     character: current.spriteCharacter,
+    reactions: current.spriteReactions,
   };
 }

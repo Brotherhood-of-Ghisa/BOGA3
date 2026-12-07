@@ -5,6 +5,7 @@ export const SPRITE_REACTION_PICKERS = [
     options: [
       { value: 'squat/pr', label: 'Sunglasses' },
       { value: 'bench/above', label: 'Victory selfie' },
+      { value: 'medal', label: 'Medal' },
     ],
   },
   {

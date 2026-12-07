@@ -6,13 +6,23 @@ import { idleLoop, IDLE_FRAMES } from '@/src/sprites/idle';
 import { drawPose } from '@/src/sprites/raster';
 import { REST_STAND } from '@/src/sprites/rig';
 
+import { ReactionSprite } from './reaction-sprite';
 import { SpriteArtwork, useSpriteFrame } from './sprite-view';
+import { useSpriteSettings } from './use-sprite-settings';
 
 const waiting = idleLoop({ pose: REST_STAND, fx: { tick: 0 } }, 'usual');
 
-export function WorkoutMiniIdle({ character, size }: { character: SpriteCharacter; size: number }) {
+type IdleProps = { character: SpriteCharacter; size: number };
+
+export function WorkoutMiniIdle({ character, size }: IdleProps) {
+  const { reactions } = useSpriteSettings();
+  return reactions.idle
+    ? <ReactionSprite character={character} clip={reactions.idle} size={size} testID="workout-mini-idle-phone" />
+    : <StandingIdle character={character} size={size} />;
+}
+
+function StandingIdle({ character, size }: IdleProps) {
   const { hairStyle, accessory } = character;
-  // shortcut: reuse the standing idle loop until Mini can play the selected Idle animation.
   const frames = useMemo(
     () => waiting.map(({ pose, fx }) => drawPose(pose, fx, { hairStyle, accessory, floor: false })),
     [hairStyle, accessory],
