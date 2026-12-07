@@ -3,23 +3,24 @@ import { useCallback, useRef, useSyncExternalStore } from 'react';
 
 import { getAccountLocalPreferenceAccountRevision, getAccountLocalPreferenceState } from '@/src/preferences/account-local';
 import type { SessionExerciseDraftState } from '@/src/session-recorder/use-session-exercise-draft';
-import { isSpriteAnimation } from '@/src/sprites/animations';
+import { isSpriteAnimation, type SpriteAnimation } from '@/src/sprites/animations';
 
 type MiniExercise = {
   id: string;
   definitionId: string;
   name: string;
 };
-type Completion = { definitionId: string; setIds: ReadonlySet<string> };
+export type WorkoutMiniCue = { kind: 'rep' | 'round'; animation: SpriteAnimation; id: number };
 
 export type WorkoutMiniSelection = {
   accountRevision: number;
   sessionId: string;
   exercise: MiniExercise | null;
-  completed: ReadonlyMap<string, Completion>;
+  cue: WorkoutMiniCue | null;
 };
 
 let selection: WorkoutMiniSelection | null = null;
+let cueId = 0;
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
@@ -34,24 +35,26 @@ function publish(next: WorkoutMiniSelection | null) {
 
 export const useWorkoutMiniSelection = () => useSyncExternalStore(subscribe, read, read);
 
-export function discardWorkoutMiniSelection(expected: WorkoutMiniSelection, workoutEnded: boolean) {
-  if (selection === expected) publish(workoutEnded ? null : { ...expected, exercise: null });
+export function discardWorkoutMiniSelection(owner: Omit<WorkoutMiniSelection, 'cue'>, workoutEnded: boolean) {
+  if (selection?.sessionId === owner.sessionId && selection?.accountRevision === owner.accountRevision
+    && selection?.exercise === owner.exercise) {
+    publish(workoutEnded ? null : { ...owner, exercise: null, cue: null });
+  }
 }
 
-function selectExercise(workout: WorkoutMiniSelection, exercise: MiniExercise, sets: readonly { id: string }[]) {
+export function stopWorkoutMiniCue(cue: WorkoutMiniCue) {
+  if (selection?.cue === cue) publish({ ...selection, cue: null });
+}
+
+function selectExercise(workout: WorkoutMiniSelection, exercise: MiniExercise) {
   const previous = workout.exercise;
-  const completion = workout.completed.get(exercise.id);
-  const restarted = completion && (completion.definitionId !== exercise.definitionId ||
-    sets.some(set => !completion.setIds.has(set.id)));
-  if (!restarted && previous?.id === exercise.id && previous.definitionId === exercise.definitionId && previous.name === exercise.name) {
+  if (previous?.id === exercise.id && previous.definitionId === exercise.definitionId && previous.name === exercise.name) {
     return;
   }
-  const completed = new Map(workout.completed);
-  if (restarted) completed.delete(exercise.id);
-  publish({ ...workout, exercise, completed });
+  publish({ ...workout, exercise, cue: null });
 }
 
-/** Each focused logger reports its exercise and saves Mini completion for reopening it. */
+/** Each focused logger reports its exercise and starts Mini cues for its own actions. */
 export function useWorkoutMiniExercise(
   sessionId: string,
   exerciseId: string,
@@ -63,7 +66,6 @@ export function useWorkoutMiniExercise(
   const active = draft.status === 'ready' && draft.sessionStatus === 'active';
   const definitionId = active ? draft.exercise.exerciseDefinitionId : null;
   const name = active ? draft.exercise.name : null;
-  const sets = active ? draft.exercise.sets : null;
 
   const clear = useCallback(() => {
     const current = selection;
@@ -72,7 +74,7 @@ export function useWorkoutMiniExercise(
     }
   }, [exerciseId, sessionId]);
 
-  const complete = (savedSets: readonly { id: string }[], animation: unknown) => {
+  const play = (kind: WorkoutMiniCue['kind'], animation: unknown) => {
     const current = selection;
     const owner = ownerRevision.current;
     const { values, pending } = getAccountLocalPreferenceState();
@@ -81,25 +83,24 @@ export function useWorkoutMiniExercise(
         current.exercise?.id !== exerciseId || current.exercise.definitionId !== definitionId ||
         !isSpriteAnimation(animation) || !(pending.spritesEnabled ?? values.spritesEnabled) ||
         !(pending.spritesInMini ?? values.spritesInMini)) {
-      return false;
+      return null;
     }
-    const completed = new Map(current.completed);
-    completed.set(exerciseId, { definitionId, setIds: new Set(savedSets.map(set => set.id)) });
-    publish({ ...current, completed });
-    return true;
+    const cue = { kind, animation, id: ++cueId };
+    publish({ ...current, cue });
+    return cue;
   };
 
   useFocusEffect(useCallback(() => {
     const owner = ownerRevision.current;
     if (owner !== getAccountLocalPreferenceAccountRevision()) return;
-    if (definitionId === null || name === null || sets === null) {
+    if (definitionId === null || name === null) {
       if (draft.status !== 'loading') clear();
       return;
     }
     const workout = selection?.accountRevision === owner && selection.sessionId === sessionId
-      ? selection : { accountRevision: owner, sessionId, exercise: null, completed: new Map() };
-    selectExercise(workout, { id: exerciseId, definitionId, name }, sets);
-  }, [clear, definitionId, draft.status, exerciseId, name, sessionId, sets]));
+      ? selection : { accountRevision: owner, sessionId, exercise: null, cue: null };
+    selectExercise(workout, { id: exerciseId, definitionId, name });
+  }, [clear, definitionId, draft.status, exerciseId, name, sessionId]));
 
-  return { clear, complete };
+  return { clear, play };
 }

@@ -8,8 +8,8 @@
 | Placement | Session and timer switches. Mini defaults off and suppresses both. |
 | Assignment | Save an animation in the exercise editor while Sprites is on. |
 | Animations | Squat, Barbell Back Squat (imported reps in the picker, cards and logger Mini), Deadlift, Bench press, Pull-up, Bicep curl or Tricep pushdown. Timer clips are shared. |
-| Exercise logger Mini | Plays the lift. Completion loops for two seconds before returning. Reopening loops until a set is added. |
-| Workout view Mini | Jumps to each new card. Stays until tapped, remembering its ledge for the next jump. Ending the workout clears it. |
+| Exercise logger Mini | Waits between sets. Each confirmation plays one assigned rep. Completion loops for two seconds before returning. |
+| Workout view Mini | Jumps to each new card and waits until tapped. Remembers its ledge for the next jump. Workout end clears it. |
 | Mini size | Double-tap in the exercise logger cycles three sizes. Starts small and remembers the choice. |
 | Character | Shared, with customisable colours, hair and accessory |
 

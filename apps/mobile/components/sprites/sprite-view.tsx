@@ -22,6 +22,8 @@ type SpriteViewProps = {
   floor?: boolean;
   // Loops the clip's own frames, without its tail (a picker's preview).
   loop?: boolean;
+  // Play just the clip, then hand control to the caller.
+  onEnd?: () => void;
   testID?: string;
 };
 
@@ -102,19 +104,22 @@ export function SpriteArtwork({ frame, character, size, testID }: {
  * after it; the clock stops while its screen is away. Decorative — hidden from
  * assistive technology; the screen's words carry the meaning.
  */
-export function SpriteView({ clip, character, size, playKey = '', floor = false, loop, testID }: SpriteViewProps) {
+export function SpriteView({ clip, character, size, playKey = '', floor = false, loop, onEnd, testID }: SpriteViewProps) {
   const definition = clipById(clip);
   const all = useMemo(
     () => clipFrames(clip, { hairStyle: character.hairStyle, accessory: character.accessory, floor }),
     [clip, character.hairStyle, character.accessory, floor],
   );
-  // A forced loop plays the clip's own frames only.
-  const frames = loop ? all.slice(0, definition.keyframes.length) : all;
+  const frameCount = loop || onEnd ? definition.keyframes.length : all.length;
   const active = useSpriteActive();
-  const index = useSpriteFrame(frames.length, loopStart(clip, loop), definition.still, `${clip}:${playKey}`, !active);
+  const last = frameCount - 1;
+  const index = useSpriteFrame(frameCount, onEnd ? null : loopStart(clip, loop), onEnd ? last : definition.still, `${clip}:${playKey}`, !active);
+  useEffect(() => {
+    if (active && index === last) onEnd?.();
+  }, [active, index, last, onEnd]);
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none">
-      <SpriteArtwork character={character} frame={frames[index]} size={size} testID={testID} />
+      <SpriteArtwork character={character} frame={all[index]} size={size} testID={testID} />
     </View>
   );
 }
