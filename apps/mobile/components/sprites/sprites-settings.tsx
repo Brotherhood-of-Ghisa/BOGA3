@@ -36,6 +36,7 @@ export function SpritesSettingsScreen() {
   const router = useRouter();
   const { values, pending } = useAccountLocalPreferenceState();
   const current = { ...values, ...pending };
+  const inMini = current.spritesEnabled && current.spritesInMini;
   return (
     <SubPage testID="settings-sprites-screen">
       <FormSection>
@@ -51,15 +52,24 @@ export function SpritesSettingsScreen() {
         />
         <SwitchRow
           density="list"
-          disabled={!current.spritesEnabled}
+          disabled={!current.spritesEnabled || inMini}
           divider
           label="In the session"
           onValueChange={(spritesInSession) => updatePreferences({ spritesInSession })}
           testID="settings-sprites-in-session"
-          value={current.spritesInSession}
+          value={current.spritesInSession && !inMini}
+        />
+        <SwitchRow
+          density="list"
+          disabled={!current.spritesEnabled || inMini}
+          divider
+          label="In the timer"
+          onValueChange={(spritesInTimer) => updatePreferences({ spritesInTimer })}
+          testID="settings-sprites-in-timer"
+          value={current.spritesInTimer && !inMini}
         />
         <SegmentRow
-          disabled={!current.spritesEnabled || !current.spritesInSession}
+          disabled={!current.spritesEnabled || !current.spritesInSession || inMini}
           divider
           label="Size in the session"
           onChange={(spriteSessionSize) => updatePreferences({ spriteSessionSize })}
@@ -71,10 +81,10 @@ export function SpritesSettingsScreen() {
           density="list"
           disabled={!current.spritesEnabled}
           divider
-          label="In the timer"
-          onValueChange={(spritesInTimer) => updatePreferences({ spritesInTimer })}
-          testID="settings-sprites-in-timer"
-          value={current.spritesInTimer}
+          label="Workout Mini"
+          onValueChange={(spritesInMini) => updatePreferences({ spritesInMini })}
+          testID="settings-sprites-in-mini"
+          value={current.spritesInMini}
         />
       </FormSection>
       <FormSection title="Character">

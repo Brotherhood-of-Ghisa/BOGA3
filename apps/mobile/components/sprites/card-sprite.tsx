@@ -3,12 +3,13 @@ import { Pressable, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useExerciseCatalog } from '@/src/exercise-catalog/cache';
 import type { SessionViewExerciseCard } from '@/src/session-recorder/session-view-model';
-import { isSpriteAnimation, type SpriteAnimation } from '@/src/sprites/animations';
+import { BACK_SQUAT_ANIMATION, isSpriteAnimation, type SpriteAnimation } from '@/src/sprites/animations';
 import type { SpriteCharacter } from '@/src/sprites/character';
 import { cardClipId } from '@/src/sprites/clips';
 import { cardMood, type CardSpriteInput } from '@/src/sprites/mood';
 import { loadRecentBestE1rms } from '@/src/sprites/recent-form';
 
+import { BackSquatSprite } from './back-squat-sprite';
 import { SpriteView } from './sprite-view';
 import { useSpriteSettings } from './use-sprite-settings';
 
@@ -76,6 +77,7 @@ export function MoodSprite({ facts, lift, character, recentBestsKg, size, floor 
 }) {
   const [replays, setReplays] = useState(0);
   const mood = cardMood({ ...facts, recentBestsKg });
+  const playKey = `${mood === 'rep' ? facts.doneCount : ''}:${replays}`;
   return (
     <Pressable
       accessibilityElementsHidden
@@ -83,14 +85,9 @@ export function MoodSprite({ facts, lift, character, recentBestsKg, size, floor 
       onPress={() => setReplays((count) => count + 1)}
       style={style}
       testID={`${testID}-replay`}>
-      <SpriteView
-        character={character}
-        clip={cardClipId(lift, mood)}
-        floor={floor}
-        playKey={`${mood === 'rep' ? facts.doneCount : ''}:${replays}`}
-        size={size}
-        testID={testID}
-      />
+      {lift === BACK_SQUAT_ANIMATION && mood === 'rep'
+        ? <BackSquatSprite character={character} key={playKey} size={size} testID={testID} />
+        : <SpriteView character={character} clip={cardClipId(lift, mood)} floor={floor} playKey={playKey} size={size} testID={testID} />}
     </Pressable>
   );
 }

@@ -12,7 +12,8 @@
 
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { eq } from 'drizzle-orm';
-import { Alert, Keyboard, Platform, StyleSheet, type AlertButton } from 'react-native';
+import { Alert, AppState, Keyboard, Platform, StyleSheet, type AlertButton } from 'react-native';
+import * as Reanimated from 'react-native-reanimated';
 
 jest.mock('@/src/data/bootstrap', () =>
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- hoisted mock factory.
@@ -28,6 +29,12 @@ const mockRouter = {
 // The switcher swaps this route's params through the screen's own navigation.
 const mockSetParams = jest.fn();
 let mockRouteParams: Record<string, string> = {};
+let mockPathname = '/train';
+let mockRootAccess = 'app';
+
+jest.mock('@/src/navigation/root-route-access', () => ({
+  useRootRouteAccess: () => mockRootAccess,
+}));
 
 jest.mock('expo-router', () => {
   const mockReact = jest.requireActual('react');
@@ -36,6 +43,7 @@ jest.mock('expo-router', () => {
     // No beforeRemove listener; `getState` for the exercise editor page's stack read.
     useNavigation: () => ({ getState: () => ({ routes: [] }), isFocused: () => true, setParams: mockSetParams }),
     useLocalSearchParams: () => mockRouteParams,
+    usePathname: () => mockPathname,
     // The exercise editor page's title (helpers/exercise-editor-page.tsx).
     Stack: { Screen: () => null },
     useFocusEffect: (callback: () => void | (() => void)) => {
@@ -57,6 +65,9 @@ jest.mock('@/src/groups/use-group-exercise-linking', () => ({
 
 import ExercisePageRoute from '@/app/session/[sessionId]/exercise/[sessionExerciseId]';
 import { ExercisePageScreen } from '@/components/exercise-page/exercise-page-screen';
+import { SpriteView } from '@/components/sprites/sprite-view';
+import { WorkoutMiniHost } from '@/components/sprites/workout-mini-host';
+import { TechniqueVideoContext } from '@/components/technique-video/playback-context';
 import { Icon } from '@/components/ui/icon';
 import { uiIconSize } from '@/components/ui/tokens';
 import { defaultSessionExerciseDraftClient, type SessionExerciseDraftClient } from '@/src/session-recorder/session-exercise-draft';
@@ -66,13 +77,16 @@ import { listMergeLocal } from '@/src/data/exercise-merge-store';
 import { saveExerciseCatalogExercise } from '@/src/data/exercise-catalog';
 import * as sessionFacts from '@/src/data/exercise-session-facts';
 import { loadSessionSnapshotById } from '@/src/data/session-drafts';
+import { WorkoutChangesSavedForReview } from '@/src/data/session-edit-baseline';
 import { setSessionDeletedState } from '@/src/data/session-list';
+import { invalidateExerciseCatalogCache } from '@/src/exercise-catalog/invalidation';
 import {
   __resetExerciseListPreferencesForTests,
   setExerciseListPreferences,
 } from '@/src/exercise-catalog/list-preferences';
 import { EXERCISE_PAGE_FIXTURE } from '@/src/maestro/exercise-page-fixture';
 import { updatePreferences } from '@/src/preferences/hooks';
+import { setAccountLocalPreferenceAccount, ensureAccountLocalPreferencesLoaded } from '@/src/preferences/account-local';
 import { __resetRestTimerForTests } from '@/src/session-recorder/rest-timer';
 import {
   bootLocalApp,
@@ -93,6 +107,7 @@ const SESSION = EXERCISE_PAGE_FIXTURE.activeSessionId;
 const BENCH = EXERCISE_PAGE_FIXTURE.benchSessionExerciseId;
 const SQUAT = EXERCISE_PAGE_FIXTURE.squatSessionExerciseId;
 const BENCH_DEF = EXERCISE_PAGE_FIXTURE.benchExerciseId;
+const loggerPath = (exerciseId: string = BENCH) => `/session/${SESSION}/exercise/${exerciseId}`;
 const NEWER_HISTORY = 'maestro_exercise_page_history_2';
 const OLDER_HISTORY = 'maestro_exercise_page_history_1';
 const DATE = String.raw`\d{2}-\d{2}-\d{4}`;
@@ -113,6 +128,17 @@ const seedPage = async (prepare?: () => Promise<void> | void) => {
   await prepare?.();
   await bootLocalApp();
 };
+
+const seedMiniBench = (withSquat = false) => seedPage(async () => {
+  setAccountLocalPreferenceAccount(null, false);
+  await ensureAccountLocalPreferencesLoaded();
+  localDatabase().update(exerciseDefinitions).set({ spriteAnimation: 'bench' }).where(eq(exerciseDefinitions.id, BENCH_DEF)).run();
+  if (withSquat) {
+    localDatabase().update(exerciseDefinitions).set({ spriteAnimation: 'squat' })
+      .where(eq(exerciseDefinitions.id, EXERCISE_PAGE_FIXTURE.squatExerciseId)).run();
+  }
+  invalidateExerciseCatalogCache();
+});
 
 const renderPage = async ({
   sessionId = SESSION,
@@ -175,13 +201,169 @@ describe('ExercisePageScreen', () => {
     __resetExerciseListPreferencesForTests();
     mockLinkingUserId = null;
     mockRouteParams = {};
+    mockPathname = '/train';
+    mockRootAccess = 'app';
     exerciseEditorPage.reset();
     jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
   });
 
   afterEach(() => {
+    jest.useRealTimers();
     jest.restoreAllMocks();
     closeLocalData();
+  });
+
+  it('shows and resizes the Mini only inside the matching active logger', async () => {
+    jest.replaceProperty(AppState, 'currentState', 'active');
+    jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
+    await seedMiniBench();
+    act(() => updatePreferences({ spritesEnabled: true }));
+    mockPathname = loggerPath();
+    const view = (exerciseId?: string, covered = false) => (
+      <TechniqueVideoContext.Provider value={{ play: jest.fn(), cover: () => jest.fn(), coversOverlays: covered }}>
+        {exerciseId && <ExercisePageScreen key={exerciseId} sessionExerciseId={exerciseId} sessionId={SESSION} />}
+        <WorkoutMiniHost />
+      </TechniqueVideoContext.Provider>
+    );
+    const { rerender, UNSAFE_getByType } = renderWithTheme(view(BENCH));
+    await screen.findByTestId('exercise-page');
+    expect(screen.queryByTestId('workout-mini')).toBeNull();
+    act(() => updatePreferences({ spritesInMini: true }));
+    await screen.findByLabelText('Workout Mini, Barbell Bench Press');
+    expect(UNSAFE_getByType(SpriteView).props).toMatchObject({ clip: 'bench/rep', loop: true });
+
+    const resize = () => fireEvent(screen.getByTestId('workout-mini'), 'accessibilityAction', { nativeEvent: { actionName: 'resize' } });
+    expect(UNSAFE_getByType(SpriteView).props.size).toBe(64);
+    resize();
+    expect(UNSAFE_getByType(SpriteView).props.size).toBe(96);
+    resize();
+    expect(UNSAFE_getByType(SpriteView).props.size).toBe(128);
+    resize();
+    expect(UNSAFE_getByType(SpriteView).props.size).toBe(64);
+
+    mockPathname = '/today';
+    rerender(view());
+    expect(screen.queryByTestId('workout-mini')).toBeNull();
+    mockPathname = loggerPath();
+    rerender(view(BENCH));
+    await screen.findByTestId('workout-mini');
+    rerender(view(BENCH, true));
+    expect(screen.queryByTestId('workout-mini')).toBeNull();
+    mockRootAccess = 'sign-in';
+    rerender(view(BENCH));
+    expect(screen.queryByTestId('workout-mini')).toBeNull();
+    mockRootAccess = 'app';
+
+    mockPathname = loggerPath(SQUAT);
+    rerender(view(SQUAT));
+    await screen.findByText('Barbell Back Squat');
+    expect(screen.queryByTestId('workout-mini')).toBeNull();
+
+    mockPathname = loggerPath();
+    rerender(view(BENCH));
+    await screen.findByTestId('workout-mini');
+    await act(async () => {
+      setAccountLocalPreferenceAccount('other-account', true);
+      await ensureAccountLocalPreferencesLoaded();
+      updatePreferences({ spritesEnabled: true, spritesInMini: true });
+    });
+    expect(screen.queryByTestId('workout-mini')).toBeNull();
+  });
+
+  it('loops Mini completion before returning, remembers each exercise, and restarts when a set is added', async () => {
+    jest.replaceProperty(AppState, 'currentState', 'active');
+    jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
+    await seedMiniBench(true);
+    act(() => updatePreferences({ spritesEnabled: true, spritesInMini: true }));
+    mockPathname = loggerPath();
+    const page = (id: string) => <><ExercisePageScreen key={id} sessionExerciseId={id} sessionId={SESSION} /><WorkoutMiniHost /></>;
+    const { rerender, UNSAFE_getByType } = renderWithTheme(page(BENCH));
+    await screen.findByTestId('workout-mini');
+
+    jest.useFakeTimers();
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('exercise-complete'));
+      pressAlertButton('Complete');
+    });
+    expect(UNSAFE_getByType(SpriteView).props).toMatchObject({ clip: 'round', loop: true });
+    expect(screen.getByTestId('exercise-complete')).toBeDisabled();
+    act(() => jest.advanceTimersByTime(1999));
+    expect(mockRouter.back).not.toHaveBeenCalled();
+    act(() => jest.advanceTimersByTime(1));
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+
+    mockPathname = '/train';
+    rerender(<WorkoutMiniHost />);
+    expect(screen.queryByTestId('workout-mini')).toBeNull();
+    mockPathname = loggerPath(SQUAT);
+    rerender(page(SQUAT));
+    await screen.findByTestId('workout-mini');
+    expect(UNSAFE_getByType(SpriteView).props.clip).toBe('squat/rep');
+
+    mockPathname = loggerPath();
+    rerender(page(BENCH));
+    await screen.findByLabelText('Workout Mini, Barbell Bench Press');
+    expect(UNSAFE_getByType(SpriteView).props.clip).toBe('round');
+    act(() => jest.advanceTimersByTime(2000));
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+    await act(async () => { fireEvent.press(screen.getByTestId('exercise-add-set')); });
+    expect(UNSAFE_getByType(SpriteView).props.clip).toBe('bench/rep');
+    jest.useRealTimers();
+
+    await act(async () => {
+      localDatabase().update(sessions).set({ deletedAt: new Date() }).where(eq(sessions.id, SESSION)).run();
+      invalidateExerciseCatalogCache();
+    });
+    await waitForGone(() => screen.queryByTestId('workout-mini'));
+  });
+
+  it.each([
+    ['fails to save', new Error('disk full'), 0],
+    ['is saved for review', new WorkoutChangesSavedForReview(), 1],
+  ])('keeps Mini training when completion %s', async (_outcome, error, backCalls) => {
+    jest.replaceProperty(AppState, 'currentState', 'active');
+    jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
+    await seedMiniBench();
+    act(() => updatePreferences({ spritesEnabled: true, spritesInMini: true }));
+    mockPathname = loggerPath();
+    const failingClient = {
+      ...defaultSessionExerciseDraftClient,
+      persistSessionDraftSnapshot: jest.fn().mockRejectedValue(error),
+    };
+    const { UNSAFE_getByType } = renderWithTheme(<>
+      <ExercisePageScreen sessionExerciseId={BENCH} sessionId={SESSION} draftClient={failingClient} />
+      <WorkoutMiniHost />
+    </>);
+    await screen.findByTestId('workout-mini');
+    fireEvent.press(screen.getByTestId('exercise-complete'));
+    pressAlertButton('Complete');
+    await screen.findByTestId('exercise-save-error');
+    expect(UNSAFE_getByType(SpriteView).props.clip).toBe('bench/rep');
+    expect(mockRouter.back).toHaveBeenCalledTimes(backCalls);
+  });
+
+  it('cancels the delayed Mini exit when the user switches to another exercise', async () => {
+    jest.replaceProperty(AppState, 'currentState', 'active');
+    jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
+    await seedMiniBench();
+    act(() => updatePreferences({ spritesEnabled: true, spritesInMini: true }));
+    mockPathname = loggerPath();
+    const { UNSAFE_getByType } = renderWithTheme(<>
+      <ExercisePageScreen sessionExerciseId={BENCH} sessionId={SESSION} />
+      <WorkoutMiniHost />
+    </>);
+    await screen.findByTestId('workout-mini');
+    jest.useFakeTimers();
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('exercise-complete'));
+      pressAlertButton('Complete');
+    });
+    expect(UNSAFE_getByType(SpriteView).props.clip).toBe('round');
+    fireEvent.press(screen.getByTestId('exercise-page-title'));
+    await act(async () => { fireEvent.press(screen.getByTestId(`exercise-switcher-row-${SQUAT}`)); });
+    expect(mockSetParams).toHaveBeenCalledWith({ sessionExerciseId: SQUAT });
+    act(() => jest.advanceTimersByTime(2000));
+    expect(mockRouter.back).not.toHaveBeenCalled();
   });
 
   it('refreshes a stale active editor after saving its input for review and permits a fresh completed-history edit', async () => {

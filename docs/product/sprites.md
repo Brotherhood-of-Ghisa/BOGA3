@@ -4,16 +4,21 @@
 
 | Choice | Rule |
 | --- | --- |
-| Sprites | Off by default; kept for this account on this device, never synced |
-| Switches | The timer and the session each have their own under Sprites |
-| Which exercises | Only those given an animation by hand in the exercise editor (its row shows while Sprites is on), stored on Save; nothing is assigned automatically |
-| Animations | Squat, Deadlift or Bench press; each plays every card mood its own way, and the timer is the same for all |
-| Character | One: a listed or custom colour per part, a hair style and an accessory |
+| Sprites | Off by default, saved per account on this device |
+| Placement | Workout cards (with the exercise page) and timer have separate switches. Mini defaults off and suppresses all three, so only one character shows. |
+| Assignment | Save an animation in the exercise editor while Sprites is on. |
+| Animations | Squat, Barbell Back Squat (imported picker and card reps), Deadlift, Bench press, Pull-up, Bicep curl or Tricep pushdown. Timer clips are shared. |
+| Mini | The active exercise logger plays its lift. A saved completion loops for two seconds before returning. Reopening that exercise loops until a set is added. Returning from the workout picker with a new exercise card plays one jump. |
+| Mini size | Double-tap cycles three sizes. Starts small and remembers the choice. |
+| Never | Tools' timers, set rows or finished session cards |
+| Character | Shared, with customisable colours, hair and accessory |
 
 Why: an experiment the lifter opts into, so it appears only where it was
 asked for.
 Code: `apps/mobile/src/preferences/model.ts`;
 `apps/mobile/components/sprites/use-sprite-settings.ts`;
+`apps/mobile/components/sprites/workout-mini-host.tsx`;
+`apps/mobile/components/session-view/session-floor-jump.tsx`;
 `apps/mobile/components/sprites/animation-picker.tsx`.
 
 ### sprites.placement · presentation · accepted

@@ -302,7 +302,8 @@ export const addPlanBlockToSession = async (
     const exercises = graph.exercises.map((exercise) =>
       exercise.id === targetCard.id ? targetInput : toDraftExerciseInput(exercise),
     );
-    if (!graph.exercises.some((exercise) => exercise.id === targetCard.id)) {
+    const createdCard = !graph.exercises.some((exercise) => exercise.id === targetCard.id);
+    if (createdCard) {
       exercises.push(targetInput);
     }
 
@@ -319,7 +320,7 @@ export const addPlanBlockToSession = async (
       },
       { now },
     );
-    return { status: 'attached', sessionId: graph.sessionId, sessionExerciseId: targetCard.id };
+    return { status: 'attached', sessionId: graph.sessionId, sessionExerciseId: targetCard.id, createdCard };
   }
 
   // No active session: create one from the source plan with exactly this

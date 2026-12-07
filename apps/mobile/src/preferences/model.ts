@@ -22,6 +22,8 @@ export type ProgressMetric = 'workingSetCount' | 'totalVolume';
 // exercise has, so the Muscle table never shows it. Each breakdown has its own
 // metric, so switching back finds the figure you left on.
 export type ProgressExerciseMetric = ProgressMetric | 'estimatedOneRepMax';
+export const WORKOUT_MINI_SIZES = [64, 96, 128] as const;
+export type WorkoutMiniSize = (typeof WORKOUT_MINI_SIZES)[number];
 // Settings › Experiments. `timerInTitleBar`: the session and exercise title
 // bars show the running timer as a countdown pill; tap starts or stops it,
 // long press opens the timer card (`components/session-recorder/title-bar-timer.tsx`).
@@ -68,6 +70,8 @@ export type AccountLocalPreferences = {
   spritesInSession: boolean;
   spritesInTimer: boolean;
   spriteSessionSize: SpriteSessionSize;
+  spritesInMini: boolean;
+  workoutMiniSize: WorkoutMiniSize;
   spriteCharacter: SpriteCharacter;
 };
 export type ExerciseListPreferences = Pick<AccountLocalPreferences, 'sort' | 'showNeverDone' | 'dateFormat' | 'pastRecordsGymScope'>;
@@ -109,6 +113,8 @@ export const DEFAULT_ACCOUNT_LOCAL_PREFERENCES: AccountLocalPreferences = {
   spritesInSession: true,
   spritesInTimer: true,
   spriteSessionSize: 48,
+  spritesInMini: false,
+  workoutMiniSize: WORKOUT_MINI_SIZES[0],
   spriteCharacter: DEFAULT_SPRITE_CHARACTER,
 };
 
@@ -122,7 +128,7 @@ export const textPreferenceFields: (keyof AccountLocalPreferences)[] = [
 // Stored as `true` / `false`.
 export const booleanPreferenceFields: (keyof AccountLocalPreferences)[] = [
   'showNeverDone', 'restTimerAutoStart', 'developerMode', 'progressGrouped', 'progressCountSecondary', 'muscleVolumePrimaryOnly',
-  'timerInTitleBar', 'spritesEnabled', 'spritesInSession', 'spritesInTimer',
+  'timerInTitleBar', 'spritesEnabled', 'spritesInSession', 'spritesInTimer', 'spritesInMini',
 ];
 export const preferenceFields = Object.keys(DEFAULT_ACCOUNT_LOCAL_PREFERENCES) as (keyof AccountLocalPreferences)[];
 export const isNonNegativeSafeInteger = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
@@ -160,6 +166,8 @@ export const preferenceValidationMessages: Record<keyof AccountLocalPreferences,
   spritesInSession: 'Choose whether sprites show in the session.',
   spritesInTimer: 'Choose whether sprites show in the timer.',
   spriteSessionSize: 'Choose Small, Medium or Large sprites in the session.',
+  spritesInMini: 'Choose whether to show the Workout Mini.',
+  workoutMiniSize: 'Choose a valid Workout Mini size.',
   spriteCharacter: 'Choose a colour for each part and a listed hair style and accessory.',
   repeatingTimerIntervalSec: `Repeating interval must be a whole number of seconds from ${MIN_REPEATING_TIMER_INTERVAL_SECONDS} to ${MAX_REPEATING_TIMER_INTERVAL_SECONDS}.`,
 };
@@ -178,7 +186,9 @@ export function isPreferenceValue<K extends keyof AccountLocalPreferences>(
     case 'spritesEnabled':
     case 'spritesInSession':
     case 'spritesInTimer':
+    case 'spritesInMini':
     case 'developerMode': return typeof value === 'boolean';
+    case 'workoutMiniSize': return (WORKOUT_MINI_SIZES as readonly unknown[]).includes(value);
     case 'spriteCharacter': return isSpriteCharacter(value);
     case 'spriteSessionSize': return (SPRITE_SESSION_SIZES as readonly unknown[]).includes(value);
     case 'dateFormat': return value === 'DD-MM-YYYY' || value === 'MM-DD-YYYY' || value === 'YYYY-MM-DD';

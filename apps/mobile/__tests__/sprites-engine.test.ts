@@ -3,17 +3,20 @@ import {
   ACCESSORIES, CHARACTER_SWATCHES, DEFAULT_SPRITE_CHARACTER, HAIR_STYLES, isSpriteCharacter, swatchName,
 } from '@/src/sprites/character';
 import { BENCH_FLEX, BENCH_GRIP, BENCH_PINNED, BENCH_RACK, BENCH_SEATED } from '@/src/sprites/clips-bench';
+import { CURL_DOWN, CURL_FLAT, CURL_TOP } from '@/src/sprites/clips-curl';
 import { DL_FLAT, DL_LOCKOUT, DL_SETUP } from '@/src/sprites/clips-deadlift';
+import { PU_FLAT, PU_HANG, PU_LOOK, PU_READING, PU_SELFIE, PU_TOP, PU_UNDER } from '@/src/sprites/clips-pullup';
+import { PD_FLAT, PD_LOCKOUT, PD_STAND, PD_TOP } from '@/src/sprites/clips-pushdown';
 import { CARD_CLIP_IDS, cardClipId, clipById, clipFrames, type ClipId } from '@/src/sprites/clips';
 import { idleLoop, IDLE_FRAMES } from '@/src/sprites/idle';
 import { CARD_MOODS } from '@/src/sprites/lift-clips';
 import { buildRamp, buildRamps, hexToHsl, hslToHex, hueToward, mixHex } from '@/src/sprites/palette';
-import { drawPose, shadeGrid, SPRITE_GRID, toRuns, type Cell, type SpriteLook } from '@/src/sprites/raster';
+import { drawPose, PULLUP_BAR, shadeGrid, SPRITE_GRID, toRuns, type Cell, type SpriteLook } from '@/src/sprites/raster';
 import { BOTTOM, mixPose, PINNED, STAND, Timeline, withoutPlate } from '@/src/sprites/rig';
 
 const LOOK: SpriteLook = { hairStyle: 'short', accessory: 'headband', floor: true };
 const ALL_CLIPS: ClipId[] = [...CARD_CLIP_IDS, 'resting', 'ready', 'over', 'asleep', 'round'];
-const LIFTS = ['squat', 'deadlift', 'bench'] as const;
+const LIFTS = ['squat', 'deadlift', 'bench', 'pullup', 'curl', 'pushdown'] as const;
 
 const materials = (frame: ReturnType<typeof drawPose>) => new Set(frame.pixels.map((run) => run.m));
 
@@ -74,7 +77,9 @@ describe('sprite character and animations', () => {
   });
 
   it('knows only the animations it lists', () => {
-    for (const lift of ['squat', 'deadlift', 'bench']) expect(isSpriteAnimation(lift)).toBe(true);
+    for (const lift of LIFTS) expect(isSpriteAnimation(lift)).toBe(true);
+    expect(isSpriteAnimation('barbell-back-squat')).toBe(true);
+    expect(cardClipId('barbell-back-squat', 'pr')).toBe('squat/pr');
     expect(isSpriteAnimation('lunge')).toBe(false);
     expect(isSpriteAnimation(null)).toBe(false);
     expect(isSpriteAnimation(undefined)).toBe(false);
@@ -87,6 +92,10 @@ describe('sprite rig', () => {
     expect(half.hip).toEqual([(STAND.hip[0] + BOTTOM.hip[0]) / 2, (STAND.hip[1] + BOTTOM.hip[1]) / 2]);
     expect(mixPose(STAND, withoutPlate(BOTTOM), 0.5).plate).toEqual(STAND.plate);
     expect(mixPose(withoutPlate(STAND), withoutPlate(BOTTOM), 0.5).plate).toBeUndefined();
+    // A cable handle tweens like a joint, and stays put when only one side has it.
+    expect(mixPose({ ...STAND, handle: [10, 10] }, { ...BOTTOM, handle: [20, 20] }, 0.5).handle).toEqual([15, 15]);
+    expect(mixPose(STAND, { ...BOTTOM, handle: [20, 20] }, 0.5).handle).toEqual([20, 20]);
+    expect(mixPose(STAND, BOTTOM, 0.5).handle).toBeUndefined();
   });
 
   it('holds and tweens frames, numbering each tick', () => {
@@ -101,8 +110,8 @@ describe('sprite rig', () => {
     expect(mixPose(STAND, { ...BOTTOM, face: 'up' }, 0.5).face).toBe('up');
     expect(mixPose({ ...STAND, face: 'up' }, BOTTOM, 0.6).face).toBeUndefined();
     // Scenery set on the timeline reaches every frame; a frame's own effects win.
-    const scenery = new Timeline({ bench: true, eyes: 'flat' }).hold(STAND, 1).to(BOTTOM, 1, { eyes: 'x' }).frames;
-    expect(scenery.map((frame) => [frame.fx.bench, frame.fx.eyes])).toEqual([[true, 'flat'], [true, 'x']]);
+    const scenery = new Timeline({ scene: 'bench', eyes: 'flat' }).hold(STAND, 1).to(BOTTOM, 1, { eyes: 'x' }).frames;
+    expect(scenery.map((frame) => [frame.fx.scene, frame.fx.eyes])).toEqual([['bench', 'flat'], ['bench', 'x']]);
     // A timeline that starts with a tween starts from the pose itself.
     expect(new Timeline().to(STAND, 1).frames[0].pose.hip).toEqual(STAND.hip);
   });
@@ -238,6 +247,54 @@ describe('sprite clips', () => {
     expect(DL_FLAT.face).toBe('up');
     expect(DL_FLAT.plate![0] - DL_FLAT.plate![2]).toBeGreaterThan(DL_FLAT.toe[0]);
     expect(last('bench/way-below')).toEqual(BENCH_PINNED);
+    // Dropped off the bar, pulled over by the stack, toppled back with the curl bar on the chest.
+    expect(last('pullup/way-below')).toEqual(PU_FLAT);
+    expect(last('pushdown/way-below')).toEqual(PD_FLAT);
+    expect(last('curl/way-below')).toEqual(CURL_FLAT);
+    expect(CURL_FLAT.plate!.slice(0, 2)).toEqual(CURL_FLAT.hand);
+    for (const flat of [PU_FLAT, PD_FLAT, CURL_FLAT]) expect(flat.face).toBe('up');
+  });
+
+  it('pulls the chin over the bar from a dead hang, hands on the bar, standing clear of it otherwise', () => {
+    const [barStart, , barY] = PULLUP_BAR;
+    const rep = clipById('pullup/rep').keyframes;
+    expect(rep[0].pose).toEqual(PU_HANG);
+    expect(rep.some((frame) => frame.pose === PU_TOP)).toBe(true);
+    expect(rep.every((frame) => frame.pose.hand[1] === barY && frame.pose.hand[0] > barStart)).toBe(true);
+    expect(PU_HANG.head[1] - 2.5).toBeGreaterThan(barY);
+    expect(PU_TOP.head[1] + 2.5).toBeLessThanOrEqual(barY + 0.5);
+    // On the floor the face (its nose 3 px ahead of the head) stays short of the bar's end.
+    for (const pose of [PU_UNDER, PU_LOOK, PU_READING, PU_SELFIE]) expect(pose.head[0] + 3).toBeLessThan(barStart);
+    // The record is held up there.
+    expect(clipById('pullup/pr').keyframes.at(-1)!.pose).toEqual(PU_TOP);
+  });
+
+  it('curls the bar from the thighs to the shoulders, elbows at the sides', () => {
+    const rep = clipById('curl/rep').keyframes;
+    expect(rep[0].pose).toEqual(CURL_DOWN);
+    expect(rep.some((frame) => frame.pose === CURL_TOP)).toBe(true);
+    expect(CURL_TOP.plate![1]).toBeLessThan(CURL_DOWN.plate![1] - 6);
+    expect(CURL_TOP.elb[1]).toBe(CURL_DOWN.elb[1]);
+    for (const pose of [CURL_DOWN, CURL_TOP]) expect(pose.plate!.slice(0, 2)).toEqual(pose.hand);
+  });
+
+  it('presses the cable handle down, the stack rising with it, and lets it swing back when released', () => {
+    const rep = clipById('pushdown/rep').keyframes;
+    expect(rep[0].pose).toEqual(PD_TOP);
+    expect(rep.some((frame) => frame.pose === PD_LOCKOUT)).toBe(true);
+    for (const pose of [PD_TOP, PD_LOCKOUT]) expect(pose.handle).toEqual(pose.hand);
+    expect(PD_STAND.handle).not.toEqual(PD_STAND.hand);
+    // The stack's top plate (at x 26) rises as the handle comes down.
+    const stackTop = (pose: typeof PD_TOP) => Math.min(...drawPose(pose, { tick: 0, scene: 'cable' }, LOOK).pixels
+      .filter((run) => run.m === 'plate' && run.x <= 26 && 26 < run.x + run.w).map((run) => run.y));
+    expect(stackTop(PD_LOCKOUT)).toBeLessThan(stackTop(PD_TOP));
+    expect(stackTop(PD_STAND)).toBe(stackTop(PD_TOP));
+    // The cable is a thin line drawn over the scene, and only with a handle.
+    const cable = (pose: typeof PD_TOP) => drawPose(pose, { tick: 0 }, LOOK).overlay.filter((pixel) => pixel.colour === '#9aa0ae').length;
+    expect(cable(PD_TOP)).toBeGreaterThan(4);
+    expect(cable(STAND)).toBe(0);
+    // A record's handle turns gold.
+    expect(materials(drawPose(PD_STAND, { tick: 0, gold: true }, LOOK)).has('gold')).toBe(true);
   });
 
   it('pulls a deadlift rep from the floor to lockout and back', () => {
@@ -289,14 +346,38 @@ describe('sprite clips', () => {
     const benchMaterial = (id: ClipId) => clipFrames(id, LOOK).map((frame) => materials(frame).has('bench'));
     for (const mood of CARD_MOODS) {
       expect(benchMaterial(cardClipId('bench', mood)).every(Boolean)).toBe(true);
-      expect(benchMaterial(cardClipId('squat', mood)).some(Boolean)).toBe(false);
-      expect(benchMaterial(cardClipId('deadlift', mood)).some(Boolean)).toBe(false);
+      for (const lift of LIFTS.filter((entry) => entry !== 'bench')) {
+        expect(benchMaterial(cardClipId(lift, mood)).some(Boolean)).toBe(false);
+      }
     }
     expect(benchMaterial('resting').some(Boolean)).toBe(false);
     // The rack's upright stands past the head in every bench frame, and nowhere else.
     const upright = (id: ClipId) => clipFrames(id, LOOK)[0].pixels.some((run) => run.m === 'bar' && run.y === 20 && run.x <= 2 && 2 < run.x + run.w);
     expect(upright('bench/waiting')).toBe(true);
     expect(upright('squat/waiting')).toBe(false);
+  });
+
+  it('draws the pull-up bar under every pull-up frame and the cable stack under every pushdown frame, nowhere else', () => {
+    // A drawn cell, not the outline (ramp step 3) a neighbour casts.
+    const at = (id: ClipId, x: number, y: number, material: string) => clipFrames(id, LOOK)
+      .map((frame) => frame.pixels.some((run) => run.m === material && run.l !== 3 && run.y === y && run.x <= x && x < run.x + run.w));
+    // The pull-up bar's post at x 28, and the cable frame's upright at x 29.
+    const post = (id: ClipId) => at(id, 28, 20, 'bar');
+    const upright = (id: ClipId) => at(id, 29, 15, 'bar');
+    for (const mood of CARD_MOODS) {
+      expect(post(cardClipId('pullup', mood)).every(Boolean)).toBe(true);
+      expect(upright(cardClipId('pushdown', mood)).every(Boolean)).toBe(true);
+      for (const lift of ['squat', 'deadlift', 'bench', 'curl'] as const) {
+        expect(post(cardClipId(lift, mood)).some(Boolean)).toBe(false);
+        expect(upright(cardClipId(lift, mood)).some(Boolean)).toBe(false);
+      }
+    }
+    expect(upright('pullup/waiting').some(Boolean)).toBe(false);
+    expect(post('resting').some(Boolean)).toBe(false);
+    // A record gilds the pull-up bar.
+    const bar = (id: ClipId, index: number) => at(id, 22, PULLUP_BAR[2], 'gold')[index];
+    expect(bar('pullup/pr', clipById('pullup/pr').keyframes.length - 1)).toBe(true);
+    expect(bar('pullup/rep', 0)).toBe(false);
   });
 });
 

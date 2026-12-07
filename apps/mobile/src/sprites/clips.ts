@@ -1,7 +1,10 @@
-import type { SpriteAnimation } from './animations';
+import { BACK_SQUAT_ANIMATION, type SpriteAnimation } from './animations';
 import { BENCH_CLIPS } from './clips-bench';
 import { idleLoop } from './idle';
+import { CURL_CLIPS } from './clips-curl';
 import { DEADLIFT_CLIPS } from './clips-deadlift';
+import { PULLUP_CLIPS } from './clips-pullup';
+import { PUSHDOWN_CLIPS } from './clips-pushdown';
 import { SQUAT_CLIPS } from './clips-squat';
 import { CARD_MOODS, type CardMood, type LiftClips } from './lift-clips';
 import { drawPose, type SpriteFrame, type SpriteLook } from './raster';
@@ -21,30 +24,36 @@ import {
 
 export const SPRITE_FPS = 12;
 
-export type CardClipId = `${SpriteAnimation}/${CardMood}`;
+type NativeLift = Exclude<SpriteAnimation, typeof BACK_SQUAT_ANIMATION>;
+export type CardClipId = `${NativeLift}/${CardMood}`;
 export type TimerClipId = 'resting' | 'ready' | 'over' | 'asleep' | 'round';
 export type ClipId = CardClipId | TimerClipId;
 
 // `keyframes` play first; then `loop` repeats them, else a `tail` repeats, else the clip stops.
 export type Clip = { id: ClipId; keyframes: Keyframe[]; loop: boolean; tail: Keyframe[]; still: number };
 
-const LIFTS: Readonly<Record<SpriteAnimation, LiftClips>> = { squat: SQUAT_CLIPS, deadlift: DEADLIFT_CLIPS, bench: BENCH_CLIPS };
+const LIFTS: Readonly<Record<NativeLift, LiftClips>> = {
+  squat: SQUAT_CLIPS, deadlift: DEADLIFT_CLIPS, bench: BENCH_CLIPS,
+  pullup: PULLUP_CLIPS, curl: CURL_CLIPS, pushdown: PUSHDOWN_CLIPS,
+};
 
-export const cardClipId = (lift: SpriteAnimation, mood: CardMood): CardClipId => `${lift}/${mood}`;
+// The imported back squat uses the native squat clips for its card reactions.
+export const cardClipId = (lift: SpriteAnimation, mood: CardMood): CardClipId =>
+  `${lift === BACK_SQUAT_ANIMATION ? 'squat' : lift}/${mood}`;
 
-export const CARD_CLIP_IDS: readonly CardClipId[] = (Object.keys(LIFTS) as SpriteAnimation[])
+export const CARD_CLIP_IDS: readonly CardClipId[] = (Object.keys(LIFTS) as NativeLift[])
   .flatMap((lift) => CARD_MOODS.map((mood) => cardClipId(lift, mood)));
 
 const lastIndex = (keyframes: Keyframe[]) => keyframes.length - 1;
 
-const cardTail = (lift: SpriteAnimation, mood: CardMood, keyframes: Keyframe[]): Keyframe[] => {
+const cardTail = (lift: NativeLift, mood: CardMood, keyframes: Keyframe[]): Keyframe[] => {
   if (mood === 'waiting') return [];
   if (mood === 'rep') return LIFTS[lift].waiting();
   return idleLoop(keyframes[lastIndex(keyframes)], mood);
 };
 
 const card = (id: CardClipId): Clip => {
-  const [lift, mood] = id.split('/') as [SpriteAnimation, CardMood];
+  const [lift, mood] = id.split('/') as [NativeLift, CardMood];
   const keyframes = LIFTS[lift][mood]();
   return { id, keyframes, loop: mood === 'waiting', tail: cardTail(lift, mood, keyframes), still: lastIndex(keyframes) };
 };

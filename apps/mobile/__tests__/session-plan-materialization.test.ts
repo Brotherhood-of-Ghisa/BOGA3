@@ -457,6 +457,7 @@ describe('addPlanBlockToSession', () => {
     expect(result.sessionId).toBe(sessionId);
 
     const cards = cardRows().filter((row) => row.deletedAt === null);
+    expect(result.createdCard).toBe(true);
     expect(cards).toHaveLength(2);
     expect(cards.map((row) => row.orderIndex)).toEqual([0, 1]);
     const sourcedCard = cards.find((row) => row.id !== cardId);
@@ -487,6 +488,7 @@ describe('addPlanBlockToSession', () => {
     if (result.status !== 'attached') throw new Error(String(result));
     expect(result.sessionId).toBe(sessionId);
     expect(result.sessionExerciseId).toBe(cardId);
+    expect(result.createdCard).toBe(false);
 
     const sets = performedSetRows().filter((row) => row.deletedAt === null);
     expect(sets.map((row) => [row.orderIndex, row.repsValue, row.sourcePlanSetId === null])).toEqual([

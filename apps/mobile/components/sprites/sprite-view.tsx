@@ -85,6 +85,18 @@ const loopStart = (clip: ClipId, forceLoop: boolean | undefined): number | null 
   return definition.tail.length > 0 ? definition.keyframes.length : null;
 };
 
+/** One frame of the character as square pixels, edges snapped to device pixels. */
+export function SpriteArtwork({ frame, character, size, testID }: {
+  frame: SpriteFrame; character: SpriteCharacter; size: number; testID?: string;
+}) {
+  const ramps = useMemo(() => buildRamps(character), [character]);
+  return (
+    <Svg height={size} testID={testID} width={size}>
+      <FramePixels frame={frame} ramps={ramps} size={size} />
+    </Svg>
+  );
+}
+
 /**
  * One sprite: the character playing a clip as square pixels, its tail looping
  * after it; the clock stops while its screen is away. Decorative — hidden from
@@ -98,14 +110,11 @@ export function SpriteView({ clip, character, size, playKey = '', floor = false,
   );
   // A forced loop plays the clip's own frames only.
   const frames = loop ? all.slice(0, definition.keyframes.length) : all;
-  const ramps = useMemo(() => buildRamps(character), [character]);
   const active = useSpriteActive();
   const index = useSpriteFrame(frames.length, loopStart(clip, loop), definition.still, `${clip}:${playKey}`, !active);
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none">
-      <Svg height={size} testID={testID} width={size}>
-        <FramePixels frame={frames[index]} ramps={ramps} size={size} />
-      </Svg>
+      <SpriteArtwork character={character} frame={frames[index]} size={size} testID={testID} />
     </View>
   );
 }
