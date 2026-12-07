@@ -72,6 +72,16 @@ describe('the session sprite size', () => {
     expect(screen.getByTestId('settings-sprites-size-32')).toHaveProp('accessibilityState', expect.objectContaining({ disabled: true }));
   });
 
+  it('is greyed while Workout Mini is on, keeping its choice', () => {
+    renderWithTheme(<SpritesSettingsScreen />);
+    fireEvent.press(screen.getByTestId('settings-sprites-size-64'));
+    act(() => updatePreferences({ spritesInMini: true }));
+    expect(screen.getByTestId('settings-sprites-size-32')).toHaveProp('accessibilityState', expect.objectContaining({ disabled: true }));
+    act(() => updatePreferences({ spritesInMini: false }));
+    expect(screen.getByTestId('settings-sprites-size-32').props.accessibilityState.disabled).toBeFalsy();
+    expect(values().spriteSessionSize).toBe(64);
+  });
+
   it('sizes the card sprite, which overhangs the header by an eighth of its size', () => {
     renderWithTheme(<CardSprite card={card()} character={DEFAULT_SPRITE_CHARACTER} lift="squat" recentBestsKg={[100]} size={64} />);
     expect(screen.getByTestId('session-view-exercise-se-1-sprite', hidden).props.width).toBe(64);
@@ -184,6 +194,14 @@ describe('the exercise page sprite', () => {
     expect(lift('def-squat', false)).toBeNull();
     act(() => updatePreferences({ spritesInSession: false }));
     expect(lift('def-squat')).toBeNull();
+  });
+
+  it('gives way to Workout Mini, so the page shows one character', () => {
+    const lift = () => renderHook(() => usePageSpriteLift('def-squat', true)).result.current;
+    act(() => updatePreferences({ spritesInMini: true }));
+    expect(lift()).toBeNull();
+    act(() => updatePreferences({ spritesInMini: false }));
+    expect(lift()).toBe('squat');
   });
 
   it('plays the exercise\'s mood at 64 pt on its recent form, standing on the button', async () => {
