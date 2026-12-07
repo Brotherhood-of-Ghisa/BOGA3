@@ -65,6 +65,7 @@ jest.mock('@/src/groups/use-group-exercise-linking', () => ({
 
 import ExercisePageRoute from '@/app/session/[sessionId]/exercise/[sessionExerciseId]';
 import { ExercisePageScreen } from '@/components/exercise-page/exercise-page-screen';
+import { BackSquatSprite } from '@/components/sprites/back-squat-sprite';
 import { SpriteView } from '@/components/sprites/sprite-view';
 import { WorkoutMiniHost } from '@/components/sprites/workout-mini-host';
 import { TechniqueVideoContext } from '@/components/technique-video/playback-context';
@@ -268,6 +269,43 @@ describe('ExercisePageScreen', () => {
       updatePreferences({ spritesEnabled: true, spritesInMini: true });
     });
     expect(screen.queryByTestId('workout-mini')).toBeNull();
+  });
+
+  it('plays the imported Back Squat in Mini when saved in the exercise editor', async () => {
+    jest.replaceProperty(AppState, 'currentState', 'active');
+    jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
+    await seedMiniBench(true);
+    act(() => updatePreferences({ spritesEnabled: true, spritesInMini: true }));
+    mockPathname = loggerPath(SQUAT);
+    renderWithTheme(
+      <WithExerciseEditorPage>
+        <ExercisePageScreen sessionExerciseId={SQUAT} sessionId={SESSION} />
+        <WorkoutMiniHost />
+      </WithExerciseEditorPage>,
+    );
+    const mini = () => within(screen.getByTestId('workout-mini'));
+    await screen.findByLabelText('Workout Mini, Barbell Back Squat');
+    expect(mini().UNSAFE_getByType(SpriteView).props.clip).toBe('squat/rep');
+
+    const saveAnimation = async (option: string) => {
+      mockRouter.push.mockImplementationOnce((href: unknown) => exerciseEditorPage.push(href));
+      mockRouter.back.mockImplementationOnce(() => exerciseEditorPage.back());
+      fireEvent.press(screen.getByTestId('exercise-page-options'));
+      fireEvent.press(await screen.findByTestId('exercise-options-edit'));
+      fireEvent.press(await screen.findByTestId('exercise-editor-animation'));
+      fireEvent.press(screen.getByTestId(`exercise-editor-animation-${option}`));
+      await act(async () => fireEvent.press(screen.getByLabelText('Save exercise definition')));
+      await waitForGone(() => screen.queryByTestId('exercise-editor'));
+    };
+
+    await saveAnimation('barbell-back-squat');
+    await waitFor(() => expect(mini().UNSAFE_getByType(BackSquatSprite).props).toMatchObject({ loop: true, size: 64 }));
+
+    await saveAnimation('squat');
+    await waitFor(() => expect(mini().UNSAFE_getByType(SpriteView).props.clip).toBe('squat/rep'));
+
+    await saveAnimation('none');
+    await waitForGone(() => screen.queryByTestId('workout-mini'));
   });
 
   it('loops Mini completion before returning, remembers each exercise, and restarts when a set is added', async () => {
