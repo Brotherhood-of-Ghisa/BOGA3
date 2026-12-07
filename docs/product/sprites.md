@@ -5,7 +5,7 @@
 | Choice | Rule |
 | --- | --- |
 | Sprites | Off by default, saved per account on this device |
-| Placement | Workout cards (with the exercise page) and timer have separate switches. Mini defaults off and suppresses all three, so only one character shows. |
+| Placement | Session and timer switches. Mini defaults off and suppresses both. |
 | Assignment | Save an animation in the exercise editor while Sprites is on. |
 | Animations | Squat, Barbell Back Squat (imported picker and card reps), Deadlift, Bench press, Pull-up, Bicep curl or Tricep pushdown. Timer clips are shared. |
 | Mini | The active exercise logger plays its lift. A saved completion loops for two seconds before returning. Reopening that exercise loops until a set is added. Returning from the workout picker with a new exercise card plays one jump. |
