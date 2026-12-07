@@ -238,6 +238,8 @@ const blockResolutionNotice = (status: string, knownStatus: 'pending' | 'resolve
 // Until the session view (step 5) is the entry point, a page opened without
 // history (a deep link) has nothing to go back to; Train is the training hub.
 const FALLBACK_BACK_ROUTE = '/train' as Href;
+const MINI_COMPLETION_MS = 2000;
+type CompletionAttempt = { timer?: ReturnType<typeof setTimeout> };
 
 /**
  * The exercise page: one page per session
@@ -300,7 +302,7 @@ export function ExercisePageScreen({
   const currentGymId = draft.state.status === 'ready' ? draft.state.gymId : null;
   const [listPreferences] = useExerciseListPreferences();
   const { values: trainingPreferences, accountRevision } = useAccountLocalPreferenceState();
-  const clearMiniExercise = useWorkoutMiniExercise(sessionId, sessionExerciseId, draft.state, accountRevision);
+  const miniExercise = useWorkoutMiniExercise(sessionId, sessionExerciseId, draft.state, accountRevision);
   const restTimer = useSessionRestTimer(sessionId, {
     defaultDurationSec: resolveRestTimerSec(editingExercise?.restTimerSec, trainingPreferences.restTimerDurationSec),
     defaultRepeatingIntervalSec: trainingPreferences.repeatingTimerIntervalSec,
@@ -346,6 +348,15 @@ export function ExercisePageScreen({
   // `null` follows the cursor: the logger sits on the first set not performed.
   const [openSetId, setOpenSetId] = useState<string | null>(initialSetId ?? null);
   const [isCompleting, setIsCompleting] = useState(false);
+  const completionAttempt = useRef<CompletionAttempt | null>(null);
+  const cancelCompletion = useCallback(() => {
+    const attempt = completionAttempt.current;
+    if (!attempt) return;
+    clearTimeout(attempt.timer);
+    completionAttempt.current = null;
+    setIsCompleting(false);
+  }, []);
+  useFocusEffect(useCallback(() => cancelCompletion, [cancelCompletion]));
   const [blockNotice, setBlockNotice] = useState<string | null>(null);
   // The sourced card's block state: Complete block is offered while the
   // block is still pending, never after it is resolved.
@@ -371,9 +382,10 @@ export function ExercisePageScreen({
   }, [sourcePlanExerciseId]);
 
   const goBack = useCallback(() => {
+    cancelCompletion();
     if (router.canGoBack()) router.back();
     else router.replace(FALLBACK_BACK_ROUTE);
-  }, [router]);
+  }, [cancelCompletion, router]);
 
   // Swap the route's params in place, never navigate: a stack replace waits
   // for the sheet's native modal to finish dismissing and then slides the new
@@ -386,6 +398,7 @@ export function ExercisePageScreen({
   const switchExercise = (targetId: string) => {
     setOpenSheet('none');
     if (targetId === sessionExerciseId || switching.current) return;
+    cancelCompletion();
     switching.current = true;
     void draft.flush().then((saved) => {
       switching.current = false;
@@ -433,6 +446,14 @@ export function ExercisePageScreen({
     [applyDraftUpdate]
   );
 
+  const swapExercise = (picked: { id: string; name: string }) => {
+    cancelCompletion();
+    applyDraftUpdate(
+      current => ({ ...current, exerciseDefinitionId: picked.id, name: picked.name }),
+      'structural'
+    );
+  };
+
   const onChangeLogger = (values: { weightValue?: string; repsValue?: string; durationSec?: number | null }) => {
     if (!openSet) return;
     updateSets((current) => updateLoggerValues(current, openSet.id, values), 'text');
@@ -465,6 +486,7 @@ export function ExercisePageScreen({
   };
 
   const onAddSet = () => {
+    cancelCompletion();
     const next = addSet(sets, undefined, trainingPreferences.displayEfforts, editingExercise?.recordingMode ?? exercise?.recordingMode ?? 'reps');
     const added = next[next.length - 1];
     updateSets(() => next, 'structural');
@@ -493,6 +515,7 @@ export function ExercisePageScreen({
       return;
     }
     const next = addSet(committed, undefined, trainingPreferences.displayEfforts, editingExercise?.recordingMode ?? exercise?.recordingMode ?? 'reps');
+    cancelCompletion();
     updateSets(() => next, 'structural');
     setOpenSetId(next[next.length - 1]?.id ?? null);
     requestAnimationFrame(() => weightInputRef.current?.focus());
@@ -512,11 +535,19 @@ export function ExercisePageScreen({
   };
 
   const finishComplete = async (nextSets: typeof sets) => {
+    if (completionAttempt.current) return;
+    const attempt: CompletionAttempt = {};
+    completionAttempt.current = attempt;
     setIsCompleting(true);
     updateSets(() => nextSets, 'structural');
-    const saved = await draft.flush();
-    setIsCompleting(false);
-    if (saved) leaveMiniExercise();
+    const outcome = await draft.flushOutcome();
+    if (completionAttempt.current !== attempt) return;
+    if (outcome === 'saved' && miniExercise.complete(nextSets, editingExercise?.spriteAnimation)) {
+      attempt.timer = setTimeout(goBack, MINI_COMPLETION_MS);
+      return;
+    }
+    if (outcome === 'failed') cancelCompletion();
+    else goBack();
   };
 
   const onComplete = () => {
@@ -537,11 +568,12 @@ export function ExercisePageScreen({
   };
 
   const leaveMiniExercise = () => {
-    clearMiniExercise();
+    miniExercise.clear();
     goBack();
   };
 
   const performSkip = () => {
+    cancelCompletion();
     setOpenSheet('none');
     removeExerciseAndGoBack(draft, leaveMiniExercise, 'Could not skip', exercise?.sourcePlanExerciseId);
   };
@@ -557,7 +589,10 @@ export function ExercisePageScreen({
         {
           text: 'Remove',
           style: 'destructive',
-          onPress: () => removeExerciseAndGoBack(draft, leaveMiniExercise, 'Could not remove'),
+          onPress: () => {
+            cancelCompletion();
+            removeExerciseAndGoBack(draft, leaveMiniExercise, 'Could not remove');
+          },
         },
       ]
     );
@@ -787,16 +822,7 @@ export function ExercisePageScreen({
         editingExercise={editingExercise}
         exercise={exercise}
         onPerformSkip={performSkip}
-        onSwapExercise={(picked) => {
-          applyDraftUpdate(
-            (current) => ({
-              ...current,
-              exerciseDefinitionId: picked.id,
-              name: picked.name,
-            }),
-            'structural'
-          );
-        }}
+        onSwapExercise={swapExercise}
         openSheet={openSheet}
         setOpenSheet={setOpenSheet}
       />
@@ -815,14 +841,7 @@ export function ExercisePageScreen({
         onDismiss={() => setOpenSheet('none')}
         onSelect={(picked) => {
           setOpenSheet('none');
-          applyDraftUpdate(
-            (current) => ({
-              ...current,
-              exerciseDefinitionId: picked.id,
-              name: picked.name,
-            }),
-            'structural'
-          );
+          swapExercise(picked);
         }}
         visible={openSheet === 'swap'}
       />

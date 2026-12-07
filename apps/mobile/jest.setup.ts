@@ -147,6 +147,8 @@ jest.mock('react-native-gesture-handler', () => {
         ? React.cloneElement(children, { gesture } as any)
         : (children ?? null),
     usePanGesture: () => ({}),
+    useTapGesture: () => ({}),
+    useCompetingGestures: (...gestures: unknown[]) => ({ gestures }),
     usePinchGesture: () => ({}),
     useSimultaneousGestures: () => ({}),
     Gesture: {

@@ -22,10 +22,6 @@ const subscribeAppState = (listener: () => void) => {
 };
 const isForeground = () => AppState.currentState === 'active';
 
-// The exercise picker is a native stack modal; in-route sheets register their own cover.
-const PICKER_PATH = /^\/session\/[^/]+\/add-exercise$/;
-const LOGGER_PATH = /^\/session\/[^/]+\/exercise\/[^/]+$/;
-
 function useKeyboardVisible() {
   const [visible, setVisible] = useState(() => Keyboard.isVisible());
   useEffect(() => {
@@ -79,13 +75,14 @@ export function WorkoutMiniHost() {
   const settings = useSpriteSettings();
   const selection = useWorkoutMiniSelection();
   return settings.inMini && selection?.accountRevision === settings.accountRevision
-    ? <SelectedWorkoutMini key={selection.sessionId} selection={selection} character={settings.character} />
+    ? <SelectedWorkoutMini key={selection.sessionId} selection={selection} character={settings.character} size={settings.miniSize} />
     : null;
 }
 
-function SelectedWorkoutMini({ selection, character }: {
+function SelectedWorkoutMini({ selection, character, size }: {
   selection: WorkoutMiniSelection;
   character: SpriteSettings['character'];
+  size: SpriteSettings['miniSize'];
 }) {
   const pathname = usePathname();
   const access = useRootRouteAccess();
@@ -97,15 +94,18 @@ function SelectedWorkoutMini({ selection, character }: {
 
   const { exercise, sessionId } = selection;
   const animation = exercises.find(item => item.id === exercise?.definitionId)?.spriteAnimation;
-  const otherLogger = LOGGER_PATH.test(pathname) && pathname !== `/session/${sessionId}/exercise/${exercise?.id}`;
-  const hidden = access !== 'app' || !foreground || keyboard || covered || otherLogger ||
-    PICKER_PATH.test(pathname) || pathname === `/completed-session/${sessionId}`;
+  const inLogger = exercise && pathname === `/session/${sessionId}/exercise/${exercise.id}`;
+  const visible = access === 'app' && inLogger && foreground && !keyboard && !covered;
+  const clip = visible && isSpriteAnimation(animation)
+    ? selection.completed.has(exercise.id) ? 'round' : cardClipId(animation, 'rep')
+    : null;
   return (
     <WorkoutMiniOverlay
       character={character}
-      clip={!hidden && isSpriteAnimation(animation) ? cardClipId(animation, 'rep') : null}
+      clip={clip}
       exerciseName={exercise?.name ?? ''}
       exerciseId={exercise?.id}
+      size={size}
     />
   );
 }
