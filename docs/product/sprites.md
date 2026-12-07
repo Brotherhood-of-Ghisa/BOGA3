@@ -10,7 +10,6 @@
 | Animations | Squat, Barbell Back Squat (imported picker and card reps), Deadlift, Bench press, Pull-up, Bicep curl or Tricep pushdown. Timer clips are shared. |
 | Mini | The active exercise logger plays its lift. A saved completion loops for two seconds before returning. Reopening that exercise loops until a set is added. Returning from the workout picker with a new exercise card plays one jump. |
 | Mini size | Double-tap cycles three sizes. Starts small and remembers the choice. |
-| Never | Tools' timers, set rows or finished session cards |
 | Character | Shared, with customisable colours, hair and accessory |
 
 Why: an experiment the lifter opts into, so it appears only where it was

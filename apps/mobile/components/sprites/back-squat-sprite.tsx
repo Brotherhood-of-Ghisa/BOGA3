@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import Svg, { G, Path } from 'react-native-svg';
@@ -10,11 +10,10 @@ import { buildRamps } from '@/src/sprites/palette';
 const { frames, heads, hats, viewBox } = preview;
 const durationMs = frames[frames.length - 1].atMs;
 
-function useBackSquatFrame(loop: boolean, onEnd: (() => void) | undefined) {
+function useBackSquatFrame(loop: boolean) {
   const reduced = useReducedMotion();
   const [index, setIndex] = useState(0);
-  const ended = useRef(onEnd);
-  ended.current = onEnd;
+  const [ended, setEnded] = useState(false);
   useEffect(() => {
     if (reduced) return undefined;
     const startedAt = performance.now();
@@ -22,7 +21,7 @@ function useBackSquatFrame(loop: boolean, onEnd: (() => void) | undefined) {
       const elapsed = performance.now() - startedAt;
       if (!loop && elapsed >= durationMs) {
         setIndex(frames.length - 1);
-        ended.current?.();
+        setEnded(true);
         return;
       }
       const playhead = elapsed % durationMs;
@@ -33,7 +32,7 @@ function useBackSquatFrame(loop: boolean, onEnd: (() => void) | undefined) {
     let timer = setTimeout(advance, frames[1].atMs);
     return () => clearTimeout(timer);
   }, [loop, reduced]);
-  return frames[reduced ? 0 : index];
+  return { frame: frames[reduced ? 0 : index], ended };
 }
 
 function paint(paths: readonly string[][], fills: Readonly<Record<string, string>>) {
@@ -49,7 +48,10 @@ export function BackSquatSprite({ character, size, loop = false, onEnd, testID }
   onEnd?: () => void;
   testID?: string;
 }) {
-  const frame = useBackSquatFrame(loop, onEnd);
+  const { frame, ended } = useBackSquatFrame(loop);
+  useEffect(() => {
+    if (ended) onEnd?.();
+  }, [ended, onEnd]);
   const fills = useMemo(() => {
     const { hair, skin, top, bottoms, acc } = buildRamps(character);
     return {
