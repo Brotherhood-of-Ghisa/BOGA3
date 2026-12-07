@@ -18,7 +18,7 @@ import { takeSessionFloorJump } from './session-floor-jump-request';
 export const SUMMARY_FLOOR = 'summary';
 // The presenting route can regain JS focus before the native page sheet clears it.
 const SHEET_RETURN_MS = 320;
-const SHOW_MS = 850;
+const SHOW_MS = 2850;
 
 type Cue = { from: SessionViewExerciseCard | undefined; to: SessionViewExerciseCard };
 type Playing = { cue: Cue; jump: FloorJump };
