@@ -60,6 +60,17 @@ function FramePixels({ frame, ramps }: { frame: SpriteFrame; ramps: ReturnType<t
   );
 }
 
+export function SpriteArtwork({ frame, character, size, testID }: {
+  frame: SpriteFrame; character: SpriteCharacter; size: number; testID?: string;
+}) {
+  const ramps = useMemo(() => buildRamps(character), [character]);
+  return (
+    <Svg height={size} testID={testID} viewBox={`0 0 ${SPRITE_GRID} ${SPRITE_GRID}`} width={size}>
+      <FramePixels frame={frame} ramps={ramps} />
+    </Svg>
+  );
+}
+
 /**
  * One sprite: the character playing a clip as square pixels. Decorative —
  * hidden from assistive technology; the screen's words carry the meaning.
@@ -70,13 +81,10 @@ export function SpriteView({ clip, character, size, playKey = '', floor = false,
     () => clipFrames(clip, { hairStyle: character.hairStyle, accessory: character.accessory, floor }),
     [clip, character.hairStyle, character.accessory, floor],
   );
-  const ramps = useMemo(() => buildRamps(character), [character]);
   const index = useSpriteFrame(frames.length, loop ?? definition.loop, definition.still, `${clip}:${playKey}`);
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none">
-      <Svg height={size} testID={testID} viewBox={`0 0 ${SPRITE_GRID} ${SPRITE_GRID}`} width={size}>
-        <FramePixels frame={frames[index]} ramps={ramps} />
-      </Svg>
+      <SpriteArtwork character={character} frame={frames[index]} size={size} testID={testID} />
     </View>
   );
 }

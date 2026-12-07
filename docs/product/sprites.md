@@ -8,7 +8,7 @@
 | Placement | Workout cards and timer have separate switches. Mini defaults off and suppresses both. |
 | Assignment | Save an animation in the exercise editor while Sprites is on. |
 | Animations | Squat, Barbell Back Squat (imported picker and card reps), Deadlift, Bench press, Pull-up, Bicep curl or Tricep pushdown. Timer clips are shared. |
-| Mini | Active logger only. A saved completion loops for two seconds before returning. Reopening that exercise loops until a set is added. |
+| Mini | The active exercise logger plays its lift. A saved completion loops for two seconds before returning. Reopening that exercise loops until a set is added. Returning from the workout picker with a new exercise card plays one jump. |
 | Mini size | Double-tap cycles three sizes. Starts small and remembers the choice. |
 | Never | Tools' timers, set rows or finished session cards |
 | Character | Shared, with customisable colours, hair and accessory |
@@ -18,6 +18,7 @@ asked for.
 Code: `apps/mobile/src/preferences/model.ts`;
 `apps/mobile/components/sprites/use-sprite-settings.ts`;
 `apps/mobile/components/sprites/workout-mini-host.tsx`;
+`apps/mobile/components/session-view/session-floor-jump.tsx`;
 `apps/mobile/components/sprites/animation-picker.tsx`.
 
 ### sprites.card-mood · calculation · accepted

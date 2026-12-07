@@ -13,6 +13,7 @@ import { useTitleBarTimer } from '@/components/session-recorder/title-bar-timer'
 import type { Session } from '@/components/session-recorder/types';
 import { AttachedNoteSheet } from '@/components/notes/attached-note-sheet';
 import { SessionExerciseCard } from '@/components/session-view/session-exercise-card';
+import { SUMMARY_FLOOR, useSessionFloorJump } from '@/components/session-view/session-floor-jump';
 import { CardSprite, useCardSpriteForm } from '@/components/sprites/card-sprite';
 import { SessionGymSheet } from '@/components/session-view/session-gym-sheet';
 import { SessionOptionsSheet } from '@/components/session-view/session-options-sheet';
@@ -144,11 +145,12 @@ const NO_CARDS: SessionViewExerciseCard[] = [];
 
 // The exercise cards, each with its sprite where [[sprites.settings]] places one
 // (`CardSprite` picks the clip).
-function SessionExerciseCards({ cards, active, challengeExerciseIds, onOpen }: {
+function SessionExerciseCards({ cards, active, challengeExerciseIds, onOpen, anchor }: {
   cards: SessionViewExerciseCard[];
   active: boolean;
   challengeExerciseIds: ReadonlySet<string>;
   onOpen?: (cardId: string) => void;
+  anchor: ReturnType<typeof useSessionFloorJump>['anchor'];
 }) {
   const { settings, liftOf, form } = useCardSpriteForm(active ? cards : NO_CARDS);
   const spriteOf = (card: SessionViewExerciseCard) => {
@@ -157,13 +159,14 @@ function SessionExerciseCards({ cards, active, challengeExerciseIds, onOpen }: {
     return <CardSprite card={card} character={settings.character} lift={lift} recentBestsKg={form?.get(card.exerciseDefinitionId) ?? null} />;
   };
   return cards.map((card) => (
-    <SessionExerciseCard
-      card={card}
-      challenge={challengeExerciseIds.has(card.id)}
-      key={card.id}
-      onPress={onOpen ? () => onOpen(card.id) : undefined}
-      sprite={spriteOf(card)}
-    />
+    <View key={card.id} onLayout={anchor(card.id)}>
+      <SessionExerciseCard
+        card={card}
+        challenge={challengeExerciseIds.has(card.id)}
+        onPress={onOpen ? () => onOpen(card.id) : undefined}
+        sprite={spriteOf(card)}
+      />
+    </View>
   ));
 }
 
@@ -177,6 +180,9 @@ function SessionViewBody({ state, sessionId, model, times, control, reload, endW
   // Session exercise ids that are challenge exercises of a meet this session is joined to.
   challengeExerciseIds: ReadonlySet<string>;
 }): ReactNode {
+  const jump = useSessionFloorJump({
+    sessionId, cards: model?.cards, available: isActiveSessionReady(state) && !control.blocked,
+  });
   let body: ReactNode;
   if (state.status === 'loading') {
     body = <StatePanel kind="loading" testID="session-view-loading" />;
@@ -199,51 +205,57 @@ function SessionViewBody({ state, sessionId, model, times, control, reload, endW
   } else if (model) {
     const data = state.data;
     body = (
-      <ScreenScroll keyboardShouldPersistTaps="handled" testID="session-view-scroll">
+      <View onLayout={jump.onLayout} style={stylesForBody.viewport} testID="session-floor-viewport">
+        <ScreenScroll keyboardShouldPersistTaps="handled" onScroll={jump.onScroll} scrollEventThrottle={16} testID="session-view-scroll">
           {data.status === 'active' ? <WorkoutWatchAudience key={data.sessionId} sessionId={data.sessionId} /> : null}
-        <SessionSummaryCard
-          exerciseCount={model.cards.length}
-          gymName={data.gymName}
-          onPressGym={control.blocked ? undefined : openGymPicker}
-          workingSetCount={model.workingSetCount}
-          times={
-            data.status === 'completed'
-              ? {
-                  readOnly: control.blocked,
-                  text: times.text,
-                  errors: times.errors,
-                  notice: times.notice ?? (times.saveError ? `Not saved: ${times.saveError}` : null),
-                  onChangeStart: times.setStart,
-                  onChangeEnd: times.setEnd,
-                  onCommitStart: times.commitStart,
-                  onCommitEnd: times.commitEnd,
-                }
-              : undefined
-          }
-          volume={model.volume}
-        />
-        {data.status === 'active' ? (
-          <SessionMeetBanner
-            sessionId={data.sessionId}
-            times={{ status: 'active', startedAt: data.startedAt, completedAt: null }}
+          <View onLayout={jump.anchor(SUMMARY_FLOOR)}>
+            <SessionSummaryCard
+              exerciseCount={model.cards.length}
+              gymName={data.gymName}
+              onPressGym={control.blocked ? undefined : openGymPicker}
+              workingSetCount={model.workingSetCount}
+              times={
+                data.status === 'completed'
+                  ? {
+                      readOnly: control.blocked,
+                      text: times.text,
+                      errors: times.errors,
+                      notice: times.notice ?? (times.saveError ? `Not saved: ${times.saveError}` : null),
+                      onChangeStart: times.setStart,
+                      onChangeEnd: times.setEnd,
+                      onCommitStart: times.commitStart,
+                      onCommitEnd: times.commitEnd,
+                    }
+                  : undefined
+              }
+              volume={model.volume}
+            />
+          </View>
+          {data.status === 'active' ? (
+            <SessionMeetBanner
+              sessionId={data.sessionId}
+              times={{ status: 'active', startedAt: data.startedAt, completedAt: null }}
+            />
+          ) : null}
+          <SessionExerciseCards
+            active={data.status === 'active'}
+            anchor={jump.anchor}
+            cards={model.cards}
+            challengeExerciseIds={challengeExerciseIds}
+            onOpen={control.blocked ? undefined : (cardId) => router.push(sessionExerciseHref(data.sessionId, cardId))}
           />
-        ) : null}
-        <SessionExerciseCards
-          active={data.status === 'active'}
-          cards={model.cards}
-          challengeExerciseIds={challengeExerciseIds}
-          onOpen={control.blocked ? undefined : (cardId) => router.push(sessionExerciseHref(data.sessionId, cardId))}
-        />
-        {!control.blocked ? <ActionButton
-          label="+ Add exercise"
-          onPress={() => router.push(sessionAddExerciseHref(data.sessionId))}
-          testID="session-view-add-exercise"
-          variant="outline"
-        /> : null}
-        {notice ? (
-          <FormError message={notice} testID="session-view-notice" textRole="bodyStrong" />
-        ) : null}
-      </ScreenScroll>
+          {!control.blocked ? <ActionButton
+            label="+ Add exercise"
+            onPress={() => router.push(sessionAddExerciseHref(data.sessionId))}
+            testID="session-view-add-exercise"
+            variant="outline"
+          /> : null}
+          {notice ? (
+            <FormError message={notice} testID="session-view-notice" textRole="bodyStrong" />
+          ) : null}
+        </ScreenScroll>
+        {jump.overlay}
+      </View>
     );
   }
 
@@ -251,6 +263,7 @@ function SessionViewBody({ state, sessionId, model, times, control, reload, endW
 }
 
 const SESSION_NOTE_TARGET = { kind: 'session' } as const;
+const stylesForBody = { viewport: { flex: 1 } };
 
 /**
  * The session view: the active session, read-only and
