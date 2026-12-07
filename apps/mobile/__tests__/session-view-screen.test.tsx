@@ -19,7 +19,7 @@ import { setExerciseListPreferences } from '@/src/exercise-catalog/list-preferen
  */
 
 import * as mockReact from 'react';
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { eq, inArray } from 'drizzle-orm';
 import { Alert, StyleSheet } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
@@ -85,6 +85,7 @@ jest.mock('@/src/groups/use-group-exercise-linking', () => ({
 import { AddExerciseScreen } from '../app/session/[sessionId]/add-exercise';
 import { SessionCompareScreen } from '../app/session/[sessionId]/compare';
 import * as floorJumpRequest from '@/components/session-view/session-floor-jump-request';
+import * as floorJump from '@/src/sprites/floor-jump';
 import { SessionViewScreen } from '@/components/session-view/session-view-screen';
 import { ExercisePageScreen } from '@/components/exercise-page/exercise-page-screen';
 import { uiFonts, uiTypography } from '@/components/ui/tokens';
@@ -638,28 +639,54 @@ describe('Session view', () => {
     expect(screen.queryByTestId('session-floor-jump', { includeHiddenElements: true })).toBeNull();
   });
 
-  it('plays one decorative jump and holds the landing on return with Mini enabled', async () => {
-    await openSession();
-    act(() => setAccountLocalPreferences({ spritesEnabled: true, spritesInMini: true }));
-    fireEvent(screen.getByTestId('session-floor-viewport'), 'layout', {
-      nativeEvent: { layout: { width: 390, height: 620, x: 0, y: 0 } },
-    });
-
+  it.each([false, true])('lands on the new card from the previous ledge after dismissal=%s', async (dismiss) => {
+    await seed();
     jest.useFakeTimers();
-    await addExerciseThroughPicker(EXERCISE_BLOCK_HISTORY_FIXTURE.noHistoryExerciseName);
+    const getJump = jest.spyOn(floorJump, 'placeFloorJump');
+    const workout = renderSessionView(SESSION);
+    await screen.findByLabelText(BENCH_LABEL);
+    act(() => setAccountLocalPreferences({ spritesEnabled: true, spritesInMini: true }));
+    const layout = (id: string, y: number, height: number) => fireEvent(screen.getByTestId(id), 'layout', {
+      nativeEvent: { layout: { width: 390, height, x: 0, y } },
+    });
+    const nextCard = async () => `session-view-exercise-${(await readSession(SESSION))!.exercises.at(-1)!.id}`;
+    const mini = () => screen.queryByTestId('session-floor-mini', { includeHiddenElements: true });
+    layout('session-floor-viewport', 0, 620);
 
-    const viewport = within(screen.getByTestId('session-floor-viewport'));
-    const options = { includeHiddenElements: true } as const;
-    const jump = await viewport.findByTestId('session-floor-jump', options);
-    expect(jump.props.pointerEvents).toBe('none');
-    expect(jump.props.accessibilityElementsHidden).toBe(true);
-    expect(screen.getByLabelText('Lat Pulldown, 0 of 1 sets done')).toBeTruthy();
-    act(() => { jest.advanceTimersByTime(2700); });
-    expect(viewport.getByTestId('session-floor-jump', options)).toBeTruthy();
-    act(() => { jest.advanceTimersByTime(200); });
-    expect(viewport.queryByTestId('session-floor-jump', options)).toBeNull();
-    await replayFocus();
-    expect(viewport.queryByTestId('session-floor-jump', options)).toBeNull();
+    await addExerciseThroughPicker(EXERCISE_BLOCK_HISTORY_FIXTURE.noHistoryExerciseName);
+    await screen.findByLabelText('Lat Pulldown, 0 of 1 sets done');
+    const firstCard = await nextCard();
+    layout(firstCard, 260, 70);
+    await screen.findByRole('button', { name: 'Hide Workout Mini' });
+    act(() => { jest.advanceTimersByTime(10000); });
+    const firstJump = getJump.mock.results[0].value!;
+    expect(firstJump.to.y).toBe(260);
+    expect(screen.getByTestId('session-floor-jump').props.pointerEvents).toBe('box-none');
+    expect(mini()).toBeTruthy();
+    if (dismiss) {
+      fireEvent.press(mini()!);
+      expect(mini()).toBeNull();
+    }
+
+    workout.unmount();
+    renderSessionView(SESSION);
+    await screen.findByLabelText('Lat Pulldown, 0 of 1 sets done');
+    layout('session-floor-viewport', 0, 620);
+    layout(firstCard, 260, 70);
+    if (dismiss) expect(mini()).toBeNull();
+    else await screen.findByTestId('session-floor-mini', { includeHiddenElements: true });
+
+    const nextName = EXERCISE_BLOCK_HISTORY_FIXTURE.primaryExerciseName;
+    await addExerciseThroughPicker(nextName);
+    await screen.findByLabelText(`${nextName}, 0 of 1 sets done`);
+    layout(await nextCard(), 350, 70);
+    expect(mini()).toBeNull();
+    act(() => { jest.advanceTimersByTime(320); });
+    const nextJump = getJump.mock.results[1].value!;
+    expect(nextJump.from).toEqual(firstJump.to);
+    expect(nextJump.to.y).toBe(350);
+    act(() => { jest.advanceTimersByTime(10000); });
+    expect(mini()).toBeTruthy();
   });
 
   it('Add exercise opens the picker route; closing it adds nothing', async () => {

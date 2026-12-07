@@ -1,4 +1,4 @@
-import { FLOOR_JUMP_LAST_FRAME, floorEquipment, floorJumpFrame, pickFloorJumpVariant, placeFloorJump } from '@/src/sprites/floor-jump';
+import { FLOOR_JUMP_LAST_FRAME, floorEquipment, floorJumpFrame, pickFloorJumpVariant, placeFloorJump, placeFloorLanding } from '@/src/sprites/floor-jump';
 
 describe('workout floor jump', () => {
   const viewport = { width: 390, height: 620 };
@@ -27,6 +27,13 @@ describe('workout floor jump', () => {
     expect(pickFloorJumpVariant(null, 0)).toBe(0);
     expect(pickFloorJumpVariant(0, 0)).toBe(1);
     expect(pickFloorJumpVariant(0, 0.99)).toBe(2);
+  });
+
+  it.each([240, -15, 800])('starts from the parked position when its card is at %s', (y) => {
+    const parked = placeFloorLanding(viewport, y, 0)!;
+    const jump = placeFloorJump(viewport, y, 390, 2, 0)!;
+    expect(jump.from).toEqual(parked.at);
+    expect(jump.to).toEqual(placeFloorLanding(viewport, 390, 2)?.at);
   });
 
   it.each([

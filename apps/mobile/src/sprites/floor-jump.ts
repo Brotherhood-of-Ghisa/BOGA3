@@ -5,6 +5,7 @@ export const FLOOR_JUMP_LAST_FRAME = 9;
 
 type Size = { width: number; height: number };
 type Point = { x: number; y: number };
+const FLOOR_TOP = FLOOR_SPRITE_SIZE + 24;
 export type FloorJump = { from: Point; to: Point; fallback: boolean; variant: number };
 export type FloorEquipment = 'bench' | 'pullup' | 'cable' | 'weights';
 
@@ -28,16 +29,29 @@ export function pickFloorJumpVariant(previous: number | null, random = Math.rand
   return choices[Math.floor(random * choices.length)];
 }
 
-export function placeFloorJump(view: Size, fromY: number, toY: number, variant: number): FloorJump | null {
-  const top = FLOOR_SPRITE_SIZE + 24;
+export function placeFloorLanding(view: Size, y: number, variant: number): { at: Point; fallback: boolean } | null {
+  'worklet';
   const bottom = view.height - 8;
-  if (bottom - top < 36 || view.width < 160) return null;
-  const fallback = fromY < top || toY > bottom || !(toY - fromY >= 10);
-  const landing = fallback ? Math.min(bottom, Math.max(top + 36, view.height * 0.76)) : toY;
+  if (bottom - FLOOR_TOP < 36 || view.width < 160) return null;
+  const fallback = !(y >= FLOOR_TOP && y <= bottom);
   return {
-    from: { x: view.width * 0.45, y: fallback ? Math.max(top, landing - 54) : fromY },
-    to: { x: view.width * 0.58 + variants[variant].drift, y: landing },
+    at: {
+      x: (fallback ? view.width - 43 : view.width * 0.58) + variants[variant].drift,
+      y: fallback ? Math.min(bottom, Math.max(FLOOR_TOP + 36, view.height * 0.68)) : y,
+    },
     fallback,
+  };
+}
+
+export function placeFloorJump(view: Size, fromY: number, toY: number, variant: number, previousVariant?: number): FloorJump | null {
+  const landing = placeFloorLanding(view, toY, variant);
+  if (!landing) return null;
+  const previous = previousVariant === undefined ? null : placeFloorLanding(view, fromY, previousVariant);
+  const canDrop = fromY >= FLOOR_TOP && fromY + 10 <= landing.at.y;
+  return {
+    from: previous?.at ?? { x: view.width * 0.45, y: canDrop ? fromY : Math.max(FLOOR_TOP, landing.at.y - 54) },
+    to: landing.at,
+    fallback: landing.fallback || (previous?.fallback ?? !canDrop),
     variant,
   };
 }
