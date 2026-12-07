@@ -202,7 +202,7 @@ export const appendPlanToSession = async (
   sessionId: string,
   exercise: { id: string; name: string },
   suggestion: ExerciseBlockHistorySuggestedPlan
-): Promise<string> => {
+): Promise<{ createdCardId: string | null }> => {
   const graph = await requireEditableSessionGraph(sessionId);
   const { session, targetExerciseId } = appendSuggestedPlan(graph.session, exercise, suggestion.sets);
   await persistSessionGraph(graph, session);
@@ -221,7 +221,7 @@ export const appendPlanToSession = async (
       setCount: suggestion.sets.length,
     },
   });
-  return targetExerciseId;
+  return { createdCardId: graph.session.exercises.some(card => card.id === targetExerciseId) ? null : targetExerciseId };
 };
 
 /** Autosaves a completed session's edited Start/End; its rows are kept as persisted. */

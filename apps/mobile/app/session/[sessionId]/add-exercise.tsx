@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 
 import { ExercisePicker } from '@/components/session-recorder/exercise-picker';
 import { PlanCardChoiceSheet, type PlanCardChoice } from '@/components/session-planner/plan-card-choice-sheet';
+import { requestSessionFloorJump } from '@/components/session-view/session-floor-jump-request';
+import { useSpriteSettings } from '@/components/sprites/use-sprite-settings';
 import { loadSessionSnapshotById } from '@/src/data/session-drafts';
 import { addPlanBlockToSession } from '@/src/session-planner';
 import { addExerciseToSession, appendPlanToSession } from '@/src/session-recorder/session-lifecycle';
@@ -37,6 +39,12 @@ const BLOCK_NOTICE: Record<string, string> = {
  */
 export function AddExerciseScreen({ sessionId }: AddExerciseScreenProps) {
   const router = useRouter();
+  const mini = useSpriteSettings();
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const [notice, setNotice] = useState<string | null>(null);
   // Planned blocks join the ACTIVE session only: adding one to a completed
   // session's history is meaningless, so the picker's From planner entry
@@ -59,13 +67,20 @@ export function AddExerciseScreen({ sessionId }: AddExerciseScreenProps) {
   const writingRef = useRef(false);
 
   // One write at a time: a second pick while the first saves is ignored.
-  const runWrite = async (write: (id: string) => Promise<unknown>) => {
+  const finishAdd = (createdCardId: string | null) => {
+    if (!mounted.current) return;
+    if (sessionId && mini.inMini && createdCardId) {
+      requestSessionFloorJump(sessionId, mini.accountRevision, createdCardId);
+    }
+    router.back();
+  };
+
+  const runWrite = async (write: (id: string) => Promise<string | null>) => {
     if (!sessionId || writingRef.current) return;
     writingRef.current = true;
     setNotice(null);
     try {
-      await write(sessionId);
-      router.back();
+      finishAdd(await write(sessionId));
     } catch {
       setNotice("Couldn't add that exercise. Try again.");
     } finally {
@@ -80,7 +95,7 @@ export function AddExerciseScreen({ sessionId }: AddExerciseScreenProps) {
     try {
       const result = await addPlanBlockToSession(planExerciseId, targetSessionExerciseId);
       if (result.status === 'attached') {
-        router.back();
+        finishAdd(result.createdCard && result.sessionId === sessionId ? result.sessionExerciseId : null);
         return;
       }
       if (result.status === 'ambiguous') {
@@ -130,7 +145,7 @@ export function AddExerciseScreen({ sessionId }: AddExerciseScreenProps) {
           void addPlanBlock(planExerciseId);
         }}
         onAppendPlan={(exercise, suggestion) => {
-          void runWrite((id) => appendPlanToSession(id, exercise, suggestion));
+          void runWrite(async (id) => (await appendPlanToSession(id, exercise, suggestion)).createdCardId);
         }}
         onClose={() => router.back()}
         onOpenManage={() => router.push(EXERCISE_CATALOG_MANAGE_ROUTE)}

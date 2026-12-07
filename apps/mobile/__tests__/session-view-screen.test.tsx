@@ -19,7 +19,7 @@ import { setExerciseListPreferences } from '@/src/exercise-catalog/list-preferen
  */
 
 import * as mockReact from 'react';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { eq, inArray } from 'drizzle-orm';
 import { Alert, StyleSheet } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
@@ -84,6 +84,7 @@ jest.mock('@/src/groups/use-group-exercise-linking', () => ({
 
 import { AddExerciseScreen } from '../app/session/[sessionId]/add-exercise';
 import { SessionCompareScreen } from '../app/session/[sessionId]/compare';
+import * as floorJumpRequest from '@/components/session-view/session-floor-jump-request';
 import { SessionViewScreen } from '@/components/session-view/session-view-screen';
 import { ExercisePageScreen } from '@/components/exercise-page/exercise-page-screen';
 import { uiFonts, uiTypography } from '@/components/ui/tokens';
@@ -612,6 +613,8 @@ describe('Session view', () => {
 
   it('adds an exercise from the picker with one empty set, leaving the rest as they were', async () => {
     await openSession();
+    act(() => setAccountLocalPreferences({ spritesEnabled: true, spritesInMini: false }));
+    const jumpRequest = jest.spyOn(floorJumpRequest, 'requestSessionFloorJump');
     const benchBefore = await setIds(SESSION, BENCH);
 
     await addExerciseThroughPicker(EXERCISE_BLOCK_HISTORY_FIXTURE.noHistoryExerciseName);
@@ -628,6 +631,28 @@ describe('Session view', () => {
     expect(added.sets[0]).toMatchObject({ repsValue: '', weightValue: '', performanceStatus: 'unperformed' });
     expect(await setIds(SESSION, BENCH)).toEqual(benchBefore);
     expect(await screen.findByLabelText('Lat Pulldown, 0 of 1 sets done')).toBeTruthy();
+    expect(jumpRequest).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('session-floor-jump', { includeHiddenElements: true })).toBeNull();
+  });
+
+  it('plays one decorative jump on returning to the active workout with Mini enabled', async () => {
+    await openSession();
+    act(() => setAccountLocalPreferences({ spritesEnabled: true, spritesInMini: true }));
+    fireEvent(screen.getByTestId('session-floor-viewport'), 'layout', {
+      nativeEvent: { layout: { width: 390, height: 620, x: 0, y: 0 } },
+    });
+
+    await addExerciseThroughPicker(EXERCISE_BLOCK_HISTORY_FIXTURE.noHistoryExerciseName);
+
+    const viewport = within(screen.getByTestId('session-floor-viewport'));
+    const options = { includeHiddenElements: true } as const;
+    const jump = await viewport.findByTestId('session-floor-jump', options);
+    expect(jump.props.pointerEvents).toBe('none');
+    expect(jump.props.accessibilityElementsHidden).toBe(true);
+    expect(screen.getByLabelText('Lat Pulldown, 0 of 1 sets done')).toBeTruthy();
+    await waitForGone(() => viewport.queryByTestId('session-floor-jump', options));
+    await replayFocus();
+    expect(viewport.queryByTestId('session-floor-jump', options)).toBeNull();
   });
 
   it('Add exercise opens the picker route; closing it adds nothing', async () => {

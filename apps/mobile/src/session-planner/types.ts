@@ -117,7 +117,7 @@ export type StartSessionPlanResult =
   | { status: 'plan-not-found' };
 
 export type AddPlanBlockResult =
-  | { status: 'attached'; sessionId: string; sessionExerciseId: string }
+  | { status: 'attached'; sessionId: string; sessionExerciseId: string; createdCard?: boolean }
   | { status: 'ambiguous'; candidateSessionExerciseIds: string[] }
   | { status: 'block-not-found' }
   | { status: 'block-not-available' }
