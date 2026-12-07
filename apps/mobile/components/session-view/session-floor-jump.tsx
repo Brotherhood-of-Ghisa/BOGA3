@@ -5,6 +5,7 @@ import Animated, { useAnimatedStyle, useSharedValue, type SharedValue } from 're
 
 import { SpriteArtwork, useSpriteFrame } from '@/components/sprites/sprite-view';
 import { useSpriteSettings } from '@/components/sprites/use-sprite-settings';
+import { WorkoutMiniIdle } from '@/components/sprites/workout-mini-idle';
 import { useTechniqueVideo } from '@/components/technique-video/playback-context';
 import { useUiRoles } from '@/components/ui/theme-context';
 import { uiGeometry } from '@/components/ui/tokens';
@@ -13,7 +14,6 @@ import type { SessionViewExerciseCard } from '@/src/session-recorder/session-vie
 import type { SpriteCharacter } from '@/src/sprites/character';
 import { FLOOR_JUMP_LAST_FRAME, FLOOR_SPRITE_SIZE, floorEquipment, floorJumpFrame, pickFloorJumpVariant, placeFloorJump, placeFloorLanding, type FloorJump } from '@/src/sprites/floor-jump';
 import { drawFloorEquipment, drawPose } from '@/src/sprites/raster';
-import { REST_STAND } from '@/src/sprites/rig';
 import { subscribeToLocalDataReset } from '@/src/sync/account-wipe';
 
 import {
@@ -176,7 +176,6 @@ function SessionFloorJump({ playing, character, floor, geometry, scrollY, onDism
       </>
     );
   };
-  const figure = drawPose(moving?.pose ?? REST_STAND, { tick: frame }, { ...character, floor: false });
   return (
     <View pointerEvents="box-none" style={styles.overlay} testID="session-floor-jump">
       {flight ? (
@@ -192,9 +191,11 @@ function SessionFloorJump({ playing, character, floor, geometry, scrollY, onDism
       <Animated.View pointerEvents="box-none" style={[styles.anchor, figurePosition]}>
         <Pressable accessibilityRole="button" accessibilityLabel="Hide Workout Mini" onPress={onDismiss}
           style={styles.hit} testID="session-floor-mini">
-          <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none">
-            <SpriteArtwork frame={figure} character={character} size={FLOOR_SPRITE_SIZE} />
-          </View>
+          {moving ? (
+            <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none">
+              <SpriteArtwork frame={drawPose(moving.pose, { tick: frame }, { ...character, floor: false })} character={character} size={FLOOR_SPRITE_SIZE} />
+            </View>
+          ) : <WorkoutMiniIdle character={character} size={FLOOR_SPRITE_SIZE} />}
         </Pressable>
       </Animated.View>
     </View>

@@ -67,7 +67,7 @@ import { useExerciseRecords, type LoadExerciseRecords } from '@/src/session-reco
 import { useSessionExerciseDraft, type SessionExerciseMutationKind } from '@/src/session-recorder/use-session-exercise-draft';
 import { RestTimerBar } from '@/components/session-recorder/rest-timer-bar';
 import { useTitleBarTimer } from '@/components/session-recorder/title-bar-timer';
-import { useWorkoutMiniExercise } from '@/components/sprites/workout-mini-selection';
+import { stopWorkoutMiniCue, useWorkoutMiniExercise, type WorkoutMiniCue } from '@/components/sprites/workout-mini-selection';
 
 import {
   EffortSheet,
@@ -241,7 +241,7 @@ const blockResolutionNotice = (status: string, knownStatus: 'pending' | 'resolve
 // history (a deep link) has nothing to go back to; Train is the training hub.
 const FALLBACK_BACK_ROUTE = '/train' as Href;
 const MINI_COMPLETION_MS = 2000;
-type CompletionAttempt = { timer?: ReturnType<typeof setTimeout> };
+type CompletionAttempt = { cue?: WorkoutMiniCue; timer?: ReturnType<typeof setTimeout> };
 
 /**
  * The exercise page: one page per session
@@ -356,6 +356,7 @@ export function ExercisePageScreen({
     const attempt = completionAttempt.current;
     if (!attempt) return;
     clearTimeout(attempt.timer);
+    if (attempt.cue) stopWorkoutMiniCue(attempt.cue);
     completionAttempt.current = null;
     setIsCompleting(false);
   }, []);
@@ -468,12 +469,17 @@ export function ExercisePageScreen({
     updateSets((current) => updateLoggerValues(current, openSet.id, { setType }), 'structural');
   };
 
+  const onSetConfirmed = () => {
+    restTimer.onSetConfirmed();
+    if (!completionAttempt.current) miniExercise.play('rep', editingExercise?.spriteAnimation);
+  };
+
   const onCommit = () => {
     if (!openSet || !loggerValues) return;
     Keyboard.dismiss();
     const next = commitSet(sets, openSet.id, loggerValues);
     updateSets(() => next, 'structural');
-    notifyIfSetConfirmed(sets, next, openSet.id, restTimer.onSetConfirmed);
+    notifyIfSetConfirmed(sets, next, openSet.id, onSetConfirmed);
     setOpenSetId(null);
   };
 
@@ -484,7 +490,7 @@ export function ExercisePageScreen({
       return;
     }
     updateSets(() => next, 'structural');
-    notifyIfSetConfirmed(sets, next, setId, restTimer.onSetConfirmed);
+    notifyIfSetConfirmed(sets, next, setId, onSetConfirmed);
     if (setId === openSet?.id) setOpenSetId(null);
   };
 
@@ -511,14 +517,15 @@ export function ExercisePageScreen({
     if (!target) return;
     const committed = commitSet(sets, setId, loggerValuesFor(target));
     if (committed === sets) return;
-    notifyIfSetConfirmed(sets, committed, setId, restTimer.onSetConfirmed);
-    if (sets[sets.length - 1]?.id !== setId) {
+    const addsSet = sets[sets.length - 1]?.id === setId;
+    if (addsSet) cancelCompletion();
+    notifyIfSetConfirmed(sets, committed, setId, onSetConfirmed);
+    if (!addsSet) {
       updateSets(() => committed, 'structural');
       if (isTargetOpen) setOpenSetId(null);
       return;
     }
     const next = addSet(committed, undefined, trainingPreferences.displayEfforts, editingExercise?.recordingMode ?? exercise?.recordingMode ?? 'reps');
-    cancelCompletion();
     updateSets(() => next, 'structural');
     setOpenSetId(next[next.length - 1]?.id ?? null);
     requestAnimationFrame(() => weightInputRef.current?.focus());
@@ -545,7 +552,9 @@ export function ExercisePageScreen({
     updateSets(() => nextSets, 'structural');
     const outcome = await draft.flushOutcome();
     if (completionAttempt.current !== attempt) return;
-    if (outcome === 'saved' && miniExercise.complete(nextSets, editingExercise?.spriteAnimation)) {
+    const cue = outcome === 'saved' ? miniExercise.play('round', editingExercise?.spriteAnimation) : null;
+    if (cue) {
+      attempt.cue = cue;
       attempt.timer = setTimeout(goBack, MINI_COMPLETION_MS);
       return;
     }

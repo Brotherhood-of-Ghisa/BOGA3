@@ -651,6 +651,7 @@ describe('Session view', () => {
     });
     const nextCard = async () => `session-view-exercise-${(await readSession(SESSION))!.exercises.at(-1)!.id}`;
     const mini = () => screen.queryByTestId('session-floor-mini', { includeHiddenElements: true });
+    const idle = () => screen.queryByTestId('workout-mini-idle', { includeHiddenElements: true });
     layout('session-floor-viewport', 0, 620);
 
     await addExerciseThroughPicker(EXERCISE_BLOCK_HISTORY_FIXTURE.noHistoryExerciseName);
@@ -663,6 +664,7 @@ describe('Session view', () => {
     expect(firstJump.to.y).toBe(260);
     expect(screen.getByTestId('session-floor-jump').props.pointerEvents).toBe('box-none');
     expect(mini()).toBeTruthy();
+    expect(idle()).toHaveProp('width', 32);
     if (dismiss) {
       fireEvent.press(mini()!);
       expect(mini()).toBeNull();
@@ -685,8 +687,9 @@ describe('Session view', () => {
     const nextJump = getJump.mock.results[1].value!;
     expect(nextJump.from).toEqual(firstJump.to);
     expect(nextJump.to.y).toBe(350);
+    expect(idle()).toBeNull();
     act(() => { jest.advanceTimersByTime(10000); });
-    expect(mini()).toBeTruthy();
+    expect(idle()).toBeTruthy();
   });
 
   it('Add exercise opens the picker route; closing it adds nothing', async () => {
