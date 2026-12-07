@@ -6,12 +6,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { uiSpace } from '@/components/ui/tokens';
 import { updatePreferences } from '@/src/preferences/hooks';
 import { WORKOUT_MINI_SIZES, type WorkoutMiniSize } from '@/src/preferences/model';
-import { BACK_SQUAT_ANIMATION, type SpriteAnimation } from '@/src/sprites/animations';
+import { BACK_SQUAT_ANIMATION } from '@/src/sprites/animations';
 import type { SpriteCharacter } from '@/src/sprites/character';
 import { cardClipId } from '@/src/sprites/clips';
 
 import { BackSquatSprite } from './back-squat-sprite';
 import { SpriteView } from './sprite-view';
+import { WorkoutMiniIdle } from './workout-mini-idle';
+import { stopWorkoutMiniCue, type WorkoutMiniCue } from './workout-mini-selection';
 
 // Reserve the app chrome above and the bottom tabs / workout actions below.
 const HEADER_SPACE = 56;
@@ -32,11 +34,11 @@ function clamp(value: number, low: number, high: number) {
   return Math.max(low, Math.min(high, value));
 }
 
-export function WorkoutMiniOverlay({ character, exerciseName, exerciseId, playback, size }: {
+export function WorkoutMiniOverlay({ character, exerciseName, visible, cue, size }: {
   character: SpriteCharacter;
   exerciseName: string;
-  exerciseId?: string;
-  playback: SpriteAnimation | 'round' | null;
+  visible: boolean;
+  cue: WorkoutMiniCue | null;
   size: WorkoutMiniSize;
 }) {
   const { width, height } = useWindowDimensions();
@@ -85,7 +87,7 @@ export function WorkoutMiniOverlay({ character, exerciseName, exerciseId, playba
   });
   const gesture = useCompetingGestures(pan, doubleTap);
 
-  if (!playback) return null;
+  if (!visible) return null;
   return (
     <View pointerEvents="box-none" style={styles.overlay}>
       <GestureDetector gesture={gesture}>
@@ -107,13 +109,22 @@ export function WorkoutMiniOverlay({ character, exerciseName, exerciseId, playba
           }}
           style={[styles.target, { width: size, height: size }, animation]}
           testID="workout-mini">
-          {playback === BACK_SQUAT_ANIMATION
-            ? <BackSquatSprite character={character} key={exerciseId} loop size={size} />
-            : <SpriteView character={character} clip={playback === 'round' ? playback : cardClipId(playback, 'rep')} loop playKey={exerciseId} size={size} />}
+          {cue ? <WorkoutMiniCueSprite character={character} cue={cue} key={cue.id} size={size} />
+            : <WorkoutMiniIdle character={character} size={size} />}
         </Animated.View>
       </GestureDetector>
     </View>
   );
+}
+
+function WorkoutMiniCueSprite({ character, cue, size }: {
+  character: SpriteCharacter; cue: WorkoutMiniCue; size: WorkoutMiniSize;
+}) {
+  if (cue.kind === 'round') return <SpriteView character={character} clip="round" loop size={size} />;
+  const onEnd = () => stopWorkoutMiniCue(cue);
+  return cue.animation === BACK_SQUAT_ANIMATION
+    ? <BackSquatSprite character={character} onEnd={onEnd} size={size} />
+    : <SpriteView character={character} clip={cardClipId(cue.animation, 'rep')} onEnd={onEnd} size={size} />;
 }
 
 const styles = StyleSheet.create({

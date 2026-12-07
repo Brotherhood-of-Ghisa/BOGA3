@@ -12,7 +12,7 @@
 
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { eq } from 'drizzle-orm';
-import { Alert, AppState, Keyboard, Platform, StyleSheet, type AlertButton } from 'react-native';
+import { Alert, AppState, DeviceEventEmitter, Keyboard, Platform, StyleSheet, type AlertButton } from 'react-native';
 import * as Reanimated from 'react-native-reanimated';
 
 jest.mock('@/src/data/bootstrap', () =>
@@ -89,6 +89,8 @@ import { EXERCISE_PAGE_FIXTURE } from '@/src/maestro/exercise-page-fixture';
 import { updatePreferences } from '@/src/preferences/hooks';
 import { setAccountLocalPreferenceAccount, ensureAccountLocalPreferencesLoaded } from '@/src/preferences/account-local';
 import { __resetRestTimerForTests } from '@/src/session-recorder/rest-timer';
+import { clipById, SPRITE_FPS } from '@/src/sprites/clips';
+import backSquat from '@/src/sprites/barbell-back-squat.preview.json';
 import {
   bootLocalApp,
   closeLocalData,
@@ -109,6 +111,10 @@ const BENCH = EXERCISE_PAGE_FIXTURE.benchSessionExerciseId;
 const SQUAT = EXERCISE_PAGE_FIXTURE.squatSessionExerciseId;
 const BENCH_DEF = EXERCISE_PAGE_FIXTURE.benchExerciseId;
 const loggerPath = (exerciseId: string = BENCH) => `/session/${SESSION}/exercise/${exerciseId}`;
+const miniIdle = () => screen.queryByTestId('workout-mini-idle', { includeHiddenElements: true });
+const miniKeyboard = (shown: boolean) => act(() => {
+  DeviceEventEmitter.emit(shown ? 'keyboardWillShow' : 'keyboardDidHide');
+});
 const NEWER_HISTORY = 'maestro_exercise_page_history_2';
 const OLDER_HISTORY = 'maestro_exercise_page_history_1';
 const DATE = String.raw`\d{2}-\d{2}-\d{4}`;
@@ -226,21 +232,22 @@ describe('ExercisePageScreen', () => {
         <WorkoutMiniHost />
       </TechniqueVideoContext.Provider>
     );
-    const { rerender, UNSAFE_getByType } = renderWithTheme(view(BENCH));
+    const { rerender } = renderWithTheme(view(BENCH));
     await screen.findByTestId('exercise-page');
     expect(screen.queryByTestId('workout-mini')).toBeNull();
     act(() => updatePreferences({ spritesInMini: true }));
     await screen.findByLabelText('Workout Mini, Barbell Bench Press');
-    expect(UNSAFE_getByType(SpriteView).props).toMatchObject({ clip: 'bench/rep', loop: true });
+    expect(miniIdle()).toHaveProp('width', 64);
+    fireEvent.press(screen.getByTestId('exercise-set-4-toggle'));
+    expect(miniIdle()).toBeTruthy();
 
     const resize = () => fireEvent(screen.getByTestId('workout-mini'), 'accessibilityAction', { nativeEvent: { actionName: 'resize' } });
-    expect(UNSAFE_getByType(SpriteView).props.size).toBe(64);
     resize();
-    expect(UNSAFE_getByType(SpriteView).props.size).toBe(96);
+    expect(miniIdle()).toHaveProp('width', 96);
     resize();
-    expect(UNSAFE_getByType(SpriteView).props.size).toBe(128);
+    expect(miniIdle()).toHaveProp('width', 128);
     resize();
-    expect(UNSAFE_getByType(SpriteView).props.size).toBe(64);
+    expect(miniIdle()).toHaveProp('width', 64);
 
     mockPathname = '/today';
     rerender(view());
@@ -271,12 +278,36 @@ describe('ExercisePageScreen', () => {
     expect(screen.queryByTestId('workout-mini')).toBeNull();
   });
 
-  it('plays the imported Back Squat in Mini when saved in the exercise editor', async () => {
+  it('plays one rep when the keyboard closes after a set confirmation', async () => {
     jest.replaceProperty(AppState, 'currentState', 'active');
-    jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
+    jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(false);
+    await seedMiniBench();
+    act(() => updatePreferences({ spritesEnabled: true, spritesInMini: true }));
+    mockPathname = loggerPath();
+    jest.useFakeTimers();
+    renderWithTheme(<>
+      <ExercisePageScreen sessionExerciseId={BENCH} sessionId={SESSION} />
+      <WorkoutMiniHost />
+    </>);
+    await screen.findByLabelText('Workout Mini, Barbell Bench Press');
+    expect(miniIdle()).toBeTruthy();
+
+    miniKeyboard(true);
+    fireEvent.press(screen.getByTestId('exercise-set-logger-commit'));
+    expect(screen.queryByTestId('workout-mini')).toBeNull();
+    miniKeyboard(false);
+    expect(within(screen.getByTestId('workout-mini')).UNSAFE_getByType(SpriteView).props.clip).toBe('bench/rep');
+    await act(async () => jest.advanceTimersByTime(clipById('bench/rep').keyframes.length * 1000 / SPRITE_FPS));
+    expect(miniIdle()).toBeTruthy();
+  });
+
+  it('plays the imported Back Squat selected in the editor and returns to waiting', async () => {
+    jest.replaceProperty(AppState, 'currentState', 'active');
+    jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(false);
     await seedMiniBench(true);
     act(() => updatePreferences({ spritesEnabled: true, spritesInMini: true }));
     mockPathname = loggerPath(SQUAT);
+    jest.useFakeTimers();
     renderWithTheme(
       <WithExerciseEditorPage>
         <ExercisePageScreen sessionExerciseId={SQUAT} sessionId={SESSION} />
@@ -285,8 +316,14 @@ describe('ExercisePageScreen', () => {
     );
     const mini = () => within(screen.getByTestId('workout-mini'));
     await screen.findByLabelText('Workout Mini, Barbell Back Squat');
-    expect(mini().UNSAFE_getByType(SpriteView).props.clip).toBe('squat/rep');
+    expect(miniIdle()).toBeTruthy();
 
+    const toggle = () => fireEvent.press(screen.getByTestId('exercise-set-1-toggle'));
+    const commit = () => fireEvent.press(screen.getByTestId('exercise-set-logger-commit'));
+    const confirmAgain = () => {
+      toggle(); // Undo the fixture's confirmed set.
+      commit();
+    };
     const saveAnimation = async (option: string) => {
       mockRouter.push.mockImplementationOnce((href: unknown) => exerciseEditorPage.push(href));
       mockRouter.back.mockImplementationOnce(() => exerciseEditorPage.back());
@@ -299,16 +336,21 @@ describe('ExercisePageScreen', () => {
     };
 
     await saveAnimation('barbell-back-squat');
-    await waitFor(() => expect(mini().UNSAFE_getByType(BackSquatSprite).props).toMatchObject({ loop: true, size: 64 }));
-
-    await saveAnimation('squat');
-    await waitFor(() => expect(mini().UNSAFE_getByType(SpriteView).props.clip).toBe('squat/rep'));
+    confirmAgain();
+    expect(mini().UNSAFE_getByType(BackSquatSprite).props).toMatchObject({ size: 64, onEnd: expect.any(Function) });
+    miniKeyboard(true);
+    miniKeyboard(false);
+    expect(miniIdle()).toBeTruthy();
+    confirmAgain();
+    expect(mini().UNSAFE_getByType(BackSquatSprite)).toBeTruthy();
+    await act(async () => jest.advanceTimersByTime(backSquat.frames.at(-1)!.atMs));
+    expect(miniIdle()).toBeTruthy();
 
     await saveAnimation('none');
     await waitForGone(() => screen.queryByTestId('workout-mini'));
   });
 
-  it('loops Mini completion before returning, remembers each exercise, and restarts when a set is added', async () => {
+  it('loops the completion cue before returning and waits when the logger reopens', async () => {
     jest.replaceProperty(AppState, 'currentState', 'active');
     jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
     await seedMiniBench(true);
@@ -325,6 +367,9 @@ describe('ExercisePageScreen', () => {
     });
     expect(UNSAFE_getByType(SpriteView).props).toMatchObject({ clip: 'round', loop: true });
     expect(screen.getByTestId('exercise-complete')).toBeDisabled();
+    fireEvent.press(screen.getByTestId('exercise-set-1-toggle'));
+    fireEvent.press(screen.getByTestId('exercise-set-logger-commit'));
+    expect(UNSAFE_getByType(SpriteView).props.clip).toBe('round');
     act(() => jest.advanceTimersByTime(1999));
     expect(mockRouter.back).not.toHaveBeenCalled();
     act(() => jest.advanceTimersByTime(1));
@@ -336,16 +381,16 @@ describe('ExercisePageScreen', () => {
     mockPathname = loggerPath(SQUAT);
     rerender(page(SQUAT));
     await screen.findByTestId('workout-mini');
-    expect(UNSAFE_getByType(SpriteView).props.clip).toBe('squat/rep');
+    expect(miniIdle()).toBeTruthy();
 
     mockPathname = loggerPath();
     rerender(page(BENCH));
     await screen.findByLabelText('Workout Mini, Barbell Bench Press');
-    expect(UNSAFE_getByType(SpriteView).props.clip).toBe('round');
+    expect(miniIdle()).toBeTruthy();
     act(() => jest.advanceTimersByTime(2000));
     expect(mockRouter.back).toHaveBeenCalledTimes(1);
     await act(async () => { fireEvent.press(screen.getByTestId('exercise-add-set')); });
-    expect(UNSAFE_getByType(SpriteView).props.clip).toBe('bench/rep');
+    expect(miniIdle()).toBeTruthy();
     jest.useRealTimers();
 
     await act(async () => {
@@ -358,7 +403,7 @@ describe('ExercisePageScreen', () => {
   it.each([
     ['fails to save', new Error('disk full'), 0],
     ['is saved for review', new WorkoutChangesSavedForReview(), 1],
-  ])('keeps Mini training when completion %s', async (_outcome, error, backCalls) => {
+  ])('keeps Mini waiting when completion %s', async (_outcome, error, backCalls) => {
     jest.replaceProperty(AppState, 'currentState', 'active');
     jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
     await seedMiniBench();
@@ -368,7 +413,7 @@ describe('ExercisePageScreen', () => {
       ...defaultSessionExerciseDraftClient,
       persistSessionDraftSnapshot: jest.fn().mockRejectedValue(error),
     };
-    const { UNSAFE_getByType } = renderWithTheme(<>
+    renderWithTheme(<>
       <ExercisePageScreen sessionExerciseId={BENCH} sessionId={SESSION} draftClient={failingClient} />
       <WorkoutMiniHost />
     </>);
@@ -376,7 +421,7 @@ describe('ExercisePageScreen', () => {
     fireEvent.press(screen.getByTestId('exercise-complete'));
     pressAlertButton('Complete');
     await screen.findByTestId('exercise-save-error');
-    expect(UNSAFE_getByType(SpriteView).props.clip).toBe('bench/rep');
+    expect(miniIdle()).toBeTruthy();
     expect(mockRouter.back).toHaveBeenCalledTimes(backCalls);
   });
 

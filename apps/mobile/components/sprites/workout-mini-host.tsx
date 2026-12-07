@@ -1,6 +1,7 @@
 import { usePathname } from 'expo-router';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState, Keyboard } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 
 import { useTechniqueVideo } from '@/components/technique-video/playback-context';
 import { loadSessionSnapshotById } from '@/src/data/session-drafts';
@@ -13,7 +14,7 @@ import { subscribeToLocalWrites } from '@/src/sync/write-nudge';
 
 import { useSpriteSettings, type SpriteSettings } from './use-sprite-settings';
 import { WorkoutMiniOverlay } from './workout-mini-overlay';
-import { discardWorkoutMiniSelection, useWorkoutMiniSelection, type WorkoutMiniSelection } from './workout-mini-selection';
+import { discardWorkoutMiniSelection, stopWorkoutMiniCue, useWorkoutMiniSelection, type WorkoutMiniCue, type WorkoutMiniSelection } from './workout-mini-selection';
 
 const subscribeAppState = (listener: () => void) => {
   const subscription = AppState.addEventListener('change', listener);
@@ -36,30 +37,31 @@ function useKeyboardVisible() {
 
 /** A workout can finish or disappear while its logger is out of view. */
 function useConfirmActiveSelection(selection: WorkoutMiniSelection, pathname: string, foreground: boolean) {
+  const { accountRevision, exercise, sessionId } = selection;
   useEffect(() => {
     if (!foreground) return;
     let current = true;
-    const { exercise, sessionId } = selection;
+    const owner = { accountRevision, exercise, sessionId };
     const inLogger = pathname === `/session/${sessionId}/exercise/${exercise?.id}`;
     const confirm = async () => {
       try {
         const session = await loadSessionSnapshotById(sessionId);
         if (!current) return;
         if (session?.status !== 'active' || session.deletedAt !== null) {
-          discardWorkoutMiniSelection(selection, true);
+          discardWorkoutMiniSelection(owner, true);
         } else if (exercise && !session.exercises.some(row =>
           row.id === exercise.id && (inLogger || row.exerciseDefinitionId === exercise.definitionId))) {
-          discardWorkoutMiniSelection(selection, false);
+          discardWorkoutMiniSelection(owner, false);
         }
       } catch {
-        if (current) discardWorkoutMiniSelection(selection, true);
+        if (current) discardWorkoutMiniSelection(owner, true);
       }
     };
     const refresh = () => { void confirm(); };
     const stopWrites = subscribeToLocalWrites(refresh);
     // Committed pulls invalidate the catalogue even when only session rows changed.
     const stopPulls = subscribeToExerciseCatalogInvalidation(refresh);
-    const stopReset = subscribeToLocalDataReset(() => discardWorkoutMiniSelection(selection, true));
+    const stopReset = subscribeToLocalDataReset(() => discardWorkoutMiniSelection(owner, true));
     void confirm();
     return () => {
       current = false;
@@ -67,7 +69,7 @@ function useConfirmActiveSelection(selection: WorkoutMiniSelection, pathname: st
       stopPulls();
       stopReset();
     };
-  }, [foreground, pathname, selection]);
+  }, [accountRevision, exercise, foreground, pathname, sessionId]);
 }
 
 export function WorkoutMiniHost() {
@@ -88,22 +90,30 @@ function SelectedWorkoutMini({ selection, character, size }: {
   const foreground = useSyncExternalStore(subscribeAppState, isForeground);
   const keyboard = useKeyboardVisible();
   const covered = useTechniqueVideo()?.coversOverlays;
+  const reduced = useReducedMotion();
   const { exercises } = useExerciseCatalog();
   useConfirmActiveSelection(selection, pathname, foreground && access === 'app');
 
-  const { exercise, sessionId } = selection;
+  const { cue, exercise, sessionId } = selection;
   const animation = exercises.find(item => item.id === exercise?.definitionId)?.spriteAnimation;
   const inLogger = exercise && pathname === `/session/${sessionId}/exercise/${exercise.id}`;
-  const visible = access === 'app' && inLogger && foreground && !keyboard && !covered;
-  const playback = visible && isSpriteAnimation(animation)
-    ? selection.completed.has(exercise.id) ? 'round' : animation
-    : null;
+  const available = access === 'app' && inLogger && foreground && !covered && isSpriteAnimation(animation);
+  const matchingCue = cue?.animation === animation && !(reduced && cue?.kind === 'rep') ? cue : null;
+  const shownRep = useRef<WorkoutMiniCue | null>(null);
+  useEffect(() => {
+    if (cue && (!available || !matchingCue || (keyboard && shownRep.current === cue))) {
+      stopWorkoutMiniCue(cue);
+    }
+    // A rep confirmed behind the keyboard can start after dismissal. A rep the
+    // keyboard interrupts has already played and must not restart.
+    if (!keyboard) shownRep.current = available && matchingCue?.kind === 'rep' ? matchingCue : null;
+  }, [available, cue, keyboard, matchingCue]);
   return (
     <WorkoutMiniOverlay
       character={character}
       exerciseName={exercise?.name ?? ''}
-      exerciseId={exercise?.id}
-      playback={playback}
+      visible={!!available && !keyboard}
+      cue={matchingCue}
       size={size}
     />
   );
