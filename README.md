@@ -84,4 +84,5 @@ and Supabase for authentication, sync and group services.
 
 - To run or debug the app, start with the [runbook](RUNBOOK.md).
 - To understand or change the implementation, use the [specification index](docs/specs/README.md).
+- To request, make, or preview a sprite, use the [sprite authoring guide](apps/mobile/scripts/sprites/README.md).
 - Before contributing, read the [repository instructions](AGENTS.md).
