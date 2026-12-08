@@ -18,6 +18,7 @@ import * as Reanimated from 'react-native-reanimated';
 import { Path, Rect } from 'react-native-svg';
 
 import SettingsSpritesRoute from '@/app/settings-sprites';
+import SettingsSpritesCharacterRoute from '@/app/settings-sprites-character';
 import { AnimationRow } from '@/components/sprites/animation-picker';
 import { BackSquatSprite } from '@/components/sprites/back-squat-sprite';
 import { CardSprite, useCardSpriteForm } from '@/components/sprites/card-sprite';
@@ -324,9 +325,19 @@ describe('the session card sprite', () => {
 });
 
 describe('Settings → Sprites', () => {
-  it('previews and saves each workout reaction independently, per account on this device', async () => {
+  it('opens workout reactions from Customise and saves each choice per account on this device', async () => {
+    updatePreferences({ spriteReactions: { celebration: 'squat/pr', toughDay: null, idle: null } });
     const { rerender } = renderWithTheme(<SettingsSpritesRoute />);
-    const show = (reaction?: string) => {
+    for (const key of ['idle', 'celebration', 'toughDay']) {
+      expect(screen.queryByTestId(`settings-sprites-${key}`)).toBeNull();
+    }
+    fireEvent.press(screen.getByTestId('settings-sprites-character-row'));
+    expect(mockPush).toHaveBeenLastCalledWith('/settings-sprites-character');
+    const showCustomise = () => rerender(<SettingsSpritesCharacterRoute />);
+    showCustomise();
+    expect(screen.getByTestId('settings-sprites-celebration')).toHaveProp('accessibilityLabel', 'Celebration: Sunglasses');
+
+    const showPicker = (reaction: string) => {
       mockParams = { reaction };
       rerender(<SettingsSpritesRoute />);
     };
@@ -334,12 +345,12 @@ describe('Settings → Sprites', () => {
       const rowID = `settings-sprites-${key}`;
       fireEvent.press(screen.getByTestId(rowID));
       expect(mockPush).toHaveBeenLastCalledWith({ pathname: '/settings-sprites', params: { reaction: key } });
-      show(key);
+      showPicker(key);
       const optionID = `${rowID}-${option}`;
       if (option !== 'none') expect(screen.getByTestId(`${optionID}-preview`, { includeHiddenElements: true })).toBeTruthy();
       fireEvent.press(screen.getByTestId(optionID));
       expect(screen.getByTestId(optionID)).toHaveProp('accessibilityState', expect.objectContaining({ checked: true }));
-      show();
+      showCustomise();
     };
     pick('celebration', 'medal');
     pick('toughDay', 'deadlift/way-below');
@@ -358,7 +369,7 @@ describe('Settings → Sprites', () => {
     expect(values().spriteReactions).toEqual(selected);
     pick('idle', 'none');
     expect(values().spriteReactions).toEqual({ ...selected, idle: null });
-    show('unknown');
+    showPicker('unknown');
     expect(screen.getByTestId('settings-sprites-screen')).toBeTruthy();
   });
 
