@@ -7,6 +7,8 @@ This directory contains two kinds of files:
 
 ## Current inventory
 
+- For sprite exports and mobile artwork regeneration, use the [sprite build](sprites/README.md).
+
 ### Direct entrypoints
 
 - `check-ui-guardrails.js`

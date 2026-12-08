@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exercise sprites</title>
+<style>
+  :root {
+    font: 16px/1.5 system-ui, sans-serif;
+    color-scheme: light;
+    color: #192b29;
+    background: #f2f3ec;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  main { max-width: 756px; margin: 0 auto; padding: clamp(24px, 5vw, 56px) clamp(16px, 4vw, 32px); }
+  h1, h2, p, figure { margin: 0; }
+  h1 { font-size: clamp(1.9rem, 5vw, 2.65rem); line-height: 1.1; letter-spacing: -.045em; margin-bottom: 20px; }
+  h2 { font-size: 1.2rem; line-height: 1.3; }
+  p { color: #475953; margin-top: 5px; }
+  .choices, .views, .controls { display: flex; flex-wrap: wrap; gap: 8px; }
+  .choices { margin-bottom: 20px; }
+  button {
+    font: inherit;
+    font-weight: 650;
+    color: #193732;
+    background: #f8faf4;
+    border: 1px solid #a4b4a9;
+    border-radius: 8px;
+    min-height: 44px;
+    padding: 8px 14px;
+    cursor: pointer;
+  }
+  button:hover:enabled { background: #e5eee5; }
+  button:focus-visible { outline: 3px solid #ad512e; outline-offset: 3px; }
+  button:disabled { opacity: .52; cursor: default; }
+  button[aria-pressed="true"], button.primary { color: white; background: #1e544a; border-color: #1e544a; }
+  button[aria-pressed="true"]:hover, button.primary:hover { background: #163f37; }
+  section { border: 1px solid #c6cec4; border-radius: 14px; background: #fcfcf7; overflow: hidden; }
+  .description, .panel { padding: 16px clamp(14px, 4vw, 22px); }
+  .views { padding: 0 clamp(14px, 4vw, 22px) 12px; column-gap: 6px; }
+  .views button { min-width: 44px; font-size: .875rem; padding-inline: 8px; }
+  .stage { background: #e8eee6; border-block: 1px solid #c6cec4; display: grid; justify-items: center; }
+  .stage svg { display: block; width: min(100%, 396px); height: auto; }
+  .phase { padding: 0 12px 12px; color: #2b443d; font-weight: 650; text-align: center; }
+  .controls { align-items: center; }
+  .primary { min-width: 95px; }
+  progress { display: block; width: 100%; height: 6px; margin-bottom: 15px; accent-color: #1e544a; border: 0; }
+  progress::-webkit-progress-bar { background: #dfe7dd; border-radius: 4px; }
+  progress::-webkit-progress-value { background: #297367; border-radius: 4px; }
+</style>
+<main>
+  <h1>Sprite animations</h1>
+  <nav class="choices" aria-label="Animations"></nav>
+  <section aria-labelledby="clip-title">
+    <header class="description">
+      <h2 id="clip-title"></h2>
+      <p id="clip-description"></p>
+    </header>
+    <div class="views" role="group" aria-label="Viewing angle"></div>
+    <figure class="stage">
+      <svg aria-hidden="true" focusable="false">
+        <defs>
+<!-- SPRITE_DEFS -->
+        </defs>
+        <use id="current-frame"></use>
+      </svg>
+      <figcaption class="phase" id="phase" role="status"></figcaption>
+    </figure>
+    <div class="panel">
+      <progress aria-label="Animation progress" id="progress" value="0"></progress>
+      <div class="controls">
+        <button class="primary" type="button" id="play">Play</button>
+        <button type="button" id="previous">Previous pose</button>
+        <button type="button" id="next">Next pose</button>
+      </div>
+    </div>
+  </section>
+</main>
+<script id="manifest" type="application/json"><!-- SPRITE_MANIFEST --></script>
+<script>
+  const manifest = JSON.parse(document.getElementById('manifest').textContent);
+  const choices = document.querySelector('.choices');
+  const views = document.querySelector('.views');
+  const title = document.getElementById('clip-title');
+  const description = document.getElementById('clip-description');
+  const sprite = document.getElementById('current-frame');
+  sprite.ownerSVGElement.setAttribute('viewBox', '0 0 ' + manifest.frameSize.width + ' ' + manifest.frameSize.height);
+  const phase = document.getElementById('phase');
+  const play = document.getElementById('play');
+  const previous = document.getElementById('previous');
+  const next = document.getElementById('next');
+  const progress = document.getElementById('progress');
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const buttons = new Map();
+  const viewButtons = new Map();
+  const viewNames = { 0: 'Side 0°', 30: '30°', 60: '60°', 90: 'Front 90°' };
+  let viewAngle = 0;
+  let clip, keyPoses, elapsed = 0, request = null, startedAt = 0;
+
+  function show(atMs) {
+    elapsed = atMs;
+    const index = clip.frames.findLastIndex(frame => frame.atMs <= atMs);
+    const view = clip.views.find(view => view.angleDeg === viewAngle);
+    const frame = (view?.frames ?? clip.frames)[index];
+    const keyPose = keyPoses.findLast(frame => frame.atMs <= atMs);
+    if (sprite.getAttribute('href') !== '#' + frame.id) sprite.setAttribute('href', '#' + frame.id);
+    if (phase.textContent !== keyPose.label) phase.textContent = keyPose.label;
+    previous.disabled = atMs === 0;
+    next.disabled = atMs === clip.durationMs;
+    progress.value = atMs;
+    const playLabel = request !== null ? 'Pause' : atMs === clip.durationMs ? 'Replay' : atMs === 0 ? 'Play' : 'Resume';
+    if (play.textContent !== playLabel) play.textContent = playLabel;
+  }
+
+  function pause() {
+    if (request !== null) cancelAnimationFrame(request);
+    request = null;
+    show(elapsed);
+  }
+
+  function tick(now) {
+    const runtime = Math.max(0, now - startedAt);
+    const atMs = clip.loop ? runtime % clip.durationMs : Math.min(clip.durationMs, runtime);
+    request = atMs < clip.durationMs ? requestAnimationFrame(tick) : null;
+    show(atMs);
+  }
+
+  function select(selected) {
+    if (clip) pause();
+    clip = selected;
+    keyPoses = clip.frames.filter(frame => frame.label !== undefined);
+    title.textContent = clip.title;
+    description.textContent = clip.description;
+    progress.max = clip.durationMs;
+    for (const [id, button] of buttons) button.setAttribute('aria-pressed', String(id === clip.id));
+    show(0);
+  }
+
+  function selectView(angle) {
+    viewAngle = angle;
+    for (const [value, button] of viewButtons) button.setAttribute('aria-pressed', String(value === angle));
+    show(elapsed);
+  }
+
+  function step(direction) {
+    pause();
+    const target = direction === 1
+      ? keyPoses.find(frame => frame.atMs > elapsed)
+      : keyPoses.findLast(frame => frame.atMs < elapsed);
+    if (target) show(target.atMs);
+  }
+
+  function applyMotionPreference() {
+    play.hidden = reducedMotion.matches;
+    if (reducedMotion.matches) {
+      pause();
+      show(keyPoses.findLast(frame => frame.atMs <= elapsed).atMs);
+    }
+  }
+
+  for (const item of manifest.clips) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = item.title;
+    button.addEventListener('click', () => select(item));
+    buttons.set(item.id, button);
+    choices.append(button);
+  }
+  for (const angle of manifest.viewAnglesDeg) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = viewNames[angle];
+    button.addEventListener('click', () => selectView(angle));
+    viewButtons.set(angle, button);
+    views.append(button);
+  }
+  select(manifest.clips[0]);
+  selectView(viewAngle);
+  applyMotionPreference();
+  reducedMotion.addEventListener('change', applyMotionPreference);
+  play.addEventListener('click', () => {
+    if (reducedMotion.matches) return;
+    if (request !== null) { pause(); return; }
+    if (elapsed === clip.durationMs) show(0);
+    startedAt = performance.now() - elapsed;
+    request = requestAnimationFrame(tick);
+    show(elapsed);
+  });
+  previous.addEventListener('click', () => step(-1));
+  next.addEventListener('click', () => step(1));
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+</script>
