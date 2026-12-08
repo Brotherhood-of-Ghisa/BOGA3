@@ -91,6 +91,15 @@ export function SpritesSettingsScreen() {
           testID="settings-sprites-in-timer"
           value={current.spritesInTimer}
         />
+        <SwitchRow
+          density="list"
+          disabled={!current.spritesEnabled}
+          divider
+          label="Umarell"
+          onValueChange={(spritesInUmarell) => updatePreferences({ spritesInUmarell })}
+          testID="settings-sprites-in-umarell"
+          value={current.spritesInUmarell}
+        />
       </FormSection>
       <FormSection title="Character">
         <ChoiceRow
@@ -99,18 +108,6 @@ export function SpritesSettingsScreen() {
           testID="settings-sprites-character-row"
           value={characterSummary(current.spriteCharacter)}
         />
-      </FormSection>
-      <FormSection title="Workout reactions">
-        {SPRITE_REACTION_PICKERS.map(({ key, label, options }, index) => (
-          <ChoiceRow
-            divider={index > 0}
-            key={key}
-            label={label}
-            onPress={() => router.push({ pathname: SETTINGS_SUB_PAGES.sprites, params: { reaction: key } })}
-            testID={`settings-sprites-${key}`}
-            value={options.find((option) => option.value === current.spriteReactions[key])?.label ?? 'None'}
-          />
-        ))}
       </FormSection>
     </SubPage>
   );

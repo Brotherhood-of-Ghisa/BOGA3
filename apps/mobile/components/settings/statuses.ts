@@ -19,6 +19,7 @@ export const spritesStatus = (values: AccountLocalPreferences): string => {
     values.sessionSpriteMode === 'platform' ? 'Platform' : values.sessionSpriteMode === 'cards' ? 'Cards' : null,
     values.exerciseSpriteMode === 'mini' ? 'Geezer' : values.exerciseSpriteMode === 'default' ? 'Logger' : null,
     values.spritesInTimer ? 'Timer' : null,
+    values.spritesInUmarell ? 'Umarell' : null,
   ].filter(Boolean);
   return places.length > 0 ? places.join(' · ') : 'On';
 };

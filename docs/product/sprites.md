@@ -4,34 +4,38 @@
 
 | Choice | Rule |
 | --- | --- |
-| Sprites | Off by default, saved per account on this device |
+| Sprites | Off by default, per account on this device |
 | Session overview | Off, Cards or Platform. Defaults to Cards. |
-| Exercise logger | Off, Default or Geezer. Defaults to Default. Geezer replaces the inline exercise sprite. |
-| Timer | Independent placement switch. |
-| Assignment | Save an animation in the exercise editor while Sprites is on. |
-| Animations | Squat, Barbell Back Squat (imported reps), Deadlift, Bench press, Pull-up, Bicep curl or Tricep pushdown. Timer clips are shared. |
-| Geezer in the exercise logger | Waits between sets. A confirmation plays one assigned rep. Celebrates for two seconds on completion ([[sprites.workout-reactions]]). |
-| Geezer size | Double-tap in the exercise logger cycles three sizes. Starts small and remembers the choice. |
-| Character | Shared, with customisable colours, hair and accessory |
+| Exercise logger | Off, Default or Geezer. Defaults to Default. |
+| Timer | Independent switch. |
+| Assignment | In the exercise editor while Sprites is on. |
+| Animations | Squat, imported Barbell Back Squat, Deadlift, Bench press, Pull-up, Bicep curl, Tricep pushdown. Timer clips are shared. |
+| Geezer | Waits between sets, plays one assigned rep on confirmation, celebrates for two seconds on completion ([[sprites.workout-reactions]]). |
+| Umarell | Separate opt-in for every active logger. Customise saves one of three designs. |
+| Floating controls | Umarell starts left, Geezer right. Drag either and double-tap to cycle its saved size. |
+| Character | Customisable colours, hair and accessory |
 
 Why: an experiment the lifter opts into, so it appears only where it was
 asked for.
 Code: `apps/mobile/src/preferences/model.ts`;
 `apps/mobile/components/sprites/use-sprite-settings.ts`;
 `apps/mobile/components/sprites/workout-mini-host.tsx`;
+`apps/mobile/components/sprites/character-settings.tsx`;
 `apps/mobile/components/session-view/session-platform.tsx`;
 `apps/mobile/components/sprites/animation-picker.tsx`.
 
 ### sprites.workout-reactions · definition · accepted
 
-Save one Celebration, Tough Day and Idle clip per account on this device.
+Save one Celebration, Tough Day and Idle clip per account on this device
+under Settings → Sprites → Customise.
 Each choice defaults to None. Phone scroll loops while Geezer waits
 between sets in the exercise logger. The saved Celebration plays on
 Complete exercise. Medal plays once. None keeps the existing standing idle
 and completion animation. Tough Day choices affect picker previews only.
 
 Why: lifters can choose how their character waits and celebrates.
-Code: `apps/mobile/components/sprites/sprites-settings.tsx`;
+Code: `apps/mobile/components/sprites/character-settings.tsx`;
+`apps/mobile/components/sprites/sprites-settings.tsx`;
 `apps/mobile/src/sprites/reactions.ts`;
 `apps/mobile/components/sprites/workout-mini-idle.tsx`;
 `apps/mobile/components/sprites/workout-mini-overlay.tsx`.
@@ -42,12 +46,12 @@ Code: `apps/mobile/components/sprites/sprites-settings.tsx`;
 | --- | --- |
 | Timer | Its bar and fullscreen, never Tools' timers |
 | Session cards | Right after the exercise's name, Small, Medium or Large (32, 48 or 64 pt), Medium by default |
-| Platform | The gym summary’s top edge is the starting point. The first exercise starts the first jump. Exercise-card bottom edges are the ledges. The sprite visits new ledges, keeps jumping and does reps. Taps pass through. |
-| Default exercise logger | Idles until rest expires, sleeps until logger interaction, and does one demo rep on tap. A confirmed rep set plays the logged reps and reacts to the set's 1RM against recent form ([[sprites.card-mood]]). |
+| Platform | The gym summary’s top edge is the starting point. The first exercise starts the first jump. Exercise-card bottom edges are the ledges. The sprite visits new ledges, jumps at random and does reps. Taps pass through. |
+| Default exercise logger | 64 pt above Complete exercise. Idles until rest expires, sleeps until logger interaction, and does one demo rep on tap. A confirmed rep set plays the logged reps and reacts to the set's 1RM against recent form ([[sprites.card-mood]]). |
 | Reduce Motion | Sprites display still frames. |
 | Never | The set logger's rows, or a finished session's cards and exercise page |
 
-Why: decorative movement can reflect the workout while leaving logging controls available.
+Why: decorative movement keeps workout controls and figures readable.
 Code: `apps/mobile/components/sprites/exercise-page-sprite.tsx`;
 `apps/mobile/src/sprites/idle.ts`.
 

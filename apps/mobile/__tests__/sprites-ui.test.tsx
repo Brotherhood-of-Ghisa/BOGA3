@@ -19,6 +19,7 @@ import * as Reanimated from 'react-native-reanimated';
 import { Path, Rect } from 'react-native-svg';
 
 import SettingsSpritesRoute from '@/app/settings-sprites';
+import SettingsSpritesCharacterRoute from '@/app/settings-sprites-character';
 import { AnimationRow } from '@/components/sprites/animation-picker';
 import { BackSquatSprite } from '@/components/sprites/back-squat-sprite';
 import { CardSprite, useCardSpriteForm } from '@/components/sprites/card-sprite';
@@ -26,6 +27,7 @@ import { CharacterColourScreen, CharacterSettingsScreen } from '@/components/spr
 import { SpriteView, useSpriteFrame } from '@/components/sprites/sprite-view';
 import { characterSummary, SpritesSettingsScreen } from '@/components/sprites/sprites-settings';
 import { TimerSprite, timerSpriteInput, useRestOverSec } from '@/components/sprites/timer-sprite';
+import { UmarellSprite } from '@/components/sprites/umarell-sprite';
 import { SessionExerciseCard } from '@/components/session-view/session-exercise-card';
 import { SessionPlatform } from '@/components/session-view/session-platform';
 import { TechniqueVideoContext } from '@/components/technique-video/playback-context';
@@ -44,6 +46,7 @@ import type { SessionViewExerciseCard } from '@/src/session-recorder/session-vie
 import { clipById, clipFrames, SPRITE_FPS } from '@/src/sprites/clips';
 import backSquat from '@/src/sprites/barbell-back-squat.preview.json';
 import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
+import umarellArtwork from '@/src/sprites/umarell-artwork.json';
 import { renderWithTheme } from './helpers/theme';
 import { useState } from 'react';
 import { AppState, StyleSheet, Text } from 'react-native';
@@ -67,6 +70,7 @@ beforeEach(async () => {
   await ensureAccountLocalPreferencesLoaded();
   updatePreferences({
     spritesEnabled: false, sessionSpriteMode: 'cards', spritesInTimer: true, exerciseSpriteMode: 'default',
+    spritesInUmarell: false, umarellStyle: 'classic-observer',
     spriteCharacter: DEFAULT_SPRITE_CHARACTER,
   });
   mockCatalogExercises = [];
@@ -84,6 +88,7 @@ describe('sprite preferences', () => {
   it('are off by default, on this device; which exercise animates is not a preference', () => {
     expect(DEFAULT_ACCOUNT_LOCAL_PREFERENCES).toMatchObject({
       spritesEnabled: false, sessionSpriteMode: 'cards', spritesInTimer: true, exerciseSpriteMode: 'default', workoutMiniSize: 64,
+      spritesInUmarell: false, umarellSize: 64, umarellStyle: 'classic-observer',
       spriteCharacter: DEFAULT_SPRITE_CHARACTER,
     });
     expect('spriteAssignments' in DEFAULT_ACCOUNT_LOCAL_PREFERENCES).toBe(false);
@@ -92,6 +97,8 @@ describe('sprite preferences', () => {
     expect(isPreferenceValue('exerciseSpriteMode', 'platform')).toBe(false);
     expect(isPreferenceValue('workoutMiniSize', 96)).toBe(true);
     expect(isPreferenceValue('workoutMiniSize', 100)).toBe(false);
+    expect(isPreferenceValue('umarellSize', 100)).toBe(false);
+    expect(isPreferenceValue('umarellStyle', 'unknown')).toBe(false);
     expect(isPreferenceValue('spriteCharacter', { ...DEFAULT_SPRITE_CHARACTER, top: 'blue' })).toBe(false);
   });
 
@@ -100,6 +107,9 @@ describe('sprite preferences', () => {
     expect(spritesStatus(base)).toBe('Off');
     expect(spritesStatus({ ...base, spritesEnabled: true })).toBe('Cards · Logger · Timer');
     expect(spritesStatus({ ...base, spritesEnabled: true, sessionSpriteMode: 'platform', exerciseSpriteMode: 'mini' })).toBe('Platform · Geezer · Timer');
+    expect(spritesStatus({
+      ...base, spritesEnabled: true, sessionSpriteMode: 'platform', exerciseSpriteMode: 'mini', spritesInUmarell: true,
+    })).toBe('Platform · Geezer · Timer · Umarell');
     expect(spritesStatus({ ...base, spritesEnabled: true, sessionSpriteMode: 'off', exerciseSpriteMode: 'off' })).toBe('Timer');
     expect(spritesStatus({ ...base, spritesEnabled: true, sessionSpriteMode: 'off', exerciseSpriteMode: 'off', spritesInTimer: false })).toBe('On');
   });
@@ -127,6 +137,39 @@ describe('sprite preferences', () => {
     expect(isPreferenceValue('spriteReactions', { ...choices, celebration: 'phone-scroll' })).toBe(false);
     expect(isPreferenceValue('spriteReactions', { idle: 'phone-scroll' })).toBe(false);
     expect(isPreferenceValue('spriteReactions', null)).toBe(false);
+  });
+});
+
+describe('Umarell previews', () => {
+  it.each([
+    ['classic-observer', 2],
+    ['flat-cap', 1],
+    ['site-regular', 3],
+  ] as const)('loops %s through %i taps and shows the planted pose with Reduce Motion', (variant, taps) => {
+    jest.useFakeTimers();
+    const reduced = jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(false);
+    const view = <UmarellSprite size={64} testID="umarell-preview" variant={variant} />;
+    const { rerender } = renderWithTheme(view);
+    const drawing = () => screen.UNSAFE_getAllByType(Path).map(path => path.props.d);
+    const planted = drawing();
+    let lifted = false;
+    let count = 0;
+    for (const at of umarellArtwork[variant].frames) {
+      const up = drawing().some((path, index) => path !== planted[index]);
+      expect(up).toBe(at !== 0);
+      if (up && !lifted) count++;
+      lifted = up;
+      act(() => jest.advanceTimersToNextTimer());
+    }
+    expect(count).toBe(taps);
+    expect(drawing()).toEqual(planted);
+
+    const firstLift = umarellArtwork[variant].frames.findIndex(at => at !== 0);
+    act(() => jest.advanceTimersToNextTimer(firstLift));
+    expect(drawing()).not.toEqual(planted);
+    reduced.mockReturnValue(true);
+    rerender(<UmarellSprite size={96} testID="umarell-preview" variant={variant} />);
+    expect(drawing()).toEqual(planted);
   });
 });
 
@@ -407,6 +450,43 @@ describe('the session card sprite', () => {
 });
 
 describe('Settings → Sprites', () => {
+  it('opts into Umarell independently and saves the preferred preview on this device', async () => {
+    const { rerender } = renderWithTheme(<SpritesSettingsScreen />);
+    const toggle = () => screen.getByRole('switch', { name: 'Umarell' });
+    expect(toggle()).toHaveProp('accessibilityState', expect.objectContaining({ checked: false, disabled: true }));
+    fireEvent.press(screen.getByRole('switch', { name: 'Sprites' }));
+    fireEvent.press(toggle());
+    expect(values()).toMatchObject({ spritesInUmarell: true, exerciseSpriteMode: 'default' });
+    fireEvent.press(screen.getByTestId('settings-sprites-session-platform'));
+    fireEvent.press(screen.getByRole('tab', { name: 'Geezer' }));
+    expect(toggle()).toHaveProp('accessibilityState', expect.objectContaining({ checked: true }));
+    expect(spritesStatus(values())).toBe('Platform · Geezer · Timer · Umarell');
+    rerender(<CharacterSettingsScreen />);
+
+    for (const variant of ['classic-observer', 'flat-cap', 'site-regular']) {
+      expect(screen.getByTestId(`settings-umarell-preview-${variant}`, { includeHiddenElements: true })).toBeTruthy();
+    }
+    const siteRegular = () => screen.getByRole('radio', { name: 'Umarell Site Regular' });
+    fireEvent.press(siteRegular());
+    expect(siteRegular()).toHaveProp('accessibilityState', expect.objectContaining({ checked: true }));
+    expect(values().umarellStyle).toBe('site-regular');
+
+    await act(async () => {
+      setAccountLocalPreferenceAccount('umarell-other-account', true);
+      await ensureAccountLocalPreferencesLoaded();
+    });
+    expect(screen.getByRole('radio', { name: 'Umarell Classic Observer' })).toHaveProp(
+      'accessibilityState', expect.objectContaining({ checked: true }),
+    );
+    expect(values().spritesInUmarell).toBe(false);
+    await act(async () => {
+      setAccountLocalPreferenceAccount('A', true);
+      await ensureAccountLocalPreferencesLoaded();
+    });
+    expect(siteRegular()).toHaveProp('accessibilityState', expect.objectContaining({ checked: true }));
+    expect(values().spritesInUmarell).toBe(true);
+  });
+
   it('selects Geezer using the previous opt-in and keeps its saved size', async () => {
     const profile = 'account:geezer-upgrade';
     Storage.setItemSync(preferenceKey(profile, 'spritesEnabled'), 'true');
@@ -422,9 +502,19 @@ describe('Settings → Sprites', () => {
     expect(readScopedPreferences(profile).values.exerciseSpriteMode).toBe('default');
   });
 
-  it('previews and saves each workout reaction independently, per account on this device', async () => {
+  it('opens workout reactions from Customise and saves each choice per account on this device', async () => {
+    updatePreferences({ spriteReactions: { celebration: 'squat/pr', toughDay: null, idle: null } });
     const { rerender } = renderWithTheme(<SettingsSpritesRoute />);
-    const show = (reaction?: string) => {
+    for (const key of ['idle', 'celebration', 'toughDay']) {
+      expect(screen.queryByTestId(`settings-sprites-${key}`)).toBeNull();
+    }
+    fireEvent.press(screen.getByTestId('settings-sprites-character-row'));
+    expect(mockPush).toHaveBeenLastCalledWith('/settings-sprites-character');
+    const showCustomise = () => rerender(<SettingsSpritesCharacterRoute />);
+    showCustomise();
+    expect(screen.getByTestId('settings-sprites-celebration')).toHaveProp('accessibilityLabel', 'Celebration: Sunglasses');
+
+    const showPicker = (reaction: string) => {
       mockParams = { reaction };
       rerender(<SettingsSpritesRoute />);
     };
@@ -432,12 +522,12 @@ describe('Settings → Sprites', () => {
       const rowID = `settings-sprites-${key}`;
       fireEvent.press(screen.getByTestId(rowID));
       expect(mockPush).toHaveBeenLastCalledWith({ pathname: '/settings-sprites', params: { reaction: key } });
-      show(key);
+      showPicker(key);
       const optionID = `${rowID}-${option}`;
       if (option !== 'none') expect(screen.getByTestId(`${optionID}-preview`, { includeHiddenElements: true })).toBeTruthy();
       fireEvent.press(screen.getByTestId(optionID));
       expect(screen.getByTestId(optionID)).toHaveProp('accessibilityState', expect.objectContaining({ checked: true }));
-      show();
+      showCustomise();
     };
     pick('celebration', 'medal');
     pick('toughDay', 'deadlift/way-below');
@@ -456,7 +546,7 @@ describe('Settings → Sprites', () => {
     expect(values().spriteReactions).toEqual(selected);
     pick('idle', 'none');
     expect(values().spriteReactions).toEqual({ ...selected, idle: null });
-    show('unknown');
+    showPicker('unknown');
     expect(screen.getByTestId('settings-sprites-screen')).toBeTruthy();
   });
 

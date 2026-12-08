@@ -5,6 +5,7 @@ import { isRestTimerSec, MAX_REST_TIMER_SECONDS, MIN_REST_TIMER_SECONDS, REST_TI
 import { isMuscleTargetOverrides, type MuscleTargetMode, type MuscleTargetOverrides } from './muscle-targets.ts';
 import { DEFAULT_SPRITE_CHARACTER, isSpriteCharacter, type SpriteCharacter } from '../sprites/character.ts';
 import { DEFAULT_SPRITE_REACTIONS, isSpriteReactions, type SpriteReactions } from '../sprites/reactions.ts';
+import { UMARELL_OPTIONS, type UmarellStyle } from '../sprites/umarell.ts';
 
 export { MAX_REST_TIMER_SECONDS, MIN_REST_TIMER_SECONDS };
 export type ExerciseDateFormat = 'DD-MM-YYYY' | 'MM-DD-YYYY' | 'YYYY-MM-DD';
@@ -75,6 +76,9 @@ export type AccountLocalPreferences = {
   spritesInTimer: boolean;
   spriteSessionSize: SpriteSessionSize;
   workoutMiniSize: WorkoutMiniSize;
+  spritesInUmarell: boolean;
+  umarellSize: WorkoutMiniSize;
+  umarellStyle: UmarellStyle;
   spriteCharacter: SpriteCharacter;
   spriteReactions: SpriteReactions;
 };
@@ -119,6 +123,9 @@ export const DEFAULT_ACCOUNT_LOCAL_PREFERENCES: AccountLocalPreferences = {
   spritesInTimer: true,
   spriteSessionSize: 48,
   workoutMiniSize: WORKOUT_MINI_SIZES[0],
+  spritesInUmarell: false,
+  umarellSize: WORKOUT_MINI_SIZES[0],
+  umarellStyle: UMARELL_OPTIONS[0].value,
   spriteCharacter: DEFAULT_SPRITE_CHARACTER,
   spriteReactions: DEFAULT_SPRITE_REACTIONS,
 };
@@ -128,12 +135,12 @@ export const browsingPreferenceFields = Object.keys(DEFAULT_EXERCISE_LIST_PREFER
 // as JSON and must be parsed back (`storage.ts`).
 export const textPreferenceFields: (keyof AccountLocalPreferences)[] = [
   ...browsingPreferenceFields, 'heatmapView', 'progressBreakdown', 'progressPeriod', 'progressMuscleLayout', 'progressMetric', 'progressExerciseMetric',
-  'muscleTargetMode', 'todayProgressMetric', 'sessionSpriteMode', 'exerciseSpriteMode',
+  'muscleTargetMode', 'todayProgressMetric', 'sessionSpriteMode', 'exerciseSpriteMode', 'umarellStyle',
 ];
 // Stored as `true` / `false`.
 export const booleanPreferenceFields: (keyof AccountLocalPreferences)[] = [
   'showNeverDone', 'restTimerAutoStart', 'developerMode', 'progressGrouped', 'progressCountSecondary', 'muscleVolumePrimaryOnly',
-  'timerInTitleBar', 'spritesEnabled', 'spritesInTimer',
+  'timerInTitleBar', 'spritesEnabled', 'spritesInTimer', 'spritesInUmarell',
 ];
 export const preferenceFields = Object.keys(DEFAULT_ACCOUNT_LOCAL_PREFERENCES) as (keyof AccountLocalPreferences)[];
 export const isNonNegativeSafeInteger = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
@@ -173,6 +180,9 @@ export const preferenceValidationMessages: Record<keyof AccountLocalPreferences,
   spritesInTimer: 'Choose whether sprites show in the timer.',
   spriteSessionSize: 'Choose Small, Medium or Large sprites in the session.',
   workoutMiniSize: 'Choose a valid Geezer size.',
+  spritesInUmarell: 'Choose whether to show Umarell.',
+  umarellSize: 'Choose a valid Umarell size.',
+  umarellStyle: 'Choose a listed Umarell.',
   spriteCharacter: 'Choose a colour for each part and a listed hair style and accessory.',
   spriteReactions: 'Choose a listed sprite for each reaction.',
   repeatingTimerIntervalSec: `Repeating interval must be a whole number of seconds from ${MIN_REPEATING_TIMER_INTERVAL_SECONDS} to ${MAX_REPEATING_TIMER_INTERVAL_SECONDS}.`,
@@ -191,10 +201,13 @@ export function isPreferenceValue<K extends keyof AccountLocalPreferences>(
     case 'timerInTitleBar':
     case 'spritesEnabled':
     case 'spritesInTimer':
+    case 'spritesInUmarell':
     case 'developerMode': return typeof value === 'boolean';
     case 'sessionSpriteMode': return value === 'off' || value === 'cards' || value === 'platform';
     case 'exerciseSpriteMode': return value === 'off' || value === 'default' || value === 'mini';
-    case 'workoutMiniSize': return (WORKOUT_MINI_SIZES as readonly unknown[]).includes(value);
+    case 'workoutMiniSize':
+    case 'umarellSize': return (WORKOUT_MINI_SIZES as readonly unknown[]).includes(value);
+    case 'umarellStyle': return UMARELL_OPTIONS.some(option => option.value === value);
     case 'spriteCharacter': return isSpriteCharacter(value);
     case 'spriteReactions': return isSpriteReactions(value);
     case 'spriteSessionSize': return (SPRITE_SESSION_SIZES as readonly unknown[]).includes(value);

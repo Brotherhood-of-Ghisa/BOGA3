@@ -2,13 +2,16 @@ import { Stack, useRouter } from 'expo-router';
 import { useState } from 'react';
 
 import { SubPage } from '@/components/settings/sub-page';
-import { FormSection, SegmentRow, SliderRow, StatePanel, SwatchRow } from '@/components/ui';
-import { spritesColourHref } from '@/src/navigation/routes';
+import { ChoiceRow, FormSection, RadioRow, SegmentRow, SliderRow, StatePanel, SwatchRow } from '@/components/ui';
+import { SETTINGS_SUB_PAGES, spritesColourHref } from '@/src/navigation/routes';
 import { updatePreferences, useAccountLocalPreferenceState } from '@/src/preferences/hooks';
 import { CHARACTER_SWATCHES, type Accessory, type HairStyle, type SpriteCharacter } from '@/src/sprites/character';
 import { hexToHsl, hslToHex, type CharacterMaterial } from '@/src/sprites/palette';
+import { SPRITE_REACTION_PICKERS } from '@/src/sprites/reactions';
+import { UMARELL_OPTIONS, type UmarellStyle } from '@/src/sprites/umarell';
 
 import { SpritePreview } from './sprite-preview';
+import { UmarellSprite } from './umarell-sprite';
 
 const PREVIEW_CLIPS = ['squat/pr', 'squat/above'] as const;
 
@@ -32,23 +35,30 @@ const EXTRA_OPTIONS: readonly { value: Accessory; label: string }[] = [
 const saveCharacter = (character: SpriteCharacter, patch: Partial<SpriteCharacter>) =>
   updatePreferences({ spriteCharacter: { ...character, ...patch } });
 
-function useCharacter(): SpriteCharacter {
-  const { values, pending } = useAccountLocalPreferenceState();
-  return pending.spriteCharacter ?? values.spriteCharacter;
-}
-
 /**
- * Settings → Sprites → Character: one character for every sprite. Each part
- * picks a swatch in place or opens a custom colour; hair and the extra choose
- * by segment. Saved as it changes.
+ * Settings → Sprites → Customise ([[sprites.settings]], [[sprites.workout-reactions]]).
  */
 export function CharacterSettingsScreen() {
   const router = useRouter();
-  const character = useCharacter();
+  const { values, pending } = useAccountLocalPreferenceState();
+  const character = pending.spriteCharacter ?? values.spriteCharacter;
+  const reactions = pending.spriteReactions ?? values.spriteReactions;
   return (
     <SubPage testID="settings-sprites-character-screen">
       <FormSection>
         <SpritePreview character={character} clips={PREVIEW_CLIPS} testID="settings-sprites-character-preview" />
+      </FormSection>
+      <FormSection title="Workout reactions">
+        {SPRITE_REACTION_PICKERS.map(({ key, label, options }, index) => (
+          <ChoiceRow
+            divider={index > 0}
+            key={key}
+            label={label}
+            onPress={() => router.push({ pathname: SETTINGS_SUB_PAGES.sprites, params: { reaction: key } })}
+            testID={`settings-sprites-${key}`}
+            value={options.find((option) => option.value === reactions[key])?.label ?? 'None'}
+          />
+        ))}
       </FormSection>
       <FormSection title="Colours">
         {CHARACTER_PARTS.map((part, index) => (
@@ -81,7 +91,27 @@ export function CharacterSettingsScreen() {
           value={character.accessory}
         />
       </FormSection>
+      <UmarellOptions selected={pending.umarellStyle ?? values.umarellStyle} />
     </SubPage>
+  );
+}
+
+function UmarellOptions({ selected }: { selected: UmarellStyle }) {
+  return (
+    <FormSection title="Umarell">
+      {UMARELL_OPTIONS.map(({ value, label }, index) => (
+        <RadioRow
+          accessibilityLabel={`Umarell ${label}`}
+          checked={selected === value}
+          divider={index > 0}
+          key={value}
+          label={label}
+          meta={<UmarellSprite size={64} testID={`settings-umarell-preview-${value}`} variant={value} />}
+          onPress={() => updatePreferences({ umarellStyle: value })}
+          testID={`settings-umarell-${value}`}
+        />
+      ))}
+    </FormSection>
   );
 }
 
@@ -125,9 +155,10 @@ function CustomColour({ part, label, character }: { part: CharacterMaterial; lab
   );
 }
 
-/** Settings → Sprites → Character → a part's custom colour; the page is titled by the part. */
+/** Settings → Sprites → Customise → a part's custom colour, titled by the part. */
 export function CharacterColourScreen({ part }: { part: unknown }) {
-  const character = useCharacter();
+  const { values, pending } = useAccountLocalPreferenceState();
+  const character = pending.spriteCharacter ?? values.spriteCharacter;
   if (!isMaterial(part)) {
     return (
       <SubPage testID="settings-sprites-colour-screen">
