@@ -4,20 +4,22 @@
 
 | Choice | Rule |
 | --- | --- |
-| Sprites | Off by default, saved per account on this device |
-| Placement | Session and timer switches. Geezer defaults off and suppresses both. |
-| Assignment | Save an animation in the exercise editor while Sprites is on. |
-| Animations | Squat, Barbell Back Squat (imported reps), Deadlift, Bench press, Pull-up, Bicep curl or Tricep pushdown. Timer clips are shared. |
+| Sprites | Off by default, per account on this device |
+| Placement | Geezer defaults off and suppresses session and timer sprites. |
+| Assignment | In the exercise editor while Sprites is on. |
+| Animations | Squat, imported Barbell Back Squat, Deadlift, Bench press, Pull-up, Bicep curl, Tricep pushdown. Timer clips are shared. |
 | Geezer in the exercise logger | Waits between sets. A confirmation plays one assigned rep. Celebrates for two seconds on completion ([[sprites.workout-reactions]]). |
-| Geezer in the workout view | Jumps to each new card and waits until tapped. Remembers its ledge for the next jump. Workout end clears it. |
-| Geezer size | Double-tap in the exercise logger cycles three sizes. Starts small and remembers the choice. |
-| Character | Shared, with customisable colours, hair and accessory |
+| Geezer in the workout view | Jumps to each new card and waits for a tap. Keeps its ledge until workout end. |
+| Umarell | Separate opt-in for every active exercise logger. Customise saves one of three designs. |
+| Floating controls | Umarell starts left, Geezer right. Drag either independently and double-tap to cycle its saved size. |
+| Character | Customisable colours, hair and accessory |
 
 Why: an experiment the lifter opts into, so it appears only where it was
 asked for.
 Code: `apps/mobile/src/preferences/model.ts`;
 `apps/mobile/components/sprites/use-sprite-settings.ts`;
 `apps/mobile/components/sprites/workout-mini-host.tsx`;
+`apps/mobile/components/sprites/character-settings.tsx`;
 `apps/mobile/components/session-view/session-floor-jump.tsx`;
 `apps/mobile/components/sprites/animation-picker.tsx`.
 
@@ -47,7 +49,7 @@ Code: `apps/mobile/components/sprites/character-settings.tsx`;
 | Always playing | A mood plays once, then its last pose keeps moving; after a rep the lifter waits again; Reduce Motion shows one still frame |
 | Never | The set logger's rows, or a finished session's cards and exercise page |
 
-Why: legible where it shows, with one character per screen.
+Why: inline artwork stays legible and the floating characters stay clear of input.
 Code: `apps/mobile/components/sprites/exercise-page-sprite.tsx`;
 `apps/mobile/src/sprites/idle.ts`.
 

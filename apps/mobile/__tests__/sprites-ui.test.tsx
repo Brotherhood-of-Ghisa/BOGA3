@@ -27,6 +27,7 @@ import { CharacterColourScreen, CharacterSettingsScreen } from '@/components/spr
 import { SpriteView, useSpriteFrame } from '@/components/sprites/sprite-view';
 import { characterSummary, SpritesSettingsScreen } from '@/components/sprites/sprites-settings';
 import { TimerSprite, timerSpriteInput, useRestOverSec } from '@/components/sprites/timer-sprite';
+import { UmarellSprite } from '@/components/sprites/umarell-sprite';
 import { SessionExerciseCard } from '@/components/session-view/session-exercise-card';
 import { spritesStatus } from '@/components/settings/statuses';
 import {
@@ -42,6 +43,7 @@ import type { SessionViewExerciseCard } from '@/src/session-recorder/session-vie
 import { clipById, clipFrames } from '@/src/sprites/clips';
 import backSquat from '@/src/sprites/barbell-back-squat.preview.json';
 import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
+import umarellArtwork from '@/src/sprites/umarell-artwork.json';
 import { renderWithTheme } from './helpers/theme';
 import { useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
@@ -65,6 +67,7 @@ beforeEach(async () => {
   await ensureAccountLocalPreferencesLoaded();
   updatePreferences({
     spritesEnabled: false, spritesInSession: true, spritesInTimer: true, spritesInMini: false,
+    spritesInUmarell: false, umarellStyle: 'classic-observer',
     spriteCharacter: DEFAULT_SPRITE_CHARACTER,
   });
   mockCatalogExercises = [];
@@ -82,6 +85,7 @@ describe('sprite preferences', () => {
   it('are off by default, on this device; which exercise animates is not a preference', () => {
     expect(DEFAULT_ACCOUNT_LOCAL_PREFERENCES).toMatchObject({
       spritesEnabled: false, spritesInSession: true, spritesInTimer: true, spritesInMini: false, workoutMiniSize: 64,
+      spritesInUmarell: false, umarellSize: 64, umarellStyle: 'classic-observer',
       spriteCharacter: DEFAULT_SPRITE_CHARACTER,
     });
     expect('spriteAssignments' in DEFAULT_ACCOUNT_LOCAL_PREFERENCES).toBe(false);
@@ -89,6 +93,8 @@ describe('sprite preferences', () => {
     expect(isPreferenceValue('spritesInMini', 'yes')).toBe(false);
     expect(isPreferenceValue('workoutMiniSize', 96)).toBe(true);
     expect(isPreferenceValue('workoutMiniSize', 100)).toBe(false);
+    expect(isPreferenceValue('umarellSize', 100)).toBe(false);
+    expect(isPreferenceValue('umarellStyle', 'unknown')).toBe(false);
     expect(isPreferenceValue('spriteCharacter', { ...DEFAULT_SPRITE_CHARACTER, top: 'blue' })).toBe(false);
   });
 
@@ -100,6 +106,7 @@ describe('sprite preferences', () => {
     expect(spritesStatus({ ...base, spritesEnabled: true, spritesInSession: false })).toBe('Timer');
     expect(spritesStatus({ ...base, spritesEnabled: true, spritesInSession: false, spritesInTimer: false })).toBe('On');
     expect(spritesStatus({ ...base, spritesEnabled: true, spritesInMini: true })).toBe('Geezer');
+    expect(spritesStatus({ ...base, spritesEnabled: true, spritesInMini: true, spritesInUmarell: true })).toBe('Geezer · Umarell');
   });
 
   it('only accepts saved clips from the corresponding reaction catalogue', () => {
@@ -110,6 +117,39 @@ describe('sprite preferences', () => {
     expect(isPreferenceValue('spriteReactions', { ...choices, celebration: 'phone-scroll' })).toBe(false);
     expect(isPreferenceValue('spriteReactions', { idle: 'phone-scroll' })).toBe(false);
     expect(isPreferenceValue('spriteReactions', null)).toBe(false);
+  });
+});
+
+describe('Umarell previews', () => {
+  it.each([
+    ['classic-observer', 2],
+    ['flat-cap', 1],
+    ['site-regular', 3],
+  ] as const)('loops %s through %i taps and shows the planted pose with Reduce Motion', (variant, taps) => {
+    jest.useFakeTimers();
+    const reduced = jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(false);
+    const view = <UmarellSprite size={64} testID="umarell-preview" variant={variant} />;
+    const { rerender } = renderWithTheme(view);
+    const drawing = () => screen.UNSAFE_getAllByType(Path).map(path => path.props.d);
+    const planted = drawing();
+    let lifted = false;
+    let count = 0;
+    for (const at of umarellArtwork[variant].frames) {
+      const up = drawing().some((path, index) => path !== planted[index]);
+      expect(up).toBe(at !== 0);
+      if (up && !lifted) count++;
+      lifted = up;
+      act(() => jest.advanceTimersToNextTimer());
+    }
+    expect(count).toBe(taps);
+    expect(drawing()).toEqual(planted);
+
+    const firstLift = umarellArtwork[variant].frames.findIndex(at => at !== 0);
+    act(() => jest.advanceTimersToNextTimer(firstLift));
+    expect(drawing()).not.toEqual(planted);
+    reduced.mockReturnValue(true);
+    rerender(<UmarellSprite size={96} testID="umarell-preview" variant={variant} />);
+    expect(drawing()).toEqual(planted);
   });
 });
 
@@ -326,6 +366,40 @@ describe('the session card sprite', () => {
 });
 
 describe('Settings → Sprites', () => {
+  it('opts into Umarell independently and saves the preferred preview on this device', async () => {
+    const { rerender } = renderWithTheme(<SpritesSettingsScreen />);
+    const toggle = () => screen.getByRole('switch', { name: 'Umarell' });
+    expect(toggle()).toHaveProp('accessibilityState', expect.objectContaining({ checked: false, disabled: true }));
+    fireEvent.press(screen.getByRole('switch', { name: 'Sprites' }));
+    fireEvent.press(toggle());
+    expect(values()).toMatchObject({ spritesInUmarell: true, spritesInMini: false });
+    expect(spritesStatus(values())).toBe('Session · Timer · Umarell');
+    rerender(<CharacterSettingsScreen />);
+
+    for (const variant of ['classic-observer', 'flat-cap', 'site-regular']) {
+      expect(screen.getByTestId(`settings-umarell-preview-${variant}`, { includeHiddenElements: true })).toBeTruthy();
+    }
+    const siteRegular = () => screen.getByRole('radio', { name: 'Umarell Site Regular' });
+    fireEvent.press(siteRegular());
+    expect(siteRegular()).toHaveProp('accessibilityState', expect.objectContaining({ checked: true }));
+    expect(values().umarellStyle).toBe('site-regular');
+
+    await act(async () => {
+      setAccountLocalPreferenceAccount('umarell-other-account', true);
+      await ensureAccountLocalPreferencesLoaded();
+    });
+    expect(screen.getByRole('radio', { name: 'Umarell Classic Observer' })).toHaveProp(
+      'accessibilityState', expect.objectContaining({ checked: true }),
+    );
+    expect(values().spritesInUmarell).toBe(false);
+    await act(async () => {
+      setAccountLocalPreferenceAccount('A', true);
+      await ensureAccountLocalPreferencesLoaded();
+    });
+    expect(siteRegular()).toHaveProp('accessibilityState', expect.objectContaining({ checked: true }));
+    expect(values().spritesInUmarell).toBe(true);
+  });
+
   it('shows Geezer with the opt-in and size saved under the original preference keys', async () => {
     const prefix = 'boga3.accountPreferences.v1.account%3Ageezer-upgrade';
     Storage.setItemSync(`${prefix}.spritesEnabled`, 'true');

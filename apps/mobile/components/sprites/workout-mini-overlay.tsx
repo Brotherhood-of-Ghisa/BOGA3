@@ -10,10 +10,12 @@ import { BACK_SQUAT_ANIMATION } from '@/src/sprites/animations';
 import type { SpriteCharacter } from '@/src/sprites/character';
 import { cardClipId } from '@/src/sprites/clips';
 import { isImportedReaction } from '@/src/sprites/reaction-artwork';
+import type { UmarellStyle } from '@/src/sprites/umarell';
 
 import { BackSquatSprite } from './back-squat-sprite';
 import { ReactionSprite } from './reaction-sprite';
 import { SpriteView } from './sprite-view';
+import { UmarellSprite } from './umarell-sprite';
 import { useSpriteSettings } from './use-sprite-settings';
 import { WorkoutMiniIdle } from './workout-mini-idle';
 import { stopWorkoutMiniCue, type WorkoutMiniCue } from './workout-mini-selection';
@@ -37,31 +39,37 @@ function clamp(value: number, low: number, high: number) {
   return Math.max(low, Math.min(high, value));
 }
 
-export function WorkoutMiniOverlay({ character, exerciseName, visible, cue, size }: {
-  character: SpriteCharacter;
+export function WorkoutMiniOverlay(props: {
   exerciseName: string;
   visible: boolean;
-  cue: WorkoutMiniCue | null;
   size: WorkoutMiniSize;
-}) {
+} & (
+  { kind: 'geezer'; character: SpriteCharacter; cue: WorkoutMiniCue | null } |
+  { kind: 'umarell'; variant: UmarellStyle }
+)) {
+  const { exerciseName, visible, size } = props;
+  const isUmarell = props.kind === 'umarell';
+  const testID = isUmarell ? 'workout-umarell' : 'workout-mini';
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const left = insets.left + uiSpace.sm;
   const right = Math.max(left, width - insets.right - uiSpace.sm - size);
   const top = insets.top + HEADER_SPACE;
   const bottom = Math.max(top, height - insets.bottom - FOOTER_SPACE - size);
+  const initialX = isUmarell ? left : right;
   const position = useSharedValue<Position | null>(null);
   const origin = useSharedValue<Position>({ x: 0, y: 0 });
   const resize = () => {
     const index = WORKOUT_MINI_SIZES.indexOf(size);
-    updatePreferences({ workoutMiniSize: WORKOUT_MINI_SIZES[(index + 1) % WORKOUT_MINI_SIZES.length] });
+    const nextSize = WORKOUT_MINI_SIZES[(index + 1) % WORKOUT_MINI_SIZES.length];
+    updatePreferences(isUmarell ? { umarellSize: nextSize } : { workoutMiniSize: nextSize });
   };
 
   const animation = useAnimatedStyle(() => {
     const point = position.get();
     return {
       transform: [
-        { translateX: clamp(point?.x ?? right, left, right) },
+        { translateX: clamp(point?.x ?? initialX, left, right) },
         { translateY: clamp(point?.y ?? bottom, top, bottom) },
       ],
     };
@@ -72,7 +80,7 @@ export function WorkoutMiniOverlay({ character, exerciseName, visible, cue, size
     onActivate: () => {
       'worklet';
       const point = position.get();
-      origin.set({ x: clamp(point?.x ?? right, left, right), y: clamp(point?.y ?? bottom, top, bottom) });
+      origin.set({ x: clamp(point?.x ?? initialX, left, right), y: clamp(point?.y ?? bottom, top, bottom) });
     },
     onUpdate: ({ translationX, translationY }) => {
       'worklet';
@@ -91,33 +99,45 @@ export function WorkoutMiniOverlay({ character, exerciseName, visible, cue, size
   const gesture = useCompetingGestures(pan, doubleTap);
 
   if (!visible) return null;
+  // Move the native detector with its hit target.
   return (
-    <View pointerEvents="box-none" style={styles.overlay}>
+    <Animated.View
+      pointerEvents="box-none"
+      style={[styles.target, { width: size, height: size }, animation]}
+      testID={`${testID}-frame`}>
       <GestureDetector gesture={gesture}>
-        <Animated.View
+        <View
           accessible
           accessibilityActions={MOVE_ACTIONS}
-          accessibilityLabel={`Geezer, ${exerciseName}`}
+          accessibilityLabel={`${isUmarell ? 'Umarell' : 'Geezer'}, ${exerciseName}`}
           accessibilityValue={{ text: SIZE_LABELS[size] }}
           onAccessibilityAction={({ nativeEvent: { actionName } }) => {
             if (actionName === 'resize') {
               resize();
               return;
             }
-            const point = position.get() ?? { x: right, y: bottom };
+            const point = position.get() ?? { x: initialX, y: bottom };
             position.set({
               x: actionName === 'moveLeft' ? left : actionName === 'moveRight' ? right : point.x,
               y: actionName === 'moveTop' ? top : actionName === 'moveBottom' ? bottom : point.y,
             });
           }}
-          style={[styles.target, { width: size, height: size }, animation]}
-          testID="workout-mini">
-          {cue ? <WorkoutMiniCueSprite character={character} cue={cue} key={cue.id} size={size} />
-            : <WorkoutMiniIdle character={character} size={size} />}
-        </Animated.View>
+          style={styles.artwork}
+          testID={testID}>
+          {isUmarell
+            ? <UmarellSprite size={size} testID="workout-umarell-sprite" variant={props.variant} />
+            : <GeezerArtwork character={props.character} cue={props.cue} size={size} />}
+        </View>
       </GestureDetector>
-    </View>
+    </Animated.View>
   );
+}
+
+function GeezerArtwork({ character, cue, size }: {
+  character: SpriteCharacter; cue: WorkoutMiniCue | null; size: WorkoutMiniSize;
+}) {
+  return cue ? <WorkoutMiniCueSprite character={character} cue={cue} key={cue.id} size={size} />
+    : <WorkoutMiniIdle character={character} size={size} />;
 }
 
 function WorkoutMiniCueSprite({ character, cue, size }: {
@@ -137,6 +157,6 @@ function WorkoutMiniCueSprite({ character, cue, size }: {
 }
 
 const styles = StyleSheet.create({
-  overlay: { ...StyleSheet.absoluteFill, zIndex: 1 },
   target: { position: 'absolute', top: 0, left: 0 },
+  artwork: { flex: 1 },
 });

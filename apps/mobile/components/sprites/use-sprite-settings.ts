@@ -2,6 +2,7 @@ import { useAccountLocalPreferenceState } from '@/src/preferences/hooks';
 import type { SpriteSessionSize, WorkoutMiniSize } from '@/src/preferences/model';
 import type { SpriteCharacter } from '@/src/sprites/character';
 import type { SpriteReactions } from '@/src/sprites/reactions';
+import type { UmarellStyle } from '@/src/sprites/umarell';
 
 export type SpriteSettings = {
   inSession: boolean;
@@ -10,6 +11,9 @@ export type SpriteSettings = {
   sessionSize: SpriteSessionSize;
   inMini: boolean;
   miniSize: WorkoutMiniSize;
+  inUmarell: boolean;
+  umarellSize: WorkoutMiniSize;
+  umarellStyle: UmarellStyle;
   accountRevision: number;
   character: SpriteCharacter;
   reactions: SpriteReactions;
@@ -26,6 +30,9 @@ export function useSpriteSettings(): SpriteSettings {
     sessionSize: current.spriteSessionSize,
     inMini,
     miniSize: current.workoutMiniSize,
+    inUmarell: current.spritesEnabled && current.spritesInUmarell,
+    umarellSize: current.umarellSize,
+    umarellStyle: current.umarellStyle,
     accountRevision,
     character: current.spriteCharacter,
     reactions: current.spriteReactions,

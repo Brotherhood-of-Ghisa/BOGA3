@@ -1,6 +1,6 @@
 import { usePathname } from 'expo-router';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { AppState, Keyboard } from 'react-native';
+import { AppState, Keyboard, StyleSheet, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
 import { useTechniqueVideo } from '@/components/technique-video/playback-context';
@@ -75,15 +75,14 @@ function useConfirmActiveSelection(selection: WorkoutMiniSelection, pathname: st
 export function WorkoutMiniHost() {
   const settings = useSpriteSettings();
   const selection = useWorkoutMiniSelection();
-  return settings.inMini && selection?.accountRevision === settings.accountRevision
-    ? <SelectedWorkoutMini key={selection.sessionId} selection={selection} character={settings.character} size={settings.miniSize} />
+  return (settings.inMini || settings.inUmarell) && selection?.accountRevision === settings.accountRevision
+    ? <SelectedWorkoutMini key={selection.sessionId} selection={selection} settings={settings} />
     : null;
 }
 
-function SelectedWorkoutMini({ selection, character, size }: {
+function SelectedWorkoutMini({ selection, settings }: {
   selection: WorkoutMiniSelection;
-  character: SpriteSettings['character'];
-  size: SpriteSettings['miniSize'];
+  settings: SpriteSettings;
 }) {
   const pathname = usePathname();
   const access = useRootRouteAccess();
@@ -96,25 +95,45 @@ function SelectedWorkoutMini({ selection, character, size }: {
 
   const { cue, exercise, sessionId } = selection;
   const animation = exercises.find(item => item.id === exercise?.definitionId)?.spriteAnimation;
-  const inLogger = exercise && pathname === `/session/${sessionId}/exercise/${exercise.id}`;
-  const available = access === 'app' && inLogger && foreground && !covered && isSpriteAnimation(animation);
+  const inLogger = !!exercise && pathname === `/session/${sessionId}/exercise/${exercise.id}`;
+  const available = access === 'app' && inLogger && foreground && !covered;
+  const geezerAvailable = settings.inMini && available && isSpriteAnimation(animation);
   const matchingCue = cue?.animation === animation && !(reduced && cue?.kind === 'rep') ? cue : null;
   const shownRep = useRef<WorkoutMiniCue | null>(null);
   useEffect(() => {
-    if (cue && (!available || !matchingCue || (keyboard && shownRep.current === cue))) {
+    if (cue && (!geezerAvailable || !matchingCue || (keyboard && shownRep.current === cue))) {
       stopWorkoutMiniCue(cue);
     }
     // A rep confirmed behind the keyboard can start after dismissal. A rep the
     // keyboard interrupts has already played and must not restart.
-    if (!keyboard) shownRep.current = available && matchingCue?.kind === 'rep' ? matchingCue : null;
-  }, [available, cue, keyboard, matchingCue]);
+    if (!keyboard) shownRep.current = geezerAvailable && matchingCue?.kind === 'rep' ? matchingCue : null;
+  }, [geezerAvailable, cue, keyboard, matchingCue]);
+  const exerciseName = exercise?.name ?? '';
   return (
-    <WorkoutMiniOverlay
-      character={character}
-      exerciseName={exercise?.name ?? ''}
-      visible={!!available && !keyboard}
-      cue={matchingCue}
-      size={size}
-    />
+    <View pointerEvents="box-none" style={styles.overlay}>
+      {settings.inMini && (
+        <WorkoutMiniOverlay
+          kind="geezer"
+          character={settings.character}
+          exerciseName={exerciseName}
+          visible={geezerAvailable && !keyboard}
+          cue={matchingCue}
+          size={settings.miniSize}
+        />
+      )}
+      {settings.inUmarell && (
+        <WorkoutMiniOverlay
+          kind="umarell"
+          variant={settings.umarellStyle}
+          exerciseName={exerciseName}
+          visible={available && !keyboard}
+          size={settings.umarellSize}
+        />
+      )}
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  overlay: { ...StyleSheet.absoluteFill, zIndex: 1 },
+});

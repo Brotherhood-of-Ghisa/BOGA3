@@ -15,10 +15,11 @@ export const restTimerStatus = (values: AccountLocalPreferences): string =>
 /** Off, or where sprites show ([[sprites.settings]]). */
 export const spritesStatus = (values: AccountLocalPreferences): string => {
   if (!values.spritesEnabled) return 'Off';
-  if (values.spritesInMini) return 'Geezer';
+  if (values.spritesInMini) return values.spritesInUmarell ? 'Geezer · Umarell' : 'Geezer';
   const places = [
     values.spritesInSession ? 'Session' : null,
     values.spritesInTimer ? 'Timer' : null,
+    values.spritesInUmarell ? 'Umarell' : null,
   ].filter(Boolean);
   return places.length > 0 ? places.join(' · ') : 'On';
 };

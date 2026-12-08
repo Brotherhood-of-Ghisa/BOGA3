@@ -88,6 +88,15 @@ export function SpritesSettingsScreen() {
           testID="settings-sprites-in-mini"
           value={current.spritesInMini}
         />
+        <SwitchRow
+          density="list"
+          disabled={!current.spritesEnabled}
+          divider
+          label="Umarell"
+          onValueChange={(spritesInUmarell) => updatePreferences({ spritesInUmarell })}
+          testID="settings-sprites-in-umarell"
+          value={current.spritesInUmarell}
+        />
       </FormSection>
       <FormSection title="Character">
         <ChoiceRow

@@ -2,14 +2,16 @@ import { Stack, useRouter } from 'expo-router';
 import { useState } from 'react';
 
 import { SubPage } from '@/components/settings/sub-page';
-import { ChoiceRow, FormSection, SegmentRow, SliderRow, StatePanel, SwatchRow } from '@/components/ui';
+import { ChoiceRow, FormSection, RadioRow, SegmentRow, SliderRow, StatePanel, SwatchRow } from '@/components/ui';
 import { SETTINGS_SUB_PAGES, spritesColourHref } from '@/src/navigation/routes';
 import { updatePreferences, useAccountLocalPreferenceState } from '@/src/preferences/hooks';
 import { CHARACTER_SWATCHES, type Accessory, type HairStyle, type SpriteCharacter } from '@/src/sprites/character';
 import { hexToHsl, hslToHex, type CharacterMaterial } from '@/src/sprites/palette';
 import { SPRITE_REACTION_PICKERS } from '@/src/sprites/reactions';
+import { UMARELL_OPTIONS, type UmarellStyle } from '@/src/sprites/umarell';
 
 import { SpritePreview } from './sprite-preview';
+import { UmarellSprite } from './umarell-sprite';
 
 const PREVIEW_CLIPS = ['squat/pr', 'squat/above'] as const;
 
@@ -89,7 +91,27 @@ export function CharacterSettingsScreen() {
           value={character.accessory}
         />
       </FormSection>
+      <UmarellOptions selected={pending.umarellStyle ?? values.umarellStyle} />
     </SubPage>
+  );
+}
+
+function UmarellOptions({ selected }: { selected: UmarellStyle }) {
+  return (
+    <FormSection title="Umarell">
+      {UMARELL_OPTIONS.map(({ value, label }, index) => (
+        <RadioRow
+          accessibilityLabel={`Umarell ${label}`}
+          checked={selected === value}
+          divider={index > 0}
+          key={value}
+          label={label}
+          meta={<UmarellSprite size={64} testID={`settings-umarell-preview-${value}`} variant={value} />}
+          onPress={() => updatePreferences({ umarellStyle: value })}
+          testID={`settings-umarell-${value}`}
+        />
+      ))}
+    </FormSection>
   );
 }
 
