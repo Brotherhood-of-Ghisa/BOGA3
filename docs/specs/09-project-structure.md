@@ -85,6 +85,7 @@ Define the canonical repository structure, path ownership, and placement convent
   - the `agent-api` and `group-eval` Edge Functions load it by relative path, so its whole import graph uses relative `.ts` specifiers (never `@/`).
 - `apps/mobile/src/sprites/`
   - owns the sprite rig, clips and state rules (`mood.ts`, [[sprites.settings]]).
+- `apps/mobile/scripts/sprites/` owns sprite authoring and export.
 - `apps/mobile/src/rm-curve/`
   - owns the descriptive curve model/repository and refresh hook over `src/data/rm-curve.ts`; the calculation kernel owns projection/inversion. No navigation or inferential runtime.
 - `apps/mobile/src/preferences/`

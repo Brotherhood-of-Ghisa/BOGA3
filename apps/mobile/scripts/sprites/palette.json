@@ -1,0 +1,20 @@
+{
+  "outline": "#242337",
+  "slateShadow": "#383856",
+  "slateBase": "#555b84",
+  "slateHighlight": "#7986ab",
+  "jerseyShadow": "#265764",
+  "jerseyBase": "#318778",
+  "jerseyHighlight": "#67b59a",
+  "skinShadow": "#a15750",
+  "skinBase": "#dc8b60",
+  "skinHighlight": "#f5b979",
+  "hairBase": "#523947",
+  "hairHighlight": "#795259",
+  "headbandShadow": "#df9868",
+  "goldAccent": "#f6ce78",
+  "paleNeutral": "#f1e0ba",
+  "plateShadow": "#843f4c",
+  "plateBase": "#d36850",
+  "ground": "#bfc9c1"
+}
