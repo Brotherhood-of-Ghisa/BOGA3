@@ -93,13 +93,15 @@ export function BackSquatSetReaction({ character, onEnd, size, testID, tone }: {
   );
 }
 
-export function ImportedSpriteArtwork({ character, children, frame, size, testID, viewBox }: {
+export function ImportedSpriteArtwork({ character, children, frame, size, testID, viewBox, headStyles = heads, headwear = hats }: {
   character: SpriteCharacter;
   children?: ReactNode;
   frame: Omit<typeof frames[number], 'atMs'>;
   size: number;
   testID?: string;
   viewBox: string;
+  headStyles?: typeof heads;
+  headwear?: typeof hats;
 }) {
   const fills = useMemo(() => {
     const { hair, skin, top, bottoms, acc } = buildRamps(character);
@@ -118,8 +120,8 @@ export function ImportedSpriteArtwork({ character, children, frame, size, testID
         {paint(frame.body, fills)}
         {accessory === 'belt' ? paint(frame.belt, fills) : null}
         <G x={frame.head[0]} y={frame.head[1]}>
-          {paint(heads[hairStyle], fills)}
-          {accessory === 'headband' || accessory === 'cap' ? paint(hats[accessory], fills) : null}
+          {paint(headStyles[hairStyle], fills)}
+          {accessory === 'headband' || accessory === 'cap' ? paint(headwear[accessory], fills) : null}
         </G>
         {paint(frame.front, fills)}
         {accessory === 'wraps' ? paint(frame.wraps, fills) : null}

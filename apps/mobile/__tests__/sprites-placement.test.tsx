@@ -15,6 +15,7 @@ import { RestTimerBar } from '@/components/session-recorder/rest-timer-bar';
 import { BackSquatSetReaction, BackSquatSprite } from '@/components/sprites/back-squat-sprite';
 import { CardSprite } from '@/components/sprites/card-sprite';
 import { ExercisePageSprite, PAGE_SPRITE_SIZE, useExercisePageSpritePlayback, usePageSpriteLift } from '@/components/sprites/exercise-page-sprite';
+import { SeatedSprite } from '@/components/sprites/seated-sprite';
 import { SpriteView, useSpriteFrame } from '@/components/sprites/sprite-view';
 import { SpritesSettingsScreen } from '@/components/sprites/sprites-settings';
 import { useSpriteActive } from '@/components/sprites/use-sprite-active';
@@ -31,6 +32,7 @@ import type { SpriteAnimation } from '@/src/sprites/animations';
 import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
 import { clipById, SPRITE_FPS, type ClipId } from '@/src/sprites/clips';
 import backSquat from '@/src/sprites/barbell-back-squat.preview.json';
+import { SEATED_ARTWORK } from '@/src/sprites/seated-artwork';
 import { renderWithTheme } from './helpers/theme';
 
 const values = () => getAccountLocalPreferenceState().values;
@@ -301,6 +303,24 @@ describe('the exercise page sprite', () => {
     expect(view.UNSAFE_queryByType(SpriteView)).toBeNull();
     act(() => jest.advanceTimersByTime(1100));
     expect(view.UNSAFE_getByType(BackSquatSprite).props.standing).toBe(true);
+  });
+
+  it('plays the logged Arnold reps, shows the very bad aftermath once and resumes scrolling with weights down', async () => {
+    const view = renderWithTheme(<ExerciseSpriteFixture lift="dumbbell-arnold-press" confirmed={{ reps: 2, oneRepMax: 75 }} />);
+    await act(async () => {});
+    jest.useFakeTimers();
+    const sprite = () => view.UNSAFE_getByType(SeatedSprite).props;
+    const { clips } = SEATED_ARTWORK['dumbbell-arnold-press'];
+    const advance = (frames: number) => act(() => jest.advanceTimersByTime(Math.ceil(frames * 1000 / SPRITE_FPS)));
+    expect(sprite()).toMatchObject({ clip: 'idle', weightsDown: undefined });
+    fireEvent.press(screen.getByTestId('confirm-fixture-set'));
+    expect(sprite()).toMatchObject({ clip: 'rep', repeat: 2 });
+    advance(clips.rep.frames.length - 1);
+    expect(sprite().clip).toBe('rep');
+    advance(clips.rep.frames.length - 1);
+    expect(sprite()).toMatchObject({ clip: 'way-below', aftermath: true });
+    advance(clips['way-below'].frames.length - clips['way-below'].aftermath);
+    expect(sprite()).toMatchObject({ clip: 'idle', weightsDown: true });
   });
 
   it('holds imported squat reps while blurred and finishes both reps after focus returns', () => {

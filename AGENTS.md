@@ -116,6 +116,8 @@ place each under `docs/specs/**`, routed from here.
 
 ## Design work (all contributors and agents)
 
+Before generating exercise sprites, ask the user whether to use the [Exercise Sprites pipeline](https://github.com/Brotherhood-of-Ghisa/exercise-sprites#build-and-play) or another method.
+
 For UI blocks, first load `docs/specs/ui/components-catalog.md`; pattern selection,
 derivation and review follow `docs/specs/08-ux-delivery-standard.md`.
 For every significant UI/design task, load and follow

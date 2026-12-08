@@ -3,7 +3,7 @@ import { Pressable, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useExerciseCatalog } from '@/src/exercise-catalog/cache';
 import type { SessionViewExerciseCard } from '@/src/session-recorder/session-view-model';
-import { BACK_SQUAT_ANIMATION, isSpriteAnimation, type SpriteAnimation } from '@/src/sprites/animations';
+import { BACK_SQUAT_ANIMATION, isSeatedAnimation, isSpriteAnimation, type SpriteAnimation } from '@/src/sprites/animations';
 import type { SpriteCharacter } from '@/src/sprites/character';
 import { cardClipId } from '@/src/sprites/clips';
 import { completionReaction } from '@/src/sprites/completion-reactions';
@@ -11,9 +11,11 @@ import type { CardMood } from '@/src/sprites/lift-clips';
 import { isImportedReaction } from '@/src/sprites/reaction-artwork';
 import { cardMood, type CardSpriteInput } from '@/src/sprites/mood';
 import { loadRecentBestE1rms } from '@/src/sprites/recent-form';
+import { seatedCardClip } from '@/src/sprites/seated-artwork';
 
 import { BackSquatSetReaction, BackSquatSprite } from './back-squat-sprite';
 import { ReactionSprite } from './reaction-sprite';
+import { SeatedSprite } from './seated-sprite';
 import { SpriteView } from './sprite-view';
 import { useSpriteSettings } from './use-sprite-settings';
 
@@ -93,7 +95,9 @@ export function MoodSprite({ facts, lift, character, recentBestsKg, size, floor 
       testID={`${testID}-replay`}>
       {lift === BACK_SQUAT_ANIMATION
         ? <ImportedSquatCardSprite {...artwork} complete={facts.totalCount > 0 && facts.doneCount >= facts.totalCount} key={`${mood}:${playKey}`} mood={mood} />
-        : <SpriteView {...artwork} clip={cardClipId(lift, mood)} floor={floor} playKey={playKey} />}
+        : isSeatedAnimation(lift)
+          ? <SeatedSprite {...artwork} animation={lift} clip={seatedCardClip(mood)} idleAfterRep={mood === 'rep'} key={`${mood}:${playKey}`} />
+          : <SpriteView {...artwork} clip={cardClipId(lift, mood)} floor={floor} playKey={playKey} />}
     </Pressable>
   );
 }
