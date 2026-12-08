@@ -122,16 +122,15 @@ export function SpriteReactionSettingsScreen({ picker }: { picker: (typeof SPRIT
     <>
       <Stack.Screen options={{ title: label }} />
       <SubPage testID="settings-sprite-reaction-screen">
-        <FormSection>
-          <SpriteAnimationOptions<NonNullable<SpriteReactions[keyof SpriteReactions]>>
-            label={label}
-            onChange={(clip) => updatePreferences({ spriteReactions: { ...current, [key]: clip } })}
-            options={options}
-            previewClip={reactionPreview}
-            testID={`settings-sprites-${key}`}
-            value={current[key]}
-          />
-        </FormSection>
+        <SpriteAnimationOptions<NonNullable<SpriteReactions[keyof SpriteReactions]>>
+          defaultLabel="Default"
+          label={label}
+          onChange={(clip) => updatePreferences({ spriteReactions: { ...current, [key]: clip } })}
+          options={options}
+          previewClip={reactionPreview}
+          testID={`settings-sprites-${key}`}
+          value={current[key]}
+        />
       </SubPage>
     </>
   );

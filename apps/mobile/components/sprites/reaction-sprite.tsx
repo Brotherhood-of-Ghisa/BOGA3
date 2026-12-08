@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 
+import rack from '@/src/sprites/back-squat-rack.reaction.json';
 import type { SpriteCharacter } from '@/src/sprites/character';
 import { REACTION_ARTWORK, type ImportedReaction } from '@/src/sprites/reaction-artwork';
 
@@ -7,7 +8,8 @@ import { ImportedSpriteArtwork } from './back-squat-sprite';
 import { useSpriteFrame } from './sprite-view';
 import { useSpriteActive } from './use-sprite-active';
 
-export function ReactionSprite({ character, clip, onEnd, paused, preview, size, testID }: {
+export function ReactionSprite({ afterSquat, character, clip, onEnd, paused, preview, size, testID }: {
+  afterSquat?: boolean;
   character: SpriteCharacter;
   clip: ImportedReaction;
   onEnd?: () => void;
@@ -18,9 +20,12 @@ export function ReactionSprite({ character, clip, onEnd, paused, preview, size, 
 }) {
   const { frames, loop, still, viewBox } = REACTION_ARTWORK[clip];
   const active = useSpriteActive() && !paused;
-  const index = useSpriteFrame(frames.length, loop || preview ? 0 : null, still, clip, !active);
+  const lead = afterSquat ? rack.frames.length : 0;
+  const count = lead + frames.length;
+  const index = useSpriteFrame(count, loop || preview ? lead : null, lead + still, clip, !active);
   useEffect(() => {
-    if (active && index === frames.length - 1) onEnd?.();
-  }, [active, frames.length, index, onEnd]);
-  return <ImportedSpriteArtwork character={character} frame={frames[index]} size={size} testID={testID} viewBox={viewBox} />;
+    if (active && index === count - 1) onEnd?.();
+  }, [active, count, index, onEnd]);
+  const frame = index < lead ? rack.frames[index] : frames[index - lead];
+  return <ImportedSpriteArtwork character={character} frame={frame} size={size} testID={testID} viewBox={viewBox} />;
 }

@@ -25,6 +25,7 @@ const FIXED_COLOURS: Readonly<Record<FixedMaterial, string>> = {
 };
 
 const FLUSH = '#d8463c';
+export const SPRITE_EFFECT_COLOURS = { sparkle: '#e0a325', sweat: '#7fd3ff' } as const;
 
 type Hsl = { h: number; s: number; l: number };
 

@@ -1,10 +1,11 @@
-import type { SpriteAnimation } from './animations';
+import { isBoGaAnimation, type SpriteAnimation } from './animations';
+import type { ClipId } from './clips';
 import type { CompletionClipId } from './completion-clips';
-import type { ImportedReaction } from './reaction-artwork';
+import { isImportedReaction, type ImportedReaction } from './reaction-artwork';
 import type { SpriteReactions } from './reactions';
 
 export type CompletionOutcome = 'celebration' | 'toughDay';
-export type CompletionReaction = CompletionClipId | Exclude<ImportedReaction, 'phone-scroll'>;
+export type CompletionReaction = CompletionClipId | ImportedReaction;
 type SavedReaction = NonNullable<SpriteReactions[keyof SpriteReactions]>;
 type LiftCompletionClips = Partial<Record<CompletionOutcome, CompletionReaction>>;
 
@@ -16,16 +17,24 @@ const REACTION_CLIPS = {
   'bench/above': 'victory-selfie',
   'squat/below': 'seeing-ghosts',
   'deadlift/way-below': 'wipeout',
-  'phone-scroll': 'phone-scroll',
+  'phone-scroll': 'resting',
   medal: 'medal',
-  defeat: 'defeat',
-} as const satisfies Record<SavedReaction, CompletionReaction | 'phone-scroll'>;
+  defeat: 'slump',
+} as const satisfies Record<SavedReaction, ClipId | CompletionReaction>;
 
 export const reactionPreview = (value: SavedReaction) => REACTION_CLIPS[value];
 
 export function completionReaction(
-  outcome: CompletionOutcome, reactions: SpriteReactions, lift?: LiftCompletionClips,
+  outcome: CompletionOutcome, reactions: SpriteReactions, animation: SpriteAnimation,
+  lift = LIFT_COMPLETION_CLIPS[animation],
 ): CompletionReaction {
   const saved = reactions[outcome];
-  return lift?.[outcome] ?? (saved ? REACTION_CLIPS[saved] : outcome === 'toughDay' ? 'defeat' : 'celebration');
+  const imported = !isBoGaAnimation(animation);
+  const authored = lift?.[outcome];
+  if (authored && isImportedReaction(authored) === imported) return authored;
+  if (imported) {
+    return outcome === 'toughDay' ? 'defeat' : saved === 'medal' ? 'medal' : 'celebration';
+  }
+  if (saved && saved !== 'medal') return REACTION_CLIPS[saved];
+  return outcome === 'toughDay' ? 'slump' : 'fist-pump';
 }

@@ -8,16 +8,16 @@ import { pathToFileURL } from 'node:url';
 const checkout = process.argv[2];
 if (!checkout) throw new Error('Usage: node apps/mobile/scripts/import-workout-reactions.mjs <exercise-sprites checkout>');
 const reactions = [
-  ['scrolling-phone', 'Reading'], ['medal', 'Bite the medal'],
+  ['medal', 'Bite the medal'],
   ['celebration', 'Hold the cheer'], ['defeat', 'Hold the slump'],
 ];
 const git = (...args) => execFileSync('git', args, { cwd: checkout, encoding: 'utf8' }).trim();
-assert.equal(git('status', '--porcelain', '--', 'src', 'palette.json', ...reactions.map(([name]) => 'clips/' + name + '.ts')), '',
+assert.equal(git('status', '--porcelain', '--', 'src', 'palette.json', 'clips/barbell-back-squat.ts', ...reactions.map(([name]) => 'clips/' + name + '.ts')), '',
   'Commit the source changes before exporting workout reactions');
 const source = git('rev-parse', 'HEAD');
 const load = (path) => import(pathToFileURL(resolve(checkout, path)).href);
 const { compileClip, samplePose } = await load('src/compiler.ts');
-const { face, resolvePose, shapeBounds } = await load('src/geometry.ts');
+const { face, resolvePose, shapeBounds, sidePoseLayers } = await load('src/geometry.ts');
 const { parsePalette } = await load('src/palette.ts');
 const { toPixelPaths } = await load('src/pixels.ts');
 const palette = parsePalette(JSON.parse(readFileSync(resolve(checkout, 'palette.json'), 'utf8')));
@@ -38,10 +38,13 @@ const colours = {
 const ink = ({ role, garment }) => garment === 'bottoms'
   ? role.replace('slate', 'bottoms')
   : colours[role] ?? palette[role];
+const sceneInk = (shape) => {
+  const fill = ink(shape);
+  return shape.alpha === undefined ? fill : fill + shape.alpha;
+};
 const band = (a, b, width) => ({ kind: 'line', a, b, width, role: 'goldAccent' });
 
-function exportFrame(clip, { atMs, drawings }) {
-  const scene = drawings[0];
+function exportFrame(scene, hip) {
   const first = scene.findIndex(pixels);
   assert(first >= 0, 'Expected the head after the body');
   const [x, y] = shapeBounds(scene[first]);
@@ -57,16 +60,23 @@ function exportFrame(clip, { atMs, drawings }) {
   const front = scene.slice(first + template.length);
   const wrist = front.findLast((shape) => shape.kind === 'circle' && shape.radius === 5.5 && shape.role === 'outline')?.center;
   assert(wrist, 'Expected the left grip');
-  const { hip } = resolvePose(samplePose(clip.poses, atMs), 'none');
   const belt = band({ x: hip.x - 9, y: hip.y - 6 }, { x: hip.x + 9, y: hip.y - 6 }, 5);
   const wraps = band({ x: wrist.x - 5, y: wrist.y + 1 }, { x: wrist.x - 1, y: wrist.y + 4 }, 6);
   return {
-    body: toPixelPaths(back, ink),
+    body: toPixelPaths(back, sceneInk),
     head,
-    front: toPixelPaths(front, ink),
+    front: toPixelPaths(front, sceneInk),
     belt: toPixelPaths([belt], () => 'accessoryBase'),
     wraps: toPixelPaths([wraps], () => 'accessoryBase'),
   };
+}
+
+const viewBox = '40 5 240 240';
+
+function writeReaction(name, loop, still, frames) {
+  const target = new URL('../src/sprites/' + name + '.reaction.json', import.meta.url);
+  const header = JSON.stringify({ source, viewBox, loop, still, frames: [] }, null, 2).replace('[]\n}', '[\n');
+  writeFileSync(target, header + frames.map((frame) => '    ' + JSON.stringify(frame)).join(',\n') + '\n  ]\n}\n');
 }
 
 for (const [name, stillLabel] of reactions) {
@@ -79,14 +89,43 @@ for (const [name, stillLabel] of reactions) {
   const stillAt = frames.find(({ label }) => label === stillLabel).atMs;
   const still = samples.findIndex(({ atMs }) => atMs >= stillAt);
   assert(still >= 0);
-  const output = {
-    source,
-    viewBox: '55 0 240 240',
-    loop: Boolean(clip.loop),
-    still,
-    frames: samples.map((frame) => exportFrame(clip, frame)),
-  };
-  const target = new URL('../src/sprites/' + name + '.reaction.json', import.meta.url);
-  const header = JSON.stringify({ ...output, frames: [] }, null, 2).replace('[]\n}', '[\n');
-  writeFileSync(target, header + output.frames.map((frame) => '    ' + JSON.stringify(frame)).join(',\n') + '\n  ]\n}\n');
+  writeReaction(name, Boolean(clip.loop), still, samples.map(({ atMs, drawings }) =>
+    exportFrame(drawings[0], resolvePose(samplePose(clip.poses, atMs), 'none').hip)));
 }
+
+const shift = (point, dx) => ({ x: point.x + dx, y: point.y });
+function shiftShape(shape, dx) {
+  if (shape.kind === 'line') return { ...shape, a: shift(shape.a, dx), b: shift(shape.b, dx) };
+  if (shape.kind === 'circle') return { ...shape, center: shift(shape.center, dx) };
+  return { ...shape, points: shape.points.map((point) => shift(point, dx)) };
+}
+
+const { default: squat } = await load('clips/barbell-back-squat.ts');
+const loaded = resolvePose(samplePose(squat.poses, 0), 'barbell');
+const { back, front } = sidePoseLayers(loaded, 'barbell');
+const { frames: squatFrames } = JSON.parse(readFileSync(new URL('../src/sprites/barbell-back-squat.preview.json', import.meta.url)));
+const { atMs: _atMs, ...lastSquatFrame } = squatFrames.at(-1);
+const { default: cheer } = await load('clips/celebration.ts');
+const neutral = compileClip(cheer, 'clips/celebration.ts').frames[0].drawings[0];
+const empty = resolvePose(samplePose(cheer.poses, 0), 'none');
+assert(front[8].role === 'paleNeutral' && front[9].radius === 15 && back[1].radius === 15,
+  'Check the barbell layers before re-exporting the rack transition');
+const distance = -25;
+const { x, y } = shift(loaded.prop, distance);
+const stand = [
+  { kind: 'line', a: { x, y: y + 10 }, b: { x, y: 223 }, width: 10, role: 'outline' },
+  { kind: 'line', a: { x, y: y + 10 }, b: { x, y: 220 }, width: 5, role: 'slateBase' },
+  { kind: 'line', a: { x: x - 14, y: 225 }, b: { x: x + 11, y: 225 }, width: 7, role: 'outline' },
+];
+const body = [...back, ...face(loaded.head), ...front];
+const bar = [...back.slice(1, 5), ...front.slice(7, 13)].map((shape) => shiftShape(shape, distance));
+const stepIn = [-5, -10, -15, -20, distance].map((dx, index) => {
+  const rack = stand.map((shape) => ({ ...shape, alpha: ['44', '77', 'aa', 'dd', 'ff'][index] }));
+  return exportFrame([...rack, ...body.map((shape) => shiftShape(shape, dx))], shift(loaded.hip, dx));
+});
+// The bar stays on the support while the empty-handed lifter steps clear.
+const stepOut = [distance, -20, -15, -10, -5, 0].map((dx, index) => {
+  const rack = [...stand, ...bar].map((shape) => ({ ...shape, alpha: ['ff', 'ff', 'dd', 'aa', '77', '44'][index] }));
+  return exportFrame([...rack, ...neutral.map((shape) => shiftShape(shape, dx))], shift(empty.hip, dx));
+});
+writeReaction('back-squat-rack', false, 0, [lastSquatFrame, ...stepIn, ...stepOut]);

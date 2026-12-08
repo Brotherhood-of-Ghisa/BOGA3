@@ -271,6 +271,17 @@ describe('the workout platform', () => {
     expect(screen.getByTestId('session-platform-character', hidden)).toBeTruthy();
   });
 
+  it('plays a BoGa move on an imported exercise ledge', () => {
+    jest.useFakeTimers();
+    jest.replaceProperty(AppState, 'currentState', 'active');
+    mockCatalogExercises = [{ id: 'def-squat', spriteAnimation: 'barbell-back-squat' }];
+    const view = renderWithTheme(<SessionPlatform anchors={anchors} cards={[card()]} character={DEFAULT_SPRITE_CHARACTER} />);
+    act(() => { jest.advanceTimersByTime(1000); });
+    act(() => { jest.advanceTimersByTime(100); });
+    expect(view.UNSAFE_getByType(SpriteView).props).toMatchObject({ clip: 'round', repeat: 2 });
+    expect(view.UNSAFE_queryByType(BackSquatSprite)).toBeNull();
+  });
+
   it('shows a still scene while Reduce Motion is on', () => {
     jest.useFakeTimers();
     jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
@@ -355,7 +366,7 @@ describe('the session card sprite', () => {
     expect(screen.getByTestId('session-view-exercise-se-1-sprite', { includeHiddenElements: true })).toBeTruthy();
   });
 
-  it('uses the saved look for the imported rep and keeps native Squat and card reactions', () => {
+  it('uses the saved look for the imported rep and keeps each card in its library', () => {
     jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
     const character = {
       ...DEFAULT_SPRITE_CHARACTER, top: '#556677', hairStyle: 'ponytail', accessory: 'cap',
@@ -370,14 +381,17 @@ describe('the session card sprite', () => {
     expect(paths.some((path) => path.d === backSquat.heads.ponytail[0][1])).toBe(true);
     expect(paths.some((path) => path.d === backSquat.hats.cap[0][1])).toBe(true);
 
+    rerender(renderCard('squat', {}));
+    expect(screen.UNSAFE_queryAllByType(Path)).toHaveLength(0);
+    expect(screen.UNSAFE_getAllByType(Rect).length).toBeGreaterThan(0);
+
     for (const next of [
-      renderCard('squat', {}),
       renderCard('barbell-back-squat', { oneRepMaxRecord: true }),
-      renderCard('barbell-back-squat', { doneCount: 3 }),
+      renderCard('barbell-back-squat', { doneCount: 3, sessionBestE1rmKg: 90 }),
     ]) {
       rerender(next);
-      expect(screen.UNSAFE_queryAllByType(Path)).toHaveLength(0);
-      expect(screen.UNSAFE_getAllByType(Rect).length).toBeGreaterThan(0);
+      expect(screen.UNSAFE_getAllByType(Path).length).toBeGreaterThan(0);
+      expect(screen.UNSAFE_queryAllByType(Rect)).toHaveLength(0);
     }
   });
 
@@ -396,13 +410,11 @@ describe('the session card sprite', () => {
     rerender(renderCard(2));
     expect(bodyPath()).toBe(standing);
     tick(4200);
-    // The rep is over: the native squat's waiting loop takes over, still moving.
-    expect(screen.UNSAFE_queryAllByType(Path)).toHaveLength(0);
-    const waitingFrame = () => screen.UNSAFE_getAllByType(Rect).map(({ props }) => `${props.x},${props.y},${props.width}`).join('|');
-    const first = waitingFrame();
-    const seen = new Set([first]);
-    for (let step = 0; step < 24; step += 1) { tick(1000 / 12); seen.add(waitingFrame()); }
-    expect(seen.size).toBeGreaterThan(1);
+    // The last frame keeps the same stance and bar as the start of the rep.
+    expect(bodyPath()).toBe(standing);
+    expect(screen.UNSAFE_queryAllByType(Rect)).toHaveLength(0);
+    tick(1000);
+    expect(bodyPath()).toBe(standing);
 
     fireEvent.press(screen.getByTestId('session-view-exercise-se-1-sprite-replay', { includeHiddenElements: true }));
     tick(1400);
@@ -536,7 +548,7 @@ describe('Settings → Sprites', () => {
     const selected = { celebration: 'medal', toughDay: 'deadlift/way-below', idle: 'phone-scroll' };
     expect(values().spriteReactions).toEqual(selected);
 
-    for (const [account, expectedIdle] of [['B', 'None'], ['A', 'Phone scroll']]) {
+    for (const [account, expectedIdle] of [['B', 'Default'], ['A', 'Phone scroll']]) {
       await act(async () => {
         setAccountLocalPreferenceAccount(account, true);
         await ensureAccountLocalPreferencesLoaded();
@@ -659,6 +671,8 @@ describe('the exercise editor\'s Animation', () => {
   it('offers every lift and picks Bench press', () => {
     renderWithTheme(<Editor initial={null} />);
     fireEvent.press(screen.getByTestId('exercise-editor-animation'));
+    expect(screen.getByRole('header', { name: 'BoGa' })).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'Exercise Sprites' })).toBeTruthy();
     const options = ['none', 'squat', 'barbell-back-squat', 'deadlift', 'bench', 'pullup', 'curl', 'pushdown'];
     for (const option of options) expect(screen.getByTestId(`exercise-editor-animation-${option}`)).toBeTruthy();
     expect(screen.getByTestId('exercise-editor-animation-deadlift')).toHaveProp('accessibilityLabel', 'Animation Deadlift');

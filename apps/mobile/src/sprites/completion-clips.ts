@@ -7,6 +7,13 @@ const stumble = withoutPlate(QUARTER);
 const down = withoutPlate(PINNED);
 
 export const COMPLETION_CLIPS = {
+  'fist-pump': () => standing()
+    .to(REST_STAND, 4, { mouth: 'grit' })
+    .to({ ...REST_STAND, elb: [23, 11], hand: [25, 6] }, 4, { mouth: 'smirk' })
+    .hold({ ...REST_STAND, elb: [23, 11], hand: [25, 6] }, 10, { mouth: 'smirk' }).frames,
+  slump: () => standing()
+    .to({ ...REST_STAND, head: [18, 10], neck: [17, 14] }, 6, { eyes: 'closed' })
+    .hold({ ...REST_STAND, head: [18, 10], neck: [17, 14] }, 10, { eyes: 'closed' }).frames,
   sunglasses: () => standing()
     .hold(REST_STAND, 5, index => ({ shades: 4 - index, sparkle: true }))
     .hold(REST_STAND, 9, { shades: 0, mouth: 'smirk', sparkle: true }).frames,

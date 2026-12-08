@@ -12,7 +12,7 @@ import { Rect } from 'react-native-svg';
 import { NavigationContext } from 'expo-router/react-navigation';
 
 import { RestTimerBar } from '@/components/session-recorder/rest-timer-bar';
-import { BackSquatSprite } from '@/components/sprites/back-squat-sprite';
+import { BackSquatSetReaction, BackSquatSprite } from '@/components/sprites/back-squat-sprite';
 import { CardSprite } from '@/components/sprites/card-sprite';
 import { ExercisePageSprite, PAGE_SPRITE_SIZE, useExercisePageSpritePlayback, usePageSpriteLift } from '@/components/sprites/exercise-page-sprite';
 import { SpriteView, useSpriteFrame } from '@/components/sprites/sprite-view';
@@ -27,6 +27,7 @@ import { updatePreferences } from '@/src/preferences/hooks';
 import { DEFAULT_ACCOUNT_LOCAL_PREFERENCES, isPreferenceValue } from '@/src/preferences/model';
 import { __resetRestTimerForTests, type RestTimerView } from '@/src/session-recorder/rest-timer';
 import type { SessionViewExerciseCard } from '@/src/session-recorder/session-view-model';
+import type { SpriteAnimation } from '@/src/sprites/animations';
 import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
 import { clipById, SPRITE_FPS, type ClipId } from '@/src/sprites/clips';
 import backSquat from '@/src/sprites/barbell-back-squat.preview.json';
@@ -42,7 +43,7 @@ const card = (overrides: Partial<SessionViewExerciseCard> = {}): SessionViewExer
 const running: RestTimerView = { mode: 'rest', status: 'running', sessionId: 's', remainingSec: 40, formatted: '0:40', durationSec: 90 };
 
 function ExerciseSpriteFixture({ lift = 'squat', restKey = null, confirmed }: {
-  lift?: 'squat' | null;
+  lift?: SpriteAnimation | null;
   restKey?: string | null;
   confirmed?: { reps: number; oneRepMax: number };
 }) {
@@ -286,6 +287,20 @@ describe('the exercise page sprite', () => {
     await act(async () => { loadForm(new Map([['def-squat', [100]]])); });
     advanceSpriteClip('squat/rep');
     expect(view.UNSAFE_getByType(SpriteView).props).toMatchObject({ clip: 'squat/above', tailOnly: true });
+  });
+
+  it('keeps the imported squat loaded through a set reaction and back into waiting', async () => {
+    const view = renderWithTheme(<ExerciseSpriteFixture lift="barbell-back-squat" confirmed={{ reps: 1, oneRepMax: 107 }} />);
+    await act(async () => {});
+    jest.useFakeTimers();
+    expect(view.UNSAFE_getByType(BackSquatSprite).props.standing).toBe(true);
+    fireEvent.press(screen.getByTestId('confirm-fixture-set'));
+    expect(view.UNSAFE_getByType(BackSquatSprite).props.standing).toBeUndefined();
+    act(() => jest.advanceTimersByTime(backSquat.frames.at(-1)!.atMs));
+    expect(view.UNSAFE_getByType(BackSquatSetReaction).props.tone).toBe('up');
+    expect(view.UNSAFE_queryByType(SpriteView)).toBeNull();
+    act(() => jest.advanceTimersByTime(1100));
+    expect(view.UNSAFE_getByType(BackSquatSprite).props.standing).toBe(true);
   });
 
   it('holds imported squat reps while blurred and finishes both reps after focus returns', () => {

@@ -1,4 +1,4 @@
-import { isSpriteAnimation } from '@/src/sprites/animations';
+import { isBoGaAnimation, isSpriteAnimation } from '@/src/sprites/animations';
 import {
   ACCESSORIES, CHARACTER_SWATCHES, DEFAULT_SPRITE_CHARACTER, HAIR_STYLES, isSpriteCharacter, swatchName,
 } from '@/src/sprites/character';
@@ -12,6 +12,8 @@ import { idleLoop, IDLE_FRAMES } from '@/src/sprites/idle';
 import { CARD_MOODS } from '@/src/sprites/lift-clips';
 import { buildRamp, buildRamps, hexToHsl, hslToHex, hueToward, mixHex } from '@/src/sprites/palette';
 import { drawPose, PULLUP_BAR, shadeGrid, SPRITE_GRID, toRuns, type Cell, type SpriteLook } from '@/src/sprites/raster';
+import rack from '@/src/sprites/back-squat-rack.reaction.json';
+import squat from '@/src/sprites/barbell-back-squat.preview.json';
 import { REACTION_ARTWORK } from '@/src/sprites/reaction-artwork';
 import { completionReaction } from '@/src/sprites/completion-reactions';
 import { DEFAULT_SPRITE_REACTIONS } from '@/src/sprites/reactions';
@@ -82,7 +84,8 @@ describe('sprite character and animations', () => {
   it('knows only the animations it lists', () => {
     for (const lift of LIFTS) expect(isSpriteAnimation(lift)).toBe(true);
     expect(isSpriteAnimation('barbell-back-squat')).toBe(true);
-    expect(cardClipId('barbell-back-squat', 'pr')).toBe('squat/pr');
+    expect(isBoGaAnimation('barbell-back-squat')).toBe(false);
+    expect(isBoGaAnimation('squat')).toBe(true);
     expect(isSpriteAnimation('lunge')).toBe(false);
     expect(isSpriteAnimation('phone-scroll')).toBe(false);
     expect(isSpriteAnimation(null)).toBe(false);
@@ -198,16 +201,21 @@ describe('sprite raster', () => {
 });
 
 describe('sprite clips', () => {
-  it('resolves completion by outcome, then uses the lift, saved choice or shared default', () => {
+  it('takes a compatible lift override or saved choice and otherwise uses the library default', () => {
     const saved = { ...DEFAULT_SPRITE_REACTIONS, celebration: 'bench/above', toughDay: 'squat/below' } as const;
-    expect(completionReaction('celebration', saved, { celebration: 'medal' })).toBe('medal');
-    expect(completionReaction('celebration', saved)).toBe('victory-selfie');
-    expect(completionReaction('toughDay', saved, { celebration: 'medal' })).toBe('seeing-ghosts');
-    expect(completionReaction('celebration', DEFAULT_SPRITE_REACTIONS)).toBe('celebration');
-    expect(completionReaction('toughDay', DEFAULT_SPRITE_REACTIONS)).toBe('defeat');
+    const imported = 'barbell-back-squat';
+    expect(completionReaction('celebration', saved, imported, { celebration: 'medal' })).toBe('medal');
+    expect(completionReaction('celebration', saved, imported, { celebration: 'sunglasses' })).toBe('celebration');
+    expect(completionReaction('celebration', saved, 'bench')).toBe('victory-selfie');
+    expect(completionReaction('toughDay', saved, 'bench')).toBe('seeing-ghosts');
+    expect(completionReaction('toughDay', saved, imported)).toBe('defeat');
+    const medal = { ...DEFAULT_SPRITE_REACTIONS, celebration: 'medal' } as const;
+    expect(completionReaction('celebration', medal, imported)).toBe('medal');
+    expect(completionReaction('celebration', medal, 'bench')).toBe('fist-pump');
+    expect(completionReaction('toughDay', DEFAULT_SPRITE_REACTIONS, 'bench')).toBe('slump');
   });
 
-  it.each(['sunglasses', 'victory-selfie', 'seeing-ghosts', 'wipeout'] as const)(
+  it.each(['fist-pump', 'slump', 'sunglasses', 'victory-selfie', 'seeing-ghosts', 'wipeout'] as const)(
     '%s starts in bare standing and plays once within the logger deadline', (id) => {
       const { keyframes, tail, loop } = clipById(id);
       expect(keyframes[0].pose).toEqual(withoutPlate(STAND));
@@ -219,13 +227,16 @@ describe('sprite clips', () => {
     },
   );
 
-  it('imports a looping phone swipe and a one-shot medal bite with their intended stills', () => {
-    const { 'phone-scroll': phone, medal } = REACTION_ARTWORK;
-    expect(phone.loop).toBe(true);
-    expect(phone.frames[phone.still]).toEqual(phone.frames[0]);
-    expect(phone.frames[10].front).not.toEqual(phone.frames[0].front);
-    expect(phone.frames.at(-1)).toEqual(phone.frames[0]);
-
+  it('matches the squat endpoint and frames the imported completion artwork consistently', () => {
+    const { medal } = REACTION_ARTWORK;
+    expect(rack.frames[0]).toMatchObject({
+      body: squat.frames.at(-1)?.body,
+      head: squat.frames.at(-1)?.head,
+      front: squat.frames.at(-1)?.front,
+    });
+    expect(rack.frames.at(-1)?.head).toEqual(REACTION_ARTWORK.celebration.frames[0].head);
+    expect(rack.viewBox).toBe(squat.viewBox);
+    expect(Object.values(REACTION_ARTWORK).every(({ viewBox }) => viewBox === squat.viewBox)).toBe(true);
     expect(medal.loop).toBe(false);
     expect(medal.frames[medal.still].head).not.toEqual(medal.frames[0].head);
     expect(medal.frames[medal.still].front).not.toEqual(medal.frames[0].front);

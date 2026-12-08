@@ -4,7 +4,7 @@ import { useCallback, useRef, useSyncExternalStore } from 'react';
 import { getAccountLocalPreferenceAccountRevision, getAccountLocalPreferenceState } from '@/src/preferences/account-local';
 import type { SessionExerciseDraftState } from '@/src/session-recorder/use-session-exercise-draft';
 import { isSpriteAnimation, type SpriteAnimation } from '@/src/sprites/animations';
-import { completionReaction, LIFT_COMPLETION_CLIPS, type CompletionOutcome, type CompletionReaction } from '@/src/sprites/completion-reactions';
+import { completionReaction, type CompletionOutcome, type CompletionReaction } from '@/src/sprites/completion-reactions';
 
 import { useSpriteSettings } from './use-sprite-settings';
 
@@ -104,7 +104,7 @@ export function useWorkoutMiniExercise(
     const id = ++cueId;
     const cue: WorkoutMiniCue = completion ? {
       kind: 'complete', animation, id, ...completion,
-      clip: completionReaction(completion.outcome, pending.spriteReactions ?? values.spriteReactions, LIFT_COMPLETION_CLIPS[animation]),
+      clip: completionReaction(completion.outcome, pending.spriteReactions ?? values.spriteReactions, animation),
       previousRep: current.cue?.kind === 'rep' ? current.cue : null,
     } : { kind: 'rep', animation, id };
     publish({ ...current, cue });

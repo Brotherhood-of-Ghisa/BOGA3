@@ -2,13 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent, type LayoutRectangle } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
-import { BackSquatSprite } from '@/components/sprites/back-squat-sprite';
 import { useDefinitionLifts } from '@/components/sprites/card-sprite';
 import { SpriteArtwork, SpriteView, useSpriteFrame } from '@/components/sprites/sprite-view';
 import { useSpriteActive } from '@/components/sprites/use-sprite-active';
 import { useTechniqueVideo } from '@/components/technique-video/playback-context';
 import type { SessionViewExerciseCard } from '@/src/session-recorder/session-view-model';
-import { BACK_SQUAT_ANIMATION } from '@/src/sprites/animations';
+import { isBoGaAnimation } from '@/src/sprites/animations';
 import type { SpriteCharacter } from '@/src/sprites/character';
 import { cardClipId, SPRITE_FPS } from '@/src/sprites/clips';
 import { FLOOR_JUMP_LAST_FRAME, FLOOR_SPRITE_SIZE, floorJumpFrame } from '@/src/sprites/floor-jump';
@@ -81,7 +80,7 @@ export function SessionPlatform({ cards, character, anchors }: {
   const figure = jump ? floorJumpFrame(jump, frame) : still && { at: still, pose: REST_STAND };
   const card = cards[motion.to - 1];
   const animation = card && lifts.get(card.exerciseDefinitionId);
-  const repClip = animation ? cardClipId(animation, 'rep') : 'round';
+  const repClip = animation && isBoGaAnimation(animation) ? cardClipId(animation, 'rep') : 'round';
   const artwork = { character, size: FLOOR_SPRITE_SIZE, testID: 'session-platform-character' };
 
   return (
@@ -90,9 +89,7 @@ export function SessionPlatform({ cards, character, anchors }: {
       {figure ? (
         <View style={[styles.character, { left: figure.at.x - FLOOR_SPRITE_SIZE / 2, top: figure.at.y - 30 }]}
           testID="session-platform-position">
-          {performing && animation === BACK_SQUAT_ANIMATION ? (
-            <BackSquatSprite {...artwork} onEnd={next} paused={!active} repeat={2} />
-          ) : performing ? (
+          {performing ? (
             <SpriteView {...artwork} clip={repClip} onEnd={next} paused={!active} repeat={2} />
           ) : (
             <SpriteArtwork {...artwork} frame={drawPose(figure.pose, { tick: frame }, { ...character, floor: false })} />

@@ -8,7 +8,7 @@ import type { SpriteCharacter } from '@/src/sprites/character';
 import { cardClipId } from '@/src/sprites/clips';
 import { oneRmMood, type OneRmMood } from '@/src/sprites/mood';
 
-import { BackSquatSprite } from './back-squat-sprite';
+import { BackSquatSetReaction, BackSquatSprite } from './back-squat-sprite';
 import { useDefinitionLifts, useRecentForm } from './card-sprite';
 import { SpriteView } from './sprite-view';
 import { useSpriteSettings } from './use-sprite-settings';
@@ -91,16 +91,20 @@ function ExerciseSetAnimation({ lift, character, cue, end, recentBestsKg }: {
       return;
     }
     const mood = cue.result === null || recentBestsKg === null ? 'usual' : oneRmMood(cue.result, recentBestsKg);
-    setReaction(mood);
+    if (lift === BACK_SQUAT_ANIMATION && (mood === 'first' || mood === 'usual')) end(cue.id);
+    else setReaction(mood);
   };
   const artwork = { character, size: PAGE_SPRITE_SIZE, testID: SPRITE_ID };
+  if (lift === BACK_SQUAT_ANIMATION) {
+    return reaction
+      ? <BackSquatSetReaction {...artwork} onEnd={() => end(cue.id)} tone={reaction === 'above' ? 'up' : 'down'} />
+      : <BackSquatSprite {...artwork} onEnd={finishRepSequence} repeat={cue.reps} />;
+  }
   if (reaction) {
     // Play the mood's aftermath only, so its lift never adds reps to the set.
     return <SpriteView {...artwork} clip={cardClipId(lift, reaction)} onEnd={() => end(cue.id)} tailOnly />;
   }
-  return lift === BACK_SQUAT_ANIMATION
-    ? <BackSquatSprite {...artwork} onEnd={finishRepSequence} repeat={cue.reps} />
-    : <SpriteView {...artwork} clip={cardClipId(lift, 'rep')} onEnd={finishRepSequence} repeat={cue.reps} />;
+  return <SpriteView {...artwork} clip={cardClipId(lift, 'rep')} onEnd={finishRepSequence} repeat={cue.reps} />;
 }
 
 /** The exercise-page sprite idles, sleeps or performs a set above Complete exercise. */
@@ -120,6 +124,8 @@ export function ExercisePageSprite({ lift, playback }: {
       testID={`${SPRITE_ID}-replay`}>
       {cue ? (
         <ExerciseSetAnimation character={settings.character} cue={cue} end={end} key={cue.id} lift={lift} recentBestsKg={recentBestsKg} />
+      ) : lift === BACK_SQUAT_ANIMATION ? (
+        <BackSquatSprite character={settings.character} size={PAGE_SPRITE_SIZE} standing testID={SPRITE_ID} />
       ) : (
         <SpriteView
           character={settings.character}
