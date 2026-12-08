@@ -6,12 +6,12 @@
 | --- | --- |
 | Sprites | Off by default, saved per account on this device |
 | Session overview | Off, Cards or Platform. Defaults to Cards. |
-| Exercise logger | Off, Default or Mini. Defaults to Default. Mini replaces the inline exercise sprite. |
+| Exercise logger | Off, Default or Geezer. Defaults to Default. Geezer replaces the inline exercise sprite. |
 | Timer | Independent placement switch. |
 | Assignment | Save an animation in the exercise editor while Sprites is on. |
 | Animations | Squat, Barbell Back Squat (imported reps), Deadlift, Bench press, Pull-up, Bicep curl or Tricep pushdown. Timer clips are shared. |
-| Exercise logger Mini | Waits between sets. A confirmation plays one assigned rep. Celebrates for two seconds on completion ([[sprites.workout-reactions]]). |
-| Mini size | Double-tap in the exercise logger cycles three sizes. Starts small and remembers the choice. |
+| Geezer in the exercise logger | Waits between sets. A confirmation plays one assigned rep. Celebrates for two seconds on completion ([[sprites.workout-reactions]]). |
+| Geezer size | Double-tap in the exercise logger cycles three sizes. Starts small and remembers the choice. |
 | Character | Shared, with customisable colours, hair and accessory |
 
 Why: an experiment the lifter opts into, so it appears only where it was
@@ -25,7 +25,7 @@ Code: `apps/mobile/src/preferences/model.ts`;
 ### sprites.workout-reactions · definition · accepted
 
 Save one Celebration, Tough Day and Idle clip per account on this device.
-Each choice defaults to None. Phone scroll loops while Workout Mini waits
+Each choice defaults to None. Phone scroll loops while Geezer waits
 between sets in the exercise logger. The saved Celebration plays on
 Complete exercise. Medal plays once. None keeps the existing standing idle
 and completion animation. Tough Day choices affect picker previews only.

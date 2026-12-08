@@ -27,7 +27,7 @@ const SESSION_OPTIONS: readonly { value: SessionSpriteMode; label: string }[] = 
   { value: 'off', label: 'Off' }, { value: 'cards', label: 'Cards' }, { value: 'platform', label: 'Platform' },
 ];
 const EXERCISE_OPTIONS: readonly { value: ExerciseSpriteMode; label: string }[] = [
-  { value: 'off', label: 'Off' }, { value: 'default', label: 'Default' }, { value: 'mini', label: 'Mini' },
+  { value: 'off', label: 'Off' }, { value: 'default', label: 'Default' }, { value: 'mini', label: 'Geezer' },
 ];
 
 export const characterSummary = (character: SpriteCharacter): string =>

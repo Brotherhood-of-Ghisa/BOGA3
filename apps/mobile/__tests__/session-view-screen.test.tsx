@@ -634,7 +634,7 @@ describe('Session view', () => {
     expect(await screen.findByLabelText('Lat Pulldown, 0 of 1 sets done')).toBeTruthy();
   });
 
-  it('adds a ledge after a committed picker add, with Mini also selected', async () => {
+  it('adds a ledge after a committed picker add, with Geezer also selected', async () => {
     await openSession();
     const hidden = { includeHiddenElements: true };
     const platform = () => screen.getByTestId('session-platform', hidden);

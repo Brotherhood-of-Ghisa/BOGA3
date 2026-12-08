@@ -221,7 +221,7 @@ describe('ExercisePageScreen', () => {
     closeLocalData();
   });
 
-  it('shows and resizes the Mini only inside the matching active logger', async () => {
+  it('shows and resizes Geezer only inside the matching active logger', async () => {
     jest.replaceProperty(AppState, 'currentState', 'active');
     jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
     await seedMiniBench();
@@ -237,7 +237,7 @@ describe('ExercisePageScreen', () => {
     await screen.findByTestId('exercise-page');
     expect(screen.queryByTestId('workout-mini')).toBeNull();
     act(() => updatePreferences({ exerciseSpriteMode: 'mini', sessionSpriteMode: 'platform' }));
-    await screen.findByLabelText('Workout Mini, Barbell Bench Press');
+    await screen.findByLabelText('Geezer, Barbell Bench Press');
     expect(miniIdle()).toHaveProp('width', 64);
     fireEvent.press(screen.getByTestId('exercise-set-4-toggle'));
     expect(miniIdle()).toBeTruthy();
@@ -295,7 +295,7 @@ describe('ExercisePageScreen', () => {
       <ExercisePageScreen sessionExerciseId={BENCH} sessionId={SESSION} />
       <WorkoutMiniHost />
     </>);
-    await screen.findByLabelText('Workout Mini, Barbell Bench Press');
+    await screen.findByLabelText('Geezer, Barbell Bench Press');
     expect(phoneIdle()).toBeTruthy();
 
     miniKeyboard(true);
@@ -322,7 +322,7 @@ describe('ExercisePageScreen', () => {
       </WithExerciseEditorPage>,
     );
     const mini = () => within(screen.getByTestId('workout-mini'));
-    await screen.findByLabelText('Workout Mini, Barbell Back Squat');
+    await screen.findByLabelText('Geezer, Barbell Back Squat');
     expect(miniIdle()).toBeTruthy();
 
     const toggle = () => fireEvent.press(screen.getByTestId('exercise-set-1-toggle'));
@@ -393,7 +393,7 @@ describe('ExercisePageScreen', () => {
 
     mockPathname = loggerPath();
     rerender(page(BENCH));
-    await screen.findByLabelText('Workout Mini, Barbell Bench Press');
+    await screen.findByLabelText('Geezer, Barbell Bench Press');
     expect(miniIdle()).toBeTruthy();
     act(() => jest.advanceTimersByTime(2000));
     expect(mockRouter.back).toHaveBeenCalledTimes(1);
@@ -435,7 +435,7 @@ describe('ExercisePageScreen', () => {
   it.each([
     ['fails to save', new Error('disk full'), 0],
     ['is saved for review', new WorkoutChangesSavedForReview(), 1],
-  ])('keeps Mini waiting when completion %s', async (_outcome, error, backCalls) => {
+  ])('keeps Geezer waiting when completion %s', async (_outcome, error, backCalls) => {
     jest.replaceProperty(AppState, 'currentState', 'active');
     jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
     await seedMiniBench();
@@ -457,7 +457,7 @@ describe('ExercisePageScreen', () => {
     expect(mockRouter.back).toHaveBeenCalledTimes(backCalls);
   });
 
-  it('cancels the delayed Mini exit when the user switches to another exercise', async () => {
+  it('cancels the delayed Geezer exit when the user switches to another exercise', async () => {
     jest.replaceProperty(AppState, 'currentState', 'active');
     jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
     await seedMiniBench();

@@ -99,7 +99,7 @@ describe('sprite preferences', () => {
     const base = DEFAULT_ACCOUNT_LOCAL_PREFERENCES;
     expect(spritesStatus(base)).toBe('Off');
     expect(spritesStatus({ ...base, spritesEnabled: true })).toBe('Cards · Logger · Timer');
-    expect(spritesStatus({ ...base, spritesEnabled: true, sessionSpriteMode: 'platform', exerciseSpriteMode: 'mini' })).toBe('Platform · Mini · Timer');
+    expect(spritesStatus({ ...base, spritesEnabled: true, sessionSpriteMode: 'platform', exerciseSpriteMode: 'mini' })).toBe('Platform · Geezer · Timer');
     expect(spritesStatus({ ...base, spritesEnabled: true, sessionSpriteMode: 'off', exerciseSpriteMode: 'off' })).toBe('Timer');
     expect(spritesStatus({ ...base, spritesEnabled: true, sessionSpriteMode: 'off', exerciseSpriteMode: 'off', spritesInTimer: false })).toBe('On');
   });
