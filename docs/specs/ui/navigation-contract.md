@@ -78,7 +78,7 @@ one access level. Screens never redirect to gate themselves:
 
 | Route | Param | Rule |
 | --- | --- | --- |
-| `/settings-sprites` | `reaction` | Pushes picker. Otherwise opens Sprites. |
+| `/settings-sprites` | `reaction` | Customise pushes picker ([[sprites.workout-reactions]]). Otherwise Sprites. |
 | `/progress`, `/stats-history` | `period=7` | This week; absent or any other value uses the configured window |
 | | `breakdown=exercise` | opens exercise browsing; anything else opens muscles |
 | `/progress-history` | `exerciseDefinitionId` \| `exerciseDefinitionIds` \| `muscleGroupId` \| `muscleGroupIds` | one scope; plural: JSON arrays (2–5 IDs). Invalid/ambiguous scopes render unavailable |

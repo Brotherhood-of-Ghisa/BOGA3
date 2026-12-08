@@ -1,6 +1,6 @@
 import { CharacterSettingsScreen } from '@/components/sprites/character-settings';
 
-// Settings → Sprites → Character: the sprite character's colours and styles.
+// Settings → Sprites → Customise ([[sprites.settings]], [[sprites.workout-reactions]]).
 export default function SettingsSubPageRoute() {
   return <CharacterSettingsScreen />;
 }

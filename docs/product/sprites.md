@@ -23,14 +23,16 @@ Code: `apps/mobile/src/preferences/model.ts`;
 
 ### sprites.workout-reactions · definition · accepted
 
-Save one Celebration, Tough Day and Idle clip per account on this device.
+Save one Celebration, Tough Day and Idle clip per account on this device
+under Settings → Sprites → Customise.
 Each choice defaults to None. Phone scroll loops while Geezer waits
 between sets or on the workout overview. The saved Celebration plays on
 Complete exercise. Medal plays once. None keeps the existing standing idle
 and completion animation. Tough Day choices affect picker previews only.
 
 Why: lifters can choose how their character waits and celebrates.
-Code: `apps/mobile/components/sprites/sprites-settings.tsx`;
+Code: `apps/mobile/components/sprites/character-settings.tsx`;
+`apps/mobile/components/sprites/sprites-settings.tsx`;
 `apps/mobile/src/sprites/reactions.ts`;
 `apps/mobile/components/sprites/workout-mini-idle.tsx`;
 `apps/mobile/components/sprites/workout-mini-overlay.tsx`.
