@@ -6,7 +6,6 @@ import { defaultSessionSetType, formatSessionSetType, SESSION_SET_TYPE_CYCLE, ty
 import { parseSetReps, parseSetWeight } from '@/src/exercise-calculations';
 import type { RecordingMode } from '@/src/exercise-core/recording-mode';
 import { deriveExercisePersonalRecord, type ExercisePersonalRecord } from '@/src/session-insights';
-import { sessionBestEstimatedOneRepMax } from '@/src/session-insights/calculations';
 import { recordBandLines, type RecordLine } from '@/src/session-insights/record-band';
 
 import {
@@ -186,22 +185,10 @@ const pageRecordOf = (
 ): ExercisePersonalRecord | null =>
   deriveExercisePersonalRecord({ exerciseDefinitionId: PAGE_DEFINITION, baseline, exercises: pageExercises(sets, context, session) });
 
-/**
- * What the page's sprite mood reads, as the session view's card has it: this
- * block's sets done of all, a 1RM record over every block, and the session's
- * best estimated 1RM over every block.
- */
-export const pageSpriteFacts = (
-  sets: readonly ExercisePageSet[],
-  baseline: ExerciseRecordBaseline | null,
-  context: LoadContext,
-  session: SetRowSession | null = null,
-) => ({
-  doneCount: sets.filter(isPerformed).length,
-  totalCount: sets.length,
-  oneRepMaxRecord: pageRecordOf(sets, baseline, context, session)?.sets.some((set) => set.oneRepMax) ?? false,
-  sessionBestE1rmKg: sessionBestEstimatedOneRepMax(PAGE_DEFINITION, pageExercises(sets, context, session)),
-});
+/** Use the confirmed row's own figures for the exercise sprite. */
+export function confirmedSetSpriteMetrics(set: ExercisePageSet, context: LoadContext) {
+  return metricsOf(set.weightValue, set.repsValue, context, set);
+}
 
 /**
  * Builds the rows. Every figure takes its row's colour and weight; the only

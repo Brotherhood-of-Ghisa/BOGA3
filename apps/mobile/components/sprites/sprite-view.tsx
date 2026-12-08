@@ -24,6 +24,9 @@ type SpriteViewProps = {
   loop?: boolean;
   // Play just the clip, then hand control to the caller.
   onEnd?: () => void;
+  // One-shot playback may repeat the action or play just its ending reaction.
+  repeat?: number;
+  tailOnly?: boolean;
   testID?: string;
 };
 
@@ -104,13 +107,18 @@ export function SpriteArtwork({ frame, character, size, testID }: {
  * after it; the clock stops while its screen is away. Decorative — hidden from
  * assistive technology; the screen's words carry the meaning.
  */
-export function SpriteView({ clip, character, size, playKey = '', floor = false, loop, onEnd, testID }: SpriteViewProps) {
+export function SpriteView({
+  clip, character, size, playKey = '', floor = false, loop, onEnd, repeat = 1, tailOnly = false, testID,
+}: SpriteViewProps) {
   const definition = clipById(clip);
   const all = useMemo(
     () => clipFrames(clip, { hairStyle: character.hairStyle, accessory: character.accessory, floor }),
     [clip, character.hairStyle, character.accessory, floor],
   );
-  const frameCount = loop || onEnd ? definition.keyframes.length : all.length;
+  const start = tailOnly ? definition.keyframes.length : 0;
+  const length = tailOnly ? definition.tail.length : all.length;
+  const clipLength = !tailOnly && (loop || onEnd) ? definition.keyframes.length : length;
+  const frameCount = clipLength * repeat;
   const active = useSpriteActive();
   const last = frameCount - 1;
   const index = useSpriteFrame(frameCount, onEnd ? null : loopStart(clip, loop), onEnd ? last : definition.still, `${clip}:${playKey}`, !active);
@@ -119,7 +127,7 @@ export function SpriteView({ clip, character, size, playKey = '', floor = false,
   }, [active, index, last, onEnd]);
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none">
-      <SpriteArtwork character={character} frame={all[index]} size={size} testID={testID} />
+      <SpriteArtwork character={character} frame={all[start + index % clipLength]} size={size} testID={testID} />
     </View>
   );
 }

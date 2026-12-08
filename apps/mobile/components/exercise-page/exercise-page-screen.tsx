@@ -51,7 +51,7 @@ import {
   findCursorIndex,
   isPerformed,
   loggerValuesFor,
-  pageSpriteFacts,
+  confirmedSetSpriteMetrics,
   planCompleteExercise,
   recordBandFor,
   toggleSetPerformed,
@@ -60,7 +60,7 @@ import {
 import { recordBaselineOf } from '@/src/session-recorder/exercise-records';
 import { buildExerciseSwitcherRows } from '@/src/session-recorder/exercise-switcher';
 import { useSessionRestTimer } from '@/src/session-recorder/rest-timer';
-import { ExercisePageSprite, usePageSpriteLift } from '@/components/sprites/exercise-page-sprite';
+import { ExercisePageSprite, useExercisePageSpritePlayback, usePageSpriteLift } from '@/components/sprites/exercise-page-sprite';
 import type { SessionDraftExerciseSnapshot } from '@/src/data/session-drafts';
 import type { SessionExerciseDraftClient } from '@/src/session-recorder/session-exercise-draft';
 import { useExerciseRecords, type LoadExerciseRecords } from '@/src/session-recorder/use-exercise-records';
@@ -216,12 +216,12 @@ const notifyIfSetConfirmed = (
   previous: ExercisePageSet[],
   next: ExercisePageSet[],
   setId: string,
-  onConfirmed: () => void,
+  onConfirmed: (set: ExercisePageSet) => void,
 ): void => {
   const before = previous.find((set) => set.id === setId);
   const after = next.find((set) => set.id === setId);
   if (before && after && !isPerformed(before) && isPerformed(after)) {
-    onConfirmed();
+    onConfirmed(after);
   }
 };
 
@@ -313,6 +313,7 @@ export function ExercisePageScreen({
   });
   const timerHost = useTitleBarTimer(restTimer, trainingPreferences.timerInTitleBar);
   const spriteLift = usePageSpriteLift(exercise?.exerciseDefinitionId ?? null, !isCompletedSession);
+  const spritePlayback = useExercisePageSpritePlayback(spriteLift, exercise?.exerciseDefinitionId ?? null, restTimer.completedRestKey);
   const isFilteredByGym = isGymFiltered(listPreferences.pastRecordsGymScope, currentGymId);
   const records = useExerciseRecords(
     exercise?.exerciseDefinitionId ?? null,
@@ -459,18 +460,21 @@ export function ExercisePageScreen({
   };
 
   const onChangeLogger = (values: { weightValue?: string; repsValue?: string; durationSec?: number | null }) => {
+    spritePlayback.wake();
     if (!openSet) return;
     updateSets((current) => updateLoggerValues(current, openSet.id, values), 'text');
   };
 
   const onSelectEffort = (setType: SessionSetTypeValue) => {
+    spritePlayback.wake();
     setOpenSheet('none');
     if (!openSet) return;
     updateSets((current) => updateLoggerValues(current, openSet.id, { setType }), 'structural');
   };
 
-  const onSetConfirmed = () => {
+  const onSetConfirmed = (set: ExercisePageSet) => {
     restTimer.onSetConfirmed();
+    if (spriteLift) spritePlayback.confirm(confirmedSetSpriteMetrics(set, loadContext));
     if (!completionAttempt.current) miniExercise.play('rep', editingExercise?.spriteAnimation);
   };
 
@@ -484,6 +488,7 @@ export function ExercisePageScreen({
   };
 
   const onToggle = (setId: string) => {
+    spritePlayback.wake();
     const next = toggleSetPerformed(sets, setId);
     if (next === null) {
       setOpenSetId(setId);
@@ -495,6 +500,7 @@ export function ExercisePageScreen({
   };
 
   const onAddSet = () => {
+    spritePlayback.wake();
     cancelCompletion();
     const next = addSet(sets, undefined, trainingPreferences.displayEfforts, editingExercise?.recordingMode ?? exercise?.recordingMode ?? 'reps');
     const added = next[next.length - 1];
@@ -511,6 +517,7 @@ export function ExercisePageScreen({
    * copied values and the weight focused. Invalid values change nothing.
    */
   const onSwipeRight = (setId: string) => {
+    spritePlayback.wake();
     Keyboard.dismiss();
     const isTargetOpen = openSet?.id === setId;
     const target = sets.find((s) => s.id === setId);
@@ -537,6 +544,7 @@ export function ExercisePageScreen({
    * not, and the logger falls back to the cursor. Never navigates.
    */
   const onSwipeLeft = (setId: string) => {
+    spritePlayback.wake();
     Keyboard.dismiss();
     const next = dropSet(sets, setId);
     if (next === sets) return;
@@ -707,7 +715,7 @@ export function ExercisePageScreen({
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.body}>
         {/* Page gutter: the target's 14 snaps to `md` 12, the same inset as a
             card's content, so page and card share one rhythm. */}
-        <ScreenScroll gutter="md" keyboardShouldPersistTaps="handled" testID="exercise-page-scroll">
+        <ScreenScroll gutter="md" keyboardShouldPersistTaps="handled" onTouchStart={spritePlayback.wake} testID="exercise-page-scroll">
           {!isCompletedSession ? <WorkoutWatchAudience key={sessionId} sessionId={sessionId} /> : null}
           {!(sets.length > 0 ? sets.every(set => set.recordingMode === 'hold') :
             (editingExercise?.recordingMode ?? exercise.recordingMode) === 'hold') ? <RecordsPanel
@@ -746,8 +754,8 @@ export function ExercisePageScreen({
                   onChangeLogger={onChangeLogger}
                   onCommit={onCommit}
                   onCycleEffort={onSelectEffort}
-                  onOpenEffort={() => setOpenSheet('effort')}
-                  onOpenRow={setOpenSetId}
+                  onOpenEffort={() => { spritePlayback.wake(); setOpenSheet('effort'); }}
+                  onOpenRow={(id) => { spritePlayback.wake(); setOpenSetId(id); }}
                   onSwipeLeft={onSwipeLeft}
                   onSwipeRight={onSwipeRight}
                   onToggleRow={onToggle}
@@ -775,12 +783,7 @@ export function ExercisePageScreen({
           ) : null}
           {/* In the scroll, after the set list — not a pinned footer, which
               cost a row of screen above the keyboard on every set. */}
-          <ExercisePageSprite
-            exerciseDefinitionId={exercise.exerciseDefinitionId}
-            facts={() => pageSpriteFacts(sets, baseline, loadContext, recordSession)}
-            lift={spriteLift}
-            timer={restTimer.view}
-          />
+          <ExercisePageSprite lift={spriteLift} playback={spritePlayback} />
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ busy: isCompleting }}

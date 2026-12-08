@@ -30,7 +30,7 @@ export type RestTimerBarProps = {
   onResetRepeating?: () => void;
   // The title-bar timer's card: hides the card and leaves the timer running.
   onCollapse?: () => void;
-  // False where the page's own sprite plays the timer (the exercise page).
+  // Hide the timer sprite when the page already shows a character.
   sprite?: boolean;
 };
 

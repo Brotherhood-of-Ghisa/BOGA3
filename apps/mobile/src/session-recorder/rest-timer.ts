@@ -754,6 +754,7 @@ export function useSessionRestTimer(
 
   return {
     view,
+    completedRestKey: view.mode === 'rest' && view.status === 'completed' ? timerKey : null,
     isActive,
     start,
     adjust,
