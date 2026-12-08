@@ -14,6 +14,7 @@ jest.mock('expo-router', () => ({
 }));
 
 import { act, fireEvent, renderHook, screen, waitFor, within } from '@testing-library/react-native';
+import { Storage } from 'expo-sqlite/kv-store';
 import * as Reanimated from 'react-native-reanimated';
 import { Path, Rect } from 'react-native-svg';
 
@@ -98,7 +99,7 @@ describe('sprite preferences', () => {
     expect(spritesStatus({ ...base, spritesEnabled: true, spritesInTimer: false })).toBe('Session');
     expect(spritesStatus({ ...base, spritesEnabled: true, spritesInSession: false })).toBe('Timer');
     expect(spritesStatus({ ...base, spritesEnabled: true, spritesInSession: false, spritesInTimer: false })).toBe('On');
-    expect(spritesStatus({ ...base, spritesEnabled: true, spritesInMini: true })).toBe('Mini');
+    expect(spritesStatus({ ...base, spritesEnabled: true, spritesInMini: true })).toBe('Geezer');
   });
 
   it('only accepts saved clips from the corresponding reaction catalogue', () => {
@@ -325,6 +326,21 @@ describe('the session card sprite', () => {
 });
 
 describe('Settings → Sprites', () => {
+  it('shows Geezer with the opt-in and size saved under the original preference keys', async () => {
+    const prefix = 'boga3.accountPreferences.v1.account%3Ageezer-upgrade';
+    Storage.setItemSync(`${prefix}.spritesEnabled`, 'true');
+    Storage.setItemSync(`${prefix}.spritesInMini`, 'true');
+    Storage.setItemSync(`${prefix}.workoutMiniSize`, '96');
+    setAccountLocalPreferenceAccount('geezer-upgrade', true);
+    await ensureAccountLocalPreferencesLoaded();
+
+    renderWithTheme(<SpritesSettingsScreen />);
+    const geezer = screen.getByRole('switch', { name: 'Geezer', checked: true });
+    expect(values().workoutMiniSize).toBe(96);
+    fireEvent.press(geezer);
+    expect(Storage.getItemSync(`${prefix}.spritesInMini`)).toBe('false');
+  });
+
   it('opens workout reactions from Customise and saves each choice per account on this device', async () => {
     updatePreferences({ spriteReactions: { celebration: 'squat/pr', toughDay: null, idle: null } });
     const { rerender } = renderWithTheme(<SettingsSpritesRoute />);

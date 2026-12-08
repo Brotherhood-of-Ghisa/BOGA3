@@ -88,7 +88,7 @@ describe('the session sprite size', () => {
     expect(screen.getByTestId('settings-sprites-size-32')).toHaveProp('accessibilityState', expect.objectContaining({ disabled: true }));
   });
 
-  it('is greyed while Workout Mini is on, keeping its choice', () => {
+  it('is greyed while Geezer is on, keeping its choice', () => {
     renderWithTheme(<SpritesSettingsScreen />);
     fireEvent.press(screen.getByTestId('settings-sprites-size-64'));
     act(() => updatePreferences({ spritesInMini: true }));
@@ -230,7 +230,7 @@ describe('the exercise page sprite', () => {
     expect(lift('def-squat')).toBeNull();
   });
 
-  it('gives way to Workout Mini, so the page shows one character', () => {
+  it('gives way to Geezer, so the page shows one character', () => {
     const lift = () => renderHook(() => usePageSpriteLift('def-squat', true)).result.current;
     act(() => updatePreferences({ spritesInMini: true }));
     expect(lift()).toBeNull();

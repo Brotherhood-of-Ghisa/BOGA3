@@ -83,7 +83,7 @@ export function SpritesSettingsScreen() {
           density="list"
           disabled={!current.spritesEnabled}
           divider
-          label="Workout Mini"
+          label="Geezer"
           onValueChange={(spritesInMini) => updatePreferences({ spritesInMini })}
           testID="settings-sprites-in-mini"
           value={current.spritesInMini}
