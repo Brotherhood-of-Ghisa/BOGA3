@@ -8,8 +8,8 @@
 | Session overview | Off, Cards or Platform. Defaults to Cards. |
 | Exercise logger | Off, Default or Geezer. Defaults to Default. |
 | Timer | Independent switch. |
-| Assignment | In the exercise editor while Sprites is on. |
-| Animations | Squat, imported Barbell Back Squat, Deadlift, Bench press, Pull-up, Bicep curl, Tricep pushdown. Timer clips are shared. |
+| Assignment | In the exercise editor while Sprites is on. Its animation picks the library for Cards and the logger. |
+| Animations | BoGa has Squat, Deadlift, Bench press, Pull-up, Bicep curl and Tricep pushdown. Exercise Sprites has Barbell Back Squat. |
 | Geezer | Waits between sets, plays one assigned rep on confirmation, and reacts on completion ([[sprites.workout-reactions]]). |
 | Umarell | Separate opt-in for every active logger. Customise saves one of three designs. |
 | Floating controls | Umarell starts left, Geezer right. Drag either and double-tap to cycle its saved size. |
@@ -26,15 +26,15 @@ Code: `apps/mobile/src/preferences/model.ts`;
 
 ### sprites.workout-reactions · definition · accepted
 
-Save one Celebration, Tough Day and Idle clip per account on this device
-under Settings → Sprites → Customise.
-Phone scroll loops while Geezer waits between sets. With None selected for
-Idle, Geezer stands. After Complete exercise saves, Geezer plays a single
-reaction. It uses Tough Day when the exercise's best 1RM is Way below your
-usual ([[sprites.card-mood]]) and Celebration otherwise. An authored lift
-completion for that outcome takes priority, followed by the saved choice,
-then the shared fist pump or Defeat. Geezer cuts from standing and fades
-from a rep or phone idle. Reduce Motion shows the reaction's still frame.
+Customise saves one Celebration, Tough Day and Idle choice per account on
+this device. Each picker lists choices by library. Default uses the library's
+own clip. An exercise-specific clip takes priority when the pose requires it.
+BoGa can wait standing or on its phone. Barbell Back Squat waits with the bar
+loaded, reacts in that stance between sets, and racks it for full reactions.
+After Complete exercise saves, Geezer plays Tough Day if the best 1RM is Way
+below your usual ([[sprites.card-mood]]) and Celebration otherwise. It uses
+the saved choice when it belongs to the exercise's library. Reduce Motion
+shows a still frame.
 
 Why: lifters can choose how their character waits and reacts.
 Code: `apps/mobile/components/sprites/character-settings.tsx`;
@@ -49,8 +49,8 @@ Code: `apps/mobile/components/sprites/character-settings.tsx`;
 | --- | --- |
 | Timer | Its bar and fullscreen, never Tools' timers |
 | Session cards | Right after the exercise's name, Small, Medium or Large (32, 48 or 64 pt), Medium by default |
-| Platform | The gym summary’s top edge is the starting point. The first exercise starts the first jump. Exercise-card bottom edges are the ledges. The sprite visits new ledges, jumps at random and does reps. Taps pass through. |
-| Default exercise logger | 64 pt above Complete exercise. Idles until rest expires, sleeps until logger interaction, and does one demo rep on tap. A confirmed rep set plays the logged reps and reacts to the set's 1RM against recent form ([[sprites.card-mood]]). |
+| Platform | The gym summary’s top edge is the starting point. The first exercise starts the first jump. Exercise-card bottom edges are the ledges. The BoGa sprite jumps and does reps. An exercise outside BoGa gets a generic move. |
+| Default exercise logger | 64 pt above Complete exercise. Does one demo rep on tap. After rest expiry, BoGa sleeps until logger interaction. A confirmed rep set plays the logged reps and reacts to the set's 1RM against recent form ([[sprites.card-mood]]). |
 | Reduce Motion | Sprites display still frames. |
 | Never | The set logger's rows, or a finished session's cards and exercise page |
 
@@ -73,10 +73,11 @@ sessions that have one, across every gym and any age:
 | no estimate this session | Your usual |
 | no earlier estimate | First time |
 
-Before then, a done set plays a rep, and with no earlier estimate the card
-shows First time from the start. A 1RM record (on a split exercise, its gym's,
-[[gym.split]]) plays the PR at any point. Decorative, so the comparison keeps
-neither the History look-back ([[comparison.allowed-periods]]) nor the gym split.
+Before then, a done set plays a rep. With no earlier estimate, the card starts
+in First time. A 1RM record (its gym's when split, [[gym.split]]) plays the PR at
+any point. The comparison ignores History's look-back ([[comparison.allowed-periods]])
+and gym split. Exercise Sprites holds its loaded pose for First time and uses one
+reaction for both below-usual moods.
 
 Why: recent form, not the all-time best, so a layoff, deload or technique
 change does not read as failing for weeks.

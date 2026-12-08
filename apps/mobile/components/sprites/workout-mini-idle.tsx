@@ -1,23 +1,27 @@
 import { useMemo } from 'react';
 import { View } from 'react-native';
 
+import { isBoGaAnimation, type SpriteAnimation } from '@/src/sprites/animations';
 import type { SpriteCharacter } from '@/src/sprites/character';
 import { idleLoop, IDLE_FRAMES } from '@/src/sprites/idle';
 import { drawPose } from '@/src/sprites/raster';
 import { REST_STAND } from '@/src/sprites/rig';
 
-import { ReactionSprite } from './reaction-sprite';
-import { SpriteArtwork, useSpriteFrame } from './sprite-view';
+import { BackSquatSprite } from './back-squat-sprite';
+import { SpriteArtwork, SpriteView, useSpriteFrame } from './sprite-view';
 import { useSpriteSettings } from './use-sprite-settings';
 
 const waiting = idleLoop({ pose: REST_STAND, fx: { tick: 0 } }, 'usual');
 
 type IdleProps = { character: SpriteCharacter; size: number };
 
-export function WorkoutMiniIdle({ character, paused, size }: IdleProps & { paused?: boolean }) {
+export function WorkoutMiniIdle({ animation, character, paused, size }: IdleProps & { animation: SpriteAnimation; paused?: boolean }) {
   const { reactions } = useSpriteSettings();
+  if (!isBoGaAnimation(animation)) {
+    return <BackSquatSprite character={character} size={size} standing testID="workout-mini-idle" />;
+  }
   return reactions.idle
-    ? <ReactionSprite character={character} clip={reactions.idle} paused={paused} size={size} testID="workout-mini-idle-phone" />
+    ? <SpriteView character={character} clip="resting" paused={paused} size={size} testID="workout-mini-idle-phone" />
     : <StandingIdle character={character} size={size} />;
 }
 

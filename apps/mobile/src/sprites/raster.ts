@@ -1,5 +1,5 @@
 import type { Accessory, HairStyle } from './character';
-import type { Material, RampStep } from './palette';
+import { SPRITE_EFFECT_COLOURS, type Material, type RampStep } from './palette';
 import { lerp, type Effects, type Point, type Pose } from './rig';
 
 /**
@@ -324,7 +324,7 @@ const drawCigar = (canvas: Canvas, face: Painter, hx: number, hy: number, tick: 
 const drawSweat = (canvas: Canvas, hx: number, hy: number, tick: number) => {
   for (let drop = 0; drop < 2; drop += 1) {
     const age = (tick + drop * 3) % 6;
-    canvas.fx(hx - 2 - drop * 3 - age * 0.4, hy - 1 + age, '#7fd3ff', 1 - age * 0.12);
+    canvas.fx(hx - 2 - drop * 3 - age * 0.4, hy - 1 + age, SPRITE_EFFECT_COLOURS.sweat, 1 - age * 0.12);
   }
 };
 
@@ -334,7 +334,7 @@ const drawSparkles = (canvas: Canvas, tick: number) => {
   SPARKLES.forEach(([x, y], index) => {
     if ((tick + index) % 3 !== 0) return;
     canvas.fx(x, y, '#fff3b0');
-    for (const [dx, dy] of NEIGHBOURS) canvas.fx(x + dx, y + dy, '#e0a325', 0.6);
+    for (const [dx, dy] of NEIGHBOURS) canvas.fx(x + dx, y + dy, SPRITE_EFFECT_COLOURS.sparkle, 0.6);
   });
 };
 

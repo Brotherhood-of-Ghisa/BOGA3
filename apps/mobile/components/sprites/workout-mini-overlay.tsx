@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { uiSpace } from '@/components/ui/tokens';
 import { updatePreferences } from '@/src/preferences/hooks';
 import { WORKOUT_MINI_SIZES, type WorkoutMiniSize } from '@/src/preferences/model';
-import { BACK_SQUAT_ANIMATION } from '@/src/sprites/animations';
+import { BACK_SQUAT_ANIMATION, type SpriteAnimation } from '@/src/sprites/animations';
 import type { SpriteCharacter } from '@/src/sprites/character';
 import { cardClipId } from '@/src/sprites/clips';
 import { isImportedReaction } from '@/src/sprites/reaction-artwork';
@@ -46,7 +46,7 @@ export function WorkoutMiniOverlay(props: {
   visible: boolean;
   size: WorkoutMiniSize;
 } & (
-  { kind: 'geezer'; character: SpriteCharacter; cue: WorkoutMiniCue | null } |
+  { kind: 'geezer'; animation: SpriteAnimation; character: SpriteCharacter; cue: WorkoutMiniCue | null } |
   { kind: 'umarell'; variant: UmarellStyle }
 )) {
   const { exerciseName, visible, size } = props;
@@ -128,21 +128,21 @@ export function WorkoutMiniOverlay(props: {
           testID={testID}>
           {isUmarell
             ? <UmarellSprite size={size} testID="workout-umarell-sprite" variant={props.variant} />
-            : <GeezerArtwork character={props.character} cue={props.cue} size={size} />}
+            : <GeezerArtwork animation={props.animation} character={props.character} cue={props.cue} size={size} />}
         </View>
       </GestureDetector>
     </Animated.View>
   );
 }
 
-function GeezerArtwork({ character, cue, size }: {
-  character: SpriteCharacter; cue: WorkoutMiniCue | null; size: WorkoutMiniSize;
+function GeezerArtwork({ animation, character, cue, size }: {
+  animation: SpriteAnimation; character: SpriteCharacter; cue: WorkoutMiniCue | null; size: WorkoutMiniSize;
 }) {
   const { reactions } = useSpriteSettings();
   const reduced = useReducedMotion();
   const completion = cue?.kind === 'complete' ? cue : null;
   const rep = cue?.kind === 'rep' ? cue : completion?.previousRep;
-  const fade = !!completion && !reduced && (!!rep || reactions.idle !== null);
+  const fade = !!completion && !reduced && (!!rep || (animation !== BACK_SQUAT_ANIMATION && reactions.idle !== null));
   const progress = useSharedValue(0);
   useLayoutEffect(() => {
     progress.set(fade ? withTiming(1, { duration: COMPLETION_FADE_MS, reduceMotion: ReduceMotion.System }) : 0);
@@ -156,7 +156,7 @@ function GeezerArtwork({ character, cue, size }: {
         <Animated.View key={rep?.id ?? 'idle'} style={[StyleSheet.absoluteFill, outgoing]}>
           {rep
             ? <WorkoutMiniRepSprite character={character} cue={rep} paused={fade} size={size} />
-            : <WorkoutMiniIdle character={character} paused={fade} size={size} />}
+            : <WorkoutMiniIdle animation={animation} character={character} paused={fade} size={size} />}
         </Animated.View>
       )}
       {completion && (
@@ -176,7 +176,7 @@ function WorkoutMiniCompletionSprite({ character, cue, reduced, size }: {
 }) {
   const { clip, outcome } = cue;
   const artwork = { character, size, onEnd: reduced ? undefined : cue.onEnd, testID: `workout-mini-${outcome}-${clip}` };
-  return isImportedReaction(clip) ? <ReactionSprite {...artwork} clip={clip} /> : <SpriteView {...artwork} clip={clip} />;
+  return isImportedReaction(clip) ? <ReactionSprite {...artwork} clip={clip} afterSquat /> : <SpriteView {...artwork} clip={clip} />;
 }
 
 function WorkoutMiniRepSprite({ character, cue, paused, size }: {

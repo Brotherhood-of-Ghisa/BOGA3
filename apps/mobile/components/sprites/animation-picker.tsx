@@ -1,15 +1,18 @@
 import { useState } from 'react';
-import { ScrollView } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
 
-import { ChoiceRow, Sheet } from '@/components/ui';
+import { ChoiceRow, Sheet, uiSpace } from '@/components/ui';
 import {
-  BACK_SQUAT_ANIMATION, SPRITE_ANIMATION_LABELS, SPRITE_ANIMATIONS, type SpriteAnimation,
+  BACK_SQUAT_ANIMATION, SPRITE_ANIMATION_LABELS, SPRITE_LIBRARIES, type SpriteAnimation,
 } from '@/src/sprites/animations';
 import { cardClipId } from '@/src/sprites/clips';
 
 import { SpriteAnimationOptions } from './animation-options';
 
-const EXERCISE_OPTIONS = SPRITE_ANIMATIONS.map((value) => ({ value, label: SPRITE_ANIMATION_LABELS[value] }));
+const EXERCISE_OPTIONS = SPRITE_LIBRARIES.flatMap(({ id, animations }) => animations.map((value) => ({
+  value, label: SPRITE_ANIMATION_LABELS[value], library: id,
+})));
+const styles = StyleSheet.create({ options: { gap: uiSpace.md } });
 
 /**
  * Options → Animation ([[sprites.settings]]): the exercise's animation, held
@@ -34,7 +37,7 @@ export function AnimationRow({ value, onChange, divider = false }: {
         value={shown?.label ?? 'None'}
       />
       <Sheet dismissLabel="Close animation picker" onDismiss={() => setOpen(false)} testID="exercise-editor-animation-sheet" title="Animation" visible={open}>
-        <ScrollView>
+        <ScrollView contentContainerStyle={styles.options}>
           <SpriteAnimationOptions
             label="Animation"
             onChange={(next) => { onChange(next); setOpen(false); }}

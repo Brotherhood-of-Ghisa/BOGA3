@@ -98,7 +98,8 @@ function SelectedWorkoutMini({ selection, settings }: {
   const inLogger = !!exercise && pathname === `/session/${sessionId}/exercise/${exercise.id}`;
   const available = access === 'app' && inLogger && foreground && !covered;
   const geezer = settings.exerciseMode === 'mini';
-  const geezerAvailable = geezer && available && isSpriteAnimation(animation);
+  const geezerAnimation = isSpriteAnimation(animation) ? animation : null;
+  const geezerAvailable = geezer && available && geezerAnimation !== null;
   const matchingCue = cue?.animation === animation && !(reduced && cue?.kind === 'rep') ? cue : null;
   const shownRep = useRef<WorkoutMiniCue | null>(null);
   useEffect(() => {
@@ -112,9 +113,10 @@ function SelectedWorkoutMini({ selection, settings }: {
   const exerciseName = exercise?.name ?? '';
   return (
     <View pointerEvents="box-none" style={styles.overlay}>
-      {geezer && (
+      {geezer && geezerAnimation && (
         <WorkoutMiniOverlay
           kind="geezer"
+          animation={geezerAnimation}
           character={settings.character}
           exerciseName={exerciseName}
           visible={geezerAvailable && !keyboard}

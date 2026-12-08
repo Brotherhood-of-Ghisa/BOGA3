@@ -6,10 +6,14 @@ import type { SessionViewExerciseCard } from '@/src/session-recorder/session-vie
 import { BACK_SQUAT_ANIMATION, isSpriteAnimation, type SpriteAnimation } from '@/src/sprites/animations';
 import type { SpriteCharacter } from '@/src/sprites/character';
 import { cardClipId } from '@/src/sprites/clips';
+import { completionReaction } from '@/src/sprites/completion-reactions';
+import type { CardMood } from '@/src/sprites/lift-clips';
+import { isImportedReaction } from '@/src/sprites/reaction-artwork';
 import { cardMood, type CardSpriteInput } from '@/src/sprites/mood';
 import { loadRecentBestE1rms } from '@/src/sprites/recent-form';
 
-import { BackSquatSprite } from './back-squat-sprite';
+import { BackSquatSetReaction, BackSquatSprite } from './back-squat-sprite';
+import { ReactionSprite } from './reaction-sprite';
 import { SpriteView } from './sprite-view';
 import { useSpriteSettings } from './use-sprite-settings';
 
@@ -79,10 +83,7 @@ export function MoodSprite({ facts, lift, character, recentBestsKg, size, floor 
   const [replays, setReplays] = useState(0);
   const mood = cardMood({ ...facts, recentBestsKg });
   const playKey = `${mood === 'rep' ? facts.doneCount : ''}:${replays}`;
-  // The imported rep is one-shot; once it ends the lifter waits, like a native rep's tail.
-  const [repEnded, setRepEnded] = useState<string | null>(null);
-  const importedRep = lift === BACK_SQUAT_ANIMATION && mood === 'rep';
-  const clipMood = importedRep && repEnded === playKey ? 'waiting' : mood;
+  const artwork = { character, size, testID };
   return (
     <Pressable
       accessibilityElementsHidden
@@ -90,11 +91,25 @@ export function MoodSprite({ facts, lift, character, recentBestsKg, size, floor 
       onPress={() => setReplays((count) => count + 1)}
       style={style}
       testID={`${testID}-replay`}>
-      {importedRep && repEnded !== playKey
-        ? <BackSquatSprite character={character} key={playKey} onEnd={() => setRepEnded(playKey)} size={size} testID={testID} />
-        : <SpriteView character={character} clip={cardClipId(lift, clipMood)} floor={floor} playKey={playKey} size={size} testID={testID} />}
+      {lift === BACK_SQUAT_ANIMATION
+        ? <ImportedSquatCardSprite {...artwork} complete={facts.totalCount > 0 && facts.doneCount >= facts.totalCount} key={`${mood}:${playKey}`} mood={mood} />
+        : <SpriteView {...artwork} clip={cardClipId(lift, mood)} floor={floor} playKey={playKey} />}
     </Pressable>
   );
+}
+
+/** The imported rep holds its final loaded stance. A card reaction starts with racking. */
+function ImportedSquatCardSprite({ complete, mood, ...artwork }: {
+  complete: boolean; mood: CardMood; character: SpriteCharacter; size: number; testID: string;
+}) {
+  const { reactions } = useSpriteSettings();
+  const outcome = mood === 'above' || mood === 'pr' ? 'celebration'
+    : mood === 'below' || mood === 'way-below' ? 'toughDay' : null;
+  if (outcome && !complete) return <BackSquatSetReaction {...artwork} tone={outcome === 'celebration' ? 'up' : 'down'} />;
+  const clip = outcome && completionReaction(outcome, reactions, BACK_SQUAT_ANIMATION);
+  return isImportedReaction(clip)
+    ? <ReactionSprite {...artwork} clip={clip} afterSquat />
+    : <BackSquatSprite {...artwork} standing={mood !== 'rep'} />;
 }
 
 /**

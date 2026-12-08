@@ -138,10 +138,10 @@ const seedPage = async (prepare?: () => Promise<void> | void) => {
   await bootLocalApp();
 };
 
-const seedMiniBench = (withSquat = false) => seedPage(async () => {
+const seedMiniBench = (withSquat = false, animation: 'bench' | 'barbell-back-squat' = 'bench') => seedPage(async () => {
   setAccountLocalPreferenceAccount(null, false);
   await ensureAccountLocalPreferencesLoaded();
-  localDatabase().update(exerciseDefinitions).set({ spriteAnimation: 'bench' }).where(eq(exerciseDefinitions.id, BENCH_DEF)).run();
+  localDatabase().update(exerciseDefinitions).set({ spriteAnimation: animation }).where(eq(exerciseDefinitions.id, BENCH_DEF)).run();
   if (withSquat) {
     localDatabase().update(exerciseDefinitions).set({ spriteAnimation: 'squat' })
       .where(eq(exerciseDefinitions.id, EXERCISE_PAGE_FIXTURE.squatExerciseId)).run();
@@ -409,7 +409,7 @@ describe('ExercisePageScreen', () => {
     const page = (id: string) => <><ExercisePageScreen key={id} sessionExerciseId={id} sessionId={SESSION} /><WorkoutMiniHost /></>;
     const { rerender } = renderWithTheme(page(BENCH));
     await screen.findByTestId('workout-mini');
-    const completion = () => screen.getByTestId('workout-mini-celebration-celebration', { includeHiddenElements: true });
+    const completion = () => screen.getByTestId('workout-mini-celebration-fist-pump', { includeHiddenElements: true });
 
     jest.useFakeTimers();
     await act(async () => {
@@ -452,7 +452,7 @@ describe('ExercisePageScreen', () => {
     await waitForGone(() => screen.queryByTestId('workout-mini'));
   });
 
-  it('shows the selected Medal celebration on completion with Reduce Motion enabled', async () => {
+  it('keeps BoGa phone idle and uses the BoGa still when Medal belongs to the other library', async () => {
     jest.replaceProperty(AppState, 'currentState', 'active');
     jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
     await seedMiniBench(true);
@@ -471,7 +471,7 @@ describe('ExercisePageScreen', () => {
       pressAlertButton('Complete');
     });
     expect(phoneIdle()).toBeNull();
-    expect(screen.getByTestId('workout-mini-celebration-medal', { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.getByTestId('workout-mini-celebration-fist-pump', { includeHiddenElements: true })).toBeTruthy();
     act(() => jest.advanceTimersByTime(2000));
     expect(mockRouter.back).toHaveBeenCalledTimes(1);
   });
@@ -508,9 +508,9 @@ describe('ExercisePageScreen', () => {
     expect(mockRouter.back).toHaveBeenCalledTimes(1);
   });
 
-  it('lets Medal finish when the keyboard delays the start of the reaction', async () => {
+  it('lets the imported squat rack and play Medal when the keyboard delays the reaction', async () => {
     jest.replaceProperty(AppState, 'currentState', 'active');
-    await seedMiniBench();
+    await seedMiniBench(false, 'barbell-back-squat');
     act(() => updatePreferences({
       spritesEnabled: true, exerciseSpriteMode: 'mini',
       spriteReactions: { idle: null, celebration: 'medal', toughDay: null },
@@ -518,6 +518,7 @@ describe('ExercisePageScreen', () => {
     mockPathname = loggerPath();
     renderWithTheme(<><ExercisePageScreen sessionExerciseId={BENCH} sessionId={SESSION} /><WorkoutMiniHost /></>);
     await screen.findByTestId('workout-mini');
+    expect(within(screen.getByTestId('workout-mini')).UNSAFE_getByType(BackSquatSprite).props.standing).toBe(true);
     jest.useFakeTimers();
     miniKeyboard(true);
     await act(async () => {
@@ -527,7 +528,7 @@ describe('ExercisePageScreen', () => {
     act(() => jest.advanceTimersByTime(350));
     miniKeyboard(false);
     expect(screen.getByTestId('workout-mini-celebration-medal', { includeHiddenElements: true })).toBeTruthy();
-    act(() => jest.advanceTimersByTime(1650));
+    act(() => jest.advanceTimersByTime(2700));
     expect(mockRouter.back).not.toHaveBeenCalled();
     act(() => jest.advanceTimersByTime(250));
     expect(mockRouter.back).toHaveBeenCalledTimes(1);
@@ -574,7 +575,7 @@ describe('ExercisePageScreen', () => {
       fireEvent.press(screen.getByTestId('exercise-complete'));
       pressAlertButton('Complete');
     });
-    expect(screen.getByTestId('workout-mini-celebration-celebration', { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.getByTestId('workout-mini-celebration-fist-pump', { includeHiddenElements: true })).toBeTruthy();
     fireEvent.press(screen.getByTestId('exercise-page-title'));
     await act(async () => { fireEvent.press(screen.getByTestId(`exercise-switcher-row-${SQUAT}`)); });
     expect(mockSetParams).toHaveBeenCalledWith({ sessionExerciseId: SQUAT });

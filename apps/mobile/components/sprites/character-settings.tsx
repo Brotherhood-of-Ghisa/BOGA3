@@ -56,7 +56,7 @@ export function CharacterSettingsScreen() {
             label={label}
             onPress={() => router.push({ pathname: SETTINGS_SUB_PAGES.sprites, params: { reaction: key } })}
             testID={`settings-sprites-${key}`}
-            value={options.find((option) => option.value === reactions[key])?.label ?? 'None'}
+            value={options.find((option) => option.value === reactions[key])?.label ?? 'Default'}
           />
         ))}
       </FormSection>

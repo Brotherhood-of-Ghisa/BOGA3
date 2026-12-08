@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import Svg, { G, Path } from 'react-native-svg';
 
 import preview from '@/src/sprites/barbell-back-squat.preview.json';
 import type { SpriteCharacter } from '@/src/sprites/character';
-import { buildRamps } from '@/src/sprites/palette';
+import { buildRamps, SPRITE_EFFECT_COLOURS } from '@/src/sprites/palette';
 
+import { useSpriteFrame } from './sprite-view';
 import { useSpriteActive } from './use-sprite-active';
 
 const { frames, heads, hats, viewBox } = preview;
@@ -49,25 +50,52 @@ function paint(paths: readonly string[][], fills: Readonly<Record<string, string
 }
 
 /** The imported side-view rep, with the saved character in the picker and on workout cards. */
-export function BackSquatSprite({ character, size, loop = false, repeat = 1, paused = false, onEnd, testID }: {
+export function BackSquatSprite({ character, size, loop = false, repeat = 1, paused = false, standing = false, onEnd, testID }: {
   character: SpriteCharacter;
   size: number;
   loop?: boolean;
   repeat?: number;
   paused?: boolean;
+  standing?: boolean;
   // Called after the requested reps have played.
   onEnd?: () => void;
   testID?: string;
 }) {
-  const { frame, ended } = useBackSquatFrame(loop, repeat, paused);
+  const { frame, ended } = useBackSquatFrame(loop, repeat, paused || standing);
   useEffect(() => {
     if (ended) onEnd?.();
   }, [ended, onEnd]);
   return <ImportedSpriteArtwork character={character} frame={frame} size={size} testID={testID} viewBox={viewBox} />;
 }
 
-export function ImportedSpriteArtwork({ character, frame, size, testID, viewBox }: {
+const SET_REACTION_FRAMES = 12;
+
+// A loaded lifter can react after a set while keeping both hands on the bar.
+export function BackSquatSetReaction({ character, onEnd, size, testID, tone }: {
+  character: SpriteCharacter; onEnd?: () => void; size: number; testID: string; tone: 'up' | 'down';
+}) {
+  const active = useSpriteActive();
+  const index = useSpriteFrame(SET_REACTION_FRAMES, null, 3, tone, !active);
+  useEffect(() => {
+    if (active && index === SET_REACTION_FRAMES - 1) onEnd?.();
+  }, [active, index, onEnd]);
+  const rising = tone === 'up';
+  const offset = Math.floor(index / 2) * (rising ? -5 : 5);
+  return (
+    <ImportedSpriteArtwork character={character} frame={frames[last]} size={size} testID={testID} viewBox={viewBox}>
+      {index > 0 && index < SET_REACTION_FRAMES - 1 && (
+        <G y={offset}>
+          {rising ? <Path d="M225 30h5v5h5v5h-5v5h-5v-5h-5v-5h5z M245 50h5v5h-5z" fill={SPRITE_EFFECT_COLOURS.sparkle} />
+            : <Path d="M225 42h5v5h5v10h-10v-5h-5v-5h5z" fill={SPRITE_EFFECT_COLOURS.sweat} />}
+        </G>
+      )}
+    </ImportedSpriteArtwork>
+  );
+}
+
+export function ImportedSpriteArtwork({ character, children, frame, size, testID, viewBox }: {
   character: SpriteCharacter;
+  children?: ReactNode;
   frame: Omit<typeof frames[number], 'atMs'>;
   size: number;
   testID?: string;
@@ -95,6 +123,7 @@ export function ImportedSpriteArtwork({ character, frame, size, testID, viewBox 
         </G>
         {paint(frame.front, fills)}
         {accessory === 'wraps' ? paint(frame.wraps, fills) : null}
+        {children}
       </Svg>
     </View>
   );
