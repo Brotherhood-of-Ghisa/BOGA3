@@ -54,7 +54,7 @@ function selectExercise(workout: WorkoutMiniSelection, exercise: MiniExercise) {
   publish({ ...workout, exercise, cue: null });
 }
 
-/** Each focused logger reports its exercise and starts Mini cues for its own actions. */
+/** Each focused logger reports its exercise and starts Geezer cues for its own actions. */
 export function useWorkoutMiniExercise(
   sessionId: string,
   exerciseId: string,

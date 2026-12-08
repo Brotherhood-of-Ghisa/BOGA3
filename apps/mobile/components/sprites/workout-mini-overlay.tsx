@@ -97,7 +97,7 @@ export function WorkoutMiniOverlay({ character, exerciseName, visible, cue, size
         <Animated.View
           accessible
           accessibilityActions={MOVE_ACTIONS}
-          accessibilityLabel={`Workout Mini, ${exerciseName}`}
+          accessibilityLabel={`Geezer, ${exerciseName}`}
           accessibilityValue={{ text: SIZE_LABELS[size] }}
           onAccessibilityAction={({ nativeEvent: { actionName } }) => {
             if (actionName === 'resize') {

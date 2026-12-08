@@ -189,7 +189,7 @@ function SessionFloorJump({ playing, character, floor, geometry, scrollY, onDism
         {paintFloor(floor.card, true)}
       </Animated.View>
       <Animated.View pointerEvents="box-none" style={[styles.anchor, figurePosition]}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Hide Workout Mini" onPress={onDismiss}
+        <Pressable accessibilityRole="button" accessibilityLabel="Hide Geezer" onPress={onDismiss}
           style={styles.hit} testID="session-floor-mini">
           {moving ? (
             <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none">
