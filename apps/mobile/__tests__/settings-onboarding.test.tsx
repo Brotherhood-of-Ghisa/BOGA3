@@ -136,9 +136,10 @@ describe('the Settings home', () => {
     // The three retired destinations have no row; Everything else replaces them.
     ['settings-other-row', 'settings-experiments-row', 'settings-developer-tools-row'].forEach((id) =>
       expect(screen.queryByTestId(id)).toBeNull());
-    // Connecting an AI coach moved to More.
+    // Connecting an AI coach and Injuries moved to More.
     expect(screen.queryByTestId('settings-connect-agent-row')).toBeNull();
     expect(screen.queryByTestId('settings-connected-agents-row')).toBeNull();
+    expect(screen.queryByTestId('settings-injuries-row')).toBeNull();
     expect(screen.queryByText('Tools')).toBeNull();
     await waitFor(() => expect(statusOf('settings-data-sync-row')).toBe('Data & sync, Up to date'));
   });
