@@ -1,29 +1,46 @@
 import { useRouter } from 'expo-router';
-import { Text, View } from 'react-native';
-import { CompactCard, CompactHeader, Icon, Tag, uiIconSize, uiSpace, useUiText, useUiTextTone } from '@/components/ui';
-import { meetCaption, meetCardStatus, meetDate, meetHref, meetTitle, meetWhen } from '@/src/groups/meet-presentation';
+import { StyleSheet, Text, View } from 'react-native';
+import { CompactCard, CompactHeader, FigureText, Icon, Tag, uiIconSize, uiSpace, useUiText, useUiTextTone } from '@/components/ui';
+import { meetCaption, meetCardStatus, meetDate, meetHref, meetState, meetTitle, meetWhen } from '@/src/groups/meet-presentation';
 import type { MeetWire } from '@/src/groups/meet-wire';
 import { useMeetClock } from '@/src/groups/use-meets';
 import { useDateFormat } from '@/src/preferences/hooks';
 
-/** Custom CompactCard composition: one destination, title and chronological meet metadata. */
-export function MeetSummaryCard({ meet }: { meet: MeetWire }) {
-  const router = useRouter(); const text = useUiText(); const format = useDateFormat(); const now = useMeetClock();
-  const date = meetDate(meet.starts_at_ms, format);
+/** Today's meet summary with its date, venue and clock-driven status. */
+export function MeetSummaryCard({ meet, now }: { meet: MeetWire; now: number }) {
+  const router = useRouter();
+  const format = useDateFormat();
+  const text = useUiText();
+  const state = meetState(meet, now);
+  const label = state === 'scheduled' ? 'Next meet' : state === 'live' ? 'Current meet' : 'Recent meet';
+  const status = state === 'live' ? 'In progress' : meetCaption(meet, format, now);
+  const spokenStatus = state === 'live' ? status : meetCaption(meet, format, now, true);
+  const name = meetTitle(meet);
   const spokenDate = meetDate(meet.starts_at_ms, format, true);
-  const spokenCaption = meetCaption(meet, format, now, true);
-  const caption = meetCaption(meet, format, now);
   return <CompactCard testID={`meet-summary-${meet.meet_id}`} onPress={() => router.push(meetHref(meet.group_id, meet.meet_id))}
-    accessibilityLabel={`${meetTitle(meet)}, ${spokenDate}, ${meet.venue_name}, ${spokenCaption}`}>
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: uiSpace.sm }}>
-      <View style={{ flex: 1, gap: uiSpace.xs }}>
-        <CompactHeader label={caption} metadata={date} metadataAccessibilityLabel={spokenDate} />
-        <Text allowFontScaling={false} style={text.bodyStrong}>{meetTitle(meet)}</Text>
-        <Text allowFontScaling={false} style={text.body}>{meet.venue_name}</Text>
-      </View><Icon name="chevron-right" colorRole="inkMuted" size="sm" />
+    accessibilityLabel={`Meets, ${label}, ${name}, ${spokenDate}, ${meet.venue_name}, ${spokenStatus}`}>
+    <View style={summaryStyles.heading}>
+      <CompactHeader label="Meets" accessibilityRole="header" />
+      <Icon name="chevron-right" colorRole="inkMuted" size="sm" />
     </View>
+    <View style={summaryStyles.meetRow}>
+      <Text allowFontScaling={false} style={text.meta}>{label}</Text>
+      <Text allowFontScaling={false} style={[text.bodyStrong, summaryStyles.name]}>{name}</Text>
+      <Text accessibilityLabel={spokenDate} allowFontScaling={false} style={[text.meta, summaryStyles.date]}>
+        <FigureText>{meetDate(meet.starts_at_ms, format)}</FigureText>
+      </Text>
+    </View>
+    <Text allowFontScaling={false} style={text.body}>{meet.venue_name}</Text>
+    <Text allowFontScaling={false} style={text.meta}>{status}</Text>
   </CompactCard>;
 }
+
+const summaryStyles = StyleSheet.create({
+  heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  meetRow: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: uiSpace.xs },
+  name: { flexShrink: 1 },
+  date: { flexShrink: 1, marginLeft: 'auto', textAlign: 'right' },
+});
 
 /**
  * The Meets page's meet row, a custom CompactCard composition: the title, then

@@ -193,14 +193,15 @@ next selection edge, including offline; a rollover triggers a fresh read.
 
 The Groups tab's CoWs page shows independent metric podiums; group management
 shows none. Today uses `components/today/group-cow-summary.tsx`: one CoW
-card under the week board, this week's exercise (linking to that challenge) and
-its 1RM podium (else its first metric's), with `‹ ›` around the dates stepping
-to last week's CoW and back. Its separate `group_cow_previous_summary`
+card under the week board with `‹ ›` around the dates to step between this
+week and last week, including weeks that show `No CoW`. A challenge shows its
+exercise link and, when ready, its 1RM podium (else its first metric's).
+The separate `group_cow_previous_summary`
 reader selects exactly the previous group week, retaining finalizing/unavailable
 states; only ready finals supply winners. Suppressed rank one never promotes
 another member. Both views have separate scoped, expiring summary cache aliases;
-Today hides a previous read from a different week/calendar revision. Confirmed
-absence takes no space; loading/errors remain explicit. The CoWs tab and standalone browser share `components/groups/group-cows-page.tsx`.
+Today hides a previous read from a different week/calendar revision.
+Loading and errors remain explicit. The CoWs tab and standalone browser share `components/groups/group-cows-page.tsx`.
 The browser refreshes its online list/calendar at summary selection edges.
 Full standings/history use online pages; only the bounded summary is cached.
 Unavailable/unranked rows never infer participation or baseline reasons absent

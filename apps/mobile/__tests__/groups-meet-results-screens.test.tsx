@@ -231,9 +231,18 @@ describe('Today meet card', () => {
     api.listMeets.mockResolvedValue({ upcoming, past, next_cursor: null }); renderWithTheme(<TodayMeetCard groupId="g1" userId="u1" />);
     await waitFor(() => expect(api.listMeets).toHaveBeenCalled()); await act(async () => undefined);
   };
-  it('shows an upcoming meet inside the window and opens it', async () => {
-    await show([meetAt('up', at + week - 60_000)]); fireEvent.press(await screen.findByTestId('meet-summary-up'));
-    expect(mockRouter.push).toHaveBeenCalledWith('/group/g1/meets/up'); expect(screen.getByText('Scheduled')).toBeTruthy();
+  it('shows an upcoming meet under Meets with its date, location and status, and opens it', async () => {
+    const starts = new Date(at); starts.setDate(starts.getDate() + 6); starts.setHours(18, 30, 0, 0);
+    await show([meetAt('up', starts.getTime())]);
+    const card = await screen.findByTestId('meet-summary-up');
+    expect(within(card).getByRole('header', { name: 'Meets' })).toBeTruthy();
+    expect(within(card).getByText('Next meet')).toBeTruthy();
+    expect(within(card).getByText('Saturday lifts')).toBeTruthy();
+    expect(within(card).getByLabelText(/ · 18:30$/)).toHaveStyle({ textAlign: 'right' });
+    expect(within(card).getByText('The gym')).toBeTruthy();
+    expect(within(card).getByText('Scheduled')).toBeTruthy();
+    fireEvent.press(card);
+    expect(mockRouter.push).toHaveBeenCalledWith('/group/g1/meets/up');
   });
   it.each([['more than 7 days before', at + week + 120_000, 'upcoming'], ['more than 7 days after', at - week - 3 * 3600_000 - 120_000, 'past']] as const)('hides a meet %s', async (_name, starts, list) => {
     await show(list === 'upcoming' ? [meetAt('x', starts)] : [], list === 'past' ? [meetAt('x', starts)] : []);
@@ -241,13 +250,27 @@ describe('Today meet card', () => {
   });
   it('shows a past meet still inside 7 days after its end, with its state', async () => {
     await show([], [meetAt('done', at - 3 * 24 * 3600_000)]); expect(await screen.findByText('Final')).toBeTruthy();
+    expect(screen.getByText('Recent meet')).toBeTruthy();
   });
   it('shows standings so far while finalizing', async () => {
     await show([], [meetAt('fin', at - 4 * 3600_000)]); expect(await screen.findByText(/^Standings so far · final at/)).toBeTruthy();
   });
   it('hides a cancelled meet', async () => { await show([meetAt('c', at + 3600_000, { cancelled_at_ms: 1, state: 'cancelled' })]); expect(screen.queryByTestId('today-meet-card')).toBeNull(); });
   it('shows the live meet over a nearer upcoming one', async () => {
-    await show([meetAt('soon', at + 600_000), meetAt('live', at - 3600_000)]); expect(await screen.findByText('Live')).toBeTruthy(); expect(screen.queryByTestId('meet-summary-soon')).toBeNull();
+    await show([meetAt('soon', at + 600_000), meetAt('live', at - 3600_000)]);
+    expect(await screen.findByText('In progress')).toBeTruthy();
+    expect(screen.getByText('Current meet')).toBeTruthy();
+    expect(screen.queryByTestId('meet-summary-soon')).toBeNull();
+  });
+  it('updates the scheduled status as the meet starts without a fresh read', async () => {
+    jest.useFakeTimers({ now: at });
+    try {
+      await show([meetAt('starting', at + 5_000)]);
+      await screen.findByText('Scheduled');
+      act(() => jest.advanceTimersByTime(5_000));
+      expect(screen.getByText('In progress')).toBeTruthy();
+      expect(api.listMeets).toHaveBeenCalledTimes(1);
+    } finally { jest.useRealTimers(); }
   });
   it('takes no space when the read fails or nothing is scheduled', async () => {
     api.listMeets.mockRejectedValue(new groupApi.GroupApiError('INTERNAL', 'boom')); renderWithTheme(<TodayMeetCard groupId="g1" userId="u1" />);

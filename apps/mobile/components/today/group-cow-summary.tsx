@@ -14,6 +14,7 @@ import type { GroupResourceState } from '@/src/groups/use-group-resource';
 import { coWsHref } from '@/src/navigation/routes';
 import { useDateFormat } from '@/src/preferences/hooks';
 import type { ExerciseDateFormat } from '@/src/preferences/model';
+import { localDateKey, shiftCalendarWeeks } from '@/src/utils/calendar-weeks';
 
 import { STEP_ARROW_HEIGHT, StepArrow } from './step-arrows';
 
@@ -23,11 +24,12 @@ export const todayCoWRanking = (result: CoWResultWire): CoWRankingWire | undefin
 
 type CardProps = {
   resource: GroupResourceState<CoWSummaryWire>;
+  hasOfflineBanner?: boolean;
   /** Shows last week's CoW; the title and testIDs follow. */
   previous: boolean;
   dateFormat: ExerciseDateFormat;
   userId: string;
-  /** Present while the other week can be shown: `‹` steps to last week, `›` back to this one. */
+  /** `‹` steps to last week, `›` back to this one. */
   onEarlier?: () => void;
   onLater?: () => void;
   onOpen: (result: CoWResultWire, metric: CoWMetric) => void;
@@ -40,46 +42,44 @@ function WeekStepper({ label, accessibilityLabel, onEarlier, onLater, testID }: 
   const styles = useStyles();
   const text = useUiText();
   return <View style={styles.stepper} testID={testID}>
-    <StepArrow direction="left" label="Last week's CoW" onPress={onEarlier ?? null} testID={`${testID}-earlier`} />
+    <StepArrow direction="left" label="Last week" onPress={onEarlier ?? null} testID={`${testID}-earlier`} />
     <Text allowFontScaling={false} numberOfLines={1} accessibilityLabel={accessibilityLabel} style={text.meta} testID={`${testID}-dates`}>
       <FigureText>{label}</FigureText>
     </Text>
-    <StepArrow direction="right" label="This week's CoW" onPress={onLater ?? null} testID={`${testID}-later`} />
+    <StepArrow direction="right" label="This week" onPress={onLater ?? null} testID={`${testID}-later`} />
   </View>;
 }
 
 /**
  * One CoW in its own card: the title and week between `‹ ›`, the exercise
- * (opening that CoW), then its 1RM podium as the summary carries it — server
- * places and figures only, never a runner-up promoted over a redacted rank one.
+ * (opening that CoW), then its 1RM podium. A confirmed empty week shows No CoW.
  */
-export function TodayCoWCard({ resource, previous, dateFormat, userId, onEarlier, onLater, onOpen, onRetry }: CardProps) {
+export function TodayCoWCard({ resource, hasOfflineBanner, previous, dateFormat, userId, onEarlier, onLater, onOpen, onRetry }: CardProps) {
   const styles = useStyles();
   const text = useUiText();
   const { data, offline, error, lastUpdatedAtMs } = resource;
   const prefix = previous ? 'today-cow-previous' : 'today-cow-current';
-  const result = data?.result ?? null;
-  const title = previous || data?.selection === 'previous_final' ? 'Last Week CoW' : 'Current CoW';
+  const result = previous || data?.selection === 'current' ? data?.result ?? null : null;
+  const title = previous ? 'Last Week CoW' : 'Current CoW';
+  const week = result?.cow.week_start ?? emptyWeekStart(data?.week_start, previous);
+  const spokenDates = week ? coWAccessibleDates(week, dateFormat) : 'Dates unavailable';
   const inlineError = pickInlineError(error);
   const ranking = result ? todayCoWRanking(result) : undefined;
   // Last week's winners stand only once its result is a ready final; until then its own state shows.
   const settled = result !== null && result.state === 'ready' && (!previous || result.cow.state === 'final');
   const status = result ? (previous && settled ? 'Last week · Final' : coWStatus(result.cow, result.state)) : null;
-  // Confirmed absence takes no space.
-  if (data && !result) return null;
   return <Card testID="today-cow-card">
     <View style={styles.content} testID={prefix}>
-      {offline && result && <GroupOfflineBanner lastUpdatedAtMs={lastUpdatedAtMs} />}
-      {inlineError && result && <GroupInlineError error={inlineError} onRetry={onRetry} testID={`${prefix}-error`} />}
+      {offline && data && !hasOfflineBanner && <GroupOfflineBanner lastUpdatedAtMs={lastUpdatedAtMs} />}
+      {inlineError && data && <GroupInlineError error={inlineError} onRetry={onRetry} testID={`${prefix}-error`} />}
       <View style={styles.heading}>
         <View style={styles.title}><CompactHeader label={title} accessibilityRole="header" /></View>
-        <WeekStepper label={result ? coWDateRange(result.cow.week_start, dateFormat, true) : '—'}
-          accessibilityLabel={result ? coWAccessibleDates(result.cow.week_start, dateFormat) : 'Dates unavailable'}
+        <WeekStepper label={week ? coWDateRange(week, dateFormat, true) : '—'} accessibilityLabel={spokenDates}
           onEarlier={onEarlier} onLater={onLater} testID="today-cow-week" />
       </View>
       {result ? <>
         <Pressable accessibilityRole="button" accessibilityHint="Opens this challenge in the group"
-          accessibilityLabel={`${title}, ${result.exercise?.name ?? 'Exercise unavailable'}, ${coWAccessibleDates(result.cow.week_start, dateFormat)}, ${status}`}
+          accessibilityLabel={`${title}, ${result.exercise?.name ?? 'Exercise unavailable'}, ${spokenDates}, ${status}`}
           onPress={() => onOpen(result, ranking?.metric ?? result.cow.metrics[0])} style={styles.open} testID={`${prefix}-open`}>
           <Text allowFontScaling={false} numberOfLines={1} ellipsizeMode="tail" style={[text.bodyStrong, styles.name]}
             testID={`${prefix}-exercise`}>{result.exercise?.name ?? 'Exercise unavailable'}</Text>
@@ -90,22 +90,30 @@ export function TodayCoWCard({ resource, previous, dateFormat, userId, onEarlier
           : <Text allowFontScaling={false} style={text.meta} testID={`${prefix}-state`}>
             {result.state === 'unavailable' ? 'Group comparisons unavailable' : settled ? 'Unavailable' : coWStatus(result.cow, result.state)}
           </Text>}
-      </> : <GroupMissingDataState error={inlineError} offline={offline} onRetry={onRetry} testIDPrefix={prefix} />}
+      </> : data ? <Text allowFontScaling={false} style={text.meta}>No CoW</Text>
+        : <GroupMissingDataState error={inlineError} offline={offline} onRetry={onRetry} testIDPrefix={prefix} />}
     </View>
   </Card>;
 }
 
+function emptyWeekStart(currentWeek: string | null | undefined, previous: boolean) {
+  if (!currentWeek || !previous) return currentWeek;
+  // The server sends the current group calendar key even for the previous read.
+  return localDateKey(shiftCalendarWeeks(new Date(`${currentWeek}T12:00:00`), -1));
+}
+
 /**
- * Today's CoW card: this week's CoW, and last week's behind `‹`. Each week is
- * its own cached summary read; last week's shows only while both reads agree
- * on the week and calendar. Confirmed absence in both weeks takes no space.
+ * Today's CoW card starts on this week and steps to last week even when either
+ * is empty. Both summary reads use the group's calendar and expire independently.
  */
-export function TodayCoWSummaries({ groupId, userId }: { groupId: string; userId: string }) {
+export function TodayCoWSummaries({ groupId, userId, hasOfflineBanner }: {
+  groupId: string; userId: string; hasOfflineBanner?: boolean;
+}) {
   const router = useRouter();
   const dateFormat = useDateFormat();
   const current = useCoWSummary(groupId, userId);
   const previous = useCoWSummary(groupId, userId, true);
-  const [picked, setPicked] = useState<'current' | 'previous'>('current');
+  const [showPrevious, setShowPrevious] = useState(false);
   const refreshCurrent = current.refresh;
   const refreshPrevious = previous.refresh;
   const retry = useCallback(() => { void Promise.all([refreshCurrent(), refreshPrevious()]); }, [refreshCurrent, refreshPrevious]);
@@ -113,22 +121,24 @@ export function TodayCoWSummaries({ groupId, userId }: { groupId: string; userId
     current.data.calendar_revision !== previous.data.calendar_revision);
   useEffect(() => { if (mismatch) retry(); }, [mismatch, retry]);
   if (current.lostAccess || previous.lostAccess) return null;
-  const currentNone = current.data?.selection === 'none';
-  const previousNone = previous.data?.selection === 'none';
-  if (currentNone && previousNone) return null;
-  // A current read that is itself last week's final (a legacy fallback) has no other week to step to.
-  const steps = current.data?.selection !== 'previous_final' && !previousNone;
-  const showPrevious = steps && (picked === 'previous' || currentNone);
+  const legacyFinal = !previous.data && current.data?.selection === 'previous_final';
+  const previousView = mismatch ? { ...previous, data: null } : legacyFinal ? {
+    ...previous,
+    data: current.data,
+    lastUpdatedAtMs: current.lastUpdatedAtMs,
+    error: previous.error ?? current.error,
+    offline: previous.offline || current.offline,
+  } : previous;
   const open = (result: CoWResultWire, metric: CoWMetric) => router.push(coWsHref(groupId, result.cow.cow_id, metric));
   return showPrevious
-    ? <TodayCoWCard resource={{ ...previous, data: !mismatch ? previous.data : null }} previous dateFormat={dateFormat} userId={userId}
-      onLater={currentNone ? undefined : () => setPicked('current')} onOpen={open} onRetry={retry} />
+    ? <TodayCoWCard resource={previousView} previous dateFormat={dateFormat} userId={userId}
+      hasOfflineBanner={hasOfflineBanner} onLater={() => setShowPrevious(false)} onOpen={open} onRetry={retry} />
     : <TodayCoWCard resource={current} previous={false} dateFormat={dateFormat} userId={userId}
-      onEarlier={steps ? () => setPicked('previous') : undefined} onOpen={open} onRetry={retry} />;
+      hasOfflineBanner={hasOfflineBanner} onEarlier={() => setShowPrevious(true)} onOpen={open} onRetry={retry} />;
 }
 
 const useStyles = makeStyles(() => ({
-  // The title sits a step of `md` from the top, as Recent's does.
+  // Match the inset of the Recent sessions heading.
   content: { paddingHorizontal: uiSpace.md, paddingTop: uiSpace.md, paddingBottom: uiSpace.sm, gap: uiSpace.xs },
   heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: uiSpace.sm },
   title: { flexShrink: 1 },

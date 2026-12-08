@@ -254,7 +254,7 @@ describe('Today: the group card', () => {
     // `This week` and this local week (Mon 5 – Sun 11 Oct 2026), in Today's range format.
     expect(within(byId('today-group-card')).getByText(/This week/)).toBeTruthy();
     expect(byId('today-group-board-range')).toHaveTextContent('5 – 11 Oct 26');
-    expect(byId('today-group-board-range')).toHaveStyle({ textAlign: 'left', marginLeft: 0 });
+    expect(byId('today-group-board-range')).toHaveStyle({ textAlign: 'right', marginLeft: 'auto' });
 
     // Four members fit the top five: I am on the board, with no line of my own.
     expect(byId('today-group-board-row-dave-name')).toHaveTextContent('dave');
@@ -341,7 +341,7 @@ describe('Today: the group card', () => {
       expect(api.getCompetitionStream).toHaveBeenCalledWith('g1', null);
       expect(within(byId('today-group-training-now')).getByText('Training now')).toBeTruthy();
       expect(within(byId('today-group-training-now')).getByTestId('today-group-session-sam-live')).toBeTruthy();
-      expect(within(byId('today-group-recent')).getByText('Recent')).toBeTruthy();
+      expect(within(byId('today-group-recent')).getByRole('header', { name: 'Recent sessions' })).toBeTruthy();
       expect(within(byId('today-group-recent')).getByTestId('today-group-session-kit-1')).toBeTruthy();
       expect(screen.queryByTestId('today-group-session-jo-1')).toBeNull();
       expect(screen.queryByTestId('today-group-session-tom-live')).toBeNull();

@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { CompactCard, Notice, ScreenScroll, SegmentedControl, SwitchRow, ToggleChip, uiSpace, useUiText } from '@/components/ui';
+import { StyleSheet, View } from 'react-native';
+import { CompactCard, Notice, ScreenScroll, SegmentedControl, SwitchRow, ToggleChip, uiSpace } from '@/components/ui';
 import { CoWPreview, CoWResultHeading } from '@/components/groups/cow-preview';
 import { GroupMetricStreamCard } from '@/components/groups/group-metric-stream-card';
 import { GroupStreamSessionCard } from '@/components/groups/stream-session-card';
@@ -22,7 +22,6 @@ export function CompactGallery({ initialSample, initialState, initialLong = fals
   const state = sample !== 'stream' && stateOptions.some(item => item.value === selectedState) ? selectedState : 'ready';
   const [long, setLong] = useState(initialLong);
   const [action, setAction] = useState('');
-  const text = useUiText();
   const result = galleryCow(state, long);
   const session = { ...gallerySession,
     memberName: long ? 'Contessa Serbelloni Mazzanti Vien dal Mare' : gallerySession.memberName,
@@ -55,7 +54,6 @@ export function CompactGallery({ initialSample, initialState, initialLong = fals
     </> : sample === 'cow' ? <CoWPreview result={result} userId="u1" dateFormat="DD-MM-YYYY" previous={state === 'past'}
       onOpen={metric => setAction(`CoW · ${metric}`)} onBrowse={metric => setAction(`Standings · ${metric}`)} testID="gallery-cow" />
       : <EmbeddedCoW resource={resource} past={state === 'past'} onAction={setAction} onRetry={retry} />}
-    {sample === 'embedded' && state === 'absent' ? <Text allowFontScaling={false} style={text.meta} testID="gallery-absent">No CoW summary</Text> : null}
     {action ? <Notice live message={action} testID="ui-gallery-action" /> : null}
   </ScreenScroll>;
 }

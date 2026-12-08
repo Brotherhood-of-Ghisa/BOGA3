@@ -58,7 +58,7 @@ it.each(['loading', 'absent', 'offline', 'pending', 'unavailable', 'empty'])('pr
   render(<CompactGallery initialSample="embedded" initialState={state} />);
   expect(screen.getByTestId(`ui-gallery-embedded-${state}-normal`)).toBeTruthy();
   if (state === 'loading') expect(screen.getByTestId('today-cow-current-loading')).toBeTruthy();
-  if (state === 'absent') expect(screen.queryByTestId('today-cow-current')).toBeNull();
+  if (state === 'absent') expect(screen.getByText('No CoW')).toBeTruthy();
 });
 
 it('switches CoW metrics, opens the selected metric and cycles states', () => {

@@ -32,13 +32,15 @@ export function ListCard({ header, columnLabels, children, footer, variant = 'st
     : <Card testID={testID} style={[styles.list, styles.standalone]}>{content}</Card>;
 }
 
-/** Metadata stays beside the label; the trailing slot is reserved for a column label. */
-export function ListCardHeader({ label, metadata, metadataAccessibilityLabel, metadataTestID, trailing }: {
-  label: string; metadata?: string; metadataAccessibilityLabel?: string; metadataTestID?: string; trailing?: ReactNode;
+/** Metadata can sit beside the label or at the far edge of the heading. */
+export function ListCardHeader({ label, metadata, metadataAccessibilityLabel, metadataPlacement = 'inline', metadataTestID, trailing }: {
+  label: string; metadata?: string; metadataAccessibilityLabel?: string; metadataPlacement?: 'inline' | 'trailing';
+  metadataTestID?: string; trailing?: ReactNode;
 }) {
   const styles = useStyles();
   return <View style={styles.header}>
-    <View style={styles.heading}><CompactHeader label={label} metadata={metadata} metadataAccessibilityLabel={metadataAccessibilityLabel} metadataPlacement="inline" metadataTestID={metadataTestID} /></View>
+    <View style={styles.heading}><CompactHeader label={label} metadata={metadata} metadataAccessibilityLabel={metadataAccessibilityLabel}
+      metadataPlacement={metadataPlacement} metadataTestID={metadataTestID} /></View>
     {trailing}
   </View>;
 }
