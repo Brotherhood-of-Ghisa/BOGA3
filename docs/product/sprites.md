@@ -7,7 +7,7 @@
 | Sprites | Off by default, saved per account on this device |
 | Placement | Session and timer switches. Mini defaults off and suppresses both. |
 | Assignment | Save an animation in the exercise editor while Sprites is on. |
-| Animations | Squat, Barbell Back Squat (imported reps in the picker, cards and logger Mini), Deadlift, Bench press, Pull-up, Bicep curl or Tricep pushdown. Timer clips are shared. |
+| Animations | Squat, Barbell Back Squat (imported reps), Deadlift, Bench press, Pull-up, Bicep curl or Tricep pushdown. Timer clips are shared. |
 | Exercise logger Mini | Waits between sets. A confirmation plays one assigned rep. Celebrates for two seconds on completion ([[sprites.workout-reactions]]). |
 | Workout view Mini | Jumps to each new card and waits until tapped. Remembers its ledge for the next jump. Workout end clears it. |
 | Mini size | Double-tap in the exercise logger cycles three sizes. Starts small and remembers the choice. |
@@ -41,7 +41,7 @@ Code: `apps/mobile/components/sprites/sprites-settings.tsx`;
 | --- | --- |
 | Timer | Its bar and fullscreen, never Tools' timers |
 | Session cards | Right after the exercise's name, Small, Medium or Large (32, 48 or 64 pt), Medium by default |
-| Exercise page | 64 pt, standing on Complete exercise, under the session switch (so never with Mini), playing the card's mood ([[sprites.card-mood]]); while the timer runs, and sprites are on in the timer, it plays the timer and the timer bar shows none |
+| Exercise page | 64 pt above Complete exercise, under the session switch. Idles until rest expires, sleeps until logger interaction, and does one demo rep on tap. On confirming a rep set, it plays the logged reps, then a reaction comparing that set's 1RM with recent form ([[sprites.card-mood]]). |
 | Always playing | A mood plays once, then its last pose keeps moving; after a rep the lifter waits again; Reduce Motion shows one still frame |
 | Never | The set logger's rows, or a finished session's cards and exercise page |
 

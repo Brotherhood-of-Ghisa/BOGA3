@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import Svg, { G, Path } from 'react-native-svg';
@@ -7,31 +7,40 @@ import preview from '@/src/sprites/barbell-back-squat.preview.json';
 import type { SpriteCharacter } from '@/src/sprites/character';
 import { buildRamps } from '@/src/sprites/palette';
 
-const { frames, heads, hats, viewBox } = preview;
-const durationMs = frames[frames.length - 1].atMs;
+import { useSpriteActive } from './use-sprite-active';
 
-function useBackSquatFrame(loop: boolean) {
+const { frames, heads, hats, viewBox } = preview;
+const last = frames.length - 1;
+
+function useBackSquatFrame(loop: boolean, repeat: number) {
+  const active = useSpriteActive();
   const reduced = useReducedMotion();
   const [index, setIndex] = useState(0);
   const [ended, setEnded] = useState(false);
+  const cursor = useRef({ index: 0, completed: 0 });
   useEffect(() => {
-    if (reduced) return undefined;
-    const startedAt = performance.now();
-    function advance() {
-      const elapsed = performance.now() - startedAt;
-      if (!loop && elapsed >= durationMs) {
-        setIndex(frames.length - 1);
-        setEnded(true);
-        return;
-      }
-      const playhead = elapsed % durationMs;
-      const next = frames.findIndex((frame) => frame.atMs > playhead);
-      setIndex(next - 1);
-      timer = setTimeout(advance, frames[next].atMs - playhead);
+    if (reduced || !active || ended) return undefined;
+    const step = cursor.current;
+    function schedule() {
+      return setTimeout(advance, frames[step.index + 1].atMs - frames[step.index].atMs);
     }
-    let timer = setTimeout(advance, frames[1].atMs);
+    function advance() {
+      step.index += 1;
+      if (step.index === last) {
+        step.completed += 1;
+        if (!loop && step.completed >= repeat) {
+          setIndex(last);
+          setEnded(true);
+          return;
+        }
+        step.index = 0;
+      }
+      setIndex(step.index);
+      timer = schedule();
+    }
+    let timer = schedule();
     return () => clearTimeout(timer);
-  }, [loop, reduced]);
+  }, [active, ended, loop, reduced, repeat]);
   return { frame: frames[reduced ? 0 : index], ended };
 }
 
@@ -40,15 +49,16 @@ function paint(paths: readonly string[][], fills: Readonly<Record<string, string
 }
 
 /** The imported side-view rep, with the saved character in the picker and on workout cards. */
-export function BackSquatSprite({ character, size, loop = false, onEnd, testID }: {
+export function BackSquatSprite({ character, size, loop = false, repeat = 1, onEnd, testID }: {
   character: SpriteCharacter;
   size: number;
   loop?: boolean;
-  // Called once a one-shot rep has played its last frame.
+  repeat?: number;
+  // Called after the requested reps have played.
   onEnd?: () => void;
   testID?: string;
 }) {
-  const { frame, ended } = useBackSquatFrame(loop);
+  const { frame, ended } = useBackSquatFrame(loop, repeat);
   useEffect(() => {
     if (ended) onEnd?.();
   }, [ended, onEnd]);
