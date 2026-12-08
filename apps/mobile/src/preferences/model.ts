@@ -5,6 +5,7 @@ import { isRestTimerSec, MAX_REST_TIMER_SECONDS, MIN_REST_TIMER_SECONDS, REST_TI
 import { isMuscleTargetOverrides, type MuscleTargetMode, type MuscleTargetOverrides } from './muscle-targets.ts';
 import { DEFAULT_SPRITE_CHARACTER, isSpriteCharacter, type SpriteCharacter } from '../sprites/character.ts';
 import { DEFAULT_SPRITE_REACTIONS, isSpriteReactions, type SpriteReactions } from '../sprites/reactions.ts';
+import { UMARELL_OPTIONS, type UmarellStyle } from '../sprites/umarell.ts';
 
 export { MAX_REST_TIMER_SECONDS, MIN_REST_TIMER_SECONDS };
 export type ExerciseDateFormat = 'DD-MM-YYYY' | 'MM-DD-YYYY' | 'YYYY-MM-DD';
@@ -73,6 +74,9 @@ export type AccountLocalPreferences = {
   spriteSessionSize: SpriteSessionSize;
   spritesInMini: boolean;
   workoutMiniSize: WorkoutMiniSize;
+  spritesInUmarell: boolean;
+  umarellSize: WorkoutMiniSize;
+  umarellStyle: UmarellStyle;
   spriteCharacter: SpriteCharacter;
   spriteReactions: SpriteReactions;
 };
@@ -117,6 +121,9 @@ export const DEFAULT_ACCOUNT_LOCAL_PREFERENCES: AccountLocalPreferences = {
   spriteSessionSize: 48,
   spritesInMini: false,
   workoutMiniSize: WORKOUT_MINI_SIZES[0],
+  spritesInUmarell: false,
+  umarellSize: WORKOUT_MINI_SIZES[0],
+  umarellStyle: UMARELL_OPTIONS[0].value,
   spriteCharacter: DEFAULT_SPRITE_CHARACTER,
   spriteReactions: DEFAULT_SPRITE_REACTIONS,
 };
@@ -126,12 +133,12 @@ export const browsingPreferenceFields = Object.keys(DEFAULT_EXERCISE_LIST_PREFER
 // as JSON and must be parsed back (`storage.ts`).
 export const textPreferenceFields: (keyof AccountLocalPreferences)[] = [
   ...browsingPreferenceFields, 'heatmapView', 'progressBreakdown', 'progressPeriod', 'progressMuscleLayout', 'progressMetric', 'progressExerciseMetric',
-  'muscleTargetMode', 'todayProgressMetric',
+  'muscleTargetMode', 'todayProgressMetric', 'umarellStyle',
 ];
 // Stored as `true` / `false`.
 export const booleanPreferenceFields: (keyof AccountLocalPreferences)[] = [
   'showNeverDone', 'restTimerAutoStart', 'developerMode', 'progressGrouped', 'progressCountSecondary', 'muscleVolumePrimaryOnly',
-  'timerInTitleBar', 'spritesEnabled', 'spritesInSession', 'spritesInTimer', 'spritesInMini',
+  'timerInTitleBar', 'spritesEnabled', 'spritesInSession', 'spritesInTimer', 'spritesInMini', 'spritesInUmarell',
 ];
 export const preferenceFields = Object.keys(DEFAULT_ACCOUNT_LOCAL_PREFERENCES) as (keyof AccountLocalPreferences)[];
 export const isNonNegativeSafeInteger = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
@@ -171,6 +178,9 @@ export const preferenceValidationMessages: Record<keyof AccountLocalPreferences,
   spriteSessionSize: 'Choose Small, Medium or Large sprites in the session.',
   spritesInMini: 'Choose whether to show Geezer.',
   workoutMiniSize: 'Choose a valid Geezer size.',
+  spritesInUmarell: 'Choose whether to show Umarell.',
+  umarellSize: 'Choose a valid Umarell size.',
+  umarellStyle: 'Choose a listed Umarell.',
   spriteCharacter: 'Choose a colour for each part and a listed hair style and accessory.',
   spriteReactions: 'Choose a listed sprite for each reaction.',
   repeatingTimerIntervalSec: `Repeating interval must be a whole number of seconds from ${MIN_REPEATING_TIMER_INTERVAL_SECONDS} to ${MAX_REPEATING_TIMER_INTERVAL_SECONDS}.`,
@@ -191,8 +201,11 @@ export function isPreferenceValue<K extends keyof AccountLocalPreferences>(
     case 'spritesInSession':
     case 'spritesInTimer':
     case 'spritesInMini':
+    case 'spritesInUmarell':
     case 'developerMode': return typeof value === 'boolean';
-    case 'workoutMiniSize': return (WORKOUT_MINI_SIZES as readonly unknown[]).includes(value);
+    case 'workoutMiniSize':
+    case 'umarellSize': return (WORKOUT_MINI_SIZES as readonly unknown[]).includes(value);
+    case 'umarellStyle': return UMARELL_OPTIONS.some(option => option.value === value);
     case 'spriteCharacter': return isSpriteCharacter(value);
     case 'spriteReactions': return isSpriteReactions(value);
     case 'spriteSessionSize': return (SPRITE_SESSION_SIZES as readonly unknown[]).includes(value);

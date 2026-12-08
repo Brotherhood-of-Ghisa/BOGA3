@@ -67,6 +67,7 @@ import ExercisePageRoute from '@/app/session/[sessionId]/exercise/[sessionExerci
 import { ExercisePageScreen } from '@/components/exercise-page/exercise-page-screen';
 import { BackSquatSprite } from '@/components/sprites/back-squat-sprite';
 import { SpriteView } from '@/components/sprites/sprite-view';
+import { UmarellSprite } from '@/components/sprites/umarell-sprite';
 import { WorkoutMiniHost } from '@/components/sprites/workout-mini-host';
 import { TechniqueVideoContext } from '@/components/technique-video/playback-context';
 import { Icon } from '@/components/ui/icon';
@@ -277,6 +278,48 @@ describe('ExercisePageScreen', () => {
       updatePreferences({ spritesEnabled: true, spritesInMini: true });
     });
     expect(screen.queryByTestId('workout-mini')).toBeNull();
+  });
+
+  it('moves and resizes Umarell independently of Geezer and keeps him in loggers without an assigned sprite', async () => {
+    jest.replaceProperty(AppState, 'currentState', 'active');
+    jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
+    await seedMiniBench();
+    act(() => updatePreferences({
+      spritesEnabled: true, spritesInMini: true, spritesInUmarell: true, umarellStyle: 'flat-cap',
+    }));
+    mockPathname = loggerPath();
+    const view = (id: string) => (
+      <>
+        <ExercisePageScreen key={id} sessionExerciseId={id} sessionId={SESSION} />
+        <WorkoutMiniHost />
+      </>
+    );
+    const { rerender } = renderWithTheme(view(BENCH));
+    await screen.findByLabelText('Umarell, Barbell Bench Press');
+    await screen.findByLabelText('Geezer, Barbell Bench Press');
+    const umarell = () => screen.getByTestId('workout-umarell');
+    const position = (id: string) => StyleSheet.flatten(screen.getByTestId(`${id}-frame`).props.style).transform;
+    expect(position('workout-umarell')[0].translateX).toBeLessThan(position('workout-mini')[0].translateX);
+    expect(within(umarell()).UNSAFE_getByType(UmarellSprite).props.variant).toBe('flat-cap');
+
+    fireEvent(umarell(), 'accessibilityAction', { nativeEvent: { actionName: 'moveTop' } });
+    fireEvent(umarell(), 'accessibilityAction', { nativeEvent: { actionName: 'resize' } });
+    expect(position('workout-umarell')[1].translateY).toBeLessThan(position('workout-mini')[1].translateY);
+    expect(screen.getByTestId('workout-umarell-sprite', { includeHiddenElements: true })).toHaveProp('width', 96);
+    expect(miniIdle()).toHaveProp('width', 64);
+
+    miniKeyboard(true);
+    expect(screen.queryByTestId('workout-umarell')).toBeNull();
+    expect(screen.queryByTestId('workout-mini')).toBeNull();
+    miniKeyboard(false);
+    expect(position('workout-umarell')[1].translateY).toBeLessThan(position('workout-mini')[1].translateY);
+
+    mockPathname = loggerPath(SQUAT);
+    rerender(view(SQUAT));
+    await screen.findByLabelText('Umarell, Barbell Back Squat');
+    expect(screen.queryByTestId('workout-mini')).toBeNull();
+    act(() => updatePreferences({ spritesInUmarell: false }));
+    expect(screen.queryByTestId('workout-umarell')).toBeNull();
   });
 
   it('plays one rep when the keyboard closes after a set confirmation', async () => {

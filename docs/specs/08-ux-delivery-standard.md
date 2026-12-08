@@ -138,8 +138,8 @@ Use this section as the single source of truth for reusable UX patterns.
 
 17. Decorative sprite pattern
    - Intent: a small joke that reacts to training without carrying information.
-   - Usage: the workout timer, the session's exercise cards, the exercise page and Geezer (`components/sprites/`), opt-in ([[sprites.settings]], [[sprites.placement]]).
-   - Rules: artwork is hidden from assistive technology. The logger's demo button and Geezer's actions have accessible labels. The clock pauses while its screen is away. Reduce Motion shows a still frame. Inline sprites overhang their row. In the exercise logger, Geezer floats in the safe area, moves by drag and resizes by double-tap. The workout view offers a single dismiss action ([[sprites.settings]]). Sheets, fullscreen content and keyboards take priority. Touches outside its bounds reach the page.
+   - Usage: the workout timer, the session's exercise cards, the exercise page and floating workout sprites (`components/sprites/`), opt-in ([[sprites.settings]], [[sprites.placement]]).
+   - Rules: artwork is hidden from assistive technology. The logger's demo button and floating actions have accessible labels. The clock pauses while its screen is away. Reduce Motion shows a still frame. Inline sprites overhang their row. In the exercise logger, the floating sprites stay in the safe area, move by drag and resize by double-tap. The workout view offers a single dismiss action ([[sprites.settings]]). Sheets, fullscreen content and keyboards take priority. Touches outside their bounds reach the page.
 
 ## Quality and closeout
 
