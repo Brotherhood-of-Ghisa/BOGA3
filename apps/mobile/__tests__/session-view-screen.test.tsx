@@ -661,7 +661,7 @@ describe('Session view', () => {
     await screen.findByLabelText('Lat Pulldown, 0 of 1 sets done');
     const firstCard = await nextCard();
     layout(firstCard, 260, 70);
-    await screen.findByRole('button', { name: 'Hide Workout Mini' });
+    await screen.findByRole('button', { name: 'Hide Geezer' });
     act(() => { jest.advanceTimersByTime(10000); });
     const firstJump = getJump.mock.results[0].value!;
     expect(firstJump.to.y).toBe(260);
