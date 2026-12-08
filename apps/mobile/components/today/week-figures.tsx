@@ -146,7 +146,6 @@ export function WeekFigures({ week, metric, onToggleMetric }: { week: TodayProgr
           label="PRs"
           previous={week.previous.prs}
           previousWeek={TODAY_LAST_WEEK}
-          record
           testID="today-progress-week-prs"
         />
       </View>
