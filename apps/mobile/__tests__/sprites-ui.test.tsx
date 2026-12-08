@@ -175,8 +175,28 @@ describe('SpriteView', () => {
 
 describe('the workout platform', () => {
   const hidden = { includeHiddenElements: true };
-  const layout = () => fireEvent(screen.getByTestId('session-platform', hidden), 'layout', {
-    nativeEvent: { layout: { width: 320, height: 112, x: 0, y: 0 } },
+  const gym = { x: 16, y: 32, width: 320, height: 72 };
+  const exercise = { x: 16, y: 116, width: 320, height: 112 };
+  const anchors = new Map([[null, gym], ['se-1', exercise]]);
+  const top = () => StyleSheet.flatten(screen.getByTestId('session-platform-position', hidden).props.style).top;
+
+  it('stands on the gym box until the new card is measured, then lands on its bottom edge', () => {
+    jest.useFakeTimers();
+    jest.replaceProperty(AppState, 'currentState', 'active');
+    const gymOnly = new Map([[null, gym]]);
+    const render = (cards: SessionViewExerciseCard[], layout: typeof anchors) => (
+      <SessionPlatform cards={cards} character={DEFAULT_SPRITE_CHARACTER} anchors={layout} />
+    );
+    const view = renderWithTheme(render([], gymOnly));
+    expect(top()).toBe(gym.y - 30);
+    act(() => { jest.advanceTimersByTime(3000); });
+    expect(top()).toBe(gym.y - 30);
+    view.rerender(render([card()], gymOnly));
+    act(() => { jest.advanceTimersByTime(3000); });
+    expect(top()).toBe(gym.y - 30);
+    view.rerender(render([card()], anchors));
+    act(() => { jest.advanceTimersByTime(1000); });
+    expect(top()).toBe(exercise.y + exercise.height - 30);
   });
 
   it('lands, pauses and resumes its two assigned reps under a full-screen cover, then jumps again', () => {
@@ -186,11 +206,10 @@ describe('the workout platform', () => {
     const cards = [card()];
     const scene = (coversOverlays: boolean) => (
       <TechniqueVideoContext.Provider value={{ play: jest.fn(), cover: () => jest.fn(), coversOverlays }}>
-        <SessionPlatform cards={cards} character={DEFAULT_SPRITE_CHARACTER} />
+        <SessionPlatform anchors={anchors} cards={cards} character={DEFAULT_SPRITE_CHARACTER} />
       </TechniqueVideoContext.Provider>
     );
     const view = renderWithTheme(scene(false));
-    layout();
     const clip = () => view.UNSAFE_queryByType(SpriteView);
     expect(clip()).toBeNull();
     act(() => { jest.advanceTimersByTime(1000); });
@@ -212,13 +231,10 @@ describe('the workout platform', () => {
   it('shows a still scene while Reduce Motion is on', () => {
     jest.useFakeTimers();
     jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
-    const view = renderWithTheme(<SessionPlatform cards={[card()]} character={DEFAULT_SPRITE_CHARACTER} />);
-    layout();
-    const sprite = screen.getByTestId('session-platform-character', hidden);
-    const style = StyleSheet.flatten(sprite.parent?.props.style);
+    const view = renderWithTheme(<SessionPlatform anchors={anchors} cards={[card()]} character={DEFAULT_SPRITE_CHARACTER} />);
+    expect(top()).toBe(exercise.y + exercise.height - 30);
     act(() => { jest.advanceTimersByTime(10_000); });
-    expect(screen.getByTestId('session-platform-ledge-se-1', hidden)).toBeTruthy();
-    expect(StyleSheet.flatten(sprite.parent?.props.style)).toEqual(style);
+    expect(top()).toBe(exercise.y + exercise.height - 30);
     expect(view.UNSAFE_queryByType(SpriteView)).toBeNull();
   });
 });
@@ -391,6 +407,21 @@ describe('the session card sprite', () => {
 });
 
 describe('Settings → Sprites', () => {
+  it('selects Geezer using the previous opt-in and keeps its saved size', async () => {
+    const profile = 'account:geezer-upgrade';
+    Storage.setItemSync(preferenceKey(profile, 'spritesEnabled'), 'true');
+    Storage.setItemSync(preferenceKey(profile, 'spritesInMini'), 'true');
+    Storage.setItemSync(preferenceKey(profile, 'workoutMiniSize'), '96');
+    setAccountLocalPreferenceAccount('geezer-upgrade', true);
+    await ensureAccountLocalPreferencesLoaded();
+
+    renderWithTheme(<SpritesSettingsScreen />);
+    expect(screen.getByRole('tab', { name: 'Geezer', selected: true })).toBeTruthy();
+    expect(values().workoutMiniSize).toBe(96);
+    fireEvent.press(screen.getByTestId('settings-sprites-logger-default'));
+    expect(readScopedPreferences(profile).values.exerciseSpriteMode).toBe('default');
+  });
+
   it('previews and saves each workout reaction independently, per account on this device', async () => {
     const { rerender } = renderWithTheme(<SettingsSpritesRoute />);
     const show = (reaction?: string) => {

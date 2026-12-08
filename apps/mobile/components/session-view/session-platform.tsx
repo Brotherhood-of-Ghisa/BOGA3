@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { StyleSheet, View, type LayoutChangeEvent, type LayoutRectangle } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
 import { BackSquatSprite } from '@/components/sprites/back-squat-sprite';
@@ -7,142 +7,102 @@ import { useDefinitionLifts } from '@/components/sprites/card-sprite';
 import { SpriteArtwork, SpriteView, useSpriteFrame } from '@/components/sprites/sprite-view';
 import { useSpriteActive } from '@/components/sprites/use-sprite-active';
 import { useTechniqueVideo } from '@/components/technique-video/playback-context';
-import { Card } from '@/components/ui/card';
-import { Screen } from '@/components/ui/screen';
-import { makeStyles } from '@/components/ui/theme-context';
-import { uiSpace } from '@/components/ui/tokens';
 import type { SessionViewExerciseCard } from '@/src/session-recorder/session-view-model';
 import { BACK_SQUAT_ANIMATION } from '@/src/sprites/animations';
 import type { SpriteCharacter } from '@/src/sprites/character';
 import { cardClipId, SPRITE_FPS } from '@/src/sprites/clips';
-import { FLOOR_JUMP_LAST_FRAME, FLOOR_SPRITE_SIZE, floorEquipment, floorJumpFrame } from '@/src/sprites/floor-jump';
-import { advancePlatformMotion, reconcilePlatformMotion, startPlatformMotion, type PlatformMotion } from '@/src/sprites/platform-motion';
-import { drawFloorEquipment, drawPose } from '@/src/sprites/raster';
-import { lerp, REST_STAND } from '@/src/sprites/rig';
+import { FLOOR_JUMP_LAST_FRAME, FLOOR_SPRITE_SIZE, floorJumpFrame } from '@/src/sprites/floor-jump';
+import { advancePlatformMotion, reconcilePlatformMotion, startPlatformMotion } from '@/src/sprites/platform-motion';
+import { drawPose } from '@/src/sprites/raster';
+import { REST_STAND } from '@/src/sprites/rig';
 
-const HEIGHT = 112;
-const RISE = 28;
-const BASELINE = HEIGHT - 12;
-const REPS = 2;
+type AnchorId = string | null;
+type Anchors = ReadonlyMap<AnchorId, LayoutRectangle>;
+export type MeasurePlatformAnchor = (id: AnchorId) => (event: LayoutChangeEvent) => void;
+const NO_ANCHORS: Anchors = new Map();
 
-function floorX(level: number, width: number) {
-  if (level === 0) return width * 0.5;
-  return width * (level % 2 ? 0.72 : 0.28);
+// The summary, individual cards and sprite layer share the scroll content's origin.
+export function usePlatformAnchors(sessionId: string | null) {
+  const [layout, setLayout] = useState({ sessionId, anchors: NO_ANCHORS });
+  const anchors = layout.sessionId === sessionId ? layout.anchors : NO_ANCHORS;
+  const measure: MeasurePlatformAnchor = id => event => {
+    const next = event.nativeEvent.layout;
+    setLayout(current => {
+      const previous = current.sessionId === sessionId ? current.anchors : NO_ANCHORS;
+      const bounds = previous.get(id);
+      if (bounds?.x === next.x && bounds.y === next.y && bounds.width === next.width && bounds.height === next.height) {
+        return current;
+      }
+      return { sessionId, anchors: new Map(previous).set(id, next) };
+    });
+  };
+  return { anchors, measure };
 }
 
-function scenePosition(motion: PlatformMotion, frame: number, width: number, reduced: boolean) {
-  const { from, to, ids, variant, phase, step } = motion;
-  const empty = ids.length === 0;
-  const groundX = (side: number) => width * (side % 2 ? 0.68 : 0.32);
-  const toPoint = { x: empty ? groundX(step + 1) : floorX(to, width), y: -to * RISE };
-  const progress = frame / FLOOR_JUMP_LAST_FRAME;
-  const level = reduced ? ids.length : phase === 'reps' ? to : lerp(from, to, progress);
-  const camera = Math.max(0, level * RISE - RISE);
-  if (reduced) return { camera, pose: REST_STAND, at: { x: floorX(level, width), y: -level * RISE } };
-  const fromPoint = { x: from === 0 && to === 0 ? groundX(step) : floorX(from, width), y: -from * RISE };
-  const figure = phase === 'reps' ? { at: toPoint, pose: REST_STAND }
-    : floorJumpFrame({ from: fromPoint, to: toPoint, variant }, frame);
-  return { camera, ...figure };
+function platformPoint(bounds: LayoutRectangle | undefined, level: number, step: number) {
+  if (!bounds || bounds.width <= 0) return undefined;
+  const x = level === 0 ? 0.24 : (step % 2 ? 0.74 : 0.26);
+  return { x: bounds.x + bounds.width * x, y: level === 0 ? bounds.y : bounds.y + bounds.height };
 }
 
-/** Decorative scene within the scroll header. Card identity drives ledges and arrivals. */
-export function SessionPlatform({ cards, character }: {
+/** The sprite starts at the gym summary and uses the actual card edges as landings. */
+export function SessionPlatform({ cards, character, anchors }: {
   cards: readonly SessionViewExerciseCard[];
   character: SpriteCharacter;
+  anchors: Anchors;
 }) {
-  const styles = useStyles();
   const lifts = useDefinitionLifts();
   const reduced = useReducedMotion();
   const focused = useSpriteActive();
   const covered = useTechniqueVideo()?.coversOverlays;
-  const [width, setWidth] = useState(0);
-  const ledges = useMemo(() => cards.map(card => {
-    const animation = lifts.get(card.exerciseDefinitionId);
-    return { id: card.id, animation, artwork: drawFloorEquipment(floorEquipment(card.name, animation)) };
-  }), [cards, lifts]);
-  const ids = useMemo(() => ledges.map(ledge => ledge.id), [ledges]);
+  const ids = useMemo(() => cards.map(card => card.id), [cards]);
   const [stored, setMotion] = useState(() => startPlatformMotion(ids));
   const motion = reconcilePlatformMotion(stored, ids);
   if (motion !== stored) setMotion(motion);
 
-  const active = focused && !covered && !reduced && width > 0;
-  const jumping = motion.phase === 'jump';
-  const frame = useSpriteFrame(FLOOR_JUMP_LAST_FRAME + 1, null, FLOOR_JUMP_LAST_FRAME, String(motion.step), !active || !jumping);
+  const from = platformPoint(anchors.get(ids[motion.from - 1] ?? null), motion.from, motion.step);
+  const to = platformPoint(anchors.get(ids[motion.to - 1] ?? null), motion.to, motion.step + 1);
+  const performing = !reduced && motion.phase === 'reps';
+  const jump = !reduced && motion.phase === 'jump' && from && to ? { from, to, variant: motion.variant } : null;
+  const canJump = jump !== null;
+  const active = focused && !covered;
+  const frame = useSpriteFrame(FLOOR_JUMP_LAST_FRAME + 1, null, FLOOR_JUMP_LAST_FRAME, String(motion.step), !active || !jump);
   const next = useCallback(() => {
-    const moved = advancePlatformMotion(motion);
-    setMotion(current => current === motion ? moved : current);
-  }, [motion]);
+    const moved = advancePlatformMotion(stored);
+    setMotion(current => current === stored ? moved : current);
+  }, [stored]);
   useEffect(() => {
-    if (!active || !jumping || frame !== FLOOR_JUMP_LAST_FRAME) return;
+    if (!active || !canJump || frame !== FLOOR_JUMP_LAST_FRAME) return;
     const landed = setTimeout(next, 1000 / SPRITE_FPS);
     return () => clearTimeout(landed);
-  }, [active, frame, jumping, next]);
+  }, [active, canJump, frame, next]);
 
-  const { at, pose, camera } = scenePosition(motion, frame, width, reduced);
-  const animation = ledges[motion.to - 1]?.animation;
-  const ledgeWidth = Math.min(width * 0.42, 148);
-  const artwork = { character, size: FLOOR_SPRITE_SIZE, testID: 'session-platform-character' };
+  const still = performing || reduced ? to ?? from : from;
+  const figure = jump ? floorJumpFrame(jump, frame) : still && { at: still, pose: REST_STAND };
+  const card = cards[motion.to - 1];
+  const animation = card && lifts.get(card.exerciseDefinitionId);
   const repClip = animation ? cardClipId(animation, 'rep') : 'round';
-  const performing = !reduced && !jumping;
-  const first = Math.max(0, Math.ceil((BASELINE + camera - HEIGHT) / RISE));
-  const last = Math.floor((BASELINE + camera + 24) / RISE);
+  const artwork = { character, size: FLOOR_SPRITE_SIZE, testID: 'session-platform-character' };
 
   return (
-    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none">
-      <Screen style={styles.sticky}>
-        <Card>
-          <View
-            onLayout={event => setWidth(event.nativeEvent.layout.width)}
-            pointerEvents="none"
-            style={styles.scene}
-            testID="session-platform">
-            {width > 0 ? (
-              <>
-                {first === 0 ? (
-                  <View style={[styles.ground, { top: BASELINE + camera }]} testID="session-platform-ground">
-                    <View style={styles.groundTop} />
-                  </View>
-                ) : null}
-                {ledges.slice(Math.max(0, first - 1), last).map((ledge, offset) => {
-                  const level = Math.max(1, first) + offset;
-                  return (
-                    <View key={ledge.id} style={[styles.ledge, {
-                      left: floorX(level, width) - ledgeWidth / 2,
-                      top: BASELINE - level * RISE + camera,
-                      width: ledgeWidth,
-                    }]} testID={`session-platform-ledge-${ledge.id}`}>
-                      <View style={styles.ledgeTop} />
-                      <View style={styles.equipment}>
-                        <SpriteArtwork character={character} frame={ledge.artwork} size={24} />
-                      </View>
-                    </View>
-                  );
-                })}
-                <View style={[styles.character, { left: at.x - FLOOR_SPRITE_SIZE / 2, top: BASELINE + at.y + camera - 30 }]}>
-                  {performing && animation === BACK_SQUAT_ANIMATION ? (
-                    <BackSquatSprite {...artwork} onEnd={next} paused={!active} repeat={REPS} />
-                  ) : performing ? (
-                    <SpriteView {...artwork} clip={repClip} onEnd={next} paused={!active} repeat={REPS} />
-                  ) : (
-                    <SpriteArtwork {...artwork} frame={drawPose(pose, { tick: frame }, { ...character, floor: false })} />
-                  )}
-                </View>
-              </>
-            ) : null}
-          </View>
-        </Card>
-      </Screen>
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none"
+      style={StyleSheet.absoluteFill} testID="session-platform">
+      {figure ? (
+        <View style={[styles.character, { left: figure.at.x - FLOOR_SPRITE_SIZE / 2, top: figure.at.y - 30 }]}
+          testID="session-platform-position">
+          {performing && animation === BACK_SQUAT_ANIMATION ? (
+            <BackSquatSprite {...artwork} onEnd={next} paused={!active} repeat={2} />
+          ) : performing ? (
+            <SpriteView {...artwork} clip={repClip} onEnd={next} paused={!active} repeat={2} />
+          ) : (
+            <SpriteArtwork {...artwork} frame={drawPose(figure.pose, { tick: frame }, { ...character, floor: false })} />
+          )}
+        </View>
+      ) : null}
     </View>
   );
 }
 
-const useStyles = makeStyles(roles => ({
-  sticky: { flex: 0, paddingBottom: uiSpace.xs },
-  scene: { height: HEIGHT, overflow: 'hidden', backgroundColor: roles.inset },
-  ground: { position: 'absolute', left: 0, right: 0, height: 16, backgroundColor: roles.rule },
-  groundTop: { height: 3, backgroundColor: roles.inkFaint },
-  ledge: { position: 'absolute', height: 7, backgroundColor: roles.rule },
-  ledgeTop: { height: 3, backgroundColor: roles.accent },
-  equipment: { position: 'absolute', top: -24, right: uiSpace.xs, opacity: 0.54 },
+const styles = StyleSheet.create({
   character: { position: 'absolute' },
-}));
+});

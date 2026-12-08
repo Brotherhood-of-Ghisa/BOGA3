@@ -17,7 +17,7 @@ import { CardSprite, useCardSpriteForm } from '@/components/sprites/card-sprite'
 import { useSpriteSettings } from '@/components/sprites/use-sprite-settings';
 import { SessionGymSheet } from '@/components/session-view/session-gym-sheet';
 import { SessionOptionsSheet } from '@/components/session-view/session-options-sheet';
-import { SessionPlatform } from '@/components/session-view/session-platform';
+import { SessionPlatform, usePlatformAnchors, type MeasurePlatformAnchor } from '@/components/session-view/session-platform';
 import { SessionSummaryCard } from '@/components/session-view/session-summary-card';
 import { SessionTopBar } from '@/components/session-view/session-top-bar';
 import { ActionButton } from '@/components/ui/action-button';
@@ -25,6 +25,7 @@ import { FormError } from '@/components/ui/form-section';
 import { Screen, ScreenScroll } from '@/components/ui/screen';
 import { StatePanel } from '@/components/ui/state-panel';
 import { makeStyles } from '@/components/ui/theme-context';
+import { uiSpace } from '@/components/ui/tokens';
 import { useGroupLinkingUserId } from '@/src/groups/use-group-exercise-linking';
 import { exerciseIdsOfDefinitions } from '@/src/groups/session-meets';
 import { useSessionChallengeExercises } from '@/src/groups/use-session-meets';
@@ -143,15 +144,16 @@ export type SessionViewScreenProps = {
 );
 
 const NO_CARDS: SessionViewExerciseCard[] = [];
-const PLATFORM_HEADER = [0];
+const PLATFORM_GYM = { marginTop: uiSpace.lg };
 
 // The exercise cards, each with its sprite where [[sprites.placement]] places one
 // (`CardSprite` picks the clip).
-function SessionExerciseCards({ cards, active, challengeExerciseIds, onOpen }: {
+function SessionExerciseCards({ cards, active, challengeExerciseIds, onOpen, measure }: {
   cards: SessionViewExerciseCard[];
   active: boolean;
   challengeExerciseIds: ReadonlySet<string>;
   onOpen?: (cardId: string) => void;
+  measure?: MeasurePlatformAnchor;
 }) {
   const { settings, liftOf, form } = useCardSpriteForm(active ? cards : NO_CARDS);
   const spriteOf = (card: SessionViewExerciseCard) => {
@@ -159,15 +161,23 @@ function SessionExerciseCards({ cards, active, challengeExerciseIds, onOpen }: {
     if (!lift) return null;
     return <CardSprite card={card} character={settings.character} lift={lift} recentBestsKg={form?.get(card.exerciseDefinitionId) ?? null} size={settings.sessionSize} />;
   };
-  return cards.map((card) => (
-    <SessionExerciseCard
-      card={card}
-      challenge={challengeExerciseIds.has(card.id)}
-      key={card.id}
-      onPress={onOpen ? () => onOpen(card.id) : undefined}
-      sprite={spriteOf(card)}
-    />
-  ));
+  return cards.map((card) => {
+    const exercise = (
+      <SessionExerciseCard
+        card={card}
+        challenge={challengeExerciseIds.has(card.id)}
+        key={card.id}
+        onPress={onOpen ? () => onOpen(card.id) : undefined}
+        platform={measure !== undefined}
+        sprite={spriteOf(card)}
+      />
+    );
+    return measure ? (
+      <View key={card.id} onLayout={measure(card.id)} testID={`session-platform-card-anchor-${card.id}`}>
+        {exercise}
+      </View>
+    ) : exercise;
+  });
 }
 
 function SessionViewBody({ state, sessionId, model, times, control, reload, endWorkout, openGymPicker, router, notice, challengeExerciseIds }: {
@@ -181,6 +191,7 @@ function SessionViewBody({ state, sessionId, model, times, control, reload, endW
   challengeExerciseIds: ReadonlySet<string>;
 }): ReactNode {
   const sprites = useSpriteSettings();
+  const { anchors, measure } = usePlatformAnchors(sessionId);
   if (state.status === 'loading') return <StatePanel kind="loading" testID="session-view-loading" />;
   if (state.status === 'error') {
     return (
@@ -206,27 +217,29 @@ function SessionViewBody({ state, sessionId, model, times, control, reload, endW
   const data = state.data;
   const active = data.status === 'active';
   const platform = active && sprites.sessionMode === 'platform';
+  const summary = (
+    <SessionSummaryCard
+      exerciseCount={model.cards.length}
+      gymName={data.gymName}
+      onPressGym={control.blocked ? undefined : openGymPicker}
+      workingSetCount={model.workingSetCount}
+      times={active ? undefined : {
+        readOnly: control.blocked,
+        text: times.text,
+        errors: times.errors,
+        notice: times.notice ?? (times.saveError ? `Not saved: ${times.saveError}` : null),
+        onChangeStart: times.setStart,
+        onChangeEnd: times.setEnd,
+        onCommitStart: times.commitStart,
+        onCommitEnd: times.commitEnd,
+      }}
+      volume={model.volume}
+    />
+  );
   return (
-    <ScreenScroll keyboardShouldPersistTaps="handled" stickyHeaderIndices={platform ? PLATFORM_HEADER : undefined} testID="session-view-scroll">
-      {platform ? <SessionPlatform cards={model.cards} character={sprites.character} key={`${sprites.accountRevision}:${data.sessionId}`} /> : null}
+    <ScreenScroll keyboardShouldPersistTaps="handled" testID="session-view-scroll">
       {active ? <WorkoutWatchAudience key={data.sessionId} sessionId={data.sessionId} /> : null}
-      <SessionSummaryCard
-        exerciseCount={model.cards.length}
-        gymName={data.gymName}
-        onPressGym={control.blocked ? undefined : openGymPicker}
-        workingSetCount={model.workingSetCount}
-        times={active ? undefined : {
-          readOnly: control.blocked,
-          text: times.text,
-          errors: times.errors,
-          notice: times.notice ?? (times.saveError ? `Not saved: ${times.saveError}` : null),
-          onChangeStart: times.setStart,
-          onChangeEnd: times.setEnd,
-          onCommitStart: times.commitStart,
-          onCommitEnd: times.commitEnd,
-        }}
-        volume={model.volume}
-      />
+      {platform ? <View onLayout={measure(null)} style={PLATFORM_GYM} testID="session-platform-gym-anchor">{summary}</View> : summary}
       {active ? (
         <SessionMeetBanner
           sessionId={data.sessionId}
@@ -237,6 +250,7 @@ function SessionViewBody({ state, sessionId, model, times, control, reload, endW
         active={active}
         cards={model.cards}
         challengeExerciseIds={challengeExerciseIds}
+        measure={platform ? measure : undefined}
         onOpen={control.blocked ? undefined : (cardId) => router.push(sessionExerciseHref(data.sessionId, cardId))}
       />
       {!control.blocked ? <ActionButton
@@ -248,6 +262,7 @@ function SessionViewBody({ state, sessionId, model, times, control, reload, endW
       {notice ? (
         <FormError message={notice} testID="session-view-notice" textRole="bodyStrong" />
       ) : null}
+      {platform ? <SessionPlatform anchors={anchors} cards={model.cards} character={sprites.character} key={`${sprites.accountRevision}:${data.sessionId}`} /> : null}
     </ScreenScroll>
   );
 }

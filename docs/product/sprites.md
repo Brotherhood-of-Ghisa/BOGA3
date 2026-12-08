@@ -42,7 +42,7 @@ Code: `apps/mobile/components/sprites/sprites-settings.tsx`;
 | --- | --- |
 | Timer | Its bar and fullscreen, never Tools' timers |
 | Session cards | Right after the exercise's name, Small, Medium or Large (32, 48 or 64 pt), Medium by default |
-| Platform | One ledge per exercise card in the active workout. The sprite heads for new ledges, then keeps jumping and doing reps. Taps pass through. |
+| Platform | The gym summary’s top edge is the starting point. The first exercise starts the first jump. Exercise-card bottom edges are the ledges. The sprite visits new ledges, keeps jumping and does reps. Taps pass through. |
 | Default exercise logger | Idles until rest expires, sleeps until logger interaction, and does one demo rep on tap. A confirmed rep set plays the logged reps and reacts to the set's 1RM against recent form ([[sprites.card-mood]]). |
 | Reduce Motion | Sprites display still frames. |
 | Never | The set logger's rows, or a finished session's cards and exercise page |

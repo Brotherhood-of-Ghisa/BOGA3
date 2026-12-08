@@ -139,7 +139,7 @@ Use this section as the single source of truth for reusable UX patterns.
 17. Decorative sprite pattern
    - Intent: a small joke that reacts to training without carrying information.
    - Usage: the workout timer, session overview and exercise logger, opt-in ([[sprites.settings]], [[sprites.placement]]).
-   - Rules: artwork is hidden from assistive technology. The logger's demo button and Mini's actions have accessible labels. The clock pauses while its screen is away. Reduce Motion shows a still frame. Inline sprites overhang their row. Mini floats in the logger's safe area, moves by drag and resizes by double-tap. Platform is a pinned, passive scroll header. Sheets, fullscreen content and keyboards take priority.
+   - Rules: artwork is hidden from assistive technology. The logger's demo button and Geezer's actions have accessible labels. The clock pauses while its screen is away. Reduce Motion shows a still frame. Inline sprites overhang their row. Geezer floats in the logger's safe area, moves by drag and resizes by double-tap. Platform follows the workout cards as they scroll and passes touches through. Sheets, fullscreen content and keyboards take priority.
 
 ## Quality and closeout
 

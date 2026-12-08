@@ -5,7 +5,6 @@ export const FLOOR_JUMP_LAST_FRAME = 9;
 
 type Point = { x: number; y: number };
 export type FloorJump = { from: Point; to: Point; variant: number };
-export type FloorEquipment = 'bench' | 'pullup' | 'cable' | 'weights';
 
 const crouch = mixPose(REST_STAND, withoutPlate(BOTTOM), 0.65);
 const stride: Pose = {
@@ -33,18 +32,9 @@ export function floorJumpFrame(jump: FloorJump, frame: number): { at: Point; pos
   if (frame < 2) return { at: from, pose: frame === 0 ? REST_STAND : crouch };
   if (frame >= landing) return { at: to, pose: frame === landing ? crouch : REST_STAND };
   const t = (frame - 1) / (landing - 1);
+  const verticalProgress = to.y > from.y ? t * t * t : t * t;
   return {
-    at: { x: lerp(from.x, to.x, t), y: lerp(from.y, to.y, t * t) - 4 * lift * t * (1 - t) },
+    at: { x: lerp(from.x, to.x, t), y: lerp(from.y, to.y, verticalProgress) - 4 * lift * t * (1 - t) },
     pose,
   };
-}
-
-export function floorEquipment(name: string, animation?: string | null): FloorEquipment {
-  if (/\bcable\b|\b(?:pull|push)[ -]?downs?\b/i.test(name)) return 'cable';
-  if (/\bpull[ -]?ups?\b|\bchin[ -]?ups?\b/i.test(name)) return 'pullup';
-  if (/\bbench\b|\bincline dumbbell press\b/i.test(name)) return 'bench';
-  if (/\b(?:dumbbells?|barbells?|kettlebells?|smith)\b/i.test(name)) return 'weights';
-  if (animation === 'pushdown') return 'cable';
-  if (animation === 'pullup' || animation === 'bench') return animation;
-  return 'weights';
 }

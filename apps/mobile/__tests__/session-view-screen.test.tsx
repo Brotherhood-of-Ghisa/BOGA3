@@ -642,25 +642,26 @@ describe('Session view', () => {
       spritesEnabled: true, sessionSpriteMode: 'platform', exerciseSpriteMode: 'mini',
       spriteReactions: { idle: 'phone-scroll', celebration: null, toughDay: null },
     }));
-    const ledge = (id: string) => screen.getByTestId(`session-platform-ledge-${id}`, hidden);
-    const layout = () => fireEvent(platform(), 'layout', {
-      nativeEvent: { layout: { width: 360, height: 112, x: 0, y: 0 } },
+    const anchor = (id: string) => screen.getByTestId(`session-platform-card-anchor-${id}`);
+    fireEvent(screen.getByTestId('session-platform-gym-anchor'), 'layout', {
+      nativeEvent: { layout: { width: 360, height: 64, x: 16, y: 32 } },
     });
 
-    layout();
     expect(platform()).toHaveProp('pointerEvents', 'none');
     expect(screen.queryByTestId('workout-mini-idle-phone', hidden)).toBeNull();
-    expect(screen.getByTestId('session-view-scroll')).toHaveProp('stickyHeaderIndices', [0]);
-    expect(ledge(BENCH)).toBeTruthy();
-    expect(ledge(FLY)).toBeTruthy();
+    expect(screen.getByTestId('session-platform-character', hidden)).toBeTruthy();
+    expect(screen.getByTestId('session-view-scroll').props.stickyHeaderIndices).toBeUndefined();
+    expect(anchor(BENCH)).toBeTruthy();
+    expect(anchor(FLY)).toBeTruthy();
+    expect(screen.getByTestId(`session-view-exercise-${BENCH}`)).toHaveStyle({ paddingBottom: 24 });
     fireEvent.press(platform());
     expect(platform()).toBeTruthy();
 
     await addExerciseThroughPicker(EXERCISE_BLOCK_HISTORY_FIXTURE.noHistoryExerciseName);
     await screen.findByLabelText('Lat Pulldown, 0 of 1 sets done');
     const added = (await readSession(SESSION))!.exercises.at(-1)!;
-    expect(ledge(added.id)).toBeTruthy();
-    expect(ledge(FLY)).toBeTruthy();
+    expect(anchor(added.id)).toBeTruthy();
+    expect(anchor(FLY)).toBeTruthy();
 
     act(() => updatePreferences({ sessionSpriteMode: 'off' }));
     expect(screen.queryByTestId('session-platform', hidden)).toBeNull();

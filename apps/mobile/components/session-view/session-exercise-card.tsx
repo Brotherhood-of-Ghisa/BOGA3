@@ -15,12 +15,13 @@ type SessionExerciseCardProps = {
   onPress?: () => void;
   // The card's sprite (`CardSprite`), right after the name.
   sprite?: ReactNode;
+  platform?: boolean;
 };
 
 // An exercise in the session view: a read-only card that links to the exercise
 // page, showing its sets, an `n/m` done count and a `record` band with a line
 // per record it holds; an exercise that plays an animation adds its sprite.
-export function SessionExerciseCard({ card, challenge = false, onPress, sprite = null }: SessionExerciseCardProps) {
+export function SessionExerciseCard({ card, challenge = false, onPress, sprite = null, platform = false }: SessionExerciseCardProps) {
   const label = [
     card.name,
     challenge ? 'Challenge' : null,
@@ -49,6 +50,7 @@ export function SessionExerciseCard({ card, challenge = false, onPress, sprite =
       accessibilityLabel={label}
       accessory={accessory}
       afterName={sprite}
+      bottomPadding={platform ? uiSpace.xl : undefined}
       count={`${card.doneCount}/${card.totalCount}`}
       countMuted={card.doneCount === 0}
       name={card.name}
