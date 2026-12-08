@@ -66,6 +66,7 @@ jest.mock('@/src/groups/use-group-exercise-linking', () => ({
 import ExercisePageRoute from '@/app/session/[sessionId]/exercise/[sessionExerciseId]';
 import { ExercisePageScreen } from '@/components/exercise-page/exercise-page-screen';
 import { BackSquatSprite } from '@/components/sprites/back-squat-sprite';
+import { SeatedSprite } from '@/components/sprites/seated-sprite';
 import { SpriteView } from '@/components/sprites/sprite-view';
 import { UmarellSprite } from '@/components/sprites/umarell-sprite';
 import { WorkoutMiniHost } from '@/components/sprites/workout-mini-host';
@@ -90,6 +91,7 @@ import { EXERCISE_PAGE_FIXTURE } from '@/src/maestro/exercise-page-fixture';
 import { updatePreferences } from '@/src/preferences/hooks';
 import { setAccountLocalPreferenceAccount, ensureAccountLocalPreferencesLoaded } from '@/src/preferences/account-local';
 import { __resetRestTimerForTests, startRestTimer } from '@/src/session-recorder/rest-timer';
+import type { SpriteAnimation } from '@/src/sprites/animations';
 import { clipById, SPRITE_FPS } from '@/src/sprites/clips';
 import backSquat from '@/src/sprites/barbell-back-squat.preview.json';
 import {
@@ -138,7 +140,7 @@ const seedPage = async (prepare?: () => Promise<void> | void) => {
   await bootLocalApp();
 };
 
-const seedMiniBench = (withSquat = false, animation: 'bench' | 'barbell-back-squat' = 'bench') => seedPage(async () => {
+const seedMiniBench = (withSquat = false, animation: SpriteAnimation = 'bench') => seedPage(async () => {
   setAccountLocalPreferenceAccount(null, false);
   await ensureAccountLocalPreferencesLoaded();
   localDatabase().update(exerciseDefinitions).set({ spriteAnimation: animation }).where(eq(exerciseDefinitions.id, BENCH_DEF)).run();
@@ -531,6 +533,31 @@ describe('ExercisePageScreen', () => {
     act(() => jest.advanceTimersByTime(2700));
     expect(mockRouter.back).not.toHaveBeenCalled();
     act(() => jest.advanceTimersByTime(250));
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses the seated lift’s phone idle, rep and completion in Geezer', async () => {
+    jest.replaceProperty(AppState, 'currentState', 'active');
+    await seedMiniBench(false, 'preacher-curl');
+    act(() => updatePreferences({
+      spritesEnabled: true, exerciseSpriteMode: 'mini',
+      spriteReactions: { idle: null, celebration: 'medal', toughDay: null },
+    }));
+    mockPathname = loggerPath();
+    renderWithTheme(<><ExercisePageScreen sessionExerciseId={BENCH} sessionId={SESSION} /><WorkoutMiniHost /></>);
+    await screen.findByTestId('workout-mini');
+    const mini = () => within(screen.getByTestId('workout-mini'));
+    expect(mini().UNSAFE_getByType(SeatedSprite).props.clip).toBe('idle');
+    jest.useFakeTimers();
+    fireEvent.press(screen.getByTestId('exercise-set-logger-commit'));
+    expect(mini().UNSAFE_getByType(SeatedSprite).props.clip).toBe('rep');
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('exercise-complete'));
+      pressAlertButton('Complete');
+    });
+    expect(within(screen.getByTestId('geezer-completion-fade')).UNSAFE_getByType(SeatedSprite).props)
+      .toMatchObject({ animation: 'preacher-curl', clip: 'above', aftermath: true });
+    act(() => jest.advanceTimersByTime(2000));
     expect(mockRouter.back).toHaveBeenCalledTimes(1);
   });
 

@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet } from 'react-native';
 
 import { ChoiceRow, Sheet, uiSpace } from '@/components/ui';
 import {
-  BACK_SQUAT_ANIMATION, SPRITE_ANIMATION_LABELS, SPRITE_LIBRARIES, type SpriteAnimation,
+  isBoGaAnimation, SPRITE_ANIMATION_LABELS, SPRITE_LIBRARIES, type SpriteAnimation,
 } from '@/src/sprites/animations';
 import { cardClipId } from '@/src/sprites/clips';
 
@@ -42,7 +42,7 @@ export function AnimationRow({ value, onChange, divider = false }: {
             label="Animation"
             onChange={(next) => { onChange(next); setOpen(false); }}
             options={EXERCISE_OPTIONS}
-            previewClip={(lift) => lift === BACK_SQUAT_ANIMATION ? lift : cardClipId(lift, 'rep')}
+            previewClip={(lift) => isBoGaAnimation(lift) ? cardClipId(lift, 'rep') : lift}
             testID="exercise-editor-animation"
             value={value}
           />

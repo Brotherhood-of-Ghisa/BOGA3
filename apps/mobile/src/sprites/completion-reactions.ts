@@ -1,11 +1,11 @@
-import { isBoGaAnimation, type SpriteAnimation } from './animations';
+import { isBoGaAnimation, isSeatedAnimation, type SpriteAnimation } from './animations';
 import type { ClipId } from './clips';
 import type { CompletionClipId } from './completion-clips';
 import { isImportedReaction, type ImportedReaction } from './reaction-artwork';
 import type { SpriteReactions } from './reactions';
 
 export type CompletionOutcome = 'celebration' | 'toughDay';
-export type CompletionReaction = CompletionClipId | ImportedReaction;
+export type CompletionReaction = CompletionClipId | ImportedReaction | 'seated/above' | 'seated/way-below';
 type SavedReaction = NonNullable<SpriteReactions[keyof SpriteReactions]>;
 type LiftCompletionClips = Partial<Record<CompletionOutcome, CompletionReaction>>;
 
@@ -28,6 +28,7 @@ export function completionReaction(
   outcome: CompletionOutcome, reactions: SpriteReactions, animation: SpriteAnimation,
   lift = LIFT_COMPLETION_CLIPS[animation],
 ): CompletionReaction {
+  if (isSeatedAnimation(animation)) return outcome === 'toughDay' ? 'seated/way-below' : 'seated/above';
   const saved = reactions[outcome];
   const imported = !isBoGaAnimation(animation);
   const authored = lift?.[outcome];

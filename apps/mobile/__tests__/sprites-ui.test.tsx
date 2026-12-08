@@ -44,8 +44,10 @@ import {
 } from '@/src/session-recorder/rest-timer';
 import type { SessionViewExerciseCard } from '@/src/session-recorder/session-view-model';
 import { clipById, clipFrames, SPRITE_FPS } from '@/src/sprites/clips';
+import { SEATED_ANIMATIONS, SPRITE_ANIMATION_LABELS } from '@/src/sprites/animations';
 import backSquat from '@/src/sprites/barbell-back-squat.preview.json';
 import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
+import { SEATED_ARTWORK } from '@/src/sprites/seated-artwork';
 import umarellArtwork from '@/src/sprites/umarell-artwork.json';
 import { renderWithTheme } from './helpers/theme';
 import { useState } from 'react';
@@ -421,6 +423,27 @@ describe('the session card sprite', () => {
     expect(bodyPath()).not.toBe(standing);
   });
 
+  it('shows distinct seated card artwork for below usual and very bad performance', () => {
+    jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
+    const renderCard = (score: number) => <CardSprite
+      card={card({ doneCount: 3, sessionBestE1rmKg: score })}
+      character={DEFAULT_SPRITE_CHARACTER}
+      lift="seated-leg-extension-machine"
+      recentBestsKg={[100]}
+      size={48}
+    />;
+    const { rerender } = renderWithTheme(renderCard(95));
+    const currentPaths = () => screen.UNSAFE_getAllByType(Path).map(path => path.props.d);
+    const art = SEATED_ARTWORK['seated-leg-extension-machine'];
+    const framePaths = (clip: 'below' | 'way-below') =>
+      art.paths[art.frames[art.clips[clip].frames.at(-1)!].front].map(([, d]) => d);
+    expect(currentPaths()).toEqual(expect.arrayContaining(framePaths('below')));
+    const below = currentPaths();
+    rerender(renderCard(70));
+    expect(currentPaths()).toEqual(expect.arrayContaining(framePaths('way-below')));
+    expect(currentPaths()).not.toEqual(below);
+  });
+
   it('plays each card\'s lift, and loads recent form, only for exercises whose definition has a listed animation', async () => {
     mockLoadRecent.mockResolvedValue(new Map([['def-squat', [100, 90]], ['def-dead', [140]]]));
     mockCatalogExercises = [
@@ -703,6 +726,25 @@ describe('the exercise editor\'s Animation', () => {
     expect(paths.some((path) => path.d === backSquat.hats.cap[0][1])).toBe(true);
     fireEvent.press(screen.getByTestId('exercise-editor-animation-barbell-back-squat'));
     expect(held()).toBe('barbell-back-squat');
+  });
+
+  it('offers all four seated lifts with personalised previews and assigns Arnold press', () => {
+    jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
+    const character = { ...DEFAULT_SPRITE_CHARACTER, top: '#123456', hairStyle: 'ponytail', accessory: 'cap' } as const;
+    updatePreferences({ spriteCharacter: character });
+    renderWithTheme(<Editor initial={null} />);
+    fireEvent.press(screen.getByTestId('exercise-editor-animation'));
+    for (const lift of SEATED_ANIMATIONS) {
+      expect(screen.getByTestId(`exercise-editor-animation-${lift}`)).toHaveProp(
+        'accessibilityLabel', `Animation ${SPRITE_ANIMATION_LABELS[lift]}`,
+      );
+      const preview = screen.getByTestId(`exercise-editor-animation-${lift}-preview`, { includeHiddenElements: true });
+      const paths = within(preview).UNSAFE_getAllByType(Path).map(({ props }) => props);
+      expect(paths.some(path => path.fill === character.top)).toBe(true);
+      expect(paths.some(path => path.d === SEATED_ARTWORK[lift].hats.cap[0][1])).toBe(true);
+    }
+    fireEvent.press(screen.getByTestId('exercise-editor-animation-dumbbell-arnold-press'));
+    expect(held()).toBe('dumbbell-arnold-press');
   });
 
   it('follows the authored frame times and holds the starting pose for reduced motion', () => {
