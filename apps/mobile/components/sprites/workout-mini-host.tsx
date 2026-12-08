@@ -75,7 +75,7 @@ function useConfirmActiveSelection(selection: WorkoutMiniSelection, pathname: st
 export function WorkoutMiniHost() {
   const settings = useSpriteSettings();
   const selection = useWorkoutMiniSelection();
-  return settings.inMini && selection?.accountRevision === settings.accountRevision
+  return settings.exerciseMode === 'mini' && selection?.accountRevision === settings.accountRevision
     ? <SelectedWorkoutMini key={selection.sessionId} selection={selection} character={settings.character} size={settings.miniSize} />
     : null;
 }

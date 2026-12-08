@@ -11,7 +11,8 @@ import {
 
 // Distinct namespaces prevent even an account named "local" sharing the local profile.
 export type PreferenceProfile = `account:${string}` | 'local';
-export const preferenceKey = (profile: PreferenceProfile, field: keyof AccountLocalPreferences) =>
+const legacySpriteFields = ['spritesInSession', 'spritesInMini'] as const;
+export const preferenceKey = (profile: PreferenceProfile, field: keyof AccountLocalPreferences | typeof legacySpriteFields[number]) =>
   `boga3.accountPreferences.v1.${encodeURIComponent(profile)}.${field}`;
 
 const muscleCountingInitializedKey = (profile: PreferenceProfile) =>
@@ -21,7 +22,7 @@ const muscleCountingInitializedKey = (profile: PreferenceProfile) =>
 export function hasLegacyMuscleCountingProfile(profile: PreferenceProfile): boolean {
   const initialized = Storage.getItemSync(muscleCountingInitializedKey(profile));
   if (initialized !== null) return initialized === 'legacy';
-  return preferenceFields.some(field => field !== 'muscleVolumePrimaryOnly'
+  return [...preferenceFields, ...legacySpriteFields].some(field => field !== 'muscleVolumePrimaryOnly'
     && Storage.getItemSync(preferenceKey(profile, field)) !== null)
     || Storage.getItemSync(`boga3.accountPreferences.v1.${encodeURIComponent(profile)}.visibleEffortGrades`) !== null;
 }
@@ -49,6 +50,12 @@ export function readScopedPreferences(profile: PreferenceProfile) {
   if (valid.progressCountSecondary === undefined && hasLegacyMuscleCountingProfile(profile)) {
     valid.progressCountSecondary = true;
   }
+  const legacySession = Storage.getItemSync(preferenceKey(profile, 'spritesInSession'));
+  const legacyMini = Storage.getItemSync(preferenceKey(profile, 'spritesInMini'));
+  // Mini used to mask the session and timer switches without changing their stored choices.
+  if (legacySession === 'false') valid.sessionSpriteMode ??= 'off';
+  if (legacyMini === 'true') valid.exerciseSpriteMode ??= 'mini';
+  if (legacySession === 'false') valid.exerciseSpriteMode ??= 'off';
   // The former picker allowed arbitrary RIR grades. Keep its choices for fixed
   // grades, add RIR-4 and the two new labels, and leave stored workouts intact.
   if (!valid.displayEfforts) {

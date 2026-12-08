@@ -61,7 +61,7 @@ beforeEach(async () => {
   __resetRestTimerForTests();
   setAccountLocalPreferenceAccount('A', true);
   await ensureAccountLocalPreferencesLoaded();
-  updatePreferences({ spritesEnabled: true, spritesInSession: true, spritesInTimer: true, spriteSessionSize: 48 });
+  updatePreferences({ spritesEnabled: true, sessionSpriteMode: 'cards', spritesInTimer: true, spriteSessionSize: 48 });
   mockCatalogExercises = [{ id: 'def-squat', spriteAnimation: 'squat' }, { id: 'def-row', spriteAnimation: null }];
   mockLoadRecent.mockReset();
   mockLoadRecent.mockResolvedValue(new Map([['def-squat', [100]]]));
@@ -84,17 +84,17 @@ describe('the session sprite size', () => {
     renderWithTheme(<SpritesSettingsScreen />);
     fireEvent.press(screen.getByTestId('settings-sprites-size-64'));
     expect(values().spriteSessionSize).toBe(64);
-    act(() => updatePreferences({ spritesInSession: false }));
+    act(() => updatePreferences({ sessionSpriteMode: 'off' }));
     expect(screen.getByTestId('settings-sprites-size-32')).toHaveProp('accessibilityState', expect.objectContaining({ disabled: true }));
   });
 
-  it('is greyed while Workout Mini is on, keeping its choice', () => {
+  it('keeps the card size available with Mini and saves it while Platform is selected', () => {
     renderWithTheme(<SpritesSettingsScreen />);
     fireEvent.press(screen.getByTestId('settings-sprites-size-64'));
-    act(() => updatePreferences({ spritesInMini: true }));
-    expect(screen.getByTestId('settings-sprites-size-32')).toHaveProp('accessibilityState', expect.objectContaining({ disabled: true }));
-    act(() => updatePreferences({ spritesInMini: false }));
+    act(() => updatePreferences({ exerciseSpriteMode: 'mini' }));
     expect(screen.getByTestId('settings-sprites-size-32').props.accessibilityState.disabled).toBeFalsy();
+    act(() => updatePreferences({ sessionSpriteMode: 'platform' }));
+    expect(screen.getByTestId('settings-sprites-size-32')).toHaveProp('accessibilityState', expect.objectContaining({ disabled: true }));
     expect(values().spriteSessionSize).toBe(64);
   });
 
@@ -220,21 +220,23 @@ describe('a sprite that never freezes', () => {
 });
 
 describe('the exercise page sprite', () => {
-  it('shows only on an active session, with sprites on in the session, for an exercise given an animation', () => {
+  it('shows on the active default logger even with the overview off, for an exercise given an animation', () => {
     const lift = (id: string | null, active = true) => renderHook(() => usePageSpriteLift(id, active)).result.current;
     expect(lift('def-squat')).toBe('squat');
     expect(lift('def-row')).toBeNull();
     expect(lift(null)).toBeNull();
     expect(lift('def-squat', false)).toBeNull();
-    act(() => updatePreferences({ spritesInSession: false }));
+    act(() => updatePreferences({ sessionSpriteMode: 'off' }));
+    expect(lift('def-squat')).toBe('squat');
+    act(() => updatePreferences({ exerciseSpriteMode: 'off' }));
     expect(lift('def-squat')).toBeNull();
   });
 
   it('gives way to Workout Mini, so the page shows one character', () => {
     const lift = () => renderHook(() => usePageSpriteLift('def-squat', true)).result.current;
-    act(() => updatePreferences({ spritesInMini: true }));
+    act(() => updatePreferences({ exerciseSpriteMode: 'mini' }));
     expect(lift()).toBeNull();
-    act(() => updatePreferences({ spritesInMini: false }));
+    act(() => updatePreferences({ exerciseSpriteMode: 'default' }));
     expect(lift()).toBe('squat');
   });
 

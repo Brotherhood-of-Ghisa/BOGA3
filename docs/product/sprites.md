@@ -5,11 +5,12 @@
 | Choice | Rule |
 | --- | --- |
 | Sprites | Off by default, saved per account on this device |
-| Placement | Session and timer switches. Mini defaults off and suppresses both. |
+| Session overview | Off, Cards or Platform. Defaults to Cards. |
+| Exercise logger | Off, Default or Mini. Defaults to Default. Mini replaces the inline exercise sprite. |
+| Timer | Independent placement switch. |
 | Assignment | Save an animation in the exercise editor while Sprites is on. |
 | Animations | Squat, Barbell Back Squat (imported reps), Deadlift, Bench press, Pull-up, Bicep curl or Tricep pushdown. Timer clips are shared. |
 | Exercise logger Mini | Waits between sets. A confirmation plays one assigned rep. Celebrates for two seconds on completion ([[sprites.workout-reactions]]). |
-| Workout view Mini | Jumps to each new card and waits until tapped. Remembers its ledge for the next jump. Workout end clears it. |
 | Mini size | Double-tap in the exercise logger cycles three sizes. Starts small and remembers the choice. |
 | Character | Shared, with customisable colours, hair and accessory |
 
@@ -18,14 +19,14 @@ asked for.
 Code: `apps/mobile/src/preferences/model.ts`;
 `apps/mobile/components/sprites/use-sprite-settings.ts`;
 `apps/mobile/components/sprites/workout-mini-host.tsx`;
-`apps/mobile/components/session-view/session-floor-jump.tsx`;
+`apps/mobile/components/session-view/session-platform.tsx`;
 `apps/mobile/components/sprites/animation-picker.tsx`.
 
 ### sprites.workout-reactions · definition · accepted
 
 Save one Celebration, Tough Day and Idle clip per account on this device.
 Each choice defaults to None. Phone scroll loops while Workout Mini waits
-between sets or on the workout overview. The saved Celebration plays on
+between sets in the exercise logger. The saved Celebration plays on
 Complete exercise. Medal plays once. None keeps the existing standing idle
 and completion animation. Tough Day choices affect picker previews only.
 
@@ -41,11 +42,12 @@ Code: `apps/mobile/components/sprites/sprites-settings.tsx`;
 | --- | --- |
 | Timer | Its bar and fullscreen, never Tools' timers |
 | Session cards | Right after the exercise's name, Small, Medium or Large (32, 48 or 64 pt), Medium by default |
-| Exercise page | 64 pt above Complete exercise, under the session switch. Idles until rest expires, sleeps until logger interaction, and does one demo rep on tap. On confirming a rep set, it plays the logged reps, then a reaction comparing that set's 1RM with recent form ([[sprites.card-mood]]). |
-| Always playing | A mood plays once, then its last pose keeps moving; after a rep the lifter waits again; Reduce Motion shows one still frame |
+| Platform | One ledge per exercise card in the active workout. The sprite heads for new ledges, then keeps jumping and doing reps. Taps pass through. |
+| Default exercise logger | Idles until rest expires, sleeps until logger interaction, and does one demo rep on tap. A confirmed rep set plays the logged reps and reacts to the set's 1RM against recent form ([[sprites.card-mood]]). |
+| Reduce Motion | Sprites display still frames. |
 | Never | The set logger's rows, or a finished session's cards and exercise page |
 
-Why: legible where it shows, with one character per screen.
+Why: decorative movement can reflect the workout while leaving logging controls available.
 Code: `apps/mobile/components/sprites/exercise-page-sprite.tsx`;
 `apps/mobile/src/sprites/idle.ts`.
 

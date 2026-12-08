@@ -47,14 +47,15 @@ export function useRecentForm(ids: readonly string[]): Map<string, number[]> | n
 export function useCardSpriteForm(cards: readonly SessionViewExerciseCard[]) {
   const settings = useSpriteSettings();
   const lifts = useDefinitionLifts();
-  const ids = useMemo(() => (settings.inSession
+  const showCards = settings.sessionMode === 'cards';
+  const ids = useMemo(() => (showCards
     ? [...new Set(cards.map((card) => card.exerciseDefinitionId).filter((id) => lifts.has(id)))]
-    : []), [cards, settings.inSession, lifts]);
+    : []), [cards, showCards, lifts]);
   return {
     settings,
     // The card's lift, or null when it plays none.
     liftOf: (card: SessionViewExerciseCard): SpriteAnimation | null =>
-      (settings.inSession ? lifts.get(card.exerciseDefinitionId) ?? null : null),
+      (showCards ? lifts.get(card.exerciseDefinitionId) ?? null : null),
     form: useRecentForm(ids),
   };
 }

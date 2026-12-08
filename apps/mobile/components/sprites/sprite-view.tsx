@@ -27,6 +27,7 @@ type SpriteViewProps = {
   // One-shot playback may repeat the action or play just its ending reaction.
   repeat?: number;
   tailOnly?: boolean;
+  paused?: boolean;
   testID?: string;
 };
 
@@ -108,7 +109,7 @@ export function SpriteArtwork({ frame, character, size, testID }: {
  * assistive technology; the screen's words carry the meaning.
  */
 export function SpriteView({
-  clip, character, size, playKey = '', floor = false, loop, onEnd, repeat = 1, tailOnly = false, testID,
+  clip, character, size, playKey = '', floor = false, loop, onEnd, repeat = 1, tailOnly = false, paused = false, testID,
 }: SpriteViewProps) {
   const definition = clipById(clip);
   const all = useMemo(
@@ -119,7 +120,7 @@ export function SpriteView({
   const length = tailOnly ? definition.tail.length : all.length;
   const clipLength = !tailOnly && (loop || onEnd) ? definition.keyframes.length : length;
   const frameCount = clipLength * repeat;
-  const active = useSpriteActive();
+  const active = useSpriteActive() && !paused;
   const last = frameCount - 1;
   const index = useSpriteFrame(frameCount, onEnd ? null : loopStart(clip, loop), onEnd ? last : definition.still, `${clip}:${playKey}`, !active);
   useEffect(() => {

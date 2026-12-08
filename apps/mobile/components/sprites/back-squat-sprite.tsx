@@ -12,14 +12,14 @@ import { useSpriteActive } from './use-sprite-active';
 const { frames, heads, hats, viewBox } = preview;
 const last = frames.length - 1;
 
-function useBackSquatFrame(loop: boolean, repeat: number) {
+function useBackSquatFrame(loop: boolean, repeat: number, paused: boolean) {
   const active = useSpriteActive();
   const reduced = useReducedMotion();
   const [index, setIndex] = useState(0);
   const [ended, setEnded] = useState(false);
   const cursor = useRef({ index: 0, completed: 0 });
   useEffect(() => {
-    if (reduced || !active || ended) return undefined;
+    if (reduced || !active || ended || paused) return undefined;
     const step = cursor.current;
     function schedule() {
       return setTimeout(advance, frames[step.index + 1].atMs - frames[step.index].atMs);
@@ -40,8 +40,8 @@ function useBackSquatFrame(loop: boolean, repeat: number) {
     }
     let timer = schedule();
     return () => clearTimeout(timer);
-  }, [active, ended, loop, reduced, repeat]);
-  return { frame: frames[reduced ? 0 : index], ended };
+  }, [active, ended, loop, paused, reduced, repeat]);
+  return { frame: frames[reduced ? 0 : index], ended: ended && active && !paused };
 }
 
 function paint(paths: readonly string[][], fills: Readonly<Record<string, string>>) {
@@ -49,16 +49,17 @@ function paint(paths: readonly string[][], fills: Readonly<Record<string, string
 }
 
 /** The imported side-view rep, with the saved character in the picker and on workout cards. */
-export function BackSquatSprite({ character, size, loop = false, repeat = 1, onEnd, testID }: {
+export function BackSquatSprite({ character, size, loop = false, repeat = 1, paused = false, onEnd, testID }: {
   character: SpriteCharacter;
   size: number;
   loop?: boolean;
   repeat?: number;
+  paused?: boolean;
   // Called after the requested reps have played.
   onEnd?: () => void;
   testID?: string;
 }) {
-  const { frame, ended } = useBackSquatFrame(loop, repeat);
+  const { frame, ended } = useBackSquatFrame(loop, repeat, paused);
   useEffect(() => {
     if (ended) onEnd?.();
   }, [ended, onEnd]);

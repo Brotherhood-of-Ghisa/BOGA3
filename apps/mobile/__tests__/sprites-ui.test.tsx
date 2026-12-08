@@ -14,6 +14,7 @@ jest.mock('expo-router', () => ({
 }));
 
 import { act, fireEvent, renderHook, screen, waitFor, within } from '@testing-library/react-native';
+import { Storage } from 'expo-sqlite/kv-store';
 import * as Reanimated from 'react-native-reanimated';
 import { Path, Rect } from 'react-native-svg';
 
@@ -26,6 +27,8 @@ import { SpriteView, useSpriteFrame } from '@/components/sprites/sprite-view';
 import { characterSummary, SpritesSettingsScreen } from '@/components/sprites/sprites-settings';
 import { TimerSprite, timerSpriteInput, useRestOverSec } from '@/components/sprites/timer-sprite';
 import { SessionExerciseCard } from '@/components/session-view/session-exercise-card';
+import { SessionPlatform } from '@/components/session-view/session-platform';
+import { TechniqueVideoContext } from '@/components/technique-video/playback-context';
 import { spritesStatus } from '@/components/settings/statuses';
 import {
   __resetAccountLocalPreferencesForTests, ensureAccountLocalPreferencesLoaded, getAccountLocalPreferenceState,
@@ -33,16 +36,17 @@ import {
 } from '@/src/preferences/account-local';
 import { updatePreferences } from '@/src/preferences/hooks';
 import { DEFAULT_ACCOUNT_LOCAL_PREFERENCES, isPreferenceValue } from '@/src/preferences/model';
+import { preferenceKey, readScopedPreferences, writeScopedPreference } from '@/src/preferences/storage';
 import {
   __resetRestTimerForTests, startRestTimer, type RestTimerView,
 } from '@/src/session-recorder/rest-timer';
 import type { SessionViewExerciseCard } from '@/src/session-recorder/session-view-model';
-import { clipById, clipFrames } from '@/src/sprites/clips';
+import { clipById, clipFrames, SPRITE_FPS } from '@/src/sprites/clips';
 import backSquat from '@/src/sprites/barbell-back-squat.preview.json';
 import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
 import { renderWithTheme } from './helpers/theme';
 import { useState } from 'react';
-import { StyleSheet, Text } from 'react-native';
+import { AppState, StyleSheet, Text } from 'react-native';
 import { SWATCH_HIT_SLOP } from '@/components/ui/swatch-row';
 import { uiGeometry } from '@/components/ui/tokens';
 
@@ -53,7 +57,7 @@ const card = (overrides: Partial<SessionViewExerciseCard> = {}): SessionViewExer
   exerciseDefinitionId: 'def-squat', oneRepMaxRecord: false, sessionBestE1rmKg: null, ...overrides,
 });
 
-const spritesOn = () => updatePreferences({ spritesEnabled: true, spritesInSession: true, spritesInTimer: true });
+const spritesOn = () => updatePreferences({ spritesEnabled: true, sessionSpriteMode: 'cards', spritesInTimer: true });
 
 beforeEach(async () => {
   jest.useRealTimers();
@@ -62,7 +66,7 @@ beforeEach(async () => {
   setAccountLocalPreferenceAccount('A', true);
   await ensureAccountLocalPreferencesLoaded();
   updatePreferences({
-    spritesEnabled: false, spritesInSession: true, spritesInTimer: true, spritesInMini: false,
+    spritesEnabled: false, sessionSpriteMode: 'cards', spritesInTimer: true, exerciseSpriteMode: 'default',
     spriteCharacter: DEFAULT_SPRITE_CHARACTER,
   });
   mockCatalogExercises = [];
@@ -79,12 +83,13 @@ afterEach(() => {
 describe('sprite preferences', () => {
   it('are off by default, on this device; which exercise animates is not a preference', () => {
     expect(DEFAULT_ACCOUNT_LOCAL_PREFERENCES).toMatchObject({
-      spritesEnabled: false, spritesInSession: true, spritesInTimer: true, spritesInMini: false, workoutMiniSize: 64,
+      spritesEnabled: false, sessionSpriteMode: 'cards', spritesInTimer: true, exerciseSpriteMode: 'default', workoutMiniSize: 64,
       spriteCharacter: DEFAULT_SPRITE_CHARACTER,
     });
     expect('spriteAssignments' in DEFAULT_ACCOUNT_LOCAL_PREFERENCES).toBe(false);
     expect(isPreferenceValue('spritesEnabled', 'yes')).toBe(false);
-    expect(isPreferenceValue('spritesInMini', 'yes')).toBe(false);
+    expect(isPreferenceValue('sessionSpriteMode', 'mini')).toBe(false);
+    expect(isPreferenceValue('exerciseSpriteMode', 'platform')).toBe(false);
     expect(isPreferenceValue('workoutMiniSize', 96)).toBe(true);
     expect(isPreferenceValue('workoutMiniSize', 100)).toBe(false);
     expect(isPreferenceValue('spriteCharacter', { ...DEFAULT_SPRITE_CHARACTER, top: 'blue' })).toBe(false);
@@ -93,11 +98,25 @@ describe('sprite preferences', () => {
   it('summarise as Off, or the places they show', () => {
     const base = DEFAULT_ACCOUNT_LOCAL_PREFERENCES;
     expect(spritesStatus(base)).toBe('Off');
-    expect(spritesStatus({ ...base, spritesEnabled: true })).toBe('Session · Timer');
-    expect(spritesStatus({ ...base, spritesEnabled: true, spritesInTimer: false })).toBe('Session');
-    expect(spritesStatus({ ...base, spritesEnabled: true, spritesInSession: false })).toBe('Timer');
-    expect(spritesStatus({ ...base, spritesEnabled: true, spritesInSession: false, spritesInTimer: false })).toBe('On');
-    expect(spritesStatus({ ...base, spritesEnabled: true, spritesInMini: true })).toBe('Mini');
+    expect(spritesStatus({ ...base, spritesEnabled: true })).toBe('Cards · Logger · Timer');
+    expect(spritesStatus({ ...base, spritesEnabled: true, sessionSpriteMode: 'platform', exerciseSpriteMode: 'mini' })).toBe('Platform · Mini · Timer');
+    expect(spritesStatus({ ...base, spritesEnabled: true, sessionSpriteMode: 'off', exerciseSpriteMode: 'off' })).toBe('Timer');
+    expect(spritesStatus({ ...base, spritesEnabled: true, sessionSpriteMode: 'off', exerciseSpriteMode: 'off', spritesInTimer: false })).toBe('On');
+  });
+
+  it.each([
+    [true, true, 'cards', 'mini'],
+    [false, true, 'off', 'mini'],
+    [false, false, 'off', 'off'],
+    [true, false, 'cards', 'default'],
+  ])('keeps the stored session=%s and Mini=%s choices on upgrade', (session, mini, sessionSpriteMode, exerciseSpriteMode) => {
+    const profile = `account:legacy-${session}-${mini}` as const;
+    Storage.setItemSync(preferenceKey(profile, 'spritesInSession'), String(session));
+    Storage.setItemSync(preferenceKey(profile, 'spritesInMini'), String(mini));
+    expect(readScopedPreferences(profile).values).toMatchObject({ sessionSpriteMode, exerciseSpriteMode, spritesInTimer: true });
+    writeScopedPreference(profile, 'sessionSpriteMode', 'platform');
+    writeScopedPreference(profile, 'exerciseSpriteMode', 'default');
+    expect(readScopedPreferences(profile).values).toMatchObject({ sessionSpriteMode: 'platform', exerciseSpriteMode: 'default' });
   });
 
   it('only accepts saved clips from the corresponding reaction catalogue', () => {
@@ -154,6 +173,56 @@ describe('SpriteView', () => {
   });
 });
 
+describe('the workout platform', () => {
+  const hidden = { includeHiddenElements: true };
+  const layout = () => fireEvent(screen.getByTestId('session-platform', hidden), 'layout', {
+    nativeEvent: { layout: { width: 320, height: 112, x: 0, y: 0 } },
+  });
+
+  it('lands, pauses and resumes its two assigned reps under a full-screen cover, then jumps again', () => {
+    jest.useFakeTimers();
+    jest.replaceProperty(AppState, 'currentState', 'active');
+    mockCatalogExercises = [{ id: 'def-squat', spriteAnimation: 'squat' }];
+    const cards = [card()];
+    const scene = (coversOverlays: boolean) => (
+      <TechniqueVideoContext.Provider value={{ play: jest.fn(), cover: () => jest.fn(), coversOverlays }}>
+        <SessionPlatform cards={cards} character={DEFAULT_SPRITE_CHARACTER} />
+      </TechniqueVideoContext.Provider>
+    );
+    const view = renderWithTheme(scene(false));
+    layout();
+    const clip = () => view.UNSAFE_queryByType(SpriteView);
+    expect(clip()).toBeNull();
+    act(() => { jest.advanceTimersByTime(1000); });
+    act(() => { jest.advanceTimersByTime(100); });
+    expect(clip()?.props).toMatchObject({ clip: 'squat/rep', repeat: 2 });
+    const repMs = 1000 * clipById('squat/rep').keyframes.length / SPRITE_FPS;
+    act(() => { jest.advanceTimersByTime(repMs); });
+    expect(clip()).toBeTruthy();
+    view.rerender(scene(true));
+    expect(clip()?.props.paused).toBe(true);
+    act(() => { jest.advanceTimersByTime(repMs * 3); });
+    expect(clip()).toBeTruthy();
+    view.rerender(scene(false));
+    act(() => { jest.advanceTimersByTime(repMs); });
+    expect(clip()).toBeNull();
+    expect(screen.getByTestId('session-platform-character', hidden)).toBeTruthy();
+  });
+
+  it('shows a still scene while Reduce Motion is on', () => {
+    jest.useFakeTimers();
+    jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
+    const view = renderWithTheme(<SessionPlatform cards={[card()]} character={DEFAULT_SPRITE_CHARACTER} />);
+    layout();
+    const sprite = screen.getByTestId('session-platform-character', hidden);
+    const style = StyleSheet.flatten(sprite.parent?.props.style);
+    act(() => { jest.advanceTimersByTime(10_000); });
+    expect(screen.getByTestId('session-platform-ledge-se-1', hidden)).toBeTruthy();
+    expect(StyleSheet.flatten(sprite.parent?.props.style)).toEqual(style);
+    expect(view.UNSAFE_queryByType(SpriteView)).toBeNull();
+  });
+});
+
 // The timer's sprite states (`timerClip`).
 describe('TimerSprite', () => {
   const running: RestTimerView = { mode: 'rest', status: 'running', sessionId: 's', remainingSec: 40, formatted: '0:40', durationSec: 90 };
@@ -164,9 +233,7 @@ describe('TimerSprite', () => {
     act(() => spritesOn());
     rerender(<TimerSprite size={32} testID="timer-sprite" view={running} />);
     expect(screen.getByTestId('timer-sprite', { includeHiddenElements: true })).toBeTruthy();
-    act(() => updatePreferences({ spritesInMini: true }));
-    expect(screen.queryByTestId('timer-sprite', { includeHiddenElements: true })).toBeNull();
-    act(() => updatePreferences({ spritesInMini: false }));
+    act(() => updatePreferences({ exerciseSpriteMode: 'mini', sessionSpriteMode: 'platform' }));
     expect(screen.getByTestId('timer-sprite', { includeHiddenElements: true })).toBeTruthy();
     rerender(<TimerSprite size={32} testID="timer-sprite" view={{ status: 'idle' }} />);
     expect(screen.queryByTestId('timer-sprite', { includeHiddenElements: true })).toBeNull();
@@ -306,11 +373,11 @@ describe('the session card sprite', () => {
     await waitFor(() => expect(result.current.form?.get('def-squat')).toEqual([100, 90]));
     expect(mockLoadRecent).toHaveBeenCalledWith(['def-dead', 'def-squat']);
     expect(cards.map(result.current.liftOf)).toEqual(['squat', 'deadlift', null, null]);
-    act(() => updatePreferences({ spritesInMini: true }));
-    expect(result.current.liftOf(squat)).toBeNull();
-    act(() => updatePreferences({ spritesInMini: false }));
+    act(() => updatePreferences({ exerciseSpriteMode: 'mini' }));
     expect(result.current.liftOf(squat)).toBe('squat');
-    act(() => updatePreferences({ spritesInSession: false }));
+    act(() => updatePreferences({ sessionSpriteMode: 'platform' }));
+    expect(result.current.liftOf(squat)).toBeNull();
+    act(() => updatePreferences({ sessionSpriteMode: 'off' }));
     expect(result.current.liftOf(squat)).toBeNull();
   });
 
@@ -362,24 +429,24 @@ describe('Settings → Sprites', () => {
     expect(screen.getByTestId('settings-sprites-screen')).toBeTruthy();
   });
 
-  it('switches sprites on, and greys the places while the master is off', () => {
+  it('saves Platform, the exercise logger and timer independently', () => {
     renderWithTheme(<SpritesSettingsScreen />);
-    expect(screen.getByTestId('settings-sprites-in-session')).toHaveProp('accessibilityState', expect.objectContaining({ disabled: true }));
-    expect(screen.getByTestId('settings-sprites-in-mini')).toHaveProp('accessibilityState', expect.objectContaining({ checked: false, disabled: true }));
+    const platform = () => screen.getByTestId('settings-sprites-session-platform');
+    const mini = () => screen.getByTestId('settings-sprites-logger-mini');
+    const timer = () => screen.getByTestId('settings-sprites-in-timer');
+    expect(platform()).toHaveProp('accessibilityState', expect.objectContaining({ disabled: true }));
+    expect(mini()).toHaveProp('accessibilityState', expect.objectContaining({ disabled: true }));
+    expect(timer()).toHaveProp('accessibilityState', expect.objectContaining({ disabled: true }));
     fireEvent.press(screen.getByTestId('settings-sprites-enabled'));
     expect(values().spritesEnabled).toBe(true);
-    fireEvent.press(screen.getByTestId('settings-sprites-in-mini'));
-    expect(values()).toMatchObject({ spritesInMini: true, spritesInTimer: true, spritesInSession: true });
-    const placement = (name: string) => screen.getByTestId(`settings-sprites-in-${name}`);
-    expect(placement('session')).toHaveProp('accessibilityState', expect.objectContaining({ checked: false, disabled: true }));
-    expect(placement('timer')).toHaveProp('accessibilityState', expect.objectContaining({ checked: false, disabled: true }));
-    fireEvent.press(placement('mini'));
-    expect(placement('session')).toHaveProp('accessibilityState', expect.objectContaining({ checked: true }));
-    expect(placement('timer')).toHaveProp('accessibilityState', expect.objectContaining({ checked: true }));
-    fireEvent.press(screen.getByTestId('settings-sprites-in-timer'));
-    expect(values().spritesInTimer).toBe(false);
-    fireEvent.press(screen.getByTestId('settings-sprites-in-session'));
-    expect(values().spritesInSession).toBe(false);
+    fireEvent.press(platform());
+    fireEvent.press(mini());
+    expect(values()).toMatchObject({ sessionSpriteMode: 'platform', exerciseSpriteMode: 'mini', spritesInTimer: true });
+    expect(timer()).toHaveProp('accessibilityState', expect.objectContaining({ checked: true }));
+    fireEvent.press(timer());
+    expect(values()).toMatchObject({ sessionSpriteMode: 'platform', exerciseSpriteMode: 'mini', spritesInTimer: false });
+    fireEvent.press(screen.getByTestId('settings-sprites-session-off'));
+    expect(values()).toMatchObject({ sessionSpriteMode: 'off', exerciseSpriteMode: 'mini' });
     fireEvent.press(screen.getByTestId('settings-sprites-character-row'));
     expect(mockPush).toHaveBeenCalledWith('/settings-sprites-character');
     expect(screen.getByText(characterSummary(DEFAULT_SPRITE_CHARACTER))).toBeTruthy();

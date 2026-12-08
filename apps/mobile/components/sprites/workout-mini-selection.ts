@@ -82,7 +82,7 @@ export function useWorkoutMiniExercise(
         current?.accountRevision !== owner || current.sessionId !== sessionId ||
         current.exercise?.id !== exerciseId || current.exercise.definitionId !== definitionId ||
         !isSpriteAnimation(animation) || !(pending.spritesEnabled ?? values.spritesEnabled) ||
-        !(pending.spritesInMini ?? values.spritesInMini)) {
+        (pending.exerciseSpriteMode ?? values.exerciseSpriteMode) !== 'mini') {
       return null;
     }
     const cue = { kind, animation, id: ++cueId };
