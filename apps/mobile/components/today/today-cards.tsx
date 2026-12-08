@@ -19,10 +19,9 @@ export type TodayCardPage = {
 
 /**
  * Today: one full-height page per tab, swiped between (`SwipePages`), the
- * cards using the full width. A page draws its own cards (You: progress
- * and session; a group: board and sessions); a panel gets one card. Each card
- * owns the height between the tabs and the tab bar; its body is laid out to
- * fill it, and scrolls instead of clipping when it cannot.
+ * cards using the full width. You stacks the week, period chart and session;
+ * a framed panel gets one card. Each page fills the height between the tabs
+ * and the tab bar and scrolls if its cards cannot fit.
  */
 export function TodayCards({ pages, initialPage = 0, testID }: { pages: TodayCardPage[]; initialPage?: number; testID: string }) {
   const [page, setPage] = useState(initialPage);

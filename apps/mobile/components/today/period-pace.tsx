@@ -180,6 +180,7 @@ export function PeriodPace({
   };
   const comparedRange = (
     <Text
+      adjustsFontSizeToFit
       allowFontScaling={false}
       numberOfLines={1}
       style={[text.label, tone.faint]}
@@ -199,9 +200,10 @@ export function PeriodPace({
         onAccessibilityAction={onCompareAction}
         style={styles.figures}
         testID="today-progress-period-figures">
-        <View style={[styles.column, styles.currentColumn]}>
+        <View style={styles.column} testID="today-progress-period-current-column">
           <View style={styles.rangeRow} testID="today-progress-period-range-row">
-            <Text accessibilityLabel={formatWeekRange(period.window, dateFormat)} allowFontScaling={false} style={[text.label, tone.ink]} testID="today-progress-period-range">
+            <Text accessibilityLabel={formatWeekRange(period.window, dateFormat)} adjustsFontSizeToFit allowFontScaling={false}
+              numberOfLines={1} style={[text.label, tone.ink]} testID="today-progress-period-range">
               {formatPeriodRange(period.window, dateFormat)}
             </Text>
           </View>
@@ -223,7 +225,7 @@ export function PeriodPace({
           <Text allowFontScaling={false} style={[text.label, tone.faint]}>vs</Text>
           <View style={styles.versusRule} />
         </View>
-        <View style={[styles.column, styles.comparedColumn]}>
+        <View style={styles.column} testID="today-progress-period-compared-column">
           <View style={styles.rangeRow} testID="today-progress-period-previous-range-row">
             {onShowCompared ? (
               <StepAround
@@ -243,14 +245,15 @@ export function PeriodPace({
             <Text accessibilityElementsHidden allowFontScaling={false} importantForAccessibility="no"
               style={[text.figureHero, styles.strut]} testID="today-progress-period-previous-strut">{'\u200B'}</Text>
             <View style={styles.previousRow}>
-              <Text allowFontScaling={false} style={text.figureLarge} testID="today-progress-period-previous-sets">
+              <Text adjustsFontSizeToFit allowFontScaling={false} numberOfLines={1}
+                style={[text.figureLarge, styles.shrinkFigure]} testID="today-progress-period-previous-sets">
                 {formatPaceValue(figures.previousValue, metric)}
                 <Text allowFontScaling={false} style={text.meta}> {paceUnit(metric)}</Text>
               </Text>
               {/* The difference takes its direction's colour, like every other
                   change figure (`design-language.md` §6). */}
-              <Text allowFontScaling={false} testID="today-progress-period-difference"
-                style={[text.figureLarge, { color: changeToneColourIn(roles, delta.tone) }]}>
+              <Text adjustsFontSizeToFit allowFontScaling={false} numberOfLines={1} testID="today-progress-period-difference"
+                style={[text.figureLarge, styles.shrinkFigure, { color: changeToneColourIn(roles, delta.tone) }]}>
                 {delta.text}
               </Text>
             </View>
@@ -298,9 +301,11 @@ const useStyles = makeStyles((roles) => ({
     alignItems: 'stretch',
     gap: uiSpace.sm,
   },
-  // Both columns stretch to one height: the ranges share the top line, the
-  // figures the bottom one.
+  // Equal shares of the width left by the divider. Ranges and figures share
+  // their top and bottom lines.
   column: {
+    flex: 1,
+    minWidth: 0,
     gap: uiSpace.xs,
     justifyContent: 'space-between',
   },
@@ -308,10 +313,6 @@ const useStyles = makeStyles((roles) => ({
   rangeRow: {
     height: STEP_ARROW_HEIGHT,
     justifyContent: 'center',
-  },
-  currentColumn: {
-    flex: 1,
-    minWidth: 0,
   },
   // The day's label sits on the figure's baseline.
   currentRow: {
@@ -331,21 +332,15 @@ const useStyles = makeStyles((roles) => ({
     width: 1,
     backgroundColor: roles.rule,
   },
-  // Clear of `vs` on the left; on the right the arrow reaches past the edge, so its glyph sits on the figures' line.
-  comparedColumn: {
-    flexShrink: 0,
-    marginLeft: uiSpace.xs,
-    marginRight: -uiSpace.sm,
-  },
   // The compared period's figure, the difference at the edge.
   previousRow: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'baseline',
     justifyContent: 'space-between',
-    gap: uiSpace.sm,
-    paddingHorizontal: uiSpace.sm,
+    gap: uiSpace.xs,
   },
+  shrinkFigure: { flexShrink: 1 },
   previousLine: {
     flexDirection: 'row',
     alignItems: 'baseline',
