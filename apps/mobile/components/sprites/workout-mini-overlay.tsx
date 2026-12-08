@@ -9,9 +9,12 @@ import { WORKOUT_MINI_SIZES, type WorkoutMiniSize } from '@/src/preferences/mode
 import { BACK_SQUAT_ANIMATION } from '@/src/sprites/animations';
 import type { SpriteCharacter } from '@/src/sprites/character';
 import { cardClipId } from '@/src/sprites/clips';
+import { isImportedReaction } from '@/src/sprites/reaction-artwork';
 
 import { BackSquatSprite } from './back-squat-sprite';
+import { ReactionSprite } from './reaction-sprite';
 import { SpriteView } from './sprite-view';
+import { useSpriteSettings } from './use-sprite-settings';
 import { WorkoutMiniIdle } from './workout-mini-idle';
 import { stopWorkoutMiniCue, type WorkoutMiniCue } from './workout-mini-selection';
 
@@ -120,7 +123,13 @@ export function WorkoutMiniOverlay({ character, exerciseName, visible, cue, size
 function WorkoutMiniCueSprite({ character, cue, size }: {
   character: SpriteCharacter; cue: WorkoutMiniCue; size: WorkoutMiniSize;
 }) {
-  if (cue.kind === 'round') return <SpriteView character={character} clip="round" loop size={size} />;
+  const { reactions } = useSpriteSettings();
+  if (cue.kind === 'round') {
+    const clip = reactions.celebration;
+    return isImportedReaction(clip)
+      ? <ReactionSprite character={character} clip={clip} size={size} testID="workout-mini-celebration-medal" />
+      : <SpriteView character={character} clip={clip ?? 'round'} loop={!clip} size={size} />;
+  }
   const onEnd = () => stopWorkoutMiniCue(cue);
   return cue.animation === BACK_SQUAT_ANIMATION
     ? <BackSquatSprite character={character} onEnd={onEnd} size={size} />

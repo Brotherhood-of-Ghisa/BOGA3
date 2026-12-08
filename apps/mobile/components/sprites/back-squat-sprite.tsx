@@ -62,6 +62,16 @@ export function BackSquatSprite({ character, size, loop = false, repeat = 1, onE
   useEffect(() => {
     if (ended) onEnd?.();
   }, [ended, onEnd]);
+  return <ImportedSpriteArtwork character={character} frame={frame} size={size} testID={testID} viewBox={viewBox} />;
+}
+
+export function ImportedSpriteArtwork({ character, frame, size, testID, viewBox }: {
+  character: SpriteCharacter;
+  frame: Omit<typeof frames[number], 'atMs'>;
+  size: number;
+  testID?: string;
+  viewBox: string;
+}) {
   const fills = useMemo(() => {
     const { hair, skin, top, bottoms, acc } = buildRamps(character);
     return {

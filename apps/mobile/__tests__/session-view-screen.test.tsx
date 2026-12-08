@@ -645,13 +645,16 @@ describe('Session view', () => {
     const getJump = jest.spyOn(floorJump, 'placeFloorJump');
     const workout = renderSessionView(SESSION);
     await screen.findByLabelText(BENCH_LABEL);
-    act(() => setAccountLocalPreferences({ spritesEnabled: true, spritesInMini: true }));
+    act(() => setAccountLocalPreferences({
+      spritesEnabled: true, spritesInMini: true,
+      spriteReactions: { idle: dismiss ? 'phone-scroll' : null, celebration: null, toughDay: null },
+    }));
     const layout = (id: string, y: number, height: number) => fireEvent(screen.getByTestId(id), 'layout', {
       nativeEvent: { layout: { width: 390, height, x: 0, y } },
     });
     const nextCard = async () => `session-view-exercise-${(await readSession(SESSION))!.exercises.at(-1)!.id}`;
     const mini = () => screen.queryByTestId('session-floor-mini', { includeHiddenElements: true });
-    const idle = () => screen.queryByTestId('workout-mini-idle', { includeHiddenElements: true });
+    const idle = () => screen.queryByTestId(dismiss ? 'workout-mini-idle-phone' : 'workout-mini-idle', { includeHiddenElements: true });
     layout('session-floor-viewport', 0, 620);
 
     await addExerciseThroughPicker(EXERCISE_BLOCK_HISTORY_FIXTURE.noHistoryExerciseName);

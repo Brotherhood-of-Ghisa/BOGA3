@@ -97,7 +97,7 @@ export function SpritesSettingsScreen() {
           value={characterSummary(current.spriteCharacter)}
         />
       </FormSection>
-      <FormSection footnote="Preview only for now" title="Workout reactions">
+      <FormSection title="Workout reactions">
         {SPRITE_REACTION_PICKERS.map(({ key, label, options }, index) => (
           <ChoiceRow
             divider={index > 0}
@@ -121,7 +121,7 @@ export function SpriteReactionSettingsScreen({ picker }: { picker: (typeof SPRIT
     <>
       <Stack.Screen options={{ title: label }} />
       <SubPage testID="settings-sprite-reaction-screen">
-        <FormSection footnote="Preview only for now">
+        <FormSection footnote={key === 'toughDay' ? 'Preview only for now' : undefined}>
           <SpriteAnimationOptions<NonNullable<SpriteReactions[keyof SpriteReactions]>>
             label={label}
             onChange={(clip) => updatePreferences({ spriteReactions: { ...current, [key]: clip } })}

@@ -8,7 +8,7 @@
 | Placement | Session and timer switches. Mini defaults off and suppresses both. |
 | Assignment | Save an animation in the exercise editor while Sprites is on. |
 | Animations | Squat, Barbell Back Squat (imported reps), Deadlift, Bench press, Pull-up, Bicep curl or Tricep pushdown. Timer clips are shared. |
-| Exercise logger Mini | Waits between sets. Each confirmation plays one assigned rep. Completion loops for two seconds before returning. |
+| Exercise logger Mini | Waits between sets. A confirmation plays one assigned rep. Celebrates for two seconds on completion ([[sprites.workout-reactions]]). |
 | Workout view Mini | Jumps to each new card and waits until tapped. Remembers its ledge for the next jump. Workout end clears it. |
 | Mini size | Double-tap in the exercise logger cycles three sizes. Starts small and remembers the choice. |
 | Character | Shared, with customisable colours, hair and accessory |
@@ -24,11 +24,16 @@ Code: `apps/mobile/src/preferences/model.ts`;
 ### sprites.workout-reactions · definition · accepted
 
 Save one Celebration, Tough Day and Idle clip per account on this device.
-Each choice defaults to None. Saved choices affect picker previews only.
+Each choice defaults to None. Phone scroll loops while Workout Mini waits
+between sets or on the workout overview. The saved Celebration plays on
+Complete exercise. Medal plays once. None keeps the existing standing idle
+and completion animation. Tough Day choices affect picker previews only.
 
-Why: users can try and save reactions before the workout uses them.
+Why: lifters can choose how their character waits and celebrates.
 Code: `apps/mobile/components/sprites/sprites-settings.tsx`;
-`apps/mobile/src/sprites/reactions.ts`.
+`apps/mobile/src/sprites/reactions.ts`;
+`apps/mobile/components/sprites/workout-mini-idle.tsx`;
+`apps/mobile/components/sprites/workout-mini-overlay.tsx`.
 
 ### sprites.placement · presentation · accepted
 

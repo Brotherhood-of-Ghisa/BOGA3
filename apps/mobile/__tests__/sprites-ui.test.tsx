@@ -341,11 +341,11 @@ describe('Settings → Sprites', () => {
       expect(screen.getByTestId(optionID)).toHaveProp('accessibilityState', expect.objectContaining({ checked: true }));
       show();
     };
-    pick('celebration', 'bench/above');
+    pick('celebration', 'medal');
     pick('toughDay', 'deadlift/way-below');
     pick('idle', 'phone-scroll');
     expect(screen.getByTestId('settings-sprites-idle')).toHaveProp('accessibilityLabel', 'Idle: Phone scroll');
-    const selected = { celebration: 'bench/above', toughDay: 'deadlift/way-below', idle: 'phone-scroll' };
+    const selected = { celebration: 'medal', toughDay: 'deadlift/way-below', idle: 'phone-scroll' };
     expect(values().spriteReactions).toEqual(selected);
 
     for (const [account, expectedIdle] of [['B', 'None'], ['A', 'Phone scroll']]) {
