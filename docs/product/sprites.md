@@ -10,7 +10,7 @@
 | Timer | Independent switch. |
 | Assignment | In the exercise editor while Sprites is on. |
 | Animations | Squat, imported Barbell Back Squat, Deadlift, Bench press, Pull-up, Bicep curl, Tricep pushdown. Timer clips are shared. |
-| Geezer | Waits between sets, plays one assigned rep on confirmation, celebrates for two seconds on completion ([[sprites.workout-reactions]]). |
+| Geezer | Waits between sets, plays one assigned rep on confirmation, and reacts on completion ([[sprites.workout-reactions]]). |
 | Umarell | Separate opt-in for every active logger. Customise saves one of three designs. |
 | Floating controls | Umarell starts left, Geezer right. Drag either and double-tap to cycle its saved size. |
 | Character | Customisable colours, hair and accessory |
@@ -28,12 +28,15 @@ Code: `apps/mobile/src/preferences/model.ts`;
 
 Save one Celebration, Tough Day and Idle clip per account on this device
 under Settings → Sprites → Customise.
-Each choice defaults to None. Phone scroll loops while Geezer waits
-between sets in the exercise logger. The saved Celebration plays on
-Complete exercise. Medal plays once. None keeps the existing standing idle
-and completion animation. Tough Day choices affect picker previews only.
+Phone scroll loops while Geezer waits between sets. With None selected for
+Idle, Geezer stands. After Complete exercise saves, Geezer plays a single
+reaction. It uses Tough Day when the exercise's best 1RM is Way below your
+usual ([[sprites.card-mood]]) and Celebration otherwise. An authored lift
+completion for that outcome takes priority, followed by the saved choice,
+then the shared fist pump or Defeat. Geezer cuts from standing and fades
+from a rep or phone idle. Reduce Motion shows the reaction's still frame.
 
-Why: lifters can choose how their character waits and celebrates.
+Why: lifters can choose how their character waits and reacts.
 Code: `apps/mobile/components/sprites/character-settings.tsx`;
 `apps/mobile/components/sprites/sprites-settings.tsx`;
 `apps/mobile/src/sprites/reactions.ts`;

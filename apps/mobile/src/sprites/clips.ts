@@ -1,5 +1,6 @@
 import { BACK_SQUAT_ANIMATION, type SpriteAnimation } from './animations';
 import { BENCH_CLIPS } from './clips-bench';
+import { COMPLETION_CLIPS, type CompletionClipId } from './completion-clips';
 import { idleLoop } from './idle';
 import { CURL_CLIPS } from './clips-curl';
 import { DEADLIFT_CLIPS } from './clips-deadlift';
@@ -27,7 +28,7 @@ export const SPRITE_FPS = 12;
 type NativeLift = Exclude<SpriteAnimation, typeof BACK_SQUAT_ANIMATION>;
 export type CardClipId = `${NativeLift}/${CardMood}`;
 export type TimerClipId = 'resting' | 'ready' | 'over' | 'asleep' | 'round';
-export type ClipId = CardClipId | TimerClipId;
+export type ClipId = CardClipId | TimerClipId | CompletionClipId;
 
 // `keyframes` play first; then `loop` repeats them, else a `tail` repeats, else the clip stops.
 export type Clip = { id: ClipId; keyframes: Keyframe[]; loop: boolean; tail: Keyframe[]; still: number };
@@ -86,13 +87,19 @@ const TIMERS: Readonly<Record<TimerClipId, () => Clip>> = {
 };
 
 const isTimerClip = (id: ClipId): id is TimerClipId => id in TIMERS;
+const isCompletionClip = (id: ClipId): id is CompletionClipId => id in COMPLETION_CLIPS;
+
+const completion = (id: CompletionClipId): Clip => {
+  const keyframes = COMPLETION_CLIPS[id]();
+  return { id, keyframes, loop: false, tail: [], still: lastIndex(keyframes) };
+};
 
 const clipCache = new Map<ClipId, Clip>();
 
 export const clipById = (id: ClipId): Clip => {
   const cached = clipCache.get(id);
   if (cached) return cached;
-  const clip = isTimerClip(id) ? TIMERS[id]() : card(id);
+  const clip = isTimerClip(id) ? TIMERS[id]() : isCompletionClip(id) ? completion(id) : card(id);
   clipCache.set(id, clip);
   return clip;
 };

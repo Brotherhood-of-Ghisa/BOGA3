@@ -7,12 +7,14 @@ import { CURL_DOWN, CURL_FLAT, CURL_TOP } from '@/src/sprites/clips-curl';
 import { DL_FLAT, DL_LOCKOUT, DL_SETUP } from '@/src/sprites/clips-deadlift';
 import { PU_FLAT, PU_HANG, PU_LOOK, PU_READING, PU_SELFIE, PU_TOP, PU_UNDER } from '@/src/sprites/clips-pullup';
 import { PD_FLAT, PD_LOCKOUT, PD_STAND, PD_TOP } from '@/src/sprites/clips-pushdown';
-import { CARD_CLIP_IDS, cardClipId, clipById, clipFrames, type ClipId } from '@/src/sprites/clips';
+import { CARD_CLIP_IDS, cardClipId, clipById, clipFrames, SPRITE_FPS, type ClipId } from '@/src/sprites/clips';
 import { idleLoop, IDLE_FRAMES } from '@/src/sprites/idle';
 import { CARD_MOODS } from '@/src/sprites/lift-clips';
 import { buildRamp, buildRamps, hexToHsl, hslToHex, hueToward, mixHex } from '@/src/sprites/palette';
 import { drawPose, PULLUP_BAR, shadeGrid, SPRITE_GRID, toRuns, type Cell, type SpriteLook } from '@/src/sprites/raster';
 import { REACTION_ARTWORK } from '@/src/sprites/reaction-artwork';
+import { completionReaction } from '@/src/sprites/completion-reactions';
+import { DEFAULT_SPRITE_REACTIONS } from '@/src/sprites/reactions';
 import { BOTTOM, mixPose, PINNED, STAND, Timeline, withoutPlate } from '@/src/sprites/rig';
 
 const LOOK: SpriteLook = { hairStyle: 'short', accessory: 'headband', floor: true };
@@ -196,6 +198,27 @@ describe('sprite raster', () => {
 });
 
 describe('sprite clips', () => {
+  it('resolves completion by outcome, then uses the lift, saved choice or shared default', () => {
+    const saved = { ...DEFAULT_SPRITE_REACTIONS, celebration: 'bench/above', toughDay: 'squat/below' } as const;
+    expect(completionReaction('celebration', saved, { celebration: 'medal' })).toBe('medal');
+    expect(completionReaction('celebration', saved)).toBe('victory-selfie');
+    expect(completionReaction('toughDay', saved, { celebration: 'medal' })).toBe('seeing-ghosts');
+    expect(completionReaction('celebration', DEFAULT_SPRITE_REACTIONS)).toBe('celebration');
+    expect(completionReaction('toughDay', DEFAULT_SPRITE_REACTIONS)).toBe('defeat');
+  });
+
+  it.each(['sunglasses', 'victory-selfie', 'seeing-ghosts', 'wipeout'] as const)(
+    '%s starts in bare standing and plays once within the logger deadline', (id) => {
+      const { keyframes, tail, loop } = clipById(id);
+      expect(keyframes[0].pose).toEqual(withoutPlate(STAND));
+      expect(keyframes.every(({ fx, pose }) => !fx.scene && !pose.plate && !pose.handle)).toBe(true);
+      expect(keyframes.at(-1)).not.toEqual(keyframes[0]);
+      expect(keyframes.length / SPRITE_FPS).toBeLessThan(2);
+      expect(tail).toHaveLength(0);
+      expect(loop).toBe(false);
+    },
+  );
+
   it('imports a looping phone swipe and a one-shot medal bite with their intended stills', () => {
     const { 'phone-scroll': phone, medal } = REACTION_ARTWORK;
     expect(phone.loop).toBe(true);

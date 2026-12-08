@@ -6,6 +6,7 @@ import { defaultSessionSetType, formatSessionSetType, SESSION_SET_TYPE_CYCLE, ty
 import { parseSetReps, parseSetWeight } from '@/src/exercise-calculations';
 import type { RecordingMode } from '@/src/exercise-core/recording-mode';
 import { deriveExercisePersonalRecord, type ExercisePersonalRecord } from '@/src/session-insights';
+import { sessionBestEstimatedOneRepMax } from '@/src/session-insights/calculations';
 import { recordBandLines, type RecordLine } from '@/src/session-insights/record-band';
 
 import {
@@ -171,6 +172,10 @@ const pageExercises = (sets: readonly ExercisePageSet[], context: LoadContext, s
     })),
   }));
 };
+
+export const exercisePageBestOneRepMax = (
+  sets: readonly ExercisePageSet[], context: LoadContext, session: SetRowSession | null,
+) => sessionBestEstimatedOneRepMax(PAGE_DEFINITION, pageExercises(sets, context, session));
 
 /**
  * The exercise's records in the session, as the session view's cards take

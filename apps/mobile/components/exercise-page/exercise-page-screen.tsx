@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useReducedMotion } from 'react-native-reanimated';
 
 import { WorkoutWatchAudience } from '@/components/groups/workout-watch-audience';
 import { EMPTY_SESSION_WEIGHT, isValidSessionWeight } from '@/src/bodyweight/weight-entry';
@@ -52,6 +53,7 @@ import {
   isPerformed,
   loggerValuesFor,
   confirmedSetSpriteMetrics,
+  exercisePageBestOneRepMax,
   planCompleteExercise,
   recordBandFor,
   toggleSetPerformed,
@@ -68,6 +70,7 @@ import { useSessionExerciseDraft, type SessionExerciseMutationKind } from '@/src
 import { RestTimerBar } from '@/components/session-recorder/rest-timer-bar';
 import { useTitleBarTimer } from '@/components/session-recorder/title-bar-timer';
 import { stopWorkoutMiniCue, useWorkoutMiniExercise, type WorkoutMiniCue } from '@/components/sprites/workout-mini-selection';
+import { oneRmMood } from '@/src/sprites/mood';
 
 import {
   EffortSheet,
@@ -240,7 +243,9 @@ const blockResolutionNotice = (status: string, knownStatus: 'pending' | 'resolve
 // Until the session view (step 5) is the entry point, a page opened without
 // history (a deep link) has nothing to go back to; Train is the training hub.
 const FALLBACK_BACK_ROUTE = '/train' as Href;
-const MINI_COMPLETION_MS = 2000;
+const MINI_COMPLETION_STILL_MS = 2000;
+// Allow the keyboard to clear before the one-shot starts. Artwork owns the normal exit.
+const MINI_COMPLETION_TIMEOUT_MS = 3500;
 type CompletionAttempt = { cue?: WorkoutMiniCue; timer?: ReturnType<typeof setTimeout> };
 
 /**
@@ -304,7 +309,9 @@ export function ExercisePageScreen({
   const currentGymId = draft.state.status === 'ready' ? draft.state.gymId : null;
   const [listPreferences] = useExerciseListPreferences();
   const { values: trainingPreferences, accountRevision } = useAccountLocalPreferenceState();
-  const miniExercise = useWorkoutMiniExercise(sessionId, sessionExerciseId, draft.state, accountRevision);
+  const miniExercise = useWorkoutMiniExercise(
+    sessionId, sessionExerciseId, draft.state, accountRevision, editingExercise?.spriteAnimation,
+  );
   const restTimer = useSessionRestTimer(sessionId, {
     defaultDurationSec: resolveRestTimerSec(editingExercise?.restTimerSec, trainingPreferences.restTimerDurationSec),
     defaultRepeatingIntervalSec: trainingPreferences.repeatingTimerIntervalSec,
@@ -313,7 +320,9 @@ export function ExercisePageScreen({
   });
   const timerHost = useTitleBarTimer(restTimer, trainingPreferences.timerInTitleBar);
   const spriteLift = usePageSpriteLift(exercise?.exerciseDefinitionId ?? null, !isCompletedSession);
-  const spritePlayback = useExercisePageSpritePlayback(spriteLift, exercise?.exerciseDefinitionId ?? null, restTimer.completedRestKey);
+  const spritePlayback = useExercisePageSpritePlayback(
+    spriteLift, exercise?.exerciseDefinitionId ?? null, restTimer.completedRestKey, miniExercise.trackRecentForm,
+  );
   const isFilteredByGym = isGymFiltered(listPreferences.pastRecordsGymScope, currentGymId);
   const records = useExerciseRecords(
     exercise?.exerciseDefinitionId ?? null,
@@ -352,6 +361,7 @@ export function ExercisePageScreen({
   // `null` follows the cursor: the logger sits on the first set not performed.
   const [openSetId, setOpenSetId] = useState<string | null>(initialSetId ?? null);
   const [isCompleting, setIsCompleting] = useState(false);
+  const reducedMotion = useReducedMotion();
   const completionAttempt = useRef<CompletionAttempt | null>(null);
   const cancelCompletion = useCallback(() => {
     const attempt = completionAttempt.current;
@@ -475,7 +485,7 @@ export function ExercisePageScreen({
   const onSetConfirmed = (set: ExercisePageSet) => {
     restTimer.onSetConfirmed();
     if (spriteLift) spritePlayback.confirm(confirmedSetSpriteMetrics(set, loadContext));
-    if (!completionAttempt.current) miniExercise.play('rep', editingExercise?.spriteAnimation);
+    if (!completionAttempt.current) miniExercise.play();
   };
 
   const onCommit = () => {
@@ -560,10 +570,18 @@ export function ExercisePageScreen({
     updateSets(() => nextSets, 'structural');
     const outcome = await draft.flushOutcome();
     if (completionAttempt.current !== attempt) return;
-    const cue = outcome === 'saved' ? miniExercise.play('round', editingExercise?.spriteAnimation) : null;
+    const onEnd = () => {
+      if (completionAttempt.current === attempt) goBack();
+    };
+    const recent = spritePlayback.recentBestsKg;
+    const toughDay = miniExercise.trackRecentForm && recent?.length
+      && oneRmMood(exercisePageBestOneRepMax(nextSets, loadContext, recordSession), recent) === 'way-below';
+    const cue = outcome === 'saved' ? miniExercise.play({
+      outcome: toughDay ? 'toughDay' : 'celebration', onEnd,
+    }) : null;
     if (cue) {
       attempt.cue = cue;
-      attempt.timer = setTimeout(goBack, MINI_COMPLETION_MS);
+      attempt.timer = setTimeout(onEnd, reducedMotion ? MINI_COMPLETION_STILL_MS : MINI_COMPLETION_TIMEOUT_MS);
       return;
     }
     if (outcome === 'failed') cancelCompletion();

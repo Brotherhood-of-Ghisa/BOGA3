@@ -6,6 +6,7 @@ import { SETTINGS_SUB_PAGES } from '@/src/navigation/routes';
 import { updatePreferences, useAccountLocalPreferenceState } from '@/src/preferences/hooks';
 import type { ExerciseSpriteMode, SessionSpriteMode, SpriteSessionSize } from '@/src/preferences/model';
 import type { SpriteCharacter } from '@/src/sprites/character';
+import { reactionPreview } from '@/src/sprites/completion-reactions';
 import { SPRITE_REACTION_PICKERS, type SpriteReactions } from '@/src/sprites/reactions';
 
 import { SpriteAnimationOptions } from './animation-options';
@@ -121,12 +122,12 @@ export function SpriteReactionSettingsScreen({ picker }: { picker: (typeof SPRIT
     <>
       <Stack.Screen options={{ title: label }} />
       <SubPage testID="settings-sprite-reaction-screen">
-        <FormSection footnote={key === 'toughDay' ? 'Preview only for now' : undefined}>
+        <FormSection>
           <SpriteAnimationOptions<NonNullable<SpriteReactions[keyof SpriteReactions]>>
             label={label}
             onChange={(clip) => updatePreferences({ spriteReactions: { ...current, [key]: clip } })}
             options={options}
-            previewClip={(clip) => clip}
+            previewClip={reactionPreview}
             testID={`settings-sprites-${key}`}
             value={current[key]}
           />

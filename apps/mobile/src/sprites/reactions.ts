@@ -14,6 +14,7 @@ export const SPRITE_REACTION_PICKERS = [
     options: [
       { value: 'squat/below', label: 'Seeing ghosts' },
       { value: 'deadlift/way-below', label: 'Wipeout' },
+      { value: 'defeat', label: 'Defeat' },
     ],
   },
   {

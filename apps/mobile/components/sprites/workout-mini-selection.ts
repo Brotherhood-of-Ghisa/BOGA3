@@ -4,13 +4,26 @@ import { useCallback, useRef, useSyncExternalStore } from 'react';
 import { getAccountLocalPreferenceAccountRevision, getAccountLocalPreferenceState } from '@/src/preferences/account-local';
 import type { SessionExerciseDraftState } from '@/src/session-recorder/use-session-exercise-draft';
 import { isSpriteAnimation, type SpriteAnimation } from '@/src/sprites/animations';
+import { completionReaction, LIFT_COMPLETION_CLIPS, type CompletionOutcome, type CompletionReaction } from '@/src/sprites/completion-reactions';
+
+import { useSpriteSettings } from './use-sprite-settings';
 
 type MiniExercise = {
   id: string;
   definitionId: string;
   name: string;
 };
-export type WorkoutMiniCue = { kind: 'rep' | 'round'; animation: SpriteAnimation; id: number };
+type RepCue = { kind: 'rep'; animation: SpriteAnimation; id: number };
+type CompletionCue = {
+  kind: 'complete';
+  animation: SpriteAnimation;
+  id: number;
+  clip: CompletionReaction;
+  outcome: CompletionOutcome;
+  previousRep: RepCue | null;
+  onEnd: () => void;
+};
+export type WorkoutMiniCue = RepCue | CompletionCue;
 
 export type WorkoutMiniSelection = {
   accountRevision: number;
@@ -60,12 +73,15 @@ export function useWorkoutMiniExercise(
   exerciseId: string,
   draft: SessionExerciseDraftState,
   accountRevision: number,
+  animation: unknown,
 ) {
   // A mounted logger can still hold the previous account's draft during sign-out.
   const ownerRevision = useRef(accountRevision);
   const active = draft.status === 'ready' && draft.sessionStatus === 'active';
   const definitionId = active ? draft.exercise.exerciseDefinitionId : null;
   const name = active ? draft.exercise.name : null;
+  const { exerciseMode } = useSpriteSettings();
+  const trackRecentForm = active && exerciseMode === 'mini' && isSpriteAnimation(animation);
 
   const clear = useCallback(() => {
     const current = selection;
@@ -74,7 +90,7 @@ export function useWorkoutMiniExercise(
     }
   }, [exerciseId, sessionId]);
 
-  const play = (kind: WorkoutMiniCue['kind'], animation: unknown) => {
+  const play = (completion?: Pick<CompletionCue, 'outcome' | 'onEnd'>) => {
     const current = selection;
     const owner = ownerRevision.current;
     const { values, pending } = getAccountLocalPreferenceState();
@@ -85,7 +101,12 @@ export function useWorkoutMiniExercise(
         (pending.exerciseSpriteMode ?? values.exerciseSpriteMode) !== 'mini') {
       return null;
     }
-    const cue = { kind, animation, id: ++cueId };
+    const id = ++cueId;
+    const cue: WorkoutMiniCue = completion ? {
+      kind: 'complete', animation, id, ...completion,
+      clip: completionReaction(completion.outcome, pending.spriteReactions ?? values.spriteReactions, LIFT_COMPLETION_CLIPS[animation]),
+      previousRep: current.cue?.kind === 'rep' ? current.cue : null,
+    } : { kind: 'rep', animation, id };
     publish({ ...current, cue });
     return cue;
   };
@@ -102,5 +123,5 @@ export function useWorkoutMiniExercise(
     selectExercise(workout, { id: exerciseId, definitionId, name });
   }, [clear, definitionId, draft.status, exerciseId, name, sessionId]));
 
-  return { clear, play };
+  return { clear, play, trackRecentForm };
 }

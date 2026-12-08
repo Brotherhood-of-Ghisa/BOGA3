@@ -1,6 +1,7 @@
+import { useLayoutEffect } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { GestureDetector, useCompetingGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler';
-import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import Animated, { ReduceMotion, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { uiSpace } from '@/components/ui/tokens';
@@ -23,6 +24,7 @@ import { stopWorkoutMiniCue, type WorkoutMiniCue } from './workout-mini-selectio
 // Reserve the app chrome above and the bottom tabs / workout actions below.
 const HEADER_SPACE = 56;
 const FOOTER_SPACE = 104;
+const COMPLETION_FADE_MS = 120;
 const MOVE_ACTIONS = [
   { name: 'moveTop', label: 'Move up' },
   { name: 'moveBottom', label: 'Move down' },
@@ -136,24 +138,54 @@ export function WorkoutMiniOverlay(props: {
 function GeezerArtwork({ character, cue, size }: {
   character: SpriteCharacter; cue: WorkoutMiniCue | null; size: WorkoutMiniSize;
 }) {
-  return cue ? <WorkoutMiniCueSprite character={character} cue={cue} key={cue.id} size={size} />
-    : <WorkoutMiniIdle character={character} size={size} />;
+  const { reactions } = useSpriteSettings();
+  const reduced = useReducedMotion();
+  const completion = cue?.kind === 'complete' ? cue : null;
+  const rep = cue?.kind === 'rep' ? cue : completion?.previousRep;
+  const fade = !!completion && !reduced && (!!rep || reactions.idle !== null);
+  const progress = useSharedValue(0);
+  useLayoutEffect(() => {
+    progress.set(fade ? withTiming(1, { duration: COMPLETION_FADE_MS, reduceMotion: ReduceMotion.System }) : 0);
+  }, [fade, progress]);
+  const outgoing = useAnimatedStyle(() => ({ opacity: fade ? 1 - progress.get() : 1 }));
+  const incoming = useAnimatedStyle(() => ({ opacity: fade ? progress.get() : 1 }));
+
+  return (
+    <>
+      {(!completion || fade) && (
+        <Animated.View key={rep?.id ?? 'idle'} style={[StyleSheet.absoluteFill, outgoing]}>
+          {rep
+            ? <WorkoutMiniRepSprite character={character} cue={rep} paused={fade} size={size} />
+            : <WorkoutMiniIdle character={character} paused={fade} size={size} />}
+        </Animated.View>
+      )}
+      {completion && (
+        <Animated.View key={completion.id} style={[StyleSheet.absoluteFill, incoming]} testID={fade ? 'geezer-completion-fade' : undefined}>
+          <WorkoutMiniCompletionSprite character={character} cue={completion} reduced={reduced} size={size} />
+        </Animated.View>
+      )}
+    </>
+  );
 }
 
-function WorkoutMiniCueSprite({ character, cue, size }: {
-  character: SpriteCharacter; cue: WorkoutMiniCue; size: WorkoutMiniSize;
+function WorkoutMiniCompletionSprite({ character, cue, reduced, size }: {
+  character: SpriteCharacter;
+  cue: Extract<WorkoutMiniCue, { kind: 'complete' }>;
+  reduced: boolean;
+  size: WorkoutMiniSize;
 }) {
-  const { reactions } = useSpriteSettings();
-  if (cue.kind === 'round') {
-    const clip = reactions.celebration;
-    return isImportedReaction(clip)
-      ? <ReactionSprite character={character} clip={clip} size={size} testID="workout-mini-celebration-medal" />
-      : <SpriteView character={character} clip={clip ?? 'round'} loop={!clip} size={size} />;
-  }
+  const { clip, outcome } = cue;
+  const artwork = { character, size, onEnd: reduced ? undefined : cue.onEnd, testID: `workout-mini-${outcome}-${clip}` };
+  return isImportedReaction(clip) ? <ReactionSprite {...artwork} clip={clip} /> : <SpriteView {...artwork} clip={clip} />;
+}
+
+function WorkoutMiniRepSprite({ character, cue, paused, size }: {
+  character: SpriteCharacter; cue: Extract<WorkoutMiniCue, { kind: 'rep' }>; paused: boolean; size: WorkoutMiniSize;
+}) {
   const onEnd = () => stopWorkoutMiniCue(cue);
   return cue.animation === BACK_SQUAT_ANIMATION
-    ? <BackSquatSprite character={character} onEnd={onEnd} size={size} />
-    : <SpriteView character={character} clip={cardClipId(cue.animation, 'rep')} onEnd={onEnd} size={size} />;
+    ? <BackSquatSprite character={character} onEnd={onEnd} paused={paused} size={size} />
+    : <SpriteView character={character} clip={cardClipId(cue.animation, 'rep')} onEnd={onEnd} paused={paused} size={size} />;
 }
 
 const styles = StyleSheet.create({

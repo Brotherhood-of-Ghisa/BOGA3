@@ -36,9 +36,10 @@ export function useExercisePageSpritePlayback(
   lift: SpriteAnimation | null,
   exerciseDefinitionId: string | null,
   completedRestKey: string | null,
+  geezer = false,
 ) {
   const reduced = useReducedMotion();
-  const form = useRecentForm(lift && exerciseDefinitionId ? [exerciseDefinitionId] : NO_IDS);
+  const form = useRecentForm((lift || geezer) && exerciseDefinitionId ? [exerciseDefinitionId] : NO_IDS);
   const nextId = useRef(0);
   const [wokenFrom, setWokenFrom] = useState<string | null>(null);
   const scope = lift ? `${exerciseDefinitionId}:${lift}` : null;
