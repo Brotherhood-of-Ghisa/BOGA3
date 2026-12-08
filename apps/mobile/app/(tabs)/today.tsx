@@ -41,7 +41,6 @@ export function TodayScreen({ isFocused = true, loadProgress, loadPlan, now = sy
     onOpenMuscle: (muscleGroupId: string, countSecondary: boolean) =>
       router.push(progressHistoryHref({ muscleGroupId, countSecondary }, 'workingSetCount')),
     onOpenPlan: (planId: string) => router.push(`/session-plan/${encodeURIComponent(planId)}` as Href),
-    onOpenProgress: () => router.push('/progress'),
     onOpenPlanner: () => router.push('/planner'),
     onOpenSessions: () => router.push('/planner'),
     onRetry: () => {
@@ -127,7 +126,6 @@ function TodayPlanSection({
   onChangeCountSecondary: (countSecondary: boolean) => void;
   onOpenMuscle: (muscleGroupId: string, countSecondary: boolean) => void;
   onOpenPlan: (planId: string) => void;
-  onOpenProgress: () => void;
   onOpenPlanner?: () => void;
   onOpenSessions: () => void;
   onRetry: () => void;

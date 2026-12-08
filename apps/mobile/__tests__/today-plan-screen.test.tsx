@@ -23,7 +23,7 @@ jest.mock('expo-router', () => ({
   useRouter: () => ({ push: mockPush }),
 }));
 
-import { uiSpace } from '@/components/ui/tokens';
+import { uiGeometry, uiSpace } from '@/components/ui/tokens';
 import { DEFAULT_APPEARANCE } from '@/components/ui/theme-presets';
 import { renderWithTheme, rolesFor, switchTheme } from './helpers/theme';
 
@@ -105,11 +105,12 @@ const renderToday = async (props: Partial<TodayScreenProps> = {}) => {
 };
 
 const text = (testID: string) => screen.getByTestId(testID);
-const columnWidth = (node: ReturnType<typeof text>) => {
+const columnView = (node: ReturnType<typeof text>) => {
   let column = node.parent;
   while (column && typeof column.type !== 'string') column = column.parent;
-  return StyleSheet.flatten(column?.props.style).width as number;
+  return column;
 };
+const columnWidth = (node: ReturnType<typeof text>) => StyleSheet.flatten(columnView(node)?.props.style).width as number;
 // The planned rows, not their parts or the empty line.
 const plannedRows = () =>
   screen.getAllByTestId(/^today-plan-next-/).map((row) => row.props.testID as string)
@@ -139,31 +140,44 @@ const expectNoPressedFill = (testID: string, resting: object) => {
 };
 
 describe('Today: the Plan page over real data', () => {
-  it('retains three-digit daily counts and complete large targets in seven-day families and muscles', async () => {
+  it('allows Muscle to wrap above its sort indicator on a narrow seven-day table with five three-digit days', async () => {
     await bootLocalApp();
     act(() => updatePreferences({ progressGrouped: true, recoveryDays: 7, weeklyWorkingSetTarget: 1024 }));
-    await logSession('fri-large', local(2026, 10, 30, 9), [{ ...BENCH, count: 128 }]);
+    for (const day of [25, 27, 28, 29, 30]) {
+      await logSession(`large-${day}`, local(2026, 10, day, 9), [{ ...BENCH, count: 128 }]);
+    }
     await renderToday();
+    fireEvent(text('today-screen'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 375, height: 667 } } });
+    const nameHeader = text('today-plan-recovery-sort-name');
+    fireEvent.press(nameHeader);
+    expect(nameHeader).toHaveStyle({ flexDirection: 'column', minHeight: uiGeometry.tapTarget });
+    expect(nameHeader).toHaveProp('hitSlop', { right: uiGeometry.tapTarget });
+    expect(within(nameHeader).getByText('Muscle').props.numberOfLines).toBeUndefined();
+    expect(screen.getByTestId('today-plan-recovery-sort-name-indicator-up', { includeHiddenElements: true })).toBeTruthy();
+    expect(text('today-plan-group-Chest-day-0')).toHaveTextContent('128');
     expect(text('today-plan-group-Chest-day-5')).toHaveTextContent('128');
     fireEvent.press(text('today-plan-group-Chest'));
     expect(text('today-plan-muscle-chest-day-5')).toHaveTextContent('128');
     const width = columnWidth(text('today-plan-muscle-chest-day-5'));
-    expect(width).toBeGreaterThan(columnWidth(text('today-plan-muscle-chest-day-0')));
+    expect(width).toBeGreaterThan(columnWidth(text('today-plan-muscle-chest-day-1')));
+    expect(columnWidth(text('today-plan-muscle-chest-day-0'))).toBe(width);
     expect(columnWidth(text('today-plan-group-Chest-day-5'))).toBe(width);
-    expect(columnWidth(within(text('today-plan-recovery-card')).getByText('F'))).toBe(width);
+    const friday = within(text('today-plan-recovery-card')).getByText('F');
+    expect(columnWidth(friday)).toBe(width);
+    expect(columnView(friday)).toHaveProp('pointerEvents', 'none');
     const week = text('today-plan-muscle-chest-week');
-    expect(week).toHaveTextContent('128/1024');
+    expect(week).toHaveTextContent('512/1024');
     expect(week).toHaveStyle({ flexWrap: 'wrap' });
     expect(within(week).getByText('/1024')).toBeTruthy();
     const familyWeek = text('today-plan-group-Chest-week');
-    expect(familyWeek).toHaveTextContent('128/2048');
+    expect(familyWeek).toHaveTextContent('512/2048');
     expect(familyWeek).toHaveProp('numberOfLines', 1);
     const familyWidth = StyleSheet.flatten(familyWeek.props.style).width;
     expect(familyWidth).toBeGreaterThan(64);
     expect(week).toHaveStyle({ width: familyWidth });
-    expect(within(text('today-plan-recovery-card')).getByText('Target')).toHaveStyle({ width: familyWidth });
+    expect(text('today-plan-recovery-sort-target')).toHaveStyle({ width: familyWidth });
     expect(text('today-plan-muscle-chest').props.accessibilityLabel).toContain('Friday 30-10-2026: 128 sets');
-    expect(text('today-plan-muscle-chest').props.accessibilityLabel).toContain('this week 128 of 1024 sets');
+    expect(text('today-plan-muscle-chest').props.accessibilityLabel).toContain('this week 512 of 1024 sets');
   });
 
   it('switches both ways over real older work, keeping weekly figures, full names and expanded families', async () => {
@@ -298,7 +312,6 @@ describe('Today: the Plan page over real data', () => {
     // The wash reaches into the card padding, insetting its text without moving a column.
     expect(arms).toHaveStyle({ marginHorizontal: -uiSpace.sm, paddingHorizontal: uiSpace.sm });
     expect(arms).not.toHaveStyle({ borderTopWidth: 1 });
-    expect(text('today-plan-recovery-rows')).toHaveStyle({ marginHorizontal: -uiSpace.sm });
     expectNoPressedFill('today-plan-group-Arms', { backgroundColor: roles.accentWash });
     fireEvent.press(arms);
     expect(arms).toHaveProp('accessibilityState', { expanded: true });
@@ -742,12 +755,63 @@ describe('Today: the Plan page over real data', () => {
     expect(groups.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
 
-  it("opens a muscle's progress history from its row, and Progress from the card", async () => {
+  it("opens a muscle's progress history from its row and leaves general Progress to the tab bar", async () => {
     await renderToday();
 
+    const card = within(text('today-plan-recovery-card'));
+    expect(card.getByRole('switch', { name: 'Sets: Primary only' })).toBeTruthy();
+    expect(card.queryByText('Progress')).toBeNull();
     fireEvent.press(text('today-plan-muscle-quads'));
-    fireEvent.press(text('today-plan-progress-button'));
-    expect(mockPush.mock.calls).toEqual([['/progress-history?muscleGroupId=quads&metric=sets&secondary=hidden'], ['/progress']]);
+    expect(mockPush.mock.calls).toEqual([['/progress-history?muscleGroupId=quads&metric=sets&secondary=hidden']]);
+  });
+
+  it('sorts muscles alphabetically and by their numeric weekly target in both directions', async () => {
+    await bootLocalApp();
+    act(() => updatePreferences({ muscleTargetMode: 'per-muscle', muscleTargetOverrides: { chest: 12, quads: 2 } }));
+    await renderToday();
+
+    const name = text('today-plan-recovery-sort-name');
+    const target = text('today-plan-recovery-sort-target');
+    const names = () => muscleRows().map(id => (text(`today-plan-muscle-${id}`).props.accessibilityLabel as string).split(',')[0]);
+    const alphabetical = names().sort((left, right) => left.localeCompare(right));
+
+    fireEvent.press(name);
+    expect(names()).toEqual(alphabetical);
+    expect(name).toHaveProp('accessibilityState', { selected: true });
+    expect(name.props.accessibilityLabel).toContain('Current sort: A to Z.');
+    fireEvent.press(name);
+    expect(names()).toEqual([...alphabetical].reverse());
+
+    fireEvent.press(target);
+    expect(muscleRows().at(0)).toBe('chest');
+    expect(muscleRows().at(-1)).toBe('quads');
+    expect(target.props.accessibilityLabel).toContain('Current sort: high to low.');
+    expect(name).toHaveProp('accessibilityState', { selected: false });
+    fireEvent.press(target);
+    expect(muscleRows().at(0)).toBe('quads');
+    expect(muscleRows().at(-1)).toBe('chest');
+    expect(target.props.accessibilityLabel).toContain('Current sort: low to high.');
+  });
+
+  it('sorts family summaries and expanded muscles while retaining the open families', async () => {
+    await bootLocalApp();
+    act(() => updatePreferences({ progressGrouped: true, muscleTargetMode: 'per-muscle', muscleTargetOverrides: { biceps: 1 } }));
+    await renderToday();
+
+    const arms = text('today-plan-group-Arms');
+    const groups = () => screen.getAllByRole('button')
+      .filter(button => button.props.testID?.startsWith('today-plan-group-')).map(button => button.props.testID as string);
+    fireEvent.press(arms);
+    fireEvent.press(text('today-plan-recovery-sort-name'));
+    expect(groups()).toEqual(groups().sort((left, right) => left.localeCompare(right)));
+    expect(muscleRows()).toEqual(['biceps', 'brachialis', 'forearms_grip', 'triceps']);
+
+    fireEvent.press(text('today-plan-recovery-sort-target'));
+    expect(arms).toHaveProp('accessibilityState', { expanded: true });
+    expect(text('today-plan-group-Legs')).toHaveProp('accessibilityState', { expanded: false });
+    const targets = groups().map(id => Number((text(id).props.accessibilityLabel as string).match(/of (\d+) sets/)?.[1]));
+    expect(targets).toEqual([...targets].sort((left, right) => right - left));
+    expect(muscleRows()).toEqual(['brachialis', 'forearms_grip', 'triceps', 'biceps']);
   });
 
   it('opens Planner from the plan card', async () => {
@@ -857,12 +921,12 @@ describe('Today: the Plan page among the cards', () => {
 
     fireEvent.press(text('today-plan-section-tab'));
     expect(selected('today-plan-section-tab')).toBe(true);
-    // The page draws its own two cards; ten recovery rows show, the rest scroll inside their card,
-    // so the plan card below stays on the page.
-    expect(within(text('today-plan-section')).getByTestId('today-plan-recovery-rows')).toHaveStyle({ flexShrink: 1, maxHeight: 10 * 32 });
-    // No scroll indicator over the target column.
-    expect(text('today-plan-recovery-rows').props.showsVerticalScrollIndicator).toBe(false);
-    expect(within(text('today-plan-section')).getByTestId('today-plan-week-card')).toBeTruthy();
+    const page = within(text('today-plan-section-scroll'));
+    const rows = page.getByTestId('today-plan-recovery-rows');
+    expect(rows.type).toBe('View');
+    expect(StyleSheet.flatten(rows.props.style)?.maxHeight).toBeUndefined();
+    expect(muscleRows().length).toBeGreaterThan(10);
+    expect(page.getByTestId('today-plan-week-card')).toBeTruthy();
   });
 
   it("fills the Plan page's card with its panel for a failed read", async () => {
