@@ -1,6 +1,12 @@
-import { useContext, useEffect, useState } from 'react';
+import { useContext, useMemo, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 import { NavigationContext } from 'expo-router/react-navigation';
+
+const readForeground = () => AppState.currentState !== 'background';
+const subscribeForeground = (listener: () => void) => {
+  const subscription = AppState.addEventListener('change', listener);
+  return () => subscription.remove();
+};
 
 /**
  * Whether a sprite's clock should run: its screen is focused and the app is
@@ -11,20 +17,27 @@ import { NavigationContext } from 'expo-router/react-navigation';
  */
 export function useSpriteActive(): boolean {
   const navigation = useContext(NavigationContext);
-  const [focused, setFocused] = useState(() => navigation?.isFocused() ?? true);
-  useEffect(() => {
-    if (!navigation) return undefined;
-    const offFocus = navigation.addListener('focus', () => setFocused(true));
-    const offBlur = navigation.addListener('blur', () => setFocused(false));
-    return () => {
-      offFocus();
-      offBlur();
+  const focusStore = useMemo(() => {
+    let focused = !navigation;
+    return {
+      read: () => focused,
+      subscribe: (listener: () => void) => {
+        const update = (next: boolean) => {
+          focused = next;
+          listener();
+        };
+        const offFocus = navigation?.addListener('focus', () => update(true));
+        const offBlur = navigation?.addListener('blur', () => update(false));
+        // Expo Router's focus read can be stale during render.
+        update(navigation?.isFocused() ?? true);
+        return () => {
+          offFocus?.();
+          offBlur?.();
+        };
+      },
     };
   }, [navigation]);
-  const [foreground, setForeground] = useState(() => AppState.currentState !== 'background');
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', (state) => setForeground(state !== 'background'));
-    return () => subscription.remove();
-  }, []);
+  const focused = useSyncExternalStore(focusStore.subscribe, focusStore.read, focusStore.read);
+  const foreground = useSyncExternalStore(subscribeForeground, readForeground, readForeground);
   return focused && foreground;
 }

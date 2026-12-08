@@ -7,13 +7,14 @@ jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn(), replace: 
 
 import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { AppState, PixelRatio, StyleSheet, type AppStateStatus } from 'react-native';
+import { AppState, PixelRatio, Pressable, StyleSheet, type AppStateStatus } from 'react-native';
 import { Rect } from 'react-native-svg';
 import { NavigationContext } from 'expo-router/react-navigation';
 
 import { RestTimerBar } from '@/components/session-recorder/rest-timer-bar';
+import { BackSquatSprite } from '@/components/sprites/back-squat-sprite';
 import { CardSprite } from '@/components/sprites/card-sprite';
-import { ExercisePageSprite, PAGE_SPRITE_SIZE, usePageSpriteLift } from '@/components/sprites/exercise-page-sprite';
+import { ExercisePageSprite, PAGE_SPRITE_SIZE, useExercisePageSpritePlayback, usePageSpriteLift } from '@/components/sprites/exercise-page-sprite';
 import { SpriteView, useSpriteFrame } from '@/components/sprites/sprite-view';
 import { SpritesSettingsScreen } from '@/components/sprites/sprites-settings';
 import { useSpriteActive } from '@/components/sprites/use-sprite-active';
@@ -27,6 +28,8 @@ import { DEFAULT_ACCOUNT_LOCAL_PREFERENCES, isPreferenceValue } from '@/src/pref
 import { __resetRestTimerForTests, type RestTimerView } from '@/src/session-recorder/rest-timer';
 import type { SessionViewExerciseCard } from '@/src/session-recorder/session-view-model';
 import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
+import { clipById, SPRITE_FPS, type ClipId } from '@/src/sprites/clips';
+import backSquat from '@/src/sprites/barbell-back-squat.preview.json';
 import { renderWithTheme } from './helpers/theme';
 
 const values = () => getAccountLocalPreferenceState().values;
@@ -36,8 +39,21 @@ const card = (overrides: Partial<SessionViewExerciseCard> = {}): SessionViewExer
   id: 'se-1', name: 'Barbell Back Squat', doneCount: 0, totalCount: 3, rows: [], record: [],
   exerciseDefinitionId: 'def-squat', oneRepMaxRecord: false, sessionBestE1rmKg: null, ...overrides,
 });
-const facts = { doneCount: 1, totalCount: 3, oneRepMaxRecord: false, sessionBestE1rmKg: 100 };
 const running: RestTimerView = { mode: 'rest', status: 'running', sessionId: 's', remainingSec: 40, formatted: '0:40', durationSec: 90 };
+
+function ExerciseSpriteFixture({ lift = 'squat', restKey = null, confirmed }: {
+  lift?: 'squat' | null;
+  restKey?: string | null;
+  confirmed?: { reps: number; oneRepMax: number };
+}) {
+  const playback = useExercisePageSpritePlayback(lift, 'def-squat', restKey);
+  return (
+    <>
+      <ExercisePageSprite lift={lift} playback={playback} />
+      {confirmed && <Pressable onPress={() => playback.confirm(confirmed)} testID="confirm-fixture-set" />}
+    </>
+  );
+}
 
 beforeEach(async () => {
   jest.useRealTimers();
@@ -125,14 +141,16 @@ describe('a sprite that never freezes', () => {
   });
 
   it('runs only while its screen is focused and the app is not in the background', () => {
+    jest.replaceProperty(AppState, 'currentState', 'active');
     let onAppState: (state: AppStateStatus) => void = () => undefined;
     jest.spyOn(AppState, 'addEventListener').mockImplementation((_, handler) => {
       onAppState = handler as (state: AppStateStatus) => void;
       return { remove: jest.fn() } as unknown as ReturnType<typeof AppState.addEventListener>;
     });
+    let focused = true;
     const listeners: Record<string, () => void> = {};
     const navigation = {
-      isFocused: () => true,
+      isFocused: () => focused,
       addListener: (event: string, callback: () => void) => { listeners[event] = callback; return () => undefined; },
     };
     const wrapper = ({ children }: { children: ReactNode }) => (
@@ -140,20 +158,21 @@ describe('a sprite that never freezes', () => {
     );
     const { result } = renderHook(() => useSpriteActive(), { wrapper });
     expect(result.current).toBe(true);
-    act(() => listeners.blur());
+    act(() => { focused = false; listeners.blur(); });
     expect(result.current).toBe(false);
-    act(() => listeners.focus());
-    act(() => onAppState('background'));
+    act(() => { focused = true; listeners.focus(); });
+    act(() => { AppState.currentState = 'background'; onAppState('background'); });
     expect(result.current).toBe(false);
-    act(() => onAppState('active'));
+    act(() => { AppState.currentState = 'active'; onAppState('active'); });
     expect(result.current).toBe(true);
   });
 
   it('holds a SpriteView\'s frame while its screen is away', () => {
     jest.useFakeTimers();
+    let focused = true;
     const listeners: Record<string, () => void> = {};
     const navigation = {
-      isFocused: () => true,
+      isFocused: () => focused,
       addListener: (event: string, callback: () => void) => { listeners[event] = callback; return () => undefined; },
     };
     const view = renderWithTheme(
@@ -162,17 +181,32 @@ describe('a sprite that never freezes', () => {
       </NavigationContext.Provider>,
     );
     const frame = () => JSON.stringify(view.UNSAFE_getAllByType(Rect).map((rect) => rect.props));
-    act(() => listeners.blur());
+    act(() => { focused = false; listeners.blur(); });
     const held = frame();
     act(() => { jest.advanceTimersByTime(3000); });
     expect(frame()).toBe(held);
-    act(() => listeners.focus());
+    act(() => { focused = true; listeners.focus(); });
     act(() => { jest.advanceTimersByTime(3000); });
     expect(frame()).not.toBe(held);
   });
 
   it('runs outside a navigator', () => {
     expect(renderHook(() => useSpriteActive()).result.current).toBe(true);
+  });
+
+  it('starts when focus changes before the sprite subscribes', () => {
+    let focused = false;
+    const navigation = {
+      isFocused: () => focused,
+      addListener: () => {
+        focused = true;
+        return () => undefined;
+      },
+    };
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <NavigationContext.Provider value={navigation as never}>{children}</NavigationContext.Provider>
+    );
+    expect(renderHook(() => useSpriteActive(), { wrapper }).result.current).toBe(true);
   });
 
   it('lands every pixel edge on a device pixel at 48 pt, with no gap or overlap', () => {
@@ -204,31 +238,85 @@ describe('the exercise page sprite', () => {
     expect(lift()).toBe('squat');
   });
 
-  it('plays the exercise\'s mood at 64 pt on its recent form, standing on the button', async () => {
-    renderWithTheme(<ExercisePageSprite exerciseDefinitionId="def-squat" facts={() => facts} lift="squat" timer={{ status: 'idle' }} />);
+  it('idles at 64 pt above Complete exercise', async () => {
+    const view = renderWithTheme(<ExerciseSpriteFixture />);
     expect(screen.getByTestId('exercise-page-sprite', hidden).props.width).toBe(PAGE_SPRITE_SIZE);
+    expect(view.UNSAFE_getByType(SpriteView).props.clip).toBe('squat/waiting');
     await waitFor(() => expect(mockLoadRecent).toHaveBeenCalledWith(['def-squat']));
     const slot = StyleSheet.flatten(screen.getByTestId('exercise-page-sprite-replay', hidden).props.style);
     expect(slot).toMatchObject({ alignSelf: 'flex-end', marginBottom: -16 });
   });
 
-  it('plays the timer\'s clip while the timer runs, and the mood again with sprites off in the timer', () => {
-    const view = renderWithTheme(<ExercisePageSprite exerciseDefinitionId="def-squat" facts={() => facts} lift="squat" timer={running} />);
-    expect(screen.getByTestId('exercise-page-sprite', hidden)).toBeTruthy();
-    expect(screen.queryByTestId('exercise-page-sprite-replay', hidden)).toBeNull();
-    expect(mockLoadRecent).not.toHaveBeenCalled();
-    act(() => updatePreferences({ spritesInTimer: false }));
-    view.rerender(<ExercisePageSprite exerciseDefinitionId="def-squat" facts={() => facts} lift="squat" timer={running} />);
-    expect(screen.getByTestId('exercise-page-sprite-replay', hidden)).toBeTruthy();
+  it('wakes from a rest timeout on tap, plays one demo rep, then idles until a new timeout', async () => {
+    const view = renderWithTheme(<ExerciseSpriteFixture restKey="rest-1" />);
+    const clip = () => view.UNSAFE_getByType(SpriteView).props.clip;
+    await act(async () => {});
+    jest.useFakeTimers();
+    expect(clip()).toBe('asleep');
+    fireEvent.press(screen.getByLabelText('Play a demo rep'));
+    expect(view.UNSAFE_getByType(SpriteView).props).toMatchObject({ clip: 'squat/rep', repeat: 1 });
+    advanceSpriteClip('squat/rep');
+    expect(clip()).toBe('squat/waiting');
+    view.rerender(<ExerciseSpriteFixture restKey="rest-2" />);
+    expect(clip()).toBe('asleep');
+  });
+
+  it('queues each confirmed set with its own reps and estimated 1RM', async () => {
+    const { result } = renderHook(() => useExercisePageSpritePlayback('squat', 'def-squat', null));
+    await act(async () => {});
+    act(() => {
+      result.current.confirm({ reps: 8, oneRepMax: 107 });
+      result.current.confirm({ reps: 5, oneRepMax: 93 });
+    });
+    expect(result.current.cue).toMatchObject({ reps: 8, result: 107 });
+    act(() => result.current.end(result.current.cue!.id));
+    expect(result.current.cue).toMatchObject({ reps: 5, result: 93 });
+  });
+
+  it('uses recent form that loads after confirmation and before the reps finish', async () => {
+    let loadForm!: (data: Map<string, number[]>) => void;
+    mockLoadRecent.mockReturnValueOnce(new Promise(resolve => { loadForm = resolve; }));
+    const view = renderWithTheme(<ExerciseSpriteFixture confirmed={{ reps: 2, oneRepMax: 107 }} />);
+    jest.useFakeTimers();
+    fireEvent.press(screen.getByTestId('confirm-fixture-set'));
+    advanceSpriteClip('squat/rep');
+    expect(view.UNSAFE_getByType(SpriteView).props.clip).toBe('squat/rep');
+    await act(async () => { loadForm(new Map([['def-squat', [100]]])); });
+    advanceSpriteClip('squat/rep');
+    expect(view.UNSAFE_getByType(SpriteView).props).toMatchObject({ clip: 'squat/above', tailOnly: true });
+  });
+
+  it('holds imported squat reps while blurred and finishes both reps after focus returns', () => {
+    jest.useFakeTimers();
+    const listeners: Record<string, () => void> = {};
+    const navigation = {
+      isFocused: () => true,
+      addListener: (event: string, callback: () => void) => { listeners[event] = callback; return () => undefined; },
+    };
+    const finished = jest.fn();
+    const repMs = backSquat.frames.at(-1)!.atMs;
+    renderWithTheme(
+      <NavigationContext.Provider value={navigation as never}>
+        <BackSquatSprite character={DEFAULT_SPRITE_CHARACTER} onEnd={finished} repeat={2} size={64} />
+      </NavigationContext.Provider>,
+    );
+    act(() => { jest.advanceTimersByTime(repMs / 2); listeners.blur(); });
+    act(() => { jest.advanceTimersByTime(repMs * 2); });
+    expect(finished).not.toHaveBeenCalled();
+    act(() => listeners.focus());
+    act(() => { jest.advanceTimersByTime(repMs); });
+    expect(finished).not.toHaveBeenCalled();
+    act(() => { jest.advanceTimersByTime(repMs); });
+    expect(finished).toHaveBeenCalledTimes(1);
   });
 
   it('draws nothing without a lift, and reads no form', () => {
-    renderWithTheme(<ExercisePageSprite exerciseDefinitionId="def-row" facts={() => facts} lift={null} timer={{ status: 'idle' }} />);
+    renderWithTheme(<ExerciseSpriteFixture lift={null} />);
     expect(screen.queryByTestId('exercise-page-sprite', hidden)).toBeNull();
     expect(mockLoadRecent).not.toHaveBeenCalled();
   });
 
-  it('takes the timer bar\'s sprite away where the page plays the timer', () => {
+  it('hides the timer bar sprite when the exercise page shows its own sprite', () => {
     const bar = (sprite?: boolean) => (
       <RestTimerBar onAdjust={jest.fn()} onDismiss={jest.fn()} onRestart={jest.fn()} sprite={sprite} view={running} />
     );
@@ -238,3 +326,7 @@ describe('the exercise page sprite', () => {
     expect(screen.queryByTestId('rest-timer-sprite', hidden)).toBeNull();
   });
 });
+
+function advanceSpriteClip(clip: ClipId) {
+  act(() => jest.advanceTimersByTime(clipById(clip).keyframes.length * 1000 / SPRITE_FPS));
+}

@@ -1,15 +1,23 @@
-import { StyleSheet, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { Pressable, StyleSheet } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 
 import { uiSpace } from '@/components/ui/tokens';
-import type { RestTimerView } from '@/src/session-recorder/rest-timer';
-import type { SpriteAnimation } from '@/src/sprites/animations';
+import { BACK_SQUAT_ANIMATION, type SpriteAnimation } from '@/src/sprites/animations';
+import type { SpriteCharacter } from '@/src/sprites/character';
+import { cardClipId } from '@/src/sprites/clips';
+import { oneRmMood, type OneRmMood } from '@/src/sprites/mood';
 
-import { MoodSprite, useDefinitionLifts, useRecentForm, type MoodSpriteFacts } from './card-sprite';
-import { ActiveTimerSprite } from './timer-sprite';
+import { BackSquatSprite } from './back-squat-sprite';
+import { useDefinitionLifts, useRecentForm } from './card-sprite';
+import { SpriteView } from './sprite-view';
 import { useSpriteSettings } from './use-sprite-settings';
 
 export const PAGE_SPRITE_SIZE = 64;
 const NO_IDS: readonly string[] = [];
+const SPRITE_ID = 'exercise-page-sprite';
+
+type Cue = { id: number; reps: number; result: number | null | 'demo' };
 
 /**
  * The exercise page's lift, or null when the page draws no sprite: sprites
@@ -23,36 +31,103 @@ export function usePageSpriteLift(exerciseDefinitionId: string | null, activeSes
   return lifts.get(exerciseDefinitionId) ?? null;
 }
 
-/**
- * The exercise page's sprite, standing on Complete exercise: the session
- * card's mood for this exercise, or the timer's clip while the timer runs (the
- * timer bar then draws none, so the page shows one character). Nothing
- * without a lift (`usePageSpriteLift`); `facts` is read only when it draws.
- */
-export function ExercisePageSprite({ lift, exerciseDefinitionId, facts, timer }: {
+/** A completed countdown can put the character to sleep once. Confirmed sets play in order. */
+export function useExercisePageSpritePlayback(
+  lift: SpriteAnimation | null,
+  exerciseDefinitionId: string | null,
+  completedRestKey: string | null,
+) {
+  const reduced = useReducedMotion();
+  const form = useRecentForm(lift && exerciseDefinitionId ? [exerciseDefinitionId] : NO_IDS);
+  const nextId = useRef(0);
+  const [wokenFrom, setWokenFrom] = useState<string | null>(null);
+  const scope = lift ? `${exerciseDefinitionId}:${lift}` : null;
+  const [queue, setQueue] = useState<{ scope: string | null; cues: Cue[] }>({ scope, cues: [] });
+  if (queue.scope !== scope) setQueue({ scope, cues: [] });
+
+  const wake = () => {
+    if (lift && completedRestKey !== null) setWokenFrom(completedRestKey);
+  };
+  const enqueue = (reps: number, result: Cue['result']) => {
+    wake();
+    if (!scope || reduced) return;
+    const cue = { id: ++nextId.current, reps, result };
+    setQueue(current => ({ scope, cues: [...current.cues, cue] }));
+  };
+  const confirm = ({ reps, oneRepMax }: { reps: number | null; oneRepMax: number | null }) => {
+    if (!reps) {
+      wake();
+      return;
+    }
+    enqueue(reps, oneRepMax);
+  };
+  const end = (id: number) => setQueue(current =>
+    current.cues[0]?.id === id ? { ...current, cues: current.cues.slice(1) } : current
+  );
+
+  return {
+    confirm,
+    wake,
+    demo: () => enqueue(1, 'demo'),
+    end,
+    cue: queue.scope === scope ? queue.cues[0] : undefined,
+    asleep: completedRestKey !== null && completedRestKey !== wokenFrom,
+    recentBestsKg: form && exerciseDefinitionId ? form.get(exerciseDefinitionId) ?? [] : null,
+  };
+}
+
+function ExerciseSetAnimation({ lift, character, cue, end, recentBestsKg }: {
+  lift: SpriteAnimation;
+  character: SpriteCharacter;
+  cue: Cue;
+  end: (id: number) => void;
+  recentBestsKg: readonly number[] | null;
+}) {
+  const [reaction, setReaction] = useState<OneRmMood | null>(null);
+  const finishRepSequence = () => {
+    if (cue.result === 'demo') {
+      end(cue.id);
+      return;
+    }
+    const mood = cue.result === null || recentBestsKg === null ? 'usual' : oneRmMood(cue.result, recentBestsKg);
+    setReaction(mood);
+  };
+  const artwork = { character, size: PAGE_SPRITE_SIZE, testID: SPRITE_ID };
+  if (reaction) {
+    // Play the mood's aftermath only, so its lift never adds reps to the set.
+    return <SpriteView {...artwork} clip={cardClipId(lift, reaction)} onEnd={() => end(cue.id)} tailOnly />;
+  }
+  return lift === BACK_SQUAT_ANIMATION
+    ? <BackSquatSprite {...artwork} onEnd={finishRepSequence} repeat={cue.reps} />
+    : <SpriteView {...artwork} clip={cardClipId(lift, 'rep')} onEnd={finishRepSequence} repeat={cue.reps} />;
+}
+
+/** The exercise-page sprite idles, sleeps or performs a set above Complete exercise. */
+export function ExercisePageSprite({ lift, playback }: {
   lift: SpriteAnimation | null;
-  exerciseDefinitionId: string;
-  facts: () => MoodSpriteFacts;
-  timer: RestTimerView;
+  playback: ReturnType<typeof useExercisePageSpritePlayback>;
 }) {
   const settings = useSpriteSettings();
-  const timerPlays = settings.inTimer && timer.status !== 'idle';
-  const form = useRecentForm(lift === null || timerPlays ? NO_IDS : [exerciseDefinitionId]);
   if (lift === null) return null;
-  return timer.status !== 'idle' && timerPlays ? (
-    <View style={styles.slot}>
-      <ActiveTimerSprite character={settings.character} floor={false} size={PAGE_SPRITE_SIZE} testID="exercise-page-sprite" view={timer} />
-    </View>
-  ) : (
-    <MoodSprite
-      character={settings.character}
-      facts={facts()}
-      lift={lift}
-      recentBestsKg={form?.get(exerciseDefinitionId) ?? null}
-      size={PAGE_SPRITE_SIZE}
+  const { asleep, cue, demo, end, recentBestsKg } = playback;
+  return (
+    <Pressable
+      accessibilityLabel="Play a demo rep"
+      accessibilityRole="button"
+      onPress={demo}
       style={styles.slot}
-      testID="exercise-page-sprite"
-    />
+      testID={`${SPRITE_ID}-replay`}>
+      {cue ? (
+        <ExerciseSetAnimation character={settings.character} cue={cue} end={end} key={cue.id} lift={lift} recentBestsKg={recentBestsKg} />
+      ) : (
+        <SpriteView
+          character={settings.character}
+          clip={asleep ? 'asleep' : cardClipId(lift, 'waiting')}
+          size={PAGE_SPRITE_SIZE}
+          testID={SPRITE_ID}
+        />
+      )}
+    </Pressable>
   );
 }
 

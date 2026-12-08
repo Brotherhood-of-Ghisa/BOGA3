@@ -88,7 +88,7 @@ import {
 import { EXERCISE_PAGE_FIXTURE } from '@/src/maestro/exercise-page-fixture';
 import { updatePreferences } from '@/src/preferences/hooks';
 import { setAccountLocalPreferenceAccount, ensureAccountLocalPreferencesLoaded } from '@/src/preferences/account-local';
-import { __resetRestTimerForTests } from '@/src/session-recorder/rest-timer';
+import { __resetRestTimerForTests, startRestTimer } from '@/src/session-recorder/rest-timer';
 import { clipById, SPRITE_FPS } from '@/src/sprites/clips';
 import backSquat from '@/src/sprites/barbell-back-squat.preview.json';
 import {
@@ -586,9 +586,7 @@ describe('ExercisePageScreen', () => {
     expect(order.indexOf('exercise-complete')).toBeGreaterThan(order.indexOf('exercise-set-list'));
   });
 
-  // [[sprites.placement]]: the page's sprite stands on Complete exercise and
-  // plays the timer while it runs, the timer bar then drawing none.
-  it('stands a sprite on Complete exercise for an exercise given an animation, playing the timer while it runs', async () => {
+  it('animates every rep of a confirmed set above Complete exercise while the timer runs', async () => {
     await seedPage(async () => {
       await saveExerciseCatalogExercise({ id: BENCH_DEF, name: 'Barbell Bench Press', loadInputMode: 'total_load',
         spriteAnimation: 'bench', mappings: [{ muscleGroupId: 'chest', weight: 1, role: 'primary' }] });
@@ -603,17 +601,38 @@ describe('ExercisePageScreen', () => {
     expect(at('exercise-set-list')).toBeGreaterThan(-1);
     expect(at('exercise-complete')).toBeGreaterThan(at('exercise-page-sprite-replay'));
 
+    jest.useFakeTimers();
     fireEvent(screen.getByTestId('exercise-set-logger-header'), 'accessibilityAction', {
       nativeEvent: { actionName: 'confirm' },
     });
     await screen.findByTestId('rest-timer-countdown');
-    expect(screen.getByTestId('exercise-page-sprite', hidden)).toBeTruthy();
-    expect(screen.queryByTestId('exercise-page-sprite-replay', hidden)).toBeNull();
+    expect(screen.UNSAFE_getByType(SpriteView).props).toMatchObject({ clip: 'bench/rep', repeat: 6 });
+    expect(screen.getByTestId('exercise-page-sprite-replay')).toBeTruthy();
     expect(screen.queryByTestId('rest-timer-sprite', hidden)).toBeNull();
+
+    const repMs = clipById('bench/rep').keyframes.length * 1000 / SPRITE_FPS;
+    act(() => { jest.advanceTimersByTime(repMs * 5); });
+    expect(screen.UNSAFE_getByType(SpriteView).props.clip).toBe('bench/rep');
+    act(() => { jest.advanceTimersByTime(repMs); });
+    expect(screen.UNSAFE_getByType(SpriteView).props.tailOnly).toBe(true);
 
     act(() => updatePreferences({ spritesInSession: false }));
     expect(screen.queryByTestId('exercise-page-sprite', hidden)).toBeNull();
     expect(screen.getByTestId('rest-timer-sprite', hidden)).toBeTruthy();
+  });
+
+  it('sleeps after the title-bar rest timer expires and wakes when the logger is touched', async () => {
+    await seedMiniBench();
+    act(() => updatePreferences({ spritesEnabled: true, spritesInSession: true, spritesInTimer: false, timerInTitleBar: true }));
+    await renderPage();
+
+    act(() => startRestTimer(SESSION, 90));
+    expect(screen.UNSAFE_getByType(SpriteView).props.clip).toBe('bench/waiting');
+    expect(screen.queryByTestId('rest-timer-countdown')).toBeNull();
+    act(() => startRestTimer(SESSION, 90, Date.now() - 91_000));
+    expect(screen.UNSAFE_getByType(SpriteView).props.clip).toBe('asleep');
+    fireEvent(screen.getByTestId('exercise-page-scroll'), 'touchStart');
+    expect(screen.UNSAFE_getByType(SpriteView).props.clip).toBe('bench/waiting');
   });
 
   it('highlights only records: today\'s top set stays plain, a record weight and 1RM take `record`', async () => {

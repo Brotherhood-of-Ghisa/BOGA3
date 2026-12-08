@@ -16,7 +16,7 @@ import {
   findCursorIndex,
   isPerformed,
   planCompleteExercise,
-  pageSpriteFacts,
+  confirmedSetSpriteMetrics,
   recordBandFor,
   toggleSetPerformed,
   updateLoggerValues,
@@ -516,24 +516,16 @@ describe('exercise page model', () => {
   });
 });
 
-// The page sprite reads what the session view's card reads ([[sprites.card-mood]]).
-describe('pageSpriteFacts', () => {
-  it('counts this block\'s sets done, with no record or best before a working set', () => {
-    expect(pageSpriteFacts(quietSets(), null, ordinaryLoadContext())).toMatchObject({
-      doneCount: 2, totalCount: 5, oneRepMaxRecord: false,
-    });
-    expect(pageSpriteFacts([plannedSet('p1', '80', '5', 'rir_1')], null, ordinaryLoadContext()))
-      .toEqual({ doneCount: 0, totalCount: 1, oneRepMaxRecord: false, sessionBestE1rmKg: null });
+describe('confirmedSetSpriteMetrics', () => {
+  it('uses the confirmed row’s reps and own estimated 1RM, including for a warm-up', () => {
+    const set = performedSet('set', '100', '5', 'warm_up');
+    const metrics = confirmedSetSpriteMetrics(set, ordinaryLoadContext());
+    expect(metrics.reps).toBe(5);
+    expect(metrics.oneRepMax).toBeCloseTo(116.6, 1);
   });
 
-  it('takes the 1RM record and the session best over every block of the exercise', () => {
-    const baseline = { oneRepMax: 100, weight: { weight: 85, reps: 5 }, volume: null };
-    const earlier = { id: 'block-1', sets: [performedSet('e1', '100', '5', 'rir_1')] };
-    const thisBlock = [plannedSet('t1', '60', '5', 'rir_1')];
-    const session = { blockId: 'block-2', blocks: [earlier, { id: 'block-2', sets: thisBlock }] };
-    const facts = pageSpriteFacts(thisBlock, baseline, ordinaryLoadContext(), session);
-    expect(facts).toMatchObject({ doneCount: 0, totalCount: 1, oneRepMaxRecord: true });
-    expect(facts.sessionBestE1rmKg).toBeGreaterThan(100);
-    expect(pageSpriteFacts(thisBlock, baseline, ordinaryLoadContext()).oneRepMaxRecord).toBe(false);
+  it('finds no reps or 1RM in a timed hold', () => {
+    const set = { ...performedSet('set', '50', '', null), recordingMode: 'hold' as const, durationSec: 15 };
+    expect(confirmedSetSpriteMetrics(set, ordinaryLoadContext())).toMatchObject({ reps: null, oneRepMax: null });
   });
 });
