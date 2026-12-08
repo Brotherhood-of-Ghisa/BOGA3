@@ -1,7 +1,6 @@
 import type { Accessory, HairStyle } from './character';
-import type { FloorEquipment } from './floor-jump';
 import type { Material, RampStep } from './palette';
-import { REST_STAND, lerp, type Effects, type Point, type Pose } from './rig';
+import { lerp, type Effects, type Point, type Pose } from './rig';
 
 /**
  * Rasterises a pose to a 32×32 pixel frame. Body parts are drawn as material
@@ -425,17 +424,3 @@ export const drawPose = (source: Pose, fx: Effects & { tick: number }, look: Spr
   drawSceneEffects(canvas, pose, fx);
   return { pixels, overlay: canvas.overlay.filter(inside) };
 };
-
-export function drawFloorEquipment(equipment: FloorEquipment): SpriteFrame {
-  const canvas = new Canvas();
-  if (equipment === 'weights') {
-    canvas.limb([4, 27], [27, 27], 1, paint('bar', 1, true));
-    for (const x of [7, 23]) {
-      canvas.limb([x, 24], [x, 29], 3, paint('plate', 1, true));
-      canvas.limb([x + 1, 24], [x + 1, 29], 1, paint('plate', 2, true));
-    }
-  } else {
-    drawScene(canvas, REST_STAND, { scene: equipment });
-  }
-  return { pixels: toRuns(shadeGrid(canvas.grid)), overlay: [] };
-}

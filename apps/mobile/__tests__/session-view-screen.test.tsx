@@ -84,8 +84,6 @@ jest.mock('@/src/groups/use-group-exercise-linking', () => ({
 
 import { AddExerciseScreen } from '../app/session/[sessionId]/add-exercise';
 import { SessionCompareScreen } from '../app/session/[sessionId]/compare';
-import * as floorJumpRequest from '@/components/session-view/session-floor-jump-request';
-import * as floorJump from '@/src/sprites/floor-jump';
 import { SessionViewScreen } from '@/components/session-view/session-view-screen';
 import { ExercisePageScreen } from '@/components/exercise-page/exercise-page-screen';
 import { uiFonts, uiTypography } from '@/components/ui/tokens';
@@ -409,10 +407,10 @@ describe('Session view', () => {
       act(() => updatePreferences({ spriteSessionSize: 64 }));
       expect(sprite(BENCH)?.props.width).toBe(64);
       expect(sprite(FLY)).toBeNull();
-      act(() => updatePreferences({ spritesInSession: false }));
+      act(() => updatePreferences({ sessionSpriteMode: 'off' }));
       expect(sprite(BENCH)).toBeNull();
     } finally {
-      act(() => updatePreferences({ spritesEnabled: false, spritesInSession: true, spriteSessionSize: 48 }));
+      act(() => updatePreferences({ spritesEnabled: false, sessionSpriteMode: 'cards', spriteSessionSize: 48 }));
       await act(async () => setSpriteAnimation(EXERCISE_BLOCK_HISTORY_FIXTURE.secondaryExerciseId, null));
     }
   });
@@ -421,13 +419,14 @@ describe('Session view', () => {
     await seed();
     localDatabase().update(sessions).set({ status: 'completed', completedAt: new Date(), durationSec: 3600 })
       .where(eq(sessions.id, SESSION)).run();
-    updatePreferences({ spritesEnabled: true });
+    updatePreferences({ spritesEnabled: true, sessionSpriteMode: 'platform' });
     await setSpriteAnimation(EXERCISE_BLOCK_HISTORY_FIXTURE.secondaryExerciseId, 'squat');
     try {
       await renderReady();
+      expect(screen.queryByTestId('session-platform', { includeHiddenElements: true })).toBeNull();
       expect(screen.queryByTestId(`session-view-exercise-${BENCH}-sprite`, { includeHiddenElements: true })).toBeNull();
     } finally {
-      updatePreferences({ spritesEnabled: false });
+      updatePreferences({ spritesEnabled: false, sessionSpriteMode: 'cards' });
       await setSpriteAnimation(EXERCISE_BLOCK_HISTORY_FIXTURE.secondaryExerciseId, null);
     }
   });
@@ -617,8 +616,6 @@ describe('Session view', () => {
 
   it('adds an exercise from the picker with one empty set, leaving the rest as they were', async () => {
     await openSession();
-    act(() => setAccountLocalPreferences({ spritesEnabled: true, spritesInMini: false }));
-    const jumpRequest = jest.spyOn(floorJumpRequest, 'requestSessionFloorJump');
     const benchBefore = await setIds(SESSION, BENCH);
 
     await addExerciseThroughPicker(EXERCISE_BLOCK_HISTORY_FIXTURE.noHistoryExerciseName);
@@ -635,64 +632,39 @@ describe('Session view', () => {
     expect(added.sets[0]).toMatchObject({ repsValue: '', weightValue: '', performanceStatus: 'unperformed' });
     expect(await setIds(SESSION, BENCH)).toEqual(benchBefore);
     expect(await screen.findByLabelText('Lat Pulldown, 0 of 1 sets done')).toBeTruthy();
-    expect(jumpRequest).not.toHaveBeenCalled();
-    expect(screen.queryByTestId('session-floor-jump', { includeHiddenElements: true })).toBeNull();
   });
 
-  it.each([false, true])('lands on the new card from the previous ledge after dismissal=%s', async (dismiss) => {
-    await seed();
-    jest.useFakeTimers();
-    const getJump = jest.spyOn(floorJump, 'placeFloorJump');
-    const workout = renderSessionView(SESSION);
-    await screen.findByLabelText(BENCH_LABEL);
-    act(() => setAccountLocalPreferences({
-      spritesEnabled: true, spritesInMini: true,
-      spriteReactions: { idle: dismiss ? 'phone-scroll' : null, celebration: null, toughDay: null },
+  it('adds a ledge after a committed picker add, with Geezer also selected', async () => {
+    await openSession();
+    const hidden = { includeHiddenElements: true };
+    const platform = () => screen.getByTestId('session-platform', hidden);
+    act(() => updatePreferences({
+      spritesEnabled: true, sessionSpriteMode: 'platform', exerciseSpriteMode: 'mini',
+      spriteReactions: { idle: 'phone-scroll', celebration: null, toughDay: null },
     }));
-    const layout = (id: string, y: number, height: number) => fireEvent(screen.getByTestId(id), 'layout', {
-      nativeEvent: { layout: { width: 390, height, x: 0, y } },
+    const anchor = (id: string) => screen.getByTestId(`session-platform-card-anchor-${id}`);
+    fireEvent(screen.getByTestId('session-platform-gym-anchor'), 'layout', {
+      nativeEvent: { layout: { width: 360, height: 64, x: 16, y: 32 } },
     });
-    const nextCard = async () => `session-view-exercise-${(await readSession(SESSION))!.exercises.at(-1)!.id}`;
-    const mini = () => screen.queryByTestId('session-floor-mini', { includeHiddenElements: true });
-    const idle = () => screen.queryByTestId(dismiss ? 'workout-mini-idle-phone' : 'workout-mini-idle', { includeHiddenElements: true });
-    layout('session-floor-viewport', 0, 620);
+
+    expect(platform()).toHaveProp('pointerEvents', 'none');
+    expect(screen.queryByTestId('workout-mini-idle-phone', hidden)).toBeNull();
+    expect(screen.getByTestId('session-platform-character', hidden)).toBeTruthy();
+    expect(screen.getByTestId('session-view-scroll').props.stickyHeaderIndices).toBeUndefined();
+    expect(anchor(BENCH)).toBeTruthy();
+    expect(anchor(FLY)).toBeTruthy();
+    expect(screen.getByTestId(`session-view-exercise-${BENCH}`)).toHaveStyle({ paddingBottom: 24 });
+    fireEvent.press(platform());
+    expect(platform()).toBeTruthy();
 
     await addExerciseThroughPicker(EXERCISE_BLOCK_HISTORY_FIXTURE.noHistoryExerciseName);
     await screen.findByLabelText('Lat Pulldown, 0 of 1 sets done');
-    const firstCard = await nextCard();
-    layout(firstCard, 260, 70);
-    await screen.findByRole('button', { name: 'Hide Geezer' });
-    act(() => { jest.advanceTimersByTime(10000); });
-    const firstJump = getJump.mock.results[0].value!;
-    expect(firstJump.to.y).toBe(260);
-    expect(screen.getByTestId('session-floor-jump').props.pointerEvents).toBe('box-none');
-    expect(mini()).toBeTruthy();
-    expect(idle()).toHaveProp('width', 32);
-    if (dismiss) {
-      fireEvent.press(mini()!);
-      expect(mini()).toBeNull();
-    }
+    const added = (await readSession(SESSION))!.exercises.at(-1)!;
+    expect(anchor(added.id)).toBeTruthy();
+    expect(anchor(FLY)).toBeTruthy();
 
-    workout.unmount();
-    renderSessionView(SESSION);
-    await screen.findByLabelText('Lat Pulldown, 0 of 1 sets done');
-    layout('session-floor-viewport', 0, 620);
-    layout(firstCard, 260, 70);
-    if (dismiss) expect(mini()).toBeNull();
-    else await screen.findByTestId('session-floor-mini', { includeHiddenElements: true });
-
-    const nextName = EXERCISE_BLOCK_HISTORY_FIXTURE.primaryExerciseName;
-    await addExerciseThroughPicker(nextName);
-    await screen.findByLabelText(`${nextName}, 0 of 1 sets done`);
-    layout(await nextCard(), 350, 70);
-    expect(mini()).toBeNull();
-    act(() => { jest.advanceTimersByTime(320); });
-    const nextJump = getJump.mock.results[1].value!;
-    expect(nextJump.from).toEqual(firstJump.to);
-    expect(nextJump.to.y).toBe(350);
-    expect(idle()).toBeNull();
-    act(() => { jest.advanceTimersByTime(10000); });
-    expect(idle()).toBeTruthy();
+    act(() => updatePreferences({ sessionSpriteMode: 'off' }));
+    expect(screen.queryByTestId('session-platform', hidden)).toBeNull();
   });
 
   it('Add exercise opens the picker route; closing it adds nothing', async () => {

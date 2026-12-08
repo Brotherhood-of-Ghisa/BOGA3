@@ -15,7 +15,7 @@
  */
 
 import * as mockReact from 'react';
-import { act, fireEvent, renderHook, screen, waitFor, within } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { eq, inArray } from 'drizzle-orm';
 
 jest.mock('@/src/data/bootstrap', () =>
@@ -72,7 +72,6 @@ jest.mock('expo-sharing', () => ({
 }));
 
 import CompletedSessionDetailRoute from '../app/completed-session/[sessionId]';
-import { landSessionFloorMini, requestSessionFloorJump, useSessionFloorMini } from '@/components/session-view/session-floor-jump-request';
 import {
   __resetBodyweightCalculationPreferenceForTests,
   setBodyweightCalculationsEnabled,
@@ -88,7 +87,7 @@ import { completeSessionDraft, persistSessionDraftSnapshot } from '@/src/data/se
 import type { SessionSetTypeValue } from '@/src/data/set-types';
 import { configurePersonalEffortPolicy } from '@/src/config/personal-effort';
 import { DEFAULT_PERSONAL_EFFORT_POLICY } from '@/src/exercise-calculations/effort-policy';
-import { getAccountLocalPreferenceAccountRevision, setAccountLocalPreferences } from '@/src/preferences/account-local';
+import { setAccountLocalPreferences } from '@/src/preferences/account-local';
 import { EXERCISE_BLOCK_HISTORY_FIXTURE } from '@/src/maestro/exercise-block-history-fixture';
 import {
   bootLocalApp,
@@ -333,16 +332,12 @@ afterEach(() => {
 describe('resuming completed sessions over real data', () => {
   it.each(['summary', 'sets'])('resumes from %s through the production data client and opens Train', async (section) => {
     await openDesignSession();
-    const account = getAccountLocalPreferenceAccountRevision();
-    const request = requestSessionFloorJump(DESIGN.sessionId, account, 'previous-floor')!;
-    expect(landSessionFloorMini(request, 0)).toBe(true);
     const before = localDatabase().select().from(sessions).where(eq(sessions.id, DESIGN.sessionId)).get()!;
     if (section === 'sets') await openSets();
     fireEvent.press(screen.getByTestId('completed-session-detail-options-button'));
     expect(screen.getByTestId('completed-session-detail-resume-button')).toBeTruthy();
     fireEvent.press(screen.getByTestId('completed-session-detail-resume-button'));
     await waitFor(() => expect(mockDismissTo).toHaveBeenCalledWith('/train'));
-    expect(renderHook(useSessionFloorMini).result.current.parked).toBeNull();
     expect(localDatabase().select().from(sessions).where(eq(sessions.id, DESIGN.sessionId)).get()).toMatchObject({
       id: before.id, startedAt: before.startedAt, gymId: before.gymId, status: 'active', completedAt: null, durationSec: null,
     });

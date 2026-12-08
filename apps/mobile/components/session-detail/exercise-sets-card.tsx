@@ -33,6 +33,7 @@ type ExerciseSetsCardBaseProps = {
   // Drawn right after the name, the count pushed to the end (the session
   // view's sprite); the name then takes only the width it needs.
   afterName?: ReactNode;
+  bottomPadding?: number;
   // `<testID>-count`, `-set-<n>` and `-record` hang off it.
   testID: string;
   // A row's testID, when a caller has its own (the group view keeps
@@ -69,6 +70,7 @@ export function ExerciseSetsCard({
   summary,
   accessory,
   afterName = null,
+  bottomPadding,
   testID,
   rowTestID,
   onPress,
@@ -78,6 +80,7 @@ export function ExerciseSetsCard({
 }: ExerciseSetsCardProps) {
   const text = useUiText();
   const tone = useUiTextTone();
+  const style = bottomPadding ? { paddingBottom: bottomPadding } : undefined;
   const content = (
     <>
       {hideHeader ? null : <View style={styles.header}>
@@ -117,11 +120,12 @@ export function ExerciseSetsCard({
       accessibilityLabel={accessibilityLabel}
       onAccessibilityAction={onAccessibilityAction}
       onPress={onPress}
+      style={style}
       testID={testID}>
       {content}
     </Card>
   ) : (
-    <Card accessibilityLabel={accessibilityLabel} embedded={embedded} testID={testID}>
+    <Card accessibilityLabel={accessibilityLabel} embedded={embedded} style={style} testID={testID}>
       {content}
     </Card>
   );

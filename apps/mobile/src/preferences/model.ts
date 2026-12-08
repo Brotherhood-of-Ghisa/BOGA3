@@ -34,6 +34,8 @@ export type WorkoutMiniSize = (typeof WORKOUT_MINI_SIZES)[number];
 // which exercises play which animation.
 export const SPRITE_SESSION_SIZES = [32, 48, 64] as const;
 export type SpriteSessionSize = (typeof SPRITE_SESSION_SIZES)[number];
+export type SessionSpriteMode = 'off' | 'cards' | 'platform';
+export type ExerciseSpriteMode = 'off' | 'default' | 'mini';
 export const MAX_HISTORY_LOOKBACK_WEEKS = 520;
 export const DEFAULT_REST_TIMER_SECONDS = 90;
 export const MIN_REPEATING_TIMER_INTERVAL_SECONDS = 15;
@@ -69,10 +71,10 @@ export type AccountLocalPreferences = {
   timerInTitleBar: boolean;
   developerMode: boolean;
   spritesEnabled: boolean;
-  spritesInSession: boolean;
+  sessionSpriteMode: SessionSpriteMode;
+  exerciseSpriteMode: ExerciseSpriteMode;
   spritesInTimer: boolean;
   spriteSessionSize: SpriteSessionSize;
-  spritesInMini: boolean;
   workoutMiniSize: WorkoutMiniSize;
   spritesInUmarell: boolean;
   umarellSize: WorkoutMiniSize;
@@ -116,10 +118,10 @@ export const DEFAULT_ACCOUNT_LOCAL_PREFERENCES: AccountLocalPreferences = {
   timerInTitleBar: false,
   developerMode: false,
   spritesEnabled: false,
-  spritesInSession: true,
+  sessionSpriteMode: 'cards',
+  exerciseSpriteMode: 'default',
   spritesInTimer: true,
   spriteSessionSize: 48,
-  spritesInMini: false,
   workoutMiniSize: WORKOUT_MINI_SIZES[0],
   spritesInUmarell: false,
   umarellSize: WORKOUT_MINI_SIZES[0],
@@ -133,12 +135,12 @@ export const browsingPreferenceFields = Object.keys(DEFAULT_EXERCISE_LIST_PREFER
 // as JSON and must be parsed back (`storage.ts`).
 export const textPreferenceFields: (keyof AccountLocalPreferences)[] = [
   ...browsingPreferenceFields, 'heatmapView', 'progressBreakdown', 'progressPeriod', 'progressMuscleLayout', 'progressMetric', 'progressExerciseMetric',
-  'muscleTargetMode', 'todayProgressMetric', 'umarellStyle',
+  'muscleTargetMode', 'todayProgressMetric', 'sessionSpriteMode', 'exerciseSpriteMode', 'umarellStyle',
 ];
 // Stored as `true` / `false`.
 export const booleanPreferenceFields: (keyof AccountLocalPreferences)[] = [
   'showNeverDone', 'restTimerAutoStart', 'developerMode', 'progressGrouped', 'progressCountSecondary', 'muscleVolumePrimaryOnly',
-  'timerInTitleBar', 'spritesEnabled', 'spritesInSession', 'spritesInTimer', 'spritesInMini', 'spritesInUmarell',
+  'timerInTitleBar', 'spritesEnabled', 'spritesInTimer', 'spritesInUmarell',
 ];
 export const preferenceFields = Object.keys(DEFAULT_ACCOUNT_LOCAL_PREFERENCES) as (keyof AccountLocalPreferences)[];
 export const isNonNegativeSafeInteger = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
@@ -173,10 +175,10 @@ export const preferenceValidationMessages: Record<keyof AccountLocalPreferences,
   timerInTitleBar: 'Choose whether the timer runs in the title bar.',
   developerMode: 'Choose whether to show developer tools.',
   spritesEnabled: 'Choose whether to show sprites.',
-  spritesInSession: 'Choose whether sprites show in the session.',
+  sessionSpriteMode: 'Choose Off, Cards or Platform for the session overview.',
+  exerciseSpriteMode: 'Choose Off, Default or Geezer for the exercise logger.',
   spritesInTimer: 'Choose whether sprites show in the timer.',
   spriteSessionSize: 'Choose Small, Medium or Large sprites in the session.',
-  spritesInMini: 'Choose whether to show Geezer.',
   workoutMiniSize: 'Choose a valid Geezer size.',
   spritesInUmarell: 'Choose whether to show Umarell.',
   umarellSize: 'Choose a valid Umarell size.',
@@ -198,11 +200,11 @@ export function isPreferenceValue<K extends keyof AccountLocalPreferences>(
     case 'muscleVolumePrimaryOnly':
     case 'timerInTitleBar':
     case 'spritesEnabled':
-    case 'spritesInSession':
     case 'spritesInTimer':
-    case 'spritesInMini':
     case 'spritesInUmarell':
     case 'developerMode': return typeof value === 'boolean';
+    case 'sessionSpriteMode': return value === 'off' || value === 'cards' || value === 'platform';
+    case 'exerciseSpriteMode': return value === 'off' || value === 'default' || value === 'mini';
     case 'workoutMiniSize':
     case 'umarellSize': return (WORKOUT_MINI_SIZES as readonly unknown[]).includes(value);
     case 'umarellStyle': return UMARELL_OPTIONS.some(option => option.value === value);

@@ -75,7 +75,7 @@ function useConfirmActiveSelection(selection: WorkoutMiniSelection, pathname: st
 export function WorkoutMiniHost() {
   const settings = useSpriteSettings();
   const selection = useWorkoutMiniSelection();
-  return (settings.inMini || settings.inUmarell) && selection?.accountRevision === settings.accountRevision
+  return (settings.exerciseMode === 'mini' || settings.inUmarell) && selection?.accountRevision === settings.accountRevision
     ? <SelectedWorkoutMini key={selection.sessionId} selection={selection} settings={settings} />
     : null;
 }
@@ -97,7 +97,8 @@ function SelectedWorkoutMini({ selection, settings }: {
   const animation = exercises.find(item => item.id === exercise?.definitionId)?.spriteAnimation;
   const inLogger = !!exercise && pathname === `/session/${sessionId}/exercise/${exercise.id}`;
   const available = access === 'app' && inLogger && foreground && !covered;
-  const geezerAvailable = settings.inMini && available && isSpriteAnimation(animation);
+  const geezer = settings.exerciseMode === 'mini';
+  const geezerAvailable = geezer && available && isSpriteAnimation(animation);
   const matchingCue = cue?.animation === animation && !(reduced && cue?.kind === 'rep') ? cue : null;
   const shownRep = useRef<WorkoutMiniCue | null>(null);
   useEffect(() => {
@@ -111,7 +112,7 @@ function SelectedWorkoutMini({ selection, settings }: {
   const exerciseName = exercise?.name ?? '';
   return (
     <View pointerEvents="box-none" style={styles.overlay}>
-      {settings.inMini && (
+      {geezer && (
         <WorkoutMiniOverlay
           kind="geezer"
           character={settings.character}

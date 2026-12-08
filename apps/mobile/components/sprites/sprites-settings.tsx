@@ -4,7 +4,7 @@ import { SubPage } from '@/components/settings/sub-page';
 import { ChoiceRow, FormSection, SegmentRow, SwitchRow } from '@/components/ui';
 import { SETTINGS_SUB_PAGES } from '@/src/navigation/routes';
 import { updatePreferences, useAccountLocalPreferenceState } from '@/src/preferences/hooks';
-import type { SpriteSessionSize } from '@/src/preferences/model';
+import type { ExerciseSpriteMode, SessionSpriteMode, SpriteSessionSize } from '@/src/preferences/model';
 import type { SpriteCharacter } from '@/src/sprites/character';
 import { SPRITE_REACTION_PICKERS, type SpriteReactions } from '@/src/sprites/reactions';
 
@@ -23,22 +23,25 @@ const ACCESSORY_LABELS: Readonly<Record<SpriteCharacter['accessory'], string>> =
 const SIZE_OPTIONS: readonly { value: SpriteSessionSize; label: string }[] = [
   { value: 32, label: 'Small' }, { value: 48, label: 'Medium' }, { value: 64, label: 'Large' },
 ];
+const SESSION_OPTIONS: readonly { value: SessionSpriteMode; label: string }[] = [
+  { value: 'off', label: 'Off' }, { value: 'cards', label: 'Cards' }, { value: 'platform', label: 'Platform' },
+];
+const EXERCISE_OPTIONS: readonly { value: ExerciseSpriteMode; label: string }[] = [
+  { value: 'off', label: 'Off' }, { value: 'default', label: 'Default' }, { value: 'mini', label: 'Geezer' },
+];
 
 export const characterSummary = (character: SpriteCharacter): string =>
   `${HAIR_LABELS[character.hairStyle]} · ${ACCESSORY_LABELS[character.accessory]}`;
 
 
 /**
- * Settings → Sprites ([[sprites.settings]]): the master switch, then a switch
- * per place, which keeps its value but is disabled while the master is off,
- * with the session cards' sprite size under the session's; and the character,
- * edited on its own page.
+ * Settings → Sprites ([[sprites.settings]]): independent placement choices
+ * retain their values while the master switch is off.
  */
 export function SpritesSettingsScreen() {
   const router = useRouter();
   const { values, pending } = useAccountLocalPreferenceState();
   const current = { ...values, ...pending };
-  const inMini = current.spritesEnabled && current.spritesInMini;
   return (
     <SubPage testID="settings-sprites-screen">
       <FormSection>
@@ -52,41 +55,41 @@ export function SpritesSettingsScreen() {
           testID="settings-sprites-enabled"
           value={current.spritesEnabled}
         />
-        <SwitchRow
-          density="list"
-          disabled={!current.spritesEnabled || inMini}
+        <SegmentRow
+          disabled={!current.spritesEnabled}
           divider
-          label="In the session"
-          onValueChange={(spritesInSession) => updatePreferences({ spritesInSession })}
-          testID="settings-sprites-in-session"
-          value={current.spritesInSession && !inMini}
+          label="Session overview"
+          onChange={(sessionSpriteMode) => updatePreferences({ sessionSpriteMode })}
+          options={SESSION_OPTIONS}
+          testIDPrefix="settings-sprites-session"
+          value={current.sessionSpriteMode}
         />
         <SegmentRow
-          disabled={!current.spritesEnabled || !current.spritesInSession || inMini}
+          disabled={!current.spritesEnabled || current.sessionSpriteMode !== 'cards'}
           divider
-          label="Size in the session"
+          label="Card sprite size"
           onChange={(spriteSessionSize) => updatePreferences({ spriteSessionSize })}
           options={SIZE_OPTIONS}
           testIDPrefix="settings-sprites-size"
           value={current.spriteSessionSize}
         />
-        <SwitchRow
-          density="list"
-          disabled={!current.spritesEnabled || inMini}
+        <SegmentRow
+          disabled={!current.spritesEnabled}
           divider
-          label="In the timer"
-          onValueChange={(spritesInTimer) => updatePreferences({ spritesInTimer })}
-          testID="settings-sprites-in-timer"
-          value={current.spritesInTimer && !inMini}
+          label="Exercise logger"
+          onChange={(exerciseSpriteMode) => updatePreferences({ exerciseSpriteMode })}
+          options={EXERCISE_OPTIONS}
+          testIDPrefix="settings-sprites-logger"
+          value={current.exerciseSpriteMode}
         />
         <SwitchRow
           density="list"
           disabled={!current.spritesEnabled}
           divider
-          label="Geezer"
-          onValueChange={(spritesInMini) => updatePreferences({ spritesInMini })}
-          testID="settings-sprites-in-mini"
-          value={current.spritesInMini}
+          label="In the timer"
+          onValueChange={(spritesInTimer) => updatePreferences({ spritesInTimer })}
+          testID="settings-sprites-in-timer"
+          value={current.spritesInTimer}
         />
         <SwitchRow
           density="list"

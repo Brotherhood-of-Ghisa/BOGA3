@@ -13,11 +13,11 @@ import { useTitleBarTimer } from '@/components/session-recorder/title-bar-timer'
 import type { Session } from '@/components/session-recorder/types';
 import { AttachedNoteSheet } from '@/components/notes/attached-note-sheet';
 import { SessionExerciseCard } from '@/components/session-view/session-exercise-card';
-import { SUMMARY_FLOOR, useSessionFloorJump } from '@/components/session-view/session-floor-jump';
-import { clearSessionFloorMini } from '@/components/session-view/session-floor-jump-request';
 import { CardSprite, useCardSpriteForm } from '@/components/sprites/card-sprite';
+import { useSpriteSettings } from '@/components/sprites/use-sprite-settings';
 import { SessionGymSheet } from '@/components/session-view/session-gym-sheet';
 import { SessionOptionsSheet } from '@/components/session-view/session-options-sheet';
+import { SessionPlatform, usePlatformAnchors, type MeasurePlatformAnchor } from '@/components/session-view/session-platform';
 import { SessionSummaryCard } from '@/components/session-view/session-summary-card';
 import { SessionTopBar } from '@/components/session-view/session-top-bar';
 import { ActionButton } from '@/components/ui/action-button';
@@ -25,6 +25,7 @@ import { FormError } from '@/components/ui/form-section';
 import { Screen, ScreenScroll } from '@/components/ui/screen';
 import { StatePanel } from '@/components/ui/state-panel';
 import { makeStyles } from '@/components/ui/theme-context';
+import { uiSpace } from '@/components/ui/tokens';
 import { useGroupLinkingUserId } from '@/src/groups/use-group-exercise-linking';
 import { exerciseIdsOfDefinitions } from '@/src/groups/session-meets';
 import { useSessionChallengeExercises } from '@/src/groups/use-session-meets';
@@ -66,9 +67,6 @@ import { WorkoutChangesSavedForReview, WorkoutLifecycleChanged } from '@/src/dat
 
 const isActiveSessionReady = (state: { status: string; data?: { status: string } }): boolean =>
   state.status === 'ready' && state.data?.status !== 'completed';
-
-const hasWorkoutEnded = (state: ReturnType<typeof useSessionView>['state']): boolean =>
-  state.status === 'missing' || (state.status === 'ready' && state.data.status === 'completed');
 
 // Resolves true when the user confirms. Dismissing the alert (Android back,
 // tapping outside) is a cancel.
@@ -146,15 +144,16 @@ export type SessionViewScreenProps = {
 );
 
 const NO_CARDS: SessionViewExerciseCard[] = [];
+const PLATFORM_GYM = { marginTop: uiSpace.lg };
 
 // The exercise cards, each with its sprite where [[sprites.placement]] places one
 // (`CardSprite` picks the clip).
-function SessionExerciseCards({ cards, active, challengeExerciseIds, onOpen, anchor }: {
+function SessionExerciseCards({ cards, active, challengeExerciseIds, onOpen, measure }: {
   cards: SessionViewExerciseCard[];
   active: boolean;
   challengeExerciseIds: ReadonlySet<string>;
   onOpen?: (cardId: string) => void;
-  anchor: ReturnType<typeof useSessionFloorJump>['anchor'];
+  measure?: MeasurePlatformAnchor;
 }) {
   const { settings, liftOf, form } = useCardSpriteForm(active ? cards : NO_CARDS);
   const spriteOf = (card: SessionViewExerciseCard) => {
@@ -162,16 +161,23 @@ function SessionExerciseCards({ cards, active, challengeExerciseIds, onOpen, anc
     if (!lift) return null;
     return <CardSprite card={card} character={settings.character} lift={lift} recentBestsKg={form?.get(card.exerciseDefinitionId) ?? null} size={settings.sessionSize} />;
   };
-  return cards.map((card) => (
-    <View key={card.id} onLayout={anchor(card.id)}>
+  return cards.map((card) => {
+    const exercise = (
       <SessionExerciseCard
         card={card}
         challenge={challengeExerciseIds.has(card.id)}
+        key={card.id}
         onPress={onOpen ? () => onOpen(card.id) : undefined}
+        platform={measure !== undefined}
         sprite={spriteOf(card)}
       />
-    </View>
-  ));
+    );
+    return measure ? (
+      <View key={card.id} onLayout={measure(card.id)} testID={`session-platform-card-anchor-${card.id}`}>
+        {exercise}
+      </View>
+    ) : exercise;
+  });
 }
 
 function SessionViewBody({ state, sessionId, model, times, control, reload, endWorkout, openGymPicker, router, notice, challengeExerciseIds }: {
@@ -184,93 +190,84 @@ function SessionViewBody({ state, sessionId, model, times, control, reload, endW
   // Session exercise ids that are challenge exercises of a meet this session is joined to.
   challengeExerciseIds: ReadonlySet<string>;
 }): ReactNode {
-  const jump = useSessionFloorJump({
-    sessionId,
-    cards: model?.cards,
-    available: isActiveSessionReady(state) && !control.blocked,
-    ended: hasWorkoutEnded(state),
-  });
-  let body: ReactNode;
-  if (state.status === 'loading') {
-    body = <StatePanel kind="loading" testID="session-view-loading" />;
-  } else if (state.status === 'missing' || state.status === 'error' || !sessionId) {
-    body =
-      state.status === 'error' ? (
-        <StatePanel
-          action={{ label: 'Retry', onPress: () => void reload(), testID: 'session-view-retry' }}
-          kind="error"
-          testID="session-view-error"
-          title="Couldn't load this session."
-        />
-      ) : (
-        <StatePanel
-          action={{ label: 'Back to Train', onPress: endWorkout, testID: 'session-view-back' }}
-          testID="session-view-missing"
-          title="This session is no longer active."
-        />
-      );
-  } else if (model) {
-    const data = state.data;
-    body = (
-      <View onLayout={jump.onLayout} style={stylesForBody.viewport} testID="session-floor-viewport">
-        <ScreenScroll keyboardShouldPersistTaps="handled" onScroll={jump.onScroll} scrollEventThrottle={16} testID="session-view-scroll">
-          {data.status === 'active' ? <WorkoutWatchAudience key={data.sessionId} sessionId={data.sessionId} /> : null}
-          <View onLayout={jump.anchor(SUMMARY_FLOOR)}>
-            <SessionSummaryCard
-              exerciseCount={model.cards.length}
-              gymName={data.gymName}
-              onPressGym={control.blocked ? undefined : openGymPicker}
-              workingSetCount={model.workingSetCount}
-              times={
-                data.status === 'completed'
-                  ? {
-                      readOnly: control.blocked,
-                      text: times.text,
-                      errors: times.errors,
-                      notice: times.notice ?? (times.saveError ? `Not saved: ${times.saveError}` : null),
-                      onChangeStart: times.setStart,
-                      onChangeEnd: times.setEnd,
-                      onCommitStart: times.commitStart,
-                      onCommitEnd: times.commitEnd,
-                    }
-                  : undefined
-              }
-              volume={model.volume}
-            />
-          </View>
-          {data.status === 'active' ? (
-            <SessionMeetBanner
-              sessionId={data.sessionId}
-              times={{ status: 'active', startedAt: data.startedAt, completedAt: null }}
-            />
-          ) : null}
-          <SessionExerciseCards
-            active={data.status === 'active'}
-            anchor={jump.anchor}
-            cards={model.cards}
-            challengeExerciseIds={challengeExerciseIds}
-            onOpen={control.blocked ? undefined : (cardId) => router.push(sessionExerciseHref(data.sessionId, cardId))}
-          />
-          {!control.blocked ? <ActionButton
-            label="+ Add exercise"
-            onPress={() => router.push(sessionAddExerciseHref(data.sessionId))}
-            testID="session-view-add-exercise"
-            variant="outline"
-          /> : null}
-          {notice ? (
-            <FormError message={notice} testID="session-view-notice" textRole="bodyStrong" />
-          ) : null}
-        </ScreenScroll>
-        {jump.overlay}
-      </View>
+  const sprites = useSpriteSettings();
+  const { anchors, measure } = usePlatformAnchors(sessionId);
+  if (state.status === 'loading') return <StatePanel kind="loading" testID="session-view-loading" />;
+  if (state.status === 'error') {
+    return (
+      <StatePanel
+        action={{ label: 'Retry', onPress: () => void reload(), testID: 'session-view-retry' }}
+        kind="error"
+        testID="session-view-error"
+        title="Couldn't load this session."
+      />
     );
   }
+  if (state.status === 'missing' || !sessionId) {
+    return (
+      <StatePanel
+        action={{ label: 'Back to Train', onPress: endWorkout, testID: 'session-view-back' }}
+        testID="session-view-missing"
+        title="This session is no longer active."
+      />
+    );
+  }
+  if (!model) return null;
 
-  return body ?? null;
+  const data = state.data;
+  const active = data.status === 'active';
+  const platform = active && sprites.sessionMode === 'platform';
+  const summary = (
+    <SessionSummaryCard
+      exerciseCount={model.cards.length}
+      gymName={data.gymName}
+      onPressGym={control.blocked ? undefined : openGymPicker}
+      workingSetCount={model.workingSetCount}
+      times={active ? undefined : {
+        readOnly: control.blocked,
+        text: times.text,
+        errors: times.errors,
+        notice: times.notice ?? (times.saveError ? `Not saved: ${times.saveError}` : null),
+        onChangeStart: times.setStart,
+        onChangeEnd: times.setEnd,
+        onCommitStart: times.commitStart,
+        onCommitEnd: times.commitEnd,
+      }}
+      volume={model.volume}
+    />
+  );
+  return (
+    <ScreenScroll keyboardShouldPersistTaps="handled" testID="session-view-scroll">
+      {active ? <WorkoutWatchAudience key={data.sessionId} sessionId={data.sessionId} /> : null}
+      {platform ? <View onLayout={measure(null)} style={PLATFORM_GYM} testID="session-platform-gym-anchor">{summary}</View> : summary}
+      {active ? (
+        <SessionMeetBanner
+          sessionId={data.sessionId}
+          times={{ status: 'active', startedAt: data.startedAt, completedAt: null }}
+        />
+      ) : null}
+      <SessionExerciseCards
+        active={active}
+        cards={model.cards}
+        challengeExerciseIds={challengeExerciseIds}
+        measure={platform ? measure : undefined}
+        onOpen={control.blocked ? undefined : (cardId) => router.push(sessionExerciseHref(data.sessionId, cardId))}
+      />
+      {!control.blocked ? <ActionButton
+        label="+ Add exercise"
+        onPress={() => router.push(sessionAddExerciseHref(data.sessionId))}
+        testID="session-view-add-exercise"
+        variant="outline"
+      /> : null}
+      {notice ? (
+        <FormError message={notice} testID="session-view-notice" textRole="bodyStrong" />
+      ) : null}
+      {platform ? <SessionPlatform anchors={anchors} cards={model.cards} character={sprites.character} key={`${sprites.accountRevision}:${data.sessionId}`} /> : null}
+    </ScreenScroll>
+  );
 }
 
 const SESSION_NOTE_TARGET = { kind: 'session' } as const;
-const stylesForBody = { viewport: { flex: 1 } };
 
 /**
  * The session view: the active session, read-only and
@@ -293,7 +290,7 @@ export function SessionViewScreen(props: SessionViewScreenProps) {
   const insets = useSafeAreaInsets();
   const { state, reload } = useSessionView(sessionId);
   const control = useWorkoutControl(sessionId, state.status === 'ready' ? state.data.session.editBaseline : undefined, reload);
-  const { values: trainingPreferences, accountRevision } = useAccountLocalPreferenceState();
+  const { values: trainingPreferences } = useAccountLocalPreferenceState();
   const developerMode = trainingPreferences.developerMode;
   const restTimer = useSessionRestTimer(sessionId, {
     defaultDurationSec: trainingPreferences.restTimerDurationSec,
@@ -468,7 +465,6 @@ export function SessionViewScreen(props: SessionViewScreenProps) {
         startedAt: graph.startedAt,
         completedHistorySession,
       });
-      clearSessionFloorMini(completedSessionId, accountRevision);
       const completionHref = `/completed-session/${completedSessionId}?presentation=completion` as Href;
       // From the tab, the summary covers the tabs; Train shows its disc on return.
       if (props.placement === 'tab') {
@@ -549,7 +545,6 @@ export function SessionViewScreen(props: SessionViewScreenProps) {
     if (!confirmed) return;
     try {
       await abandonActiveSession(sessionId, expectedRevision);
-      clearSessionFloorMini(sessionId, accountRevision);
       endWorkout();
     } catch (error) {
       setNotice(error instanceof WorkoutLifecycleChanged ? error.message : "Couldn't abandon this session. Try again.");

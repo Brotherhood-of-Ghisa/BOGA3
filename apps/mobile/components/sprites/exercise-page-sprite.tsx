@@ -21,13 +21,13 @@ type Cue = { id: number; reps: number; result: number | null | 'demo' };
 
 /**
  * The exercise page's lift, or null when the page draws no sprite: sprites
- * off in the session, a finished session, or an exercise given no animation
+ * set to Off or Mini for the logger, a finished session, or no assigned animation
  * ([[sprites.settings]], [[sprites.placement]]).
  */
 export function usePageSpriteLift(exerciseDefinitionId: string | null, activeSession: boolean): SpriteAnimation | null {
   const settings = useSpriteSettings();
   const lifts = useDefinitionLifts();
-  if (!settings.inSession || !activeSession || exerciseDefinitionId === null) return null;
+  if (settings.exerciseMode !== 'default' || !activeSession || exerciseDefinitionId === null) return null;
   return lifts.get(exerciseDefinitionId) ?? null;
 }
 
