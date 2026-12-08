@@ -63,7 +63,8 @@ export function TodayWeekBoardCard({ board, range, accessibilityRange, onOpenGro
     {header}
     <ListCard variant="embedded" regionTestID="today-group-board" onPress={onOpenGroup}
       accessibilityHint="Opens the group" accessibilityLabel={boardAccessibilityLabel(accessibilityRange, board)}
-      header={<ListCardHeader label="This week" metadata={range} metadataAccessibilityLabel={accessibilityRange} metadataTestID="today-group-board-range" />}
+      header={<ListCardHeader label="This week" metadata={range} metadataAccessibilityLabel={accessibilityRange}
+        metadataPlacement="trailing" metadataTestID="today-group-board-range" />}
       columnLabels={<>
         <Text allowFontScaling={false} style={[text.label, tone.faint, styles.figure, { width: columns.sets }]}>Sets</Text>
         <Text allowFontScaling={false} style={[text.label, tone.faint, styles.figure, { width: columns.prs }]}>GR</Text>

@@ -112,9 +112,9 @@ Code: `group_meet_leaderboard`, `group_meet_trophies` and the
 ### meets.today-card · presentation · accepted
 
 Today → Groups shows at most one meet card per group, from 7 days before the
-meet starts until 7 days after it ends, never a cancelled meet. It names the
-meet's state by the clock (Scheduled, Live, Standings so far, Final; the
-meet page shows the server's, [[meets.results]]) and opens the meet.
+meet starts until 7 days after it ends, excluding cancelled meets. The card
+shows a clock-driven status and opens the meet for server standings
+([[meets.results]]).
 Several meets in range: the live one, else the nearest to now, an upcoming
 meet before a past one at equal distance.
 

@@ -30,6 +30,8 @@ export type TodayGroupCardProps = {
   groupName: string;
   /** My groups, for the switch beside the name; one group hides it. */
   groups: { groupId: string; name: string }[];
+  /** The Groups section already displays an offline notice above these cards. */
+  hasOfflineBanner?: boolean;
   onSelectGroup: (groupId: string) => void;
   summary: GroupWeekSummaryResult;
   myUserId: string;
@@ -101,10 +103,9 @@ function SessionsSection({ title, rows, onOpenSession, testID }: {
   const styles = useStyles();
   const text = useUiText();
   const tone = useUiTextTone();
-  if (rows.length === 0) return null;
   return (
     <View testID={testID}>
-      <Text allowFontScaling={false} style={[text.label, tone.ink, styles.sectionLabel]}>
+      <Text accessibilityRole="header" allowFontScaling={false} style={[text.label, tone.ink, styles.sectionLabel]}>
         {title}
       </Text>
       {rows.map((row, index) => (
@@ -117,12 +118,13 @@ function SessionsSection({ title, rows, onOpenSession, testID }: {
 }
 
 // Today's group page: the board card, headed by the group's name (the way to
-// the group) and the switch between groups; the CoW card; then up to four
-// sessions, the members training now first.
+// the group) and the switch between groups, then CoW, Meets and up to four
+// sessions with the members training now first.
 export function TodayGroupCard({
   selectedGroupId,
   groupName,
   groups,
+  hasOfflineBanner,
   onSelectGroup,
   summary,
   myUserId,
@@ -147,7 +149,7 @@ export function TodayGroupCard({
 
   const recentBody = (
     <View style={styles.sessionsBody}>
-      <SessionsSection onOpenSession={openSession} rows={sessions.recent} testID="today-group-recent" title="Recent" />
+      <SessionsSection onOpenSession={openSession} rows={sessions.recent} testID="today-group-recent" title="Recent sessions" />
       {empty ? (
         <Text allowFontScaling={false} style={text.meta} testID="today-group-latest-empty">
           No sessions shared to this group yet.
@@ -178,7 +180,8 @@ export function TodayGroupCard({
         range={range}
         accessibilityRange={formatWeekRange(localWeekWindow(new Date(nowMs)), dateFormat)}
       />
-      <TodayCoWSummaries key={`${myUserId}:${selectedGroupId}`} groupId={selectedGroupId} userId={myUserId} />
+      <TodayCoWSummaries key={`${myUserId}:${selectedGroupId}`} groupId={selectedGroupId} userId={myUserId}
+        hasOfflineBanner={hasOfflineBanner} />
       <TodayMeetCard key={`meet:${myUserId}:${selectedGroupId}`} groupId={selectedGroupId} userId={myUserId} />
       {/* Members training now, then the latest completed sessions: a card each. */}
       {sessions.live.length > 0 ? (

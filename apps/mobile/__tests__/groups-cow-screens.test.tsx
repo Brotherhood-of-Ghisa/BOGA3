@@ -532,7 +532,7 @@ it('Today shows this week’s CoW in its own card, ranked by 1RM alone, opening 
   // 1RM only: no metric tabs, no Volume or Improvement places.
   expect(screen.queryByTestId('today-cow-metric-volume')).toBeNull();
   expect(screen.queryByText('1,800')).toBeNull();
-  // No previous-week step until last week has a CoW; the later step is off on this week.
+  expect(screen.getByTestId('today-cow-week-earlier')).toBeEnabled();
   expect(screen.getByTestId('today-cow-week-later')).toBeDisabled();
   // The week arrows are glyph-sized and overhang the dates' line, so the title row stays a plain
   // title's height; they reach 44 across, and vertically only what the card holds.
@@ -603,9 +603,10 @@ it.each(['finalizing', 'unavailable', 'empty'] as const)('Today keeps last week 
   api.getPreviousCoWSummary.mockResolvedValue(previous);
   api.getCoWSummary.mockResolvedValue({ ...summary(), selection: 'none', result: null });
   renderWithTheme(<TodayCoWSummaries groupId="g1" userId="u1" />);
-  // No CoW this week: the card opens on last week's, with nowhere later to step.
+  expect(await screen.findByText('No CoW')).toBeTruthy();
+  fireEvent.press(screen.getByTestId('today-cow-week-earlier'));
   expect(await screen.findByText('Last Week CoW')).toBeTruthy();
-  expect(screen.getByTestId('today-cow-week-later')).toBeDisabled();
+  expect(screen.getByTestId('today-cow-week-later')).toBeEnabled();
   if (state === 'empty') expect(await screen.findByText('No qualifying results')).toBeTruthy();
   else expect(await screen.findByTestId('today-cow-previous-state')).toHaveTextContent(state === 'finalizing' ? 'Finalizing' : 'Group comparisons unavailable');
 });
@@ -616,17 +617,28 @@ it('Today shows a ready but unsealed last week as its own state, never a final p
   api.getPreviousCoWSummary.mockResolvedValue(previous);
   api.getCoWSummary.mockResolvedValue({ ...summary(), selection: 'none', result: null });
   renderWithTheme(<TodayCoWSummaries groupId="g1" userId="u1" />);
+  await screen.findByText('No CoW');
+  fireEvent.press(screen.getByTestId('today-cow-week-earlier'));
   expect(await screen.findByTestId('today-cow-previous-state')).toHaveTextContent('Finalizing');
   expect(screen.queryByText('Last week · Final')).toBeNull();
   expect(screen.queryByTestId('today-cow-previous-rows')).toBeNull();
 });
 
-it('Today does not relabel a legacy fallback as current, and has no other week to step to', async () => {
+it('Today uses the legacy final on last week if the dedicated read fails', async () => {
   api.getCoWSummary.mockResolvedValue({ ...previousCowSummary(), selection: 'previous_final' });
+  api.getPreviousCoWSummary.mockRejectedValue(new GroupApiError('INTERNAL', 'failed'));
   renderWithTheme(<TodayCoWSummaries groupId="g1" userId="u1" />);
-  expect(await screen.findByText('Last Week CoW')).toBeTruthy();
-  expect(screen.queryByText('Current CoW')).toBeNull();
-  expect(screen.getByTestId('today-cow-week-earlier')).toBeDisabled();
+  expect(within(await screen.findByTestId('today-cow-current')).getByText('Current CoW')).toBeTruthy();
+  await screen.findByText('No CoW');
+  fireEvent.press(screen.getByTestId('today-cow-week-earlier'));
+  expect(await screen.findByTestId('today-cow-previous-rows')).toBeTruthy();
+  expect(screen.getByText('Last Week CoW')).toBeTruthy();
+  expect(screen.getByTestId('today-cow-week-later')).toBeEnabled();
+  const retry = await screen.findByTestId('today-cow-previous-error-retry');
+  api.getPreviousCoWSummary.mockResolvedValue(previousCowSummary());
+  fireEvent.press(retry);
+  await waitForGone(() => screen.queryByTestId('today-cow-previous-error'));
+  expect(screen.getByTestId('today-cow-previous-rows')).toBeTruthy();
 });
 
 it('Today exposes a retry for read failure and refreshes both week resources', async () => {
@@ -659,12 +671,28 @@ it('Today keeps last week readable when the independent current read fails', asy
   expect(await screen.findByTestId('today-cow-previous-rows')).toBeTruthy();
 });
 
-it('Today uses no summary space when both weeks are confirmed absent', async () => {
-  const absent = { ...cowSummary(), selection: 'none' as const, result: null };
-  api.getCoWSummary.mockResolvedValue(absent);
+it.each(['active', 'empty'])('Today steps to an empty last week and back when this week is %s', async thisWeek => {
+  const absent = { ...summary(), selection: 'none' as const, result: null };
+  if (thisWeek === 'empty') api.getCoWSummary.mockResolvedValue(absent);
   api.getPreviousCoWSummary.mockResolvedValue(absent);
-  const view = renderWithTheme(<TodayCoWSummaries groupId="g1" userId="u1" />);
-  await waitFor(() => expect(api.getPreviousCoWSummary).toHaveBeenCalled());
-  await waitForGone(() => screen.queryByTestId('today-cow-card'));
-  expect(view.toJSON()).toBeNull();
+  renderWithTheme(<TodayCoWSummaries groupId="g1" userId="u1" />);
+  await screen.findByText(thisWeek === 'empty' ? 'No CoW' : 'Pull-up');
+  expect(screen.getByTestId('today-cow-week-dates')).toHaveTextContent('26 Oct – 1 Nov 26');
+  fireEvent.press(screen.getByRole('button', { name: 'Last week' }));
+  const past = within(screen.getByTestId('today-cow-previous'));
+  expect(await past.findByText('No CoW')).toBeTruthy();
+  expect(screen.getByTestId('today-cow-week-dates')).toHaveTextContent('19 – 25 Oct 26');
+  expect(past.queryByTestId('today-cow-previous-open')).toBeNull();
+  fireEvent.press(screen.getByRole('button', { name: 'This week' }));
+  expect(within(screen.getByTestId('today-cow-current')).getByText(thisWeek === 'empty' ? 'No CoW' : 'Pull-up')).toBeTruthy();
+});
+
+it('Today marks a cached empty week as offline when no section notice is present', async () => {
+  api.getPreviousCoWSummary.mockResolvedValue({ ...summary(), selection: 'none', result: null });
+  renderWithTheme(<TodayCoWSummaries groupId="g1" userId="u1" />);
+  fireEvent.press(screen.getByRole('button', { name: 'Last week' }));
+  await screen.findByText('No CoW');
+  emitNetwork(false);
+  expect(screen.getByTestId('groups-offline-banner')).toBeTruthy();
+  expect(screen.getByText('No CoW')).toBeTruthy();
 });

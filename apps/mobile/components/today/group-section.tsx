@@ -68,6 +68,7 @@ function AvailableContent({ state, nowMs, onFindGroup, onOpenGroup, onOpenSessio
     <TodayGroupCard
       groupName={selected.name}
       groups={groups}
+      hasOfflineBanner={state.offline}
       onSelectGroup={state.selectGroup}
       myUserId={state.myUserId}
       nowMs={nowMs}
