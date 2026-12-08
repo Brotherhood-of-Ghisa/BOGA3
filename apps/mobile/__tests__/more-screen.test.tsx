@@ -71,7 +71,14 @@ describe('More screen', () => {
         .findAll((node) => typeof node.props.testID === 'string' && node.props.testID.endsWith('-row'), { deep: true })
         .map((node) => node.props.testID)
         .filter((id, index, ids) => ids.indexOf(id) === index);
-    expect(rowsOf('more-group-1')).toEqual(['more-planner-row', 'more-exercises-row', 'more-gyms-row', 'more-notes-row', 'more-tools-row']);
+    expect(rowsOf('more-group-1')).toEqual([
+      'more-planner-row',
+      'more-exercises-row',
+      'more-gyms-row',
+      'more-notes-row',
+      'more-injuries-row',
+      'more-tools-row',
+    ]);
     expect(rowsOf('more-group-2')).toEqual(['more-connect-ai-row', 'more-settings-row']);
     expect(screen.queryByText('More')).toBeNull();
     expect(screen.queryByRole('header')).toBeNull();
@@ -85,6 +92,7 @@ describe('More screen', () => {
     ['more-planner-row', '/planner'],
     ['more-gyms-row', '/gyms'],
     ['more-notes-row', '/notes'],
+    ['more-injuries-row', '/injuries'],
     ['more-exercises-row', '/exercise-catalog'],
     ['more-settings-row', '/settings'],
   ])('opens %s at its route', async (testID, route) => {
@@ -104,12 +112,21 @@ describe('More screen', () => {
     expect(icons.map(({ props }) => props.name)).toContain('drill');
   });
 
-  it('names Planner, Exercises and Settings by their labels alone', async () => {
+  it('shows the warning glyph for Injuries', async () => {
+    renderWithTheme(<MoreScreen />);
+    await waitFor(() => expect(mockListConnectedAgents).toHaveBeenCalled());
+
+    const icons = screen.getByRole('button', { name: 'Injuries' }).findAllByType(Icon);
+    expect(icons.map(({ props }) => props.name)).toContain('warning');
+  });
+
+  it('names Planner, Exercises, Injuries and Settings by their labels alone', async () => {
     renderWithTheme(<MoreScreen />);
     await waitFor(() => expect(mockListConnectedAgents).toHaveBeenCalled());
 
     expect(screen.getByTestId('more-planner-row').props.accessibilityLabel).toBe('Planner');
     expect(screen.getByTestId('more-exercises-row').props.accessibilityLabel).toBe('Exercises');
+    expect(screen.getByTestId('more-injuries-row').props.accessibilityLabel).toBe('Injuries');
     expect(screen.getByTestId('more-settings-row').props.accessibilityLabel).toBe('Settings');
   });
 

@@ -75,6 +75,7 @@ const SEGMENT_TO_MAIN_TAB: Readonly<Record<string, MainTabKey>> = {
   'stats-history': 'progress',
   'exercise-catalog': 'more',
   notes: 'more',
+  injuries: 'more',
   settings: 'more',
   tools: 'more',
   'bench-angle': 'more',
