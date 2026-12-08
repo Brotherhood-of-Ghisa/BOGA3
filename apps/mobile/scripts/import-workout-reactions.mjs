@@ -7,8 +7,12 @@ import { pathToFileURL } from 'node:url';
 // Run with Node 24 and an exercise-sprites checkout at the approved revision.
 const checkout = process.argv[2];
 if (!checkout) throw new Error('Usage: node apps/mobile/scripts/import-workout-reactions.mjs <exercise-sprites checkout>');
+const reactions = [
+  ['scrolling-phone', 'Reading'], ['medal', 'Bite the medal'],
+  ['celebration', 'Hold the cheer'], ['defeat', 'Hold the slump'],
+];
 const git = (...args) => execFileSync('git', args, { cwd: checkout, encoding: 'utf8' }).trim();
-assert.equal(git('status', '--porcelain', '--', 'src', 'palette.json', 'clips/scrolling-phone.ts', 'clips/medal.ts'), '',
+assert.equal(git('status', '--porcelain', '--', 'src', 'palette.json', ...reactions.map(([name]) => 'clips/' + name + '.ts')), '',
   'Commit the source changes before exporting workout reactions');
 const source = git('rev-parse', 'HEAD');
 const load = (path) => import(pathToFileURL(resolve(checkout, path)).href);
@@ -65,7 +69,7 @@ function exportFrame(clip, { atMs, drawings }) {
   };
 }
 
-for (const [name, stillLabel] of [['scrolling-phone', 'Reading'], ['medal', 'Bite the medal']]) {
+for (const [name, stillLabel] of reactions) {
   const { default: clip } = await load('clips/' + name + '.ts');
   const { frames } = compileClip(clip, 'clips/' + name + '.ts');
   const duration = frames.at(-1).atMs;

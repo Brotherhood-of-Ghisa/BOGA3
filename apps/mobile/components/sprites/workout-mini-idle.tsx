@@ -14,10 +14,10 @@ const waiting = idleLoop({ pose: REST_STAND, fx: { tick: 0 } }, 'usual');
 
 type IdleProps = { character: SpriteCharacter; size: number };
 
-export function WorkoutMiniIdle({ character, size }: IdleProps) {
+export function WorkoutMiniIdle({ character, paused, size }: IdleProps & { paused?: boolean }) {
   const { reactions } = useSpriteSettings();
   return reactions.idle
-    ? <ReactionSprite character={character} clip={reactions.idle} size={size} testID="workout-mini-idle-phone" />
+    ? <ReactionSprite character={character} clip={reactions.idle} paused={paused} size={size} testID="workout-mini-idle-phone" />
     : <StandingIdle character={character} size={size} />;
 }
 

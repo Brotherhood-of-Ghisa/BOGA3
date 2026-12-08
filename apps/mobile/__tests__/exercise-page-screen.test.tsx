@@ -400,7 +400,7 @@ describe('ExercisePageScreen', () => {
     await waitForGone(() => screen.queryByTestId('workout-mini'));
   });
 
-  it('loops the completion cue before returning and waits when the logger reopens', async () => {
+  it('holds the default completion still with Reduce Motion and waits when the logger reopens', async () => {
     jest.replaceProperty(AppState, 'currentState', 'active');
     jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
     await seedMiniBench(true);
@@ -409,18 +409,19 @@ describe('ExercisePageScreen', () => {
     const page = (id: string) => <><ExercisePageScreen key={id} sessionExerciseId={id} sessionId={SESSION} /><WorkoutMiniHost /></>;
     const { rerender } = renderWithTheme(page(BENCH));
     await screen.findByTestId('workout-mini');
-    const miniClip = () => within(screen.getByTestId('workout-mini')).UNSAFE_getByType(SpriteView).props;
+    const completion = () => screen.getByTestId('workout-mini-celebration-celebration', { includeHiddenElements: true });
 
     jest.useFakeTimers();
     await act(async () => {
       fireEvent.press(screen.getByTestId('exercise-complete'));
       pressAlertButton('Complete');
     });
-    expect(miniClip()).toMatchObject({ clip: 'round', loop: true });
+    expect(completion()).toBeTruthy();
+    expect(screen.queryByTestId('geezer-completion-fade')).toBeNull();
     expect(screen.getByTestId('exercise-complete')).toBeDisabled();
     fireEvent.press(screen.getByTestId('exercise-set-1-toggle'));
     fireEvent.press(screen.getByTestId('exercise-set-logger-commit'));
-    expect(miniClip().clip).toBe('round');
+    expect(completion()).toBeTruthy();
     act(() => jest.advanceTimersByTime(1999));
     expect(mockRouter.back).not.toHaveBeenCalled();
     act(() => jest.advanceTimersByTime(1));
@@ -475,6 +476,63 @@ describe('ExercisePageScreen', () => {
     expect(mockRouter.back).toHaveBeenCalledTimes(1);
   });
 
+  it('fades from the bench rep into the saved Tough Day clip and goes back when it ends', async () => {
+    jest.replaceProperty(AppState, 'currentState', 'active');
+    await seedMiniBench();
+    localDatabase().update(exerciseSets).set({ weightValue: '40' }).where(eq(exerciseSets.id, `${BENCH}_set_2`)).run();
+    act(() => updatePreferences({
+      spritesEnabled: true, exerciseSpriteMode: 'mini',
+      spriteReactions: { idle: null, celebration: 'medal', toughDay: 'deadlift/way-below' },
+    }));
+    mockPathname = loggerPath();
+    renderWithTheme(<><ExercisePageScreen sessionExerciseId={BENCH} sessionId={SESSION} /><WorkoutMiniHost /></>);
+    await screen.findByTestId('workout-mini');
+    jest.useFakeTimers();
+
+    fireEvent.changeText(screen.getByTestId('exercise-set-logger-weight'), '45');
+    fireEvent.press(screen.getByTestId('exercise-set-logger-commit'));
+    expect(within(screen.getByTestId('workout-mini')).UNSAFE_getByType(SpriteView).props.clip).toBe('bench/rep');
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('exercise-complete'));
+      pressAlertButton('Complete');
+    });
+    const fade = screen.getByTestId('geezer-completion-fade');
+    expect(within(fade).getByTestId('workout-mini-toughDay-wipeout', { includeHiddenElements: true })).toBeTruthy();
+    const rep = within(screen.getByTestId('workout-mini')).UNSAFE_getAllByType(SpriteView)
+      .find(sprite => sprite.props.clip === 'bench/rep');
+    expect(rep?.props.paused).toBe(true);
+    expect(mockRouter.back).not.toHaveBeenCalled();
+    act(() => jest.advanceTimersByTime(1700));
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+    act(() => jest.advanceTimersByTime(500));
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets Medal finish when the keyboard delays the start of the reaction', async () => {
+    jest.replaceProperty(AppState, 'currentState', 'active');
+    await seedMiniBench();
+    act(() => updatePreferences({
+      spritesEnabled: true, exerciseSpriteMode: 'mini',
+      spriteReactions: { idle: null, celebration: 'medal', toughDay: null },
+    }));
+    mockPathname = loggerPath();
+    renderWithTheme(<><ExercisePageScreen sessionExerciseId={BENCH} sessionId={SESSION} /><WorkoutMiniHost /></>);
+    await screen.findByTestId('workout-mini');
+    jest.useFakeTimers();
+    miniKeyboard(true);
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('exercise-complete'));
+      pressAlertButton('Complete');
+    });
+    act(() => jest.advanceTimersByTime(350));
+    miniKeyboard(false);
+    expect(screen.getByTestId('workout-mini-celebration-medal', { includeHiddenElements: true })).toBeTruthy();
+    act(() => jest.advanceTimersByTime(1650));
+    expect(mockRouter.back).not.toHaveBeenCalled();
+    act(() => jest.advanceTimersByTime(250));
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     ['fails to save', new Error('disk full'), 0],
     ['is saved for review', new WorkoutChangesSavedForReview(), 1],
@@ -506,7 +564,7 @@ describe('ExercisePageScreen', () => {
     await seedMiniBench();
     act(() => updatePreferences({ spritesEnabled: true, exerciseSpriteMode: 'mini' }));
     mockPathname = loggerPath();
-    const { UNSAFE_getByType } = renderWithTheme(<>
+    renderWithTheme(<>
       <ExercisePageScreen sessionExerciseId={BENCH} sessionId={SESSION} />
       <WorkoutMiniHost />
     </>);
@@ -516,7 +574,7 @@ describe('ExercisePageScreen', () => {
       fireEvent.press(screen.getByTestId('exercise-complete'));
       pressAlertButton('Complete');
     });
-    expect(UNSAFE_getByType(SpriteView).props.clip).toBe('round');
+    expect(screen.getByTestId('workout-mini-celebration-celebration', { includeHiddenElements: true })).toBeTruthy();
     fireEvent.press(screen.getByTestId('exercise-page-title'));
     await act(async () => { fireEvent.press(screen.getByTestId(`exercise-switcher-row-${SQUAT}`)); });
     expect(mockSetParams).toHaveBeenCalledWith({ sessionExerciseId: SQUAT });
