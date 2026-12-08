@@ -173,6 +173,7 @@ describe('Today: the Progress card over real data', () => {
     // Thu 15's bench beat Thu 8's: three PRs (one per record kind), matching last week's three — a full bar.
     const prs = figure('prs');
     expect(prs.value).toHaveTextContent('3');
+    expect(prs.value).toHaveStyle({ color: roles.ink });
     expect(prs.previous).toHaveTextContent('vs 3');
     expect(prs.fill).toHaveStyle({ width: '100%' });
   });
@@ -405,6 +406,9 @@ describe('Today: the Progress card over real data', () => {
     // one (`design-language.md` §6).
     expect(text('today-progress-period-difference')).toHaveStyle({ color: roles.gain });
     expect(screen.queryByText(/pace/)).toBeNull();
+    for (const side of ['current', 'compared']) {
+      expect(text(`today-progress-period-${side}-column`)).toHaveStyle({ flex: 1, minWidth: 0 });
+    }
     // Across `vs` both ranges sit centred in the arrows' height, and the day
     // label sits on the figure's baseline.
     for (const id of ['today-progress-period-range-row', 'today-progress-period-previous-range-row']) {
@@ -868,9 +872,14 @@ describe('Today: the cards', () => {
     // 393 less both 16pt gutters, no peek of the next page; 700 less the track's 12 + 16.
     expect(text('today-progress-section')).toHaveStyle({ width: 361, height: 672 });
     expect(text('today-group-section')).toHaveStyle({ width: 361, height: 672 });
-    // You draws its two cards; the signed-out panel takes the page's one card.
-    expect(within(text('today-progress-section')).getByTestId('today-progress-card')).toBeTruthy();
-    expect(within(text('today-progress-section')).getByTestId('today-session-card')).toBeTruthy();
+    const you = within(text('today-progress-section'));
+    const weekCard = within(you.getByTestId('today-progress-week-card'));
+    const chartCard = within(you.getByTestId('today-progress-card'));
+    expect(weekCard.getByTestId('today-progress-week')).toBeOnTheScreen();
+    expect(weekCard.queryByTestId('today-progress-chart')).not.toBeOnTheScreen();
+    expect(chartCard.getByTestId('today-progress-chart')).toBeOnTheScreen();
+    expect(chartCard.queryByTestId('today-progress-week')).not.toBeOnTheScreen();
+    expect(you.getByTestId('today-session-card')).toBeTruthy();
     expect(within(text('today-group-section')).getByTestId('today-group-signed-out')).toBeTruthy();
     // The tabs name the pages; no section headings.
     expect(screen.getAllByText('You')).toHaveLength(1);
