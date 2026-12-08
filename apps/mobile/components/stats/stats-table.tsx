@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 
 import { Card, Icon, ListRow, makeStyles, type ListRowProps, uiBorder, uiGeometry, uiSpace, uiTypography } from '@/components/ui';
 import { useUiText, useUiTextTone } from '@/components/ui/text-roles';
@@ -77,27 +77,28 @@ export function StatsTableFigures({ children, style, testID }: {
 }
 
 /** One header column: the micro-label, plus any sort indicator as children. */
-export function StatsTableHeaderLabel({ label, active = false }: { label: string; active?: boolean }) {
+export function StatsTableHeaderLabel({ label, active = false, wrap = false }: { label: string; active?: boolean; wrap?: boolean }) {
   const text = useUiText();
   const tone = useUiTextTone();
-  return <Text allowFontScaling={false} numberOfLines={1}
+  return <Text allowFontScaling={false} numberOfLines={wrap ? undefined : 1}
     style={[text.label, active && tone.ink]}>{label}</Text>;
 }
 
 /** Shared sortable header; the caller names its ordering and next action. */
 export function StatsTableSortHeader({ label, active, descending, description, currentSort, nextSort, onPress,
-  testID, style, numeric = false, recent = false, compact = false }: {
+  testID, style, hitSlop, numeric = false, recent = false, compact = false, wrapLabel = false }: {
   label: string; active: boolean; descending: boolean; description: string; currentSort: string; nextSort: string;
   onPress: () => void; testID: string; style?: StyleProp<ViewStyle>; numeric?: boolean; recent?: boolean; compact?: boolean;
+  wrapLabel?: boolean; hitSlop?: PressableProps['hitSlop'];
 }) {
   const styles = useStyles();
   const direction = active && !descending ? 'up' : 'down';
   return <Pressable accessibilityRole="button" accessibilityState={{ selected: active }}
     accessibilityLabel={`${description}.${active ? ` Current sort: ${currentSort}.` : ''} Activate to sort ${nextSort}.`}
-    onPress={onPress} testID={testID}
+    hitSlop={hitSlop} onPress={onPress} testID={testID}
     style={({ pressed }) => [statsTableStyles.headerCell, style,
       numeric && styles.numericSortHeader, pressed && styles.pressed]}>
-    <StatsTableHeaderLabel active={active} label={label} />
+    <StatsTableHeaderLabel active={active} label={label} wrap={wrapLabel} />
     {active || !compact ? <View accessible={false} testID={`${testID}-indicator`}
       style={[styles.indicator, recent && styles.recency, !active && styles.hidden]}>
       {recent ? <StatsTableHeaderLabel label="Recent" /> : null}

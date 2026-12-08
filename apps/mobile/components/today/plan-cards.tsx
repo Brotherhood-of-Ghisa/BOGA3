@@ -1,7 +1,7 @@
 import { useAccountLocalPreferenceState, useDateFormat } from '@/src/preferences/hooks';
 import type { ExerciseDateFormat } from '@/src/preferences/model';
 import { useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { ActionButton } from '@/components/ui/action-button';
 import { Card } from '@/components/ui/card';
@@ -10,7 +10,7 @@ import { uiCorner, uiHairline } from '@/components/ui/edge';
 import { Icon } from '@/components/ui/icon';
 import { uiMark } from '@/components/ui/marks';
 import { SecondarySetsChip } from '@/components/stats/secondary-sets-chip';
-import { statsTableColumnWidth } from '@/components/stats/stats-table';
+import { StatsTableSortHeader, statsTableColumnWidth } from '@/components/stats/stats-table';
 import { uiTextEmphasis, useUiText, useUiTextTone } from '@/components/ui/text-roles';
 import { makeStyles, useBarFills } from '@/components/ui/theme-context';
 import { uiBorder, uiGeometry, uiIconSize, uiSpace } from '@/components/ui/tokens';
@@ -26,7 +26,6 @@ export type TodayPlanCardsProps = {
   onChangeCountSecondary: (countSecondary: boolean) => void;
   /** Opens one muscle's progress history. */
   onOpenMuscle: (muscleGroupId: string) => void;
-  onOpenProgress: () => void;
   onOpenPlan: (planId: string) => void;
   /** Opens the dedicated Planner space. */
   onOpenPlanner?: () => void;
@@ -70,7 +69,8 @@ function RecoveryDayColumn({ children, weekStart = false, heading = false, compa
 }) {
   const styles = useStyles();
   return (
-    <View style={[styles.dayColumn, compact ? styles.compactDayColumn : null, weekStart ? styles.weekStartColumn : null, width === undefined ? null : { width }]}>
+    <View pointerEvents={heading ? 'none' : undefined}
+      style={[styles.dayColumn, compact ? styles.compactDayColumn : null, weekStart ? styles.weekStartColumn : null, width === undefined ? null : { width }]}>
       {children}
       {edge ? <View pointerEvents="none" style={[styles.gridEdge, edge === 'start' ? styles.gridStart : styles.gridEnd]} /> : null}
       {weekStart ? (
@@ -105,6 +105,17 @@ function DayCell({ count, weekStart, testID, aggregate = false, compact = false,
 }
 
 type RecoveryWeekStyle = { width: number; marginLeft: number; textAlign: 'right' };
+type RecoverySortColumn = 'name' | 'target';
+type RecoverySort = { column: RecoverySortColumn; descending: boolean } | null;
+
+function sortRecoveryEntries<T extends { name: string }>(entries: T[], sort: RecoverySort, target: (entry: T) => number): T[] {
+  if (sort === null) return entries;
+  const direction = sort.descending ? -1 : 1;
+  return [...entries].sort((left, right) => {
+    const byName = left.name.localeCompare(right.name);
+    return sort.column === 'name' ? direction * byName : direction * (target(left) - target(right)) || byName;
+  });
+}
 
 function RecoveryMuscleRow({ row, days, weekStartIndex, grouped, onPress, dayWidths, weekStyle }: {
   row: RecoveryRow; days: Date[]; weekStartIndex: number; grouped: boolean; onPress: () => void; dayWidths?: number[];
@@ -144,8 +155,8 @@ function RecoveryMuscleRow({ row, days, weekStartIndex, grouped, onPress, dayWid
 
 // A full-width header owns expansion, never child navigation. Collapsed children
 // unmount, so neither touch nor accessibility can reach them. All start collapsed.
-function RecoveryRows({ plan, weekStartIndex, sections, onOpenMuscle, dayWidths, weekStyle }: {
-  plan: TodayPlan; weekStartIndex: number; sections: RecoverySection[] | null;
+function RecoveryRows({ days, rows, weekStartIndex, sections, onOpenMuscle, dayWidths, weekStyle }: {
+  days: Date[]; rows: RecoveryRow[]; weekStartIndex: number; sections: RecoverySection[] | null;
   onOpenMuscle: TodayPlanCardsProps['onOpenMuscle']; dayWidths?: number[]; weekStyle: RecoveryWeekStyle;
 }) {
   const styles = useStyles();
@@ -153,16 +164,16 @@ function RecoveryRows({ plan, weekStartIndex, sections, onOpenMuscle, dayWidths,
   const tone = useUiTextTone();
   const dateFormat = useDateFormat();
   const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(new Set());
-  const compact = plan.recoveryDays.length === 6;
+  const compact = days.length === 6;
   const renderRow = (row: RecoveryRow) => <RecoveryMuscleRow
-    days={plan.recoveryDays} dayWidths={dayWidths} grouped={sections !== null} key={row.muscleGroupId}
+    days={days} dayWidths={dayWidths} grouped={sections !== null} key={row.muscleGroupId}
     onPress={() => onOpenMuscle(row.muscleGroupId)} row={row} weekStartIndex={weekStartIndex} weekStyle={weekStyle} />;
-  if (sections === null) return <>{plan.muscles.map(renderRow)}</>;
+  if (sections === null) return <>{rows.map(renderRow)}</>;
   return <>{sections.map(section => {
     const expanded = expandedGroups.has(section.name);
     const testID = `today-plan-group-${section.name}`;
     return <View key={section.name}>
-      <Pressable accessibilityRole="button" accessibilityLabel={recoveryGroupLabel(section, plan.recoveryDays, dateFormat)}
+      <Pressable accessibilityRole="button" accessibilityLabel={recoveryGroupLabel(section, days, dateFormat)}
         accessibilityState={{ expanded }} testID={testID}
         onPress={() => setExpandedGroups(previous => {
           const next = new Set(previous);
@@ -173,8 +184,8 @@ function RecoveryRows({ plan, weekStartIndex, sections, onOpenMuscle, dayWidths,
         style={[styles.groupHeader, compact ? styles.compactRow : null]}>
         <Text allowFontScaling={false} style={[text.label, tone.ink, styles.nameCell, compact ? styles.compactName : null]}>{section.name}</Text>
         {section.days.map((count, index) => <DayCell aggregate compact={compact} count={count} edge={index === 0 ? 'start' : undefined}
-          key={plan.recoveryDays[index].getTime()} testID={`${testID}-day-${index}`} weekStart={index === weekStartIndex} width={dayWidths?.[index]} />)}
-        <DayCell aggregate compact={compact} count={section.today} edge="end" testID={`${testID}-today`} weekStart={plan.recoveryDays.length === weekStartIndex} width={dayWidths?.[plan.recoveryDays.length]} />
+          key={days[index].getTime()} testID={`${testID}-day-${index}`} weekStart={index === weekStartIndex} width={dayWidths?.[index]} />)}
+        <DayCell aggregate compact={compact} count={section.today} edge="end" testID={`${testID}-today`} weekStart={days.length === weekStartIndex} width={dayWidths?.[days.length]} />
         <Text allowFontScaling={false} ellipsizeMode="middle" numberOfLines={1}
           style={[text.figure, weekStyle]} testID={`${testID}-week`}>
           <Text allowFontScaling={false} style={section.targetsMet === section.muscles.length ? tone.gain : tone.ink}>{wholeSets(section.weekSets)}</Text>
@@ -190,19 +201,41 @@ function RecoveryRows({ plan, weekStartIndex, sections, onOpenMuscle, dayWidths,
   })}</>;
 }
 
+function RecoverySortHeader({ column, sort, onSort, style, stacked = false }: {
+  column: RecoverySortColumn; sort: RecoverySort; onSort: (sort: RecoverySort) => void;
+  style: StyleProp<ViewStyle>; stacked?: boolean;
+}) {
+  const styles = useStyles();
+  const byName = column === 'name';
+  const label = byName ? 'Muscle' : 'Target';
+  const ascending = byName ? 'A to Z' : 'low to high';
+  const descending = byName ? 'Z to A' : 'high to low';
+  const active = sort !== null && sort.column === column;
+  const isDescending = active && sort.descending;
+  const nextDescending = active ? !isDescending : !byName;
+  // In the seven-day layout, the name's tap target can extend over the passive date headings.
+  return <StatsTableSortHeader active={active} compact={!stacked} descending={isDescending} label={label} wrapLabel={stacked}
+    description={byName ? label : 'Weekly set target'} currentSort={isDescending ? descending : ascending}
+    nextSort={nextDescending ? descending : ascending} numeric={!byName}
+    hitSlop={stacked ? { right: uiGeometry.tapTarget } : undefined}
+    onPress={() => onSort({ column, descending: nextDescending })} style={[style, stacked && styles.stackedSortHeader]}
+    testID={`today-plan-recovery-sort-${column}`} />;
+}
+
 // Each muscle's sets on the selected Recovery days, today so far, and this week
-// against its weekly Target ([[muscle.weekly-targets]]): under target first,
-// then fewest this week.
-// Settings' family grouping adds initially collapsed sections over the same
-// reported muscles, preserving recovery order within each. Family tiles sum
+// against its weekly Target ([[muscle.weekly-targets]]). The default order is
+// under target first, then fewest this week. Sort headers order muscles and
+// family summaries by name or by the weekly target shown on each row.
+// Family grouping adds initially collapsed sections. Family tiles sum
 // unrounded daily child contributions, including numeric zeros, and stay when
 // collapsed; the Target column uses [[muscle.recovery-target-status]].
 // A neutral gutter divides last week's days from this week's, only when both
 // appear. Today has an accent label and border-free cells. The theme's gain
 // colour marks a muscle at target or a family with every muscle at target.
-// The first rows show and the rest scroll, with no indicator over the targets.
-function RecoveryCard({ plan, countSecondary, onChangeCountSecondary, onOpenMuscle, onOpenProgress }: TodayPlanCardsProps) {
+// The table grows with its rows and the Plan page owns vertical scrolling.
+function RecoveryCard({ plan, countSecondary, onChangeCountSecondary, onOpenMuscle }: TodayPlanCardsProps) {
   const { accountRevision, values: { progressGrouped: grouped } } = useAccountLocalPreferenceState();
+  const [sort, setSort] = useState<RecoverySort>(null);
   const styles = useStyles();
   const text = useUiText();
   const tone = useUiTextTone();
@@ -211,33 +244,32 @@ function RecoveryCard({ plan, countSecondary, onChangeCountSecondary, onOpenMusc
   const firstCurrentDay = [...plan.recoveryDays, plan.today].findIndex((day) => day >= weekStart);
   const weekStartIndex = firstCurrentDay > 0 ? firstCurrentDay : -1;
   const compact = plan.recoveryDays.length === 6;
-  const sections = grouped ? groupRecoveryRows(plan.muscles) : null;
-  const rows = [...plan.muscles, ...(sections ?? [])];
+  const rows = sortRecoveryEntries(plan.muscles, sort, row => row.target);
+  const sections = grouped ? sortRecoveryEntries(groupRecoveryRows(rows), sort, section => section.weekTarget) : null;
+  const figureRows = [...rows, ...(sections ?? [])];
   const familyFigures = sections?.map(row => `${wholeSets(row.weekSets)}/${row.weekTarget}`) ?? [];
   // shortcut: exceptionally long ratios ellipsize to leave room for names and days, revisit if those targets are common.
   const weekStyle: RecoveryWeekStyle = {
-    width: Math.max(compact ? 52 : WEEK_WIDTH, Math.min(WEEK_WIDTH + uiSpace.md, statsTableColumnWidth('', familyFigures))),
+    width: Math.max(WEEK_WIDTH, Math.min(WEEK_WIDTH + uiSpace.md, statsTableColumnWidth('', familyFigures))),
     marginLeft: compact ? uiSpace.xs : uiSpace.md,
     textAlign: 'right',
   };
   const dayWidths = compact ? [...plan.recoveryDays, plan.today].map((_, index) => {
-    const figures = rows.map(row => wholeSets((index === plan.recoveryDays.length ? row.today : row.days[index]) ?? 0));
+    const figures = figureRows.map(row => wholeSets((index === plan.recoveryDays.length ? row.today : row.days[index]) ?? 0));
     // Reserve three-digit figures where needed, keeping the grid bounded on small phones.
     return Math.min(DAY_CELL, Math.max(20, statsTableColumnWidth('', figures)));
   }) : undefined;
   return (
-    <Card style={[styles.card, styles.fillCard]} testID="today-plan-recovery-card">
+    <Card style={styles.card} testID="today-plan-recovery-card">
       <View style={styles.header}>
-        <View style={styles.recoveryTitle}>
-          <Text accessibilityRole="header" allowFontScaling={false} style={[text.label, tone.ink]}>
-            Recovery
-          </Text>
-          <SecondarySetsChip value={countSecondary} onChange={onChangeCountSecondary} testID="today-plan-recovery-secondary" />
-        </View>
-        <ActionButton label="Progress" onPress={onOpenProgress} testID="today-plan-progress-button" variant="link" />
+        <Text accessibilityRole="header" allowFontScaling={false} style={[text.label, tone.ink]}>
+          Recovery
+        </Text>
+        <SecondarySetsChip value={countSecondary} onChange={onChangeCountSecondary} testID="today-plan-recovery-secondary" />
       </View>
       <View style={[styles.columns, styles.muscleRowLayout, compact ? styles.compactRow : null]}>
-        <Text allowFontScaling={false} style={[...label, styles.nameCell, compact ? styles.compactName : null]}>Muscle</Text>
+        <RecoverySortHeader column="name" onSort={setSort} sort={sort} stacked={compact}
+          style={[styles.nameCell, compact ? styles.compactName : null]} />
         {plan.recoveryDays.map((day, index) => (
           <RecoveryDayColumn compact={compact} edge={grouped && index === 0 ? 'start' : undefined} heading key={day.getTime()} weekStart={index === weekStartIndex} width={dayWidths?.[index]}>
             <Text allowFontScaling={false} style={[...label, styles.dayLabel]}>{weekdayLetter(day)}</Text>
@@ -250,14 +282,13 @@ function RecoveryCard({ plan, countSecondary, onChangeCountSecondary, onOpenMusc
           </Text>
           {compact ? <Text allowFontScaling={false} style={[text.figureSmall, tone.accent, styles.dayLabel]}>{plan.today.getDate()}</Text> : null}
         </RecoveryDayColumn>
-        <Text allowFontScaling={false} style={[...label, weekStyle]}>Target</Text>
+        <RecoverySortHeader column="target" onSort={setSort} sort={sort} style={weekStyle} />
         {grouped ? <View style={styles.chevronGutter} /> : null}
       </View>
-      <ScrollView alwaysBounceVertical={false} contentContainerStyle={styles.rowsContent} nestedScrollEnabled
-        showsVerticalScrollIndicator={false} style={styles.fillRows} testID="today-plan-recovery-rows">
+      <View testID="today-plan-recovery-rows">
         <RecoveryRows sections={sections} key={`${accountRevision}-${grouped}`} onOpenMuscle={onOpenMuscle}
-          dayWidths={dayWidths} plan={plan} weekStartIndex={weekStartIndex} weekStyle={weekStyle} />
-      </ScrollView>
+          days={plan.recoveryDays} dayWidths={dayWidths} rows={rows} weekStartIndex={weekStartIndex} weekStyle={weekStyle} />
+      </View>
     </Card>
   );
 }
@@ -336,7 +367,7 @@ function PlanWeekCard({ plan, now, onOpenPlan, onOpenPlanner }: {
   const tone = useUiTextTone();
   return (
     <Card style={styles.card} testID="today-plan-week-card">
-      <View style={styles.header}>
+      <View style={[styles.header, styles.plannerHeader]}>
         <Text accessibilityRole="header" allowFontScaling={false} style={[text.label, tone.ink]}>
           Plan
         </Text>
@@ -367,16 +398,13 @@ export function TodayPlanCards({ now, ...props }: TodayPlanCardsProps & { now: D
   const styles = useStyles();
   const openPlanner = props.onOpenPlanner ?? props.onOpenSessions ?? (() => {});
   return (
-    <View style={[styles.stack, styles.fill]}>
+    <View style={styles.stack}>
       <RecoveryCard {...props} />
       <PlanWeekCard now={now} onOpenPlan={props.onOpenPlan} onOpenPlanner={openPlanner} plan={props.plan} />
     </View>
   );
 }
 
-// The first rows (under target, fewest this week) that show before the rest scroll,
-// leaving the plan card room below; a phone too short for both scrolls the page.
-export const VISIBLE_MUSCLE_ROWS = 10;
 const DAY_CELL = 26;
 const DAY_CELL_HEIGHT = 22;
 const WEEK_WIDTH = 64;
@@ -395,39 +423,22 @@ const useStyles = makeStyles((roles) => ({
   stack: {
     gap: uiSpace.sm,
   },
-  fill: {
-    flex: 1,
-    minHeight: 0,
-  },
-  fillCard: {
-    flexShrink: 1,
-    minHeight: 0,
-  },
-  // Cap the scroller at ten single-line rows; wrapped names and figures may be taller.
-  // The scroller reaches into the card's side padding, so a group header's wash
-  // can too (a clipped scroller would cut it); the rows' own width is unchanged.
-  fillRows: {
-    flexShrink: 1,
-    maxHeight: VISIBLE_MUSCLE_ROWS * ROW_HEIGHT,
-    marginHorizontal: -GROUP_BLEED,
-  },
-  rowsContent: { paddingHorizontal: GROUP_BLEED },
   card: {
     paddingHorizontal: uiSpace.md,
     paddingBottom: uiSpace.md,
   },
-  // The title and the Progress link share one tap-height row.
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     minHeight: uiGeometry.tapTarget,
-    marginRight: -uiSpace.sm,
   },
-  recoveryTitle: { flexDirection: 'row', alignItems: 'center', gap: uiSpace.sm },
+  plannerHeader: { marginRight: -uiSpace.sm },
   columns: {
     paddingBottom: uiSpace.xs,
   },
+  // Keep the indicator in the header's tap height when seven days narrow the name column.
+  stackedSortHeader: { flexDirection: 'column', alignItems: 'stretch', justifyContent: 'center', gap: uiSpace.xs / 2 },
   muscleRowLayout: {
     flexDirection: 'row',
     alignItems: 'center',
