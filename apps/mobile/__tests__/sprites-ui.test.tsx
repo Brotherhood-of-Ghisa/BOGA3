@@ -44,10 +44,10 @@ import {
 } from '@/src/session-recorder/rest-timer';
 import type { SessionViewExerciseCard } from '@/src/session-recorder/session-view-model';
 import { clipById, clipFrames, SPRITE_FPS } from '@/src/sprites/clips';
-import { SEATED_ANIMATIONS, SPRITE_ANIMATION_LABELS } from '@/src/sprites/animations';
+import { SPRITE_ANIMATION_LABELS } from '@/src/sprites/animations';
 import backSquat from '@/src/sprites/barbell-back-squat.preview.json';
 import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
-import { SEATED_ARTWORK } from '@/src/sprites/seated-artwork';
+import { buildRamps } from '@/src/sprites/palette';
 import umarellArtwork from '@/src/sprites/umarell-artwork.json';
 import { renderWithTheme } from './helpers/theme';
 import { useState } from 'react';
@@ -273,14 +273,20 @@ describe('the workout platform', () => {
     expect(screen.getByTestId('session-platform-character', hidden)).toBeTruthy();
   });
 
-  it('plays a BoGa move on an imported exercise ledge', () => {
+  it.each([
+    ['barbell-back-squat', 'round'],
+    ['preacher-curl', 'preacher-curl/rep'],
+    ['seated-leg-curl-machine', 'seated-leg-curl-machine/rep'],
+    ['seated-leg-extension-machine', 'seated-leg-extension-machine/rep'],
+    ['dumbbell-arnold-press', 'dumbbell-arnold-press/rep'],
+  ])('plays the BoGa clip for %s on its ledge', (animation, clip) => {
     jest.useFakeTimers();
     jest.replaceProperty(AppState, 'currentState', 'active');
-    mockCatalogExercises = [{ id: 'def-squat', spriteAnimation: 'barbell-back-squat' }];
+    mockCatalogExercises = [{ id: 'def-squat', spriteAnimation: animation }];
     const view = renderWithTheme(<SessionPlatform anchors={anchors} cards={[card()]} character={DEFAULT_SPRITE_CHARACTER} />);
     act(() => { jest.advanceTimersByTime(1000); });
     act(() => { jest.advanceTimersByTime(100); });
-    expect(view.UNSAFE_getByType(SpriteView).props).toMatchObject({ clip: 'round', repeat: 2 });
+    expect(view.UNSAFE_getByType(SpriteView).props).toMatchObject({ clip, repeat: 2 });
     expect(view.UNSAFE_queryByType(BackSquatSprite)).toBeNull();
   });
 
@@ -433,15 +439,13 @@ describe('the session card sprite', () => {
       size={48}
     />;
     const { rerender } = renderWithTheme(renderCard(95));
-    const currentPaths = () => screen.UNSAFE_getAllByType(Path).map(path => path.props.d);
-    const art = SEATED_ARTWORK['seated-leg-extension-machine'];
-    const framePaths = (clip: 'below' | 'way-below') =>
-      art.paths[art.frames[art.clips[clip].frames.at(-1)!].front].map(([, d]) => d);
-    expect(currentPaths()).toEqual(expect.arrayContaining(framePaths('below')));
-    const below = currentPaths();
+    const currentClip = () => screen.UNSAFE_getByType(SpriteView).props.clip;
+    const currentPixels = () => screen.UNSAFE_getAllByType(Rect).map(({ props }) => props);
+    expect(currentClip()).toBe('seated-leg-extension-machine/below');
+    const below = currentPixels();
     rerender(renderCard(70));
-    expect(currentPaths()).toEqual(expect.arrayContaining(framePaths('way-below')));
-    expect(currentPaths()).not.toEqual(below);
+    expect(currentClip()).toBe('seated-leg-extension-machine/way-below');
+    expect(currentPixels()).not.toEqual(below);
   });
 
   it('plays each card\'s lift, and loads recent form, only for exercises whose definition has a listed animation', async () => {
@@ -728,23 +732,23 @@ describe('the exercise editor\'s Animation', () => {
     expect(held()).toBe('barbell-back-squat');
   });
 
-  it('offers all four seated lifts with personalised previews and assigns Arnold press', () => {
+  it.each([
+    'preacher-curl', 'seated-leg-curl-machine', 'seated-leg-extension-machine', 'dumbbell-arnold-press',
+  ] as const)('opens the saved %s assignment with shared colours and a still preview', (lift) => {
     jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
-    const character = { ...DEFAULT_SPRITE_CHARACTER, top: '#123456', hairStyle: 'ponytail', accessory: 'cap' } as const;
+    const character = { ...DEFAULT_SPRITE_CHARACTER, top: '#123456', acc: '#abc123', hairStyle: 'ponytail', accessory: 'cap' } as const;
     updatePreferences({ spriteCharacter: character });
-    renderWithTheme(<Editor initial={null} />);
+    renderWithTheme(<Editor initial={lift} />);
     fireEvent.press(screen.getByTestId('exercise-editor-animation'));
-    for (const lift of SEATED_ANIMATIONS) {
-      expect(screen.getByTestId(`exercise-editor-animation-${lift}`)).toHaveProp(
-        'accessibilityLabel', `Animation ${SPRITE_ANIMATION_LABELS[lift]}`,
-      );
-      const preview = screen.getByTestId(`exercise-editor-animation-${lift}-preview`, { includeHiddenElements: true });
-      const paths = within(preview).UNSAFE_getAllByType(Path).map(({ props }) => props);
-      expect(paths.some(path => path.fill === character.top)).toBe(true);
-      expect(paths.some(path => path.d === SEATED_ARTWORK[lift].hats.cap[0][1])).toBe(true);
-    }
-    fireEvent.press(screen.getByTestId('exercise-editor-animation-dumbbell-arnold-press'));
-    expect(held()).toBe('dumbbell-arnold-press');
+    const option = screen.getByTestId(`exercise-editor-animation-${lift}`);
+    expect(option).toHaveProp('accessibilityLabel', `Animation ${SPRITE_ANIMATION_LABELS[lift]}`);
+    expect(option).toHaveProp('accessibilityState', expect.objectContaining({ checked: true }));
+    const preview = within(option).UNSAFE_getByType(SpriteView);
+    expect(preview.props).toMatchObject({ character, clip: `${lift}/rep`, size: 64 });
+    const fills = within(option).UNSAFE_getAllByType(Rect).map(({ props }) => props.fill);
+    const { top, acc } = buildRamps(character);
+    expect(top.some((shade) => fills.includes(shade))).toBe(true);
+    expect(acc.some((shade) => fills.includes(shade))).toBe(true);
   });
 
   it('follows the authored frame times and holds the starting pose for reduced motion', () => {

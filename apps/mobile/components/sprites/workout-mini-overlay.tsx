@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { uiSpace } from '@/components/ui/tokens';
 import { updatePreferences } from '@/src/preferences/hooks';
 import { WORKOUT_MINI_SIZES, type WorkoutMiniSize } from '@/src/preferences/model';
-import { BACK_SQUAT_ANIMATION, isSeatedAnimation, type SpriteAnimation } from '@/src/sprites/animations';
+import { BACK_SQUAT_ANIMATION, type SpriteAnimation } from '@/src/sprites/animations';
 import type { SpriteCharacter } from '@/src/sprites/character';
 import { cardClipId } from '@/src/sprites/clips';
 import { isImportedReaction } from '@/src/sprites/reaction-artwork';
@@ -15,7 +15,6 @@ import type { UmarellStyle } from '@/src/sprites/umarell';
 
 import { BackSquatSprite } from './back-squat-sprite';
 import { ReactionSprite } from './reaction-sprite';
-import { SeatedSprite } from './seated-sprite';
 import { SpriteView } from './sprite-view';
 import { UmarellSprite } from './umarell-sprite';
 import { useSpriteSettings } from './use-sprite-settings';
@@ -143,8 +142,7 @@ function GeezerArtwork({ animation, character, cue, size }: {
   const reduced = useReducedMotion();
   const completion = cue?.kind === 'complete' ? cue : null;
   const rep = cue?.kind === 'rep' ? cue : completion?.previousRep;
-  const animatedIdle = isSeatedAnimation(animation) || (animation !== BACK_SQUAT_ANIMATION && reactions.idle !== null);
-  const fade = !!completion && !reduced && (!!rep || animatedIdle);
+  const fade = !!completion && !reduced && (!!rep || (animation !== BACK_SQUAT_ANIMATION && reactions.idle !== null));
   const progress = useSharedValue(0);
   useLayoutEffect(() => {
     progress.set(fade ? withTiming(1, { duration: COMPLETION_FADE_MS, reduceMotion: ReduceMotion.System }) : 0);
@@ -178,23 +176,13 @@ function WorkoutMiniCompletionSprite({ character, cue, reduced, size }: {
 }) {
   const { clip, outcome } = cue;
   const artwork = { character, size, onEnd: reduced ? undefined : cue.onEnd, testID: `workout-mini-${outcome}-${clip}` };
-  if (clip === 'seated/above' || clip === 'seated/way-below') {
-    return isSeatedAnimation(cue.animation)
-      ? <SeatedSprite {...artwork} aftermath animation={cue.animation} clip={clip === 'seated/above' ? 'above' : 'way-below'} />
-      : null;
-  }
-  return isImportedReaction(clip)
-    ? <ReactionSprite {...artwork} clip={clip} afterSquat={cue.animation === BACK_SQUAT_ANIMATION} />
-    : <SpriteView {...artwork} clip={clip} />;
+  return isImportedReaction(clip) ? <ReactionSprite {...artwork} clip={clip} afterSquat /> : <SpriteView {...artwork} clip={clip} />;
 }
 
 function WorkoutMiniRepSprite({ character, cue, paused, size }: {
   character: SpriteCharacter; cue: Extract<WorkoutMiniCue, { kind: 'rep' }>; paused: boolean; size: WorkoutMiniSize;
 }) {
   const onEnd = () => stopWorkoutMiniCue(cue);
-  if (isSeatedAnimation(cue.animation)) {
-    return <SeatedSprite animation={cue.animation} character={character} clip="rep" onEnd={onEnd} paused={paused} size={size} />;
-  }
   return cue.animation === BACK_SQUAT_ANIMATION
     ? <BackSquatSprite character={character} onEnd={onEnd} paused={paused} size={size} />
     : <SpriteView character={character} clip={cardClipId(cue.animation, 'rep')} onEnd={onEnd} paused={paused} size={size} />;

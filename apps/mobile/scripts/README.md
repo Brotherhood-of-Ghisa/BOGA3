@@ -7,7 +7,7 @@ This directory contains two kinds of files:
 
 ## Current inventory
 
-- For sprite exports and mobile artwork regeneration, use the [sprite build](sprites/README.md).
+- Before creating an exercise sprite or running `sprites:build`, read the [BoGa sprite authoring guide](sprites/README.md).
 
 ### Direct entrypoints
 

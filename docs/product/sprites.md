@@ -9,7 +9,7 @@
 | Exercise logger | Off, Default or Geezer. Defaults to Default. |
 | Timer | Independent switch. |
 | Assignment | With Sprites on, the editor assigns the animation for Cards and the logger. |
-| Animations | BoGa has Squat, Deadlift, Bench press, Pull-up, Bicep curl and Tricep pushdown. Exercise Sprites has Barbell Back Squat, Preacher Curl, Seated Leg Curl Machine, Seated Leg Extension Machine and Dumbbell Arnold Press. |
+| Animations | BoGa has Squat, Deadlift, Bench press, Pull-up, Bicep curl, Tricep pushdown, Preacher Curl, Seated Leg Curl Machine, Seated Leg Extension Machine and Dumbbell Arnold Press. Exercise Sprites has Barbell Back Squat. |
 | Geezer | Idles, plays one rep per confirmed set, and reacts on completion ([[sprites.workout-reactions]]). |
 | Umarell | Separate opt-in for every active logger. Customise saves one of three designs. |
 | Floating controls | Umarell starts left, Geezer right. Drag either and double-tap to cycle its saved size. |
@@ -31,8 +31,6 @@ this device. Each picker lists choices by library. Default uses the library's
 own clip. An exercise-specific clip takes priority when the pose requires it.
 BoGa can wait standing or on its phone. Barbell Back Squat waits with the bar
 loaded, reacts in that stance between sets, and racks it for full reactions.
-The seated lifts scroll on their phones. Arnold press sets both dumbbells
-down before scrolling. Seated lifts use their own completion reactions.
 After Complete exercise saves, Geezer plays Tough Day if the best 1RM is Way
 below your usual ([[sprites.card-mood]]) and Celebration otherwise. It uses
 the saved choice when it belongs to the exercise's library. Reduce Motion
@@ -77,8 +75,7 @@ from the last 6 completed sessions with an estimate, across all gyms:
 Before the last set, done sets play a rep. A 1RM record plays the PR
 anytime (gym-scoped when split, [[gym.split]]). Comparison ignores History's
 look-back ([[comparison.allowed-periods]]) and gym split. Back Squat stays
-loaded for First time and shares both below-usual reactions. Seated lifts
-scroll for First time and use distinct reactions.
+loaded for First time and shares both below-usual reactions.
 
 Why: recent form, not the all-time best, so a layoff, deload or technique
 change does not read as failing for weeks.

@@ -15,7 +15,6 @@ import { compileCatalog, compileClip } from '../scripts/sprites/src/compiler.ts'
 import { drawPose, resolvePose, shapeBounds, validateFrame } from '../scripts/sprites/src/geometry.ts';
 import { parsePalette } from '../scripts/sprites/src/palette.ts';
 import { toPixelSvg } from '../scripts/sprites/src/pixels.ts';
-import { compileSeatedArtwork } from '../scripts/sprites/src/seated-artwork.ts';
 import { lintClip } from '../scripts/sprites/src/source.ts';
 import { compileSquatPreview } from '../scripts/sprites/src/squat-preview.ts';
 
@@ -63,23 +62,6 @@ test('editing the squat bottom pose changes the compiled drawings and keeps fram
   const edited = compileCatalog([{ ...entries[0], source: { ...squat, poses } }], palette);
   expect(edited.manifest).toEqual(authored.manifest);
   expect(edited.definitions).not.toEqual(authored.definitions);
-});
-
-test('seated artwork keeps each saved character option and a frame for every aftermath', () => {
-  const preview = compileSquatPreview(palette);
-  const layer = [0, 0, 'A'] as const;
-  const clip = { frames: [0], aftermath: 0 };
-  const source = {
-    viewBox: '40 5 240 240',
-    inks: { A: '@outline' },
-    frames: [{ body: 0, front: 0, belt: 0, wraps: 0, head: [0, 0] as const }],
-    layers: [layer],
-    clips: { rep: clip, idle: clip, pr: clip, above: clip, usual: clip, below: clip, 'way-below': clip },
-  };
-  expect(() => compileSeatedArtwork('seated', { ...source, heads: { short: layer } }, palette, preview))
-    .toThrow('Missing character variant');
-  const clips = { ...source.clips, above: { ...clip, aftermath: 1 } };
-  expect(() => compileSeatedArtwork('seated', { ...source, clips }, palette, preview)).toThrow('Invalid aftermath for above');
 });
 
 test('rejects missing, extra, or malformed palette roles', () => {

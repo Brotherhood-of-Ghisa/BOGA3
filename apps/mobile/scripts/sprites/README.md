@@ -10,9 +10,11 @@ Pick the original BoGa style for the app's 32 × 32 character rig at 12 fps. Pic
 
 ## Original BoGa style
 
-1. Author poses and timing with [the native rig](../../src/sprites/rig.ts). Start from the closest lift, such as [Bicep curl](../../src/sprites/clips-curl.ts), or from [the completion clips](../../src/sprites/completion-clips.ts) for a standalone reaction.
-2. For a new exercise animation, add the lift to the registry in [clips.ts](../../src/sprites/clips.ts) and add its ID and label to the **BoGa** library in [animations.ts](../../src/sprites/animations.ts). Follow the existing lift's rep, waiting and mood patterns. For a selectable reaction, add its option in [reactions.ts](../../src/sprites/reactions.ts) and map it to the clip in [completion-reactions.ts](../../src/sprites/completion-reactions.ts).
-3. Preview it in the app. Enable **Settings → Sprites**, then open **Edit exercise → Options → Animation** for an exercise clip or **Sprites → Customise** for a reaction. Save the choice to verify it on the intended workout surface ([[sprites.settings]]).
+1. Start from the closest lift, such as [Bicep curl](../../src/sprites/clips-curl.ts) for held weights or [Tricep pushdown](../../src/sprites/clips-pushdown.ts) for a moving machine part. Author poses and timing with the [native rig](../../src/sprites/rig.ts). Use its side-view proportions and floor at row 30. Compare the start, peak and return with the actual lift.
+2. Author all eight [card moods](../../src/sprites/lift-clips.ts) and match the rep's start and end poses. The [seated timelines](../../src/sprites/clips-seated-lift.ts) cover the common rep and reaction sequence. Add equipment to the shared [rasteriser](../../src/sprites/raster.ts) with its existing materials. Keep grips, feet, seats and moving parts aligned through each tween.
+3. Register the clips in [clips.ts](../../src/sprites/clips.ts) and the stable ID and label in the **BoGa** library in [animations.ts](../../src/sprites/animations.ts). Keep the ID when replacing artwork so saved assignments resolve. Use [SpriteView](../../components/sprites/sprite-view.tsx) and the existing workout surfaces to inherit device-pixel snapping, rest and reaction rules, and Reduce Motion stills. Use the shared [character settings](../../src/sprites/character.ts) and [colour ramps](../../src/sprites/palette.ts).
+4. For a standalone reaction, start from [completion-clips.ts](../../src/sprites/completion-clips.ts), add selectable options in [reactions.ts](../../src/sprites/reactions.ts), and map them in [completion-reactions.ts](../../src/sprites/completion-reactions.ts).
+5. Enable **Settings → Sprites**. Open **Edit exercise → Options → Animation** or **Sprites → Customise** for a reaction, then save the choice and check playback on the intended workout surface ([[sprites.settings]]). Compare with the reference at the smallest card size, with customised colours, hair and accessory, and with Reduce Motion. Capture comparison screenshots and add Jest coverage for the changed pose, clip or integration behaviour.
 
 ## Exercise Sprites style
 
@@ -37,7 +39,6 @@ npm --prefix apps/mobile run sprites:build -- --update-mobile
 
 For existing specialised artwork, use the corresponding sources.
 
-- The seated lifts in `seated/` are editable 12 fps pixel timelines recovered from the artwork shipped in BoGa `7a7b3f97`. Each layer starts with its column and row, followed by pixel rows. A dot is transparent. The `inks` dictionary maps each letter to a character fill, hex colour, or `@role` from the build palette. Frames reference the body, foreground and accessories separately. Each clip lists frame indices and the index at which its aftermath begins.
 - Umarell's three rear-side tap loops share the drawing and timing logic in [umarell.ts](src/umarell.ts).
 
 ## Agent checklist

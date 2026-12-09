@@ -21,7 +21,8 @@ import { BOTTOM, mixPose, PINNED, STAND, Timeline, withoutPlate } from '@/src/sp
 
 const LOOK: SpriteLook = { hairStyle: 'short', accessory: 'headband', floor: true };
 const ALL_CLIPS: ClipId[] = [...CARD_CLIP_IDS, 'resting', 'ready', 'over', 'asleep', 'round'];
-const LIFTS = ['squat', 'deadlift', 'bench', 'pullup', 'curl', 'pushdown'] as const;
+const SEATED_LIFTS = ['preacher-curl', 'seated-leg-curl-machine', 'seated-leg-extension-machine', 'dumbbell-arnold-press'] as const;
+const LIFTS = ['squat', 'deadlift', 'bench', 'pullup', 'curl', 'pushdown', ...SEATED_LIFTS] as const;
 
 const materials = (frame: ReturnType<typeof drawPose>) => new Set(frame.pixels.map((run) => run.m));
 
@@ -207,6 +208,7 @@ describe('sprite clips', () => {
     expect(completionReaction('celebration', saved, imported, { celebration: 'medal' })).toBe('medal');
     expect(completionReaction('celebration', saved, imported, { celebration: 'sunglasses' })).toBe('celebration');
     expect(completionReaction('celebration', saved, 'bench')).toBe('victory-selfie');
+    expect(completionReaction('celebration', saved, 'preacher-curl')).toBe('victory-selfie');
     expect(completionReaction('toughDay', saved, 'bench')).toBe('seeing-ghosts');
     expect(completionReaction('toughDay', saved, imported)).toBe('defeat');
     const medal = { ...DEFAULT_SPRITE_REACTIONS, celebration: 'medal' } as const;
@@ -327,6 +329,59 @@ describe('sprite clips', () => {
     for (const pose of [CURL_DOWN, CURL_TOP]) expect(pose.plate!.slice(0, 2)).toEqual(pose.hand);
   });
 
+  it('keeps the preacher curl grip on the bar, elbow on the pad and feet on the floor through a full rep', () => {
+    const rep = clipById('preacher-curl/rep').keyframes;
+    const start = rep[0].pose;
+    expect(rep.at(-1)?.pose).toEqual(start);
+    expect(Math.min(...rep.map(({ pose }) => pose.hand[1]))).toBeLessThan(start.hand[1] - 8);
+    for (const { pose, fx } of rep) {
+      expect(fx.scene).toBe('preacher');
+      expect(pose.elb).toEqual(start.elb);
+      expect(pose.toe).toEqual(start.toe);
+      expect(pose.plate?.slice(0, 2)).toEqual(pose.hand);
+    }
+    expect([...materials(clipFrames('preacher-curl/rep', LOOK)[0])]).toEqual(expect.arrayContaining(['bench', 'bar', 'plate']));
+  });
+
+  it.each([
+    ['seated-leg-curl-machine', 'leg-curl', -1],
+    ['seated-leg-extension-machine', 'leg-extension', 1],
+  ] as const)('sits at a fixed pivot and travels in the right direction for %s', (lift, scene, direction) => {
+    const id = cardClipId(lift, 'rep');
+    const { keyframes } = clipById(id);
+    const start = keyframes[0].pose;
+    const peak = keyframes[8].pose;
+    expect(keyframes.at(-1)?.pose).toEqual(start);
+    expect((peak.ankle[0] - start.ankle[0]) * direction).toBeGreaterThan(5);
+    expect(peak.ankle[1] - start.ankle[1] > 0).toBe(direction < 0);
+    for (const { pose, fx } of keyframes) {
+      expect(pose.hip).toEqual(start.hip);
+      expect(pose.knee).toEqual(start.knee);
+      expect(fx.scene).toBe(scene);
+    }
+    const rollerPixels = (frame: ReturnType<typeof drawPose>) => frame.pixels.filter((run) => run.m === 'bench' && run.x > 17 && run.l !== 3);
+    const frames = clipFrames(id, LOOK);
+    expect(rollerPixels(frames[0])).not.toEqual(rollerPixels(frames[8]));
+  });
+
+  it('presses both Arnold dumbbells above the head and sets them down before a selfie', () => {
+    const id = 'dumbbell-arnold-press/rep';
+    const { keyframes } = clipById(id);
+    const start = keyframes[0].pose;
+    const peak = keyframes[8].pose;
+    expect(peak.hand[1]).toBeLessThan(peak.head[1]);
+    expect(peak.elb[1]).toBeLessThan(start.elb[1]);
+    expect(keyframes.at(-1)?.pose).toEqual(start);
+    expect(keyframes.every(({ pose }) => pose.toe[0] === start.toe[0] && pose.toe[1] === start.toe[1])).toBe(true);
+    const bells = clipFrames(id, LOOK)[8].pixels.filter((run) => run.m === 'plate' && run.y < 7 && run.l !== 3);
+    expect(bells.some(({ x }) => x < peak.hand[0] - 2)).toBe(true);
+    expect(bells.some(({ x }) => x >= peak.hand[0] - 1)).toBe(true);
+    const above = clipById('dumbbell-arnold-press/above');
+    const selfie = above.keyframes.find(({ fx }) => fx.phone);
+    expect(selfie?.fx.dumbbellsDown).toBe(true);
+    expect(above.tail.every(({ fx }) => fx.dumbbellsDown)).toBe(true);
+  });
+
   it('presses the cable handle down, the stack rising with it, and lets it swing back when released', () => {
     const rep = clipById('pushdown/rep').keyframes;
     expect(rep[0].pose).toEqual(PD_TOP);
@@ -391,12 +446,12 @@ describe('sprite clips', () => {
     expect(clipById('bench/above').keyframes.some((frame) => frame.fx.phone && frame.fx.flash)).toBe(true);
   });
 
-  it('draws the bench under every bench frame, and never under the other lifts or the timer', () => {
+  it('draws the equipment pads under bench press and the seated lifts throughout their clips', () => {
     const benchMaterial = (id: ClipId) => clipFrames(id, LOOK).map((frame) => materials(frame).has('bench'));
+    const paddedLifts = new Set<string>(['bench', ...SEATED_LIFTS]);
     for (const mood of CARD_MOODS) {
-      expect(benchMaterial(cardClipId('bench', mood)).every(Boolean)).toBe(true);
-      for (const lift of LIFTS.filter((entry) => entry !== 'bench')) {
-        expect(benchMaterial(cardClipId(lift, mood)).some(Boolean)).toBe(false);
+      for (const lift of LIFTS) {
+        expect(benchMaterial(cardClipId(lift, mood)).every((hasPad) => hasPad === paddedLifts.has(lift))).toBe(true);
       }
     }
     expect(benchMaterial('resting').some(Boolean)).toBe(false);

@@ -66,7 +66,6 @@ jest.mock('@/src/groups/use-group-exercise-linking', () => ({
 import ExercisePageRoute from '@/app/session/[sessionId]/exercise/[sessionExerciseId]';
 import { ExercisePageScreen } from '@/components/exercise-page/exercise-page-screen';
 import { BackSquatSprite } from '@/components/sprites/back-squat-sprite';
-import { SeatedSprite } from '@/components/sprites/seated-sprite';
 import { SpriteView } from '@/components/sprites/sprite-view';
 import { UmarellSprite } from '@/components/sprites/umarell-sprite';
 import { WorkoutMiniHost } from '@/components/sprites/workout-mini-host';
@@ -536,27 +535,26 @@ describe('ExercisePageScreen', () => {
     expect(mockRouter.back).toHaveBeenCalledTimes(1);
   });
 
-  it('uses the seated lift’s phone idle, rep and completion in Geezer', async () => {
+  it('plays the seated leg curl with the saved BoGa idle and celebration in Geezer', async () => {
     jest.replaceProperty(AppState, 'currentState', 'active');
-    await seedMiniBench(false, 'preacher-curl');
+    await seedMiniBench(false, 'seated-leg-curl-machine');
     act(() => updatePreferences({
       spritesEnabled: true, exerciseSpriteMode: 'mini',
-      spriteReactions: { idle: null, celebration: 'medal', toughDay: null },
+      spriteReactions: { idle: 'phone-scroll', celebration: 'bench/above', toughDay: null },
     }));
     mockPathname = loggerPath();
     renderWithTheme(<><ExercisePageScreen sessionExerciseId={BENCH} sessionId={SESSION} /><WorkoutMiniHost /></>);
     await screen.findByTestId('workout-mini');
     const mini = () => within(screen.getByTestId('workout-mini'));
-    expect(mini().UNSAFE_getByType(SeatedSprite).props.clip).toBe('idle');
+    expect(mini().UNSAFE_getByType(SpriteView).props.clip).toBe('resting');
     jest.useFakeTimers();
     fireEvent.press(screen.getByTestId('exercise-set-logger-commit'));
-    expect(mini().UNSAFE_getByType(SeatedSprite).props.clip).toBe('rep');
+    expect(mini().UNSAFE_getByType(SpriteView).props.clip).toBe('seated-leg-curl-machine/rep');
     await act(async () => {
       fireEvent.press(screen.getByTestId('exercise-complete'));
       pressAlertButton('Complete');
     });
-    expect(within(screen.getByTestId('geezer-completion-fade')).UNSAFE_getByType(SeatedSprite).props)
-      .toMatchObject({ animation: 'preacher-curl', clip: 'above', aftermath: true });
+    expect(within(screen.getByTestId('geezer-completion-fade')).UNSAFE_getByType(SpriteView).props.clip).toBe('victory-selfie');
     act(() => jest.advanceTimersByTime(2000));
     expect(mockRouter.back).toHaveBeenCalledTimes(1);
   });

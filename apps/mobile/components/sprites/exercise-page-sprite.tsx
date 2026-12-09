@@ -3,14 +3,13 @@ import { Pressable, StyleSheet } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
 import { uiSpace } from '@/components/ui/tokens';
-import { BACK_SQUAT_ANIMATION, isSeatedAnimation, type SpriteAnimation } from '@/src/sprites/animations';
+import { BACK_SQUAT_ANIMATION, type SpriteAnimation } from '@/src/sprites/animations';
 import type { SpriteCharacter } from '@/src/sprites/character';
 import { cardClipId } from '@/src/sprites/clips';
 import { oneRmMood, type OneRmMood } from '@/src/sprites/mood';
 
 import { BackSquatSetReaction, BackSquatSprite } from './back-squat-sprite';
 import { useDefinitionLifts, useRecentForm } from './card-sprite';
-import { SeatedSprite } from './seated-sprite';
 import { SpriteView } from './sprite-view';
 import { useSpriteSettings } from './use-sprite-settings';
 
@@ -44,7 +43,7 @@ export function useExercisePageSpritePlayback(
   const nextId = useRef(0);
   const [wokenFrom, setWokenFrom] = useState<string | null>(null);
   const scope = lift ? `${exerciseDefinitionId}:${lift}` : null;
-  const [queue, setQueue] = useState<{ scope: string | null; cues: Cue[]; weightsDown?: boolean }>({ scope, cues: [] });
+  const [queue, setQueue] = useState<{ scope: string | null; cues: Cue[] }>({ scope, cues: [] });
   if (queue.scope !== scope) setQueue({ scope, cues: [] });
 
   const wake = () => {
@@ -63,8 +62,8 @@ export function useExercisePageSpritePlayback(
     }
     enqueue(reps, oneRepMax);
   };
-  const end = (id: number, weightsDown = false) => setQueue(current =>
-    current.cues[0]?.id === id ? { ...current, cues: current.cues.slice(1), weightsDown } : current
+  const end = (id: number) => setQueue(current =>
+    current.cues[0]?.id === id ? { ...current, cues: current.cues.slice(1) } : current
   );
 
   return {
@@ -73,7 +72,6 @@ export function useExercisePageSpritePlayback(
     demo: () => enqueue(1, 'demo'),
     end,
     cue: queue.scope === scope ? queue.cues[0] : undefined,
-    weightsDown: queue.scope === scope && queue.weightsDown,
     asleep: completedRestKey !== null && completedRestKey !== wokenFrom,
     recentBestsKg: form && exerciseDefinitionId ? form.get(exerciseDefinitionId) ?? [] : null,
   };
@@ -83,7 +81,7 @@ function ExerciseSetAnimation({ lift, character, cue, end, recentBestsKg }: {
   lift: SpriteAnimation;
   character: SpriteCharacter;
   cue: Cue;
-  end: (id: number, weightsDown?: boolean) => void;
+  end: (id: number) => void;
   recentBestsKg: readonly number[] | null;
 }) {
   const [reaction, setReaction] = useState<OneRmMood | null>(null);
@@ -102,12 +100,6 @@ function ExerciseSetAnimation({ lift, character, cue, end, recentBestsKg }: {
       ? <BackSquatSetReaction {...artwork} onEnd={() => end(cue.id)} tone={reaction === 'above' ? 'up' : 'down'} />
       : <BackSquatSprite {...artwork} onEnd={finishRepSequence} repeat={cue.reps} />;
   }
-  if (isSeatedAnimation(lift)) {
-    const putDownWeights = lift === 'dumbbell-arnold-press' && (reaction === 'above' || reaction === 'way-below');
-    return reaction
-      ? <SeatedSprite {...artwork} aftermath animation={lift} clip={reaction === 'first' ? 'usual' : reaction} onEnd={() => end(cue.id, putDownWeights)} />
-      : <SeatedSprite {...artwork} animation={lift} clip="rep" onEnd={finishRepSequence} repeat={cue.reps} />;
-  }
   if (reaction) {
     // Play the mood's aftermath only, so its lift never adds reps to the set.
     return <SpriteView {...artwork} clip={cardClipId(lift, reaction)} onEnd={() => end(cue.id)} tailOnly />;
@@ -122,7 +114,7 @@ export function ExercisePageSprite({ lift, playback }: {
 }) {
   const settings = useSpriteSettings();
   if (lift === null) return null;
-  const { asleep, cue, demo, end, recentBestsKg, weightsDown } = playback;
+  const { asleep, cue, demo, end, recentBestsKg } = playback;
   return (
     <Pressable
       accessibilityLabel="Play a demo rep"
@@ -134,8 +126,6 @@ export function ExercisePageSprite({ lift, playback }: {
         <ExerciseSetAnimation character={settings.character} cue={cue} end={end} key={cue.id} lift={lift} recentBestsKg={recentBestsKg} />
       ) : lift === BACK_SQUAT_ANIMATION ? (
         <BackSquatSprite character={settings.character} size={PAGE_SPRITE_SIZE} standing testID={SPRITE_ID} />
-      ) : isSeatedAnimation(lift) ? (
-        <SeatedSprite animation={lift} character={settings.character} clip="idle" size={PAGE_SPRITE_SIZE} testID={SPRITE_ID} weightsDown={weightsDown} />
       ) : (
         <SpriteView
           character={settings.character}

@@ -1,29 +1,12 @@
 import { FormSection, RadioRow } from '@/components/ui';
 import { useAccountLocalPreferenceState } from '@/src/preferences/hooks';
-import { BACK_SQUAT_ANIMATION, isSeatedAnimation, SPRITE_LIBRARIES, type SeatedAnimation, type SpriteLibrary } from '@/src/sprites/animations';
-import type { SpriteCharacter } from '@/src/sprites/character';
+import { BACK_SQUAT_ANIMATION, SPRITE_LIBRARIES, type SpriteLibrary } from '@/src/sprites/animations';
 import type { ClipId } from '@/src/sprites/clips';
 import { isImportedReaction, type ImportedReaction } from '@/src/sprites/reaction-artwork';
 
 import { BackSquatSprite } from './back-squat-sprite';
 import { ReactionSprite } from './reaction-sprite';
-import { SeatedSprite } from './seated-sprite';
 import { SpriteView } from './sprite-view';
-
-type PreviewClip = ClipId | ImportedReaction | typeof BACK_SQUAT_ANIMATION | SeatedAnimation;
-
-function AnimationPreview({ character, clip, testID }: { character: SpriteCharacter; clip: PreviewClip; testID: string }) {
-  if (clip === BACK_SQUAT_ANIMATION) {
-    return <BackSquatSprite character={character} loop size={64} testID="back-squat-preview" />;
-  }
-  if (isSeatedAnimation(clip)) {
-    return <SeatedSprite animation={clip} character={character} clip="rep" loop size={64} testID={testID} />;
-  }
-  if (isImportedReaction(clip)) {
-    return <ReactionSprite character={character} clip={clip} preview size={64} testID={testID} />;
-  }
-  return <SpriteView character={character} clip={clip} loop size={64} testID={testID} />;
-}
 
 /** One choice at a time, with the current character in each decorative preview. */
 export function SpriteAnimationOptions<T extends string>({
@@ -33,7 +16,7 @@ export function SpriteAnimationOptions<T extends string>({
   options: readonly { value: T; label: string; library: SpriteLibrary }[];
   defaultLabel?: string;
   onChange: (value: T | null) => void;
-  previewClip: (value: T) => PreviewClip;
+  previewClip: (value: T) => ClipId | ImportedReaction | typeof BACK_SQUAT_ANIMATION;
   testID: string;
   value: string | null;
 }) {
@@ -45,6 +28,11 @@ export function SpriteAnimationOptions<T extends string>({
     const optionLabel = option?.label ?? defaultLabel;
     const rowID = `${testID}-${optionValue ?? 'none'}`;
     const clip = option ? previewClip(option.value) : null;
+    const preview = clip === BACK_SQUAT_ANIMATION
+      ? <BackSquatSprite character={character} loop size={64} testID="back-squat-preview" />
+      : isImportedReaction(clip)
+        ? <ReactionSprite character={character} clip={clip} preview size={64} testID={`${rowID}-preview`} />
+        : clip && <SpriteView character={character} clip={clip} loop size={64} testID={`${rowID}-preview`} />;
     return (
       <RadioRow
         accessibilityLabel={`${label} ${optionLabel}`}
@@ -52,7 +40,7 @@ export function SpriteAnimationOptions<T extends string>({
         divider={index > 0}
         key={rowID}
         label={optionLabel}
-        meta={clip && <AnimationPreview character={character} clip={clip} testID={`${rowID}-preview`} />}
+        meta={preview}
         onPress={() => onChange(optionValue)}
         testID={rowID}
       />
