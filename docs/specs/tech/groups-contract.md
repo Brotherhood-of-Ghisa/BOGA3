@@ -313,8 +313,10 @@ the failure-isolated source-mode trigger implements [[groups.certification]].
   live exercises are offered. Unlink keeps past activity and certifications
   and checks the expected group exercise in its transaction: a moved mapping
   is left alone and the screen refreshes.
-- **Offline:** cached data stays under "Offline · last updated HH:MM"; no
-  cache, an offline empty state.
+- **Offline:** cached data stays visible. Focused read failures feed the
+  shared connection card (spec `08`, pattern 7). Retry checks the device
+  connection and reruns those reads. Recent diagnostic events live in memory
+  for the current account and carry error codes without request data.
 - An invite link opened signed out loses its code at sign-in.
 
 **Cache** (`group_cache`, `apps/mobile/src/data/schema/group-cache.ts`): a

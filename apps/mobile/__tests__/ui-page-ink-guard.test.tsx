@@ -138,6 +138,7 @@ describe('`paper` is the page', () => {
     'app/sign-in.tsx',
     'components/appearance/appearance-custom.tsx',
     'components/appearance/theme-preview.tsx',
+    'components/connectivity/connection-status.tsx',
     'components/exercise-page/exercise-page-screen.tsx',
     'components/groups/screen-styles.ts',
     'components/groups/stream-membership-item.tsx',

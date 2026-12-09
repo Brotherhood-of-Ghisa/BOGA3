@@ -14,7 +14,6 @@ import { GroupBoardRow } from './group-board-row';
 import { GroupBoardTitle } from './group-board-title';
 import { GroupCycleButton } from './group-cycle-button';
 import { GroupMetricRecordSheet } from './group-metric-record-sheet';
-import { GroupOfflineBanner } from './offline-banner';
 import { GroupPagesFooter } from './group-pages-footer';
 import { GroupInlineError, GroupLostAccessState, GroupMissingDataState, GroupStateView, pickInlineError } from './group-state-view';
 import { useGroupScreenStyles } from './screen-styles';
@@ -91,7 +90,6 @@ export function GroupMetricBoard({ userId, groupId, exercise: initialExercise, i
       <GroupCycleButton accessibilityLabel="Sets" options={SCOPE_OPTIONS} value={scope}
         onChange={value => selectView(metric, value)} testID="group-board-scope" />
     </View>
-    {board.offline ? <GroupOfflineBanner lastUpdatedAtMs={board.loadedAtMs} /> : null}
     {error && board.firstPage ? <GroupInlineError error={error} onRetry={onRefresh} testID="group-board-inline-error" /> : null}
     {staleCursor ? <GroupStateView title="The board changed" body="Refresh to load one consistent rules revision."
       actionLabel="Refresh board" onAction={onRefresh} testID="group-board-stale-cursor" /> : null}

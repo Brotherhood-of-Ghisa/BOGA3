@@ -39,8 +39,8 @@
   and normalized `%BW` rows; ordinary cards
   retain permitted load.
 - Invite codes and leaderboard rows are read **online only, never cached**; the
-  group stream and the podiums are cached and render offline behind the offline
-  marker, never showing an earlier week as if it were this one.
+  group stream and the podiums are cached and render offline with the shared connection
+  card, never showing an earlier week as if it were this one.
 - One personal exercise links to **at most one exercise per group**, and
   archived group exercises are never offered as link targets.
 - Exercises after Home has Group and Shared views of one compact sortable

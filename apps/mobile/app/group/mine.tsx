@@ -5,7 +5,6 @@ import { PageRefreshControl } from '@/components/ui/page-refresh-control';
 import {
   GroupInlineError,
   GroupMissingDataState,
-  GroupOfflineBanner,
   GroupSummaryRow,
   GroupsEmptyActions,
   GroupsEmptyState,
@@ -77,7 +76,6 @@ function MyGroupsContent({ userId }: { userId: string }) {
               </View>
             </View>
           ) : null}
-          {mine.offline ? <GroupOfflineBanner lastUpdatedAtMs={mine.lastUpdatedAtMs} /> : null}
           {groups && inlineError ? (
             <GroupInlineError error={inlineError} onRetry={onRefresh} testID="group-mine-inline-error" />
           ) : null}

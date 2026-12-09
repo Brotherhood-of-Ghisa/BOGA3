@@ -10,7 +10,6 @@ import {
   GroupMemberActionSheet,
   GroupMemberRow,
   GroupMissingDataState,
-  GroupOfflineBanner,
   GroupWriteNotice,
   GroupsSignInRequired,
   pickInlineError,
@@ -167,7 +166,6 @@ function GroupMembersContent({ userId, groupId }: { userId: string; groupId: str
         />
       ) : null}
       {feedback ? <GroupWriteNotice message={feedback.message} testID="group-members-action-feedback" tone={feedback.tone} /> : null}
-      {group.offline ? <GroupOfflineBanner lastUpdatedAtMs={group.lastUpdatedAtMs} /> : null}
       {inlineError ? <GroupInlineError error={inlineError} onRetry={onRefresh} testID="group-members-inline-error" /> : null}
       <Card testID="group-members-list">
         {/* Server order: owner, admins, members, then username (contract). */}

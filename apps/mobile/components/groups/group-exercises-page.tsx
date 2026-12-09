@@ -15,7 +15,6 @@ import { useGroupExerciseVoting } from '@/src/groups/use-group-exercise-votes';
 import { GroupLibraryMenu, useLibraryMenu } from './group-library-menu';
 import { GroupLibraryTable, type LibraryListOptions } from './group-library-table';
 import { GroupInlineError, GroupLostAccessState, GroupMissingDataState, GroupStateView, pickInlineError } from './group-state-view';
-import { GroupOfflineBanner } from './offline-banner';
 import { useGroupExerciseLinkFlow } from './use-group-exercise-link-flow';
 import { GroupWriteNotice } from './write-notice';
 
@@ -81,7 +80,6 @@ export function GroupExercisesPage({ summary, userId, options, onLostAccess }: {
   if (!exercises.data) return <GroupMissingDataState error={error} offline={offline} onRetry={refresh} testIDPrefix="group-screen-exercises" />;
   return (
     <>
-      {offline ? <GroupOfflineBanner lastUpdatedAtMs={exercises.lastUpdatedAtMs} /> : null}
       {error ? <GroupInlineError error={error} onRetry={refresh} testID="group-library-inline-error" /> : null}
       {flow.feedback ? <GroupWriteNotice message={flow.feedback.message} tone={flow.feedback.tone} testID="group-exercises-action-feedback" /> : null}
       {flow.links.failed ? <Notice message="Couldn't read your links on this device." live tone="danger" testID="group-exercises-links-error"

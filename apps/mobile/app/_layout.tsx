@@ -1,12 +1,13 @@
 import { ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useMemo, type ReactNode } from 'react';
 import 'react-native-reanimated';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { useThemeAppIcon } from '@/components/appearance/theme-app-icon';
+import { ConnectionStatus } from '@/components/connectivity/connection-status';
 import { AuthRouteGuard } from '@/components/navigation/auth-route-guard';
 import { statusBarStyleFor, useNavigationTheme } from '@/components/navigation/navigation-theme';
 import { HealthImportBridge } from '@/components/navigation/health-import-bridge';
@@ -17,11 +18,14 @@ import { TechniqueVideoHost } from '@/components/technique-video/playback-host';
 import { AppThemeProvider, useUiRoles } from '@/components/ui/theme-context';
 import { launchTheme } from '@/components/ui/theme-launch';
 import { reportLaunchThemeProblem } from '@/src/appearance/launch-theme-report';
-import { AuthProvider, bootstrapAuthState } from '@/src/auth';
+import { AuthProvider, bootstrapAuthState, useAuth } from '@/src/auth';
 import { getDatabaseBackups } from '@/src/backup/database-backups';
+import { ConnectionDiagnosticsContext } from '@/src/connectivity/context';
+import { createConnectionDiagnostics } from '@/src/connectivity/diagnostics';
 import { bootstrapLocalDataLayer } from '@/src/data';
 import { ensureExerciseCatalogLoaded } from '@/src/exercise-catalog/cache';
 import { startLogFlushLoop, stopLogFlushLoop } from '@/src/logging';
+import { useRootRouteAccess } from '@/src/navigation/root-route-access';
 import { registerBackgroundSyncTask } from '@/src/sync/background-task';
 import { startSyncGateStateBridge, stopSyncGateStateBridge } from '@/src/sync/sync-gate-state-bridge';
 import { requestSync, startSyncScheduler, stopSyncScheduler } from '@/src/sync/scheduler';
@@ -92,7 +96,7 @@ export default function RootLayout() {
             <ThemedChrome>
               <AuthRouteGuard>
                 <TechniqueVideoHost>
-                  <RootStack />
+                  <AppFrame />
                   <WorkoutMiniHost />
                   <NotificationTapBridge />
                   <HealthImportBridge />
@@ -103,6 +107,18 @@ export default function RootLayout() {
         </SafeAreaProvider>
       </GestureHandlerRootView>
     </AppThemeProvider>
+  );
+}
+
+function AppFrame() {
+  const userId = useAuth().user?.id ?? null;
+  const access = useRootRouteAccess();
+  const diagnostics = useMemo(() => createConnectionDiagnostics(userId), [userId]);
+  return (
+    <ConnectionDiagnosticsContext.Provider value={diagnostics}>
+      <RootStack />
+      {access === 'app' ? <ConnectionStatus key={userId} diagnostics={diagnostics} /> : null}
+    </ConnectionDiagnosticsContext.Provider>
   );
 }
 

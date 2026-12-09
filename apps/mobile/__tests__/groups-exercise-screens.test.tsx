@@ -120,7 +120,6 @@ const api = groupsApi as jest.Mocked<typeof groupsApi>;
 
 const USER_ID = 'user-me';
 const GROUP_ID = 'group-a';
-/** 09:05 local, so "last updated 09:05" holds in any time zone. */
 const T0 = new Date(2026, 8, 11, 9, 5).getTime();
 
 const exercise = (id: string, name: string, overrides: Partial<CompetitionExerciseWire> = {}): CompetitionExerciseWire => ({
@@ -437,7 +436,7 @@ describe('Exercises page (E0.4)', () => {
     expect(screen.getByTestId('group-library-add')).toBeTruthy();
   });
 
-  it('renders the cached list under the offline marker when offline', async () => {
+  it('keeps the cached exercise list offline', async () => {
     seedCache(groupCacheKeys.group(GROUP_ID), detailFor('owner'));
     seedCache(groupCacheKeys.groupExercises(GROUP_ID), LIST);
     mockInitialOnline = false;
@@ -445,7 +444,6 @@ describe('Exercises page (E0.4)', () => {
     api.listCompetitionExercises.mockRejectedValue(new GroupApiError('NETWORK', 'Network request failed.'));
     renderWithTheme(<GroupExerciseLibrary groupId={GROUP_ID} userId={USER_ID} />);
     await screen.findByTestId('group-exercises-list');
-    expect(await screen.findByText(/Offline · last updated 09:05/)).toBeTruthy();
   });
 
   it('shows the offline empty state when offline with nothing cached', async () => {
@@ -1381,7 +1379,7 @@ describe('Unlink from the group exercise list', () => {
     expect(await linksRepo.listLinks()).toEqual([]);
   });
 
-  it('unlinks offline and keeps the marker and reconnect notice', async () => {
+  it('unlinks offline and explains when leaderboards update', async () => {
     prepare();
     seedCache(groupCacheKeys.group(GROUP_ID), detailFor('member'));
     seedCache(groupCacheKeys.groupExercises(GROUP_ID), LIST);
@@ -1393,7 +1391,6 @@ describe('Unlink from the group exercise list', () => {
     const spy = await openConfirmation();
     await pressAlertButton(spy, 'Unlink');
     expect(await linksRepo.listLinks()).toEqual([]);
-    expect(screen.getByTestId('groups-offline-banner')).toBeTruthy();
     expect(screen.getByTestId('group-exercises-action-feedback')).toHaveTextContent(/Leaderboards will update after you reconnect and sync/);
   });
 

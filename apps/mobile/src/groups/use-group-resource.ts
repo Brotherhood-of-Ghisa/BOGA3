@@ -29,6 +29,7 @@ import { deleteGroupCacheEntry, deleteRetiredGroupResource, getGroupResourceGene
   readGroupCache, retireForbiddenGroupResource, subscribeCompetitionCache, writeGroupCache } from './cache';
 import { retireCompetitionAccount } from './competition-cache-retirement';
 import { useNetworkOnline } from './use-network-online';
+import { trackGroupRead, useGroupReadDiagnostics, useGroupReadRetry } from './use-read-diagnostics';
 
 export const GROUP_RESOURCE_POLL_INTERVAL_MS = 30_000;
 export { GROUP_RESOURCE_AFTER_PUSH_REFRESH_MS } from './after-push-refresh';
@@ -51,6 +52,8 @@ export type GroupResourceOptions<T> = {
    * Defaults to true.
    */
   active?: boolean;
+  /** A preloaded read can opt out of status and retry until its data is in view. */
+  diagnosticsActive?: boolean;
 };
 
 export type GroupResourceState<T> = {
@@ -135,7 +138,9 @@ export function useGroupResource<T>({
   evictOnForbidden = false,
   pollIntervalMs = GROUP_RESOURCE_POLL_INTERVAL_MS,
   active = true,
+  diagnosticsActive = true,
 }: GroupResourceOptions<T>): GroupResourceState<T> & { dataReadEpoch: number; refreshAfterWrite: () => PostWriteRead } {
+  const diagnostics = useGroupReadDiagnostics(userId);
   const online = useNetworkOnline();
   const identity = userId && cacheKey ? `${userId}\u0000${cacheKey}` : null;
   const generation = useSyncExternalStore(subscribeCompetitionCache,
@@ -210,7 +215,7 @@ export function useGroupResource<T>({
     };
   }, [identity, userId, cacheKey, generation]);
 
-  const refresh = useCallback((): Promise<void> => {
+  const refresh = useCallback((connectionChecked?: true): Promise<void> => {
     if (!userId || !cacheKey || identity === null) {
       return Promise.resolve();
     }
@@ -218,7 +223,7 @@ export function useGroupResource<T>({
       return inFlightRef.current;
     }
     // Known offline: no request; `offline` is already derived from NetInfo.
-    if (onlineRef.current === false) {
+    if (onlineRef.current === false && connectionChecked !== true) {
       return Promise.resolve();
     }
 
@@ -232,7 +237,7 @@ export function useGroupResource<T>({
 
       let payload: T;
       try {
-        payload = await fetcherRef.current();
+        payload = await trackGroupRead(diagnostics, 'Group data', () => fetcherRef.current());
       } catch (caught) {
         const error = toGroupApiError(caught);
         if (!isCurrent()) return;
@@ -289,7 +294,10 @@ export function useGroupResource<T>({
 
     inFlightRef.current = run;
     return run;
-  }, [identity, userId, cacheKey, evictGroupIdOnNotFound, evictOnForbidden]);
+  }, [diagnostics, identity, userId, cacheKey, evictGroupIdOnNotFound, evictOnForbidden]);
+
+  useGroupReadRetry(diagnostics, refresh, visible.networkFailed,
+    active && diagnosticsActive && identity !== null && !visible.error?.invalidPayload && visible.error?.code !== 'UPDATE_REQUIRED');
 
   // A read started before the write may finish with stale data.
   const refreshAfterWrite = useCallback(() => {

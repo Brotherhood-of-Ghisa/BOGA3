@@ -63,7 +63,7 @@ it('renders the cached browser offline with its navigation and admin schedule ac
   writeGroupCache(mockFixture.database, { cacheKey: groupCacheKeys.group('g1'), userId: 'u1', payload: competitionGroupDetail, fetchedAtMs: Date.now() });
   mockOnline = false; renderWithTheme(<MeetsRoute />);
   fireEvent.press(await screen.findByTestId('meet-summary-m1')); expect(mockRouter.push).toHaveBeenCalledWith('/group/g1/meets/m1');
-  expect(await screen.findByText(/Offline/)).toBeTruthy(); const count = api.listMeets.mock.calls.length; fireEvent(screen.getByTestId('meets-screen'), 'refresh'); await act(async () => undefined); expect(api.listMeets).toHaveBeenCalledTimes(count);
+  const count = api.listMeets.mock.calls.length; fireEvent(screen.getByTestId('meets-screen'), 'refresh'); await act(async () => undefined); expect(api.listMeets).toHaveBeenCalledTimes(count);
 });
 it.each(['owner', 'member'] as const)('lays the Meets page out in three sections, the square schedule + for admins only (%s)', async role => {
   api.getGroup.mockResolvedValue({ ...competitionGroupDetail, group: { ...competitionGroupDetail.group, my_role: role } });

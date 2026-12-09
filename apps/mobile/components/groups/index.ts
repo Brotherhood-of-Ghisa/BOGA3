@@ -34,7 +34,6 @@ export { GroupSummaryRow } from './group-summary-row';
 export { GroupDetailsForm } from './group-details-form';
 export { GroupMemberActionSheet } from './member-action-sheet';
 export { GroupMemberRow } from './member-row';
-export { GroupOfflineBanner } from './offline-banner';
 export { useCardListItemStyles, useGroupScreenStyles } from './screen-styles';
 export { GroupsSignInRequired } from './sign-in-required';
 export { GroupStreamMembershipItem } from './stream-membership-item';

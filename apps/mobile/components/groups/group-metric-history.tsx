@@ -13,7 +13,6 @@ import type { CompetitionExerciseWire, CompetitionRecordsHistoryItemWire, Compet
 import { buildRecordsLog } from '@/src/groups/records-history-view-model';
 import { GroupBoardTitle } from './group-board-title';
 import { GroupCycleButton } from './group-cycle-button';
-import { GroupOfflineBanner } from './offline-banner';
 import { GroupPagesFooter } from './group-pages-footer';
 import { GroupRecordsLogRow } from './group-records-log-row';
 import { GroupLostAccessState, GroupMissingDataState, GroupStateView, pickInlineError } from './group-state-view';
@@ -76,7 +75,6 @@ export function GroupMetricHistory({ userId, groupId, exercise, initialMetric, i
       <GroupCycleButton accessibilityLabel="Sets" options={SCOPE_OPTIONS} value={scope}
         onChange={next => select(metric, next)} testID="group-history-scope" />
     </View>
-    {history.offline ? <GroupOfflineBanner lastUpdatedAtMs={history.loadedAtMs} /> : null}
     {error && history.firstPage ? <GroupStateView title="Couldn't refresh" body={error.message} actionLabel="Refresh"
       onAction={onRefresh} testID="group-board-history-error" /> : null}
   </View>;

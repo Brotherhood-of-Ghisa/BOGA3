@@ -5,7 +5,6 @@ import { ActionButton, ActionRow, Card, FigureText, FormSection, Icon, IconButto
 import { PageRefreshControl } from '@/components/ui/page-refresh-control';
 import { GroupsSignInRequired } from '@/components/groups/sign-in-required';
 import { GroupInlineError, GroupLostAccessState, GroupMissingDataState, GroupStateView, pickInlineError } from '@/components/groups/group-state-view';
-import { GroupOfflineBanner } from '@/components/groups/offline-banner';
 import { GroupWriteNotice } from '@/components/groups/write-notice';
 import { MeetVoting } from '@/components/groups/meet-voting';
 import { MeetChallengeCards } from '@/components/groups/meet-challenges';
@@ -99,7 +98,6 @@ function MeetPage({ groupId, meetId, userId }: { groupId: string; meetId: string
     ? <Text allowFontScaling={false} style={text.meta} testID="meet-results-offline">Standings need a connection.</Text>
     : standings.error ? <GroupInlineError testID="meet-results-error" error={standings.error} onRetry={() => void standings.refresh()} /> : null;
   const notices = [
-    resource.offline ? <GroupOfflineBanner key="offline" lastUpdatedAtMs={resource.lastUpdatedAtMs} /> : null,
     error ? <GroupInlineError key="error" testID="meet-inline-error" error={error} onRetry={() => void resource.refresh()} /> : null,
     message ? <GroupWriteNotice key="message" testID="meet-write-notice" tone="error" message={message} /> : null,
     leaveNote ? <GroupWriteNotice key="leave" testID="meet-leave-note" tone="success" message={leaveNote} /> : null,

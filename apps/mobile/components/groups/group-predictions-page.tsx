@@ -7,7 +7,6 @@ import { predictionClosesIn, predictionHistoryHref } from '@/src/groups/predicti
 import { buildPredictionBoard, predictionReader } from '@/src/groups/prediction-view-model';
 import { usePredictionBoard, usePredictionClock, usePredictionRanking } from '@/src/groups/use-predictions';
 import { GroupInlineError, GroupMissingDataState, GroupStateView, pickInlineError } from './group-state-view';
-import { GroupOfflineBanner } from './offline-banner';
 import { PredictionNextWeekCards, PredictionThisWeekCards } from './prediction-board-cards';
 import { PredictionRankingCard } from './prediction-ranking';
 import { usePullToRefresh } from './use-pull-to-refresh';
@@ -41,7 +40,6 @@ export function GroupPredictionsPage({ groupId, userId, embedded = false, onUnav
   }
   return <ScreenScroll testID="predictions-screen" contentContainerStyle={contentContainerStyle}
     refreshControl={<PageRefreshControl refreshing={refresh.pulling} onRefresh={refresh.onRefresh} />}>
-    {offline ? <GroupOfflineBanner lastUpdatedAtMs={board.lastUpdatedAtMs ?? ranking.lastUpdatedAtMs} /> : null}
     {error && (board.data || ranking.data) ? <GroupInlineError testID="predictions-inline-error" error={error} onRetry={retry} /> : null}
     {!view || !ranking.data ? <GroupMissingDataState error={error} offline={offline} onRetry={retry} testIDPrefix="predictions" /> : <>
       <SectionHeader title="Ranking" />

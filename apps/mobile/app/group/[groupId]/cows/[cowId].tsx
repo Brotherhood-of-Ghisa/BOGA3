@@ -5,7 +5,6 @@ import { View } from 'react-native';
 import { PageRefreshControl } from '@/components/ui/page-refresh-control';
 import { ActionButton, Card, ScreenScroll, uiSpace } from '@/components/ui';
 import { GroupInlineError, GroupLostAccessState, GroupMissingDataState, GroupStateView, pickInlineError } from '@/components/groups/group-state-view';
-import { GroupOfflineBanner } from '@/components/groups/offline-banner';
 import { CoWMetricTabs, CoWResultHeading, CoWRows } from '@/components/groups/cow-preview';
 import { useAuth } from '@/src/auth';
 import { getCoWResults, type GroupApiError } from '@/src/groups/api';
@@ -68,7 +67,6 @@ function CoWStandingsBody({ board, definitionOffline, error, metric, userId, onS
   const stale = board.loadMoreError?.code === 'CONFLICT' || board.loadMoreError?.code === 'VALIDATION';
   return <ScreenScroll testID="cow-standings" refreshControl={<PageRefreshControl refreshing={board.refreshing} onRefresh={() => void refresh()} />}>
     <Stack.Screen options={{ title: 'CoW standings' }} />
-    {board.offline || definitionOffline ? <GroupOfflineBanner lastUpdatedAtMs={board.loadedAtMs} /> : null}
     {result ? <>
       <Card><View style={{ padding: uiSpace.md, gap: uiSpace.md }}><CoWResultHeading result={result} dateFormat={dateFormat} />
         <CoWMetricTabs metrics={result.cow.metrics} metric={metric} onChange={onSelect} testID="cow-standings" /></View></Card>

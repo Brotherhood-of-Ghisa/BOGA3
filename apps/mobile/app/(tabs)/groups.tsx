@@ -14,7 +14,6 @@ import {
   GroupInlineError,
   GroupLeaderboardsPage,
   GroupMissingDataState,
-  GroupOfflineBanner,
   GroupScreenHeader,
   GroupStateView,
   GroupStreamEventsSheet,
@@ -167,7 +166,7 @@ function GroupsTabContent({ userId }: { userId: string }) {
     [refreshMine, refreshStream, refreshBoards, refreshGlance, refreshSetting],
   );
   const { pulling, onRefresh } = usePullToRefresh(refreshAll);
-  // The banner speaks for the page in view; each page draws its own read's state.
+  // Each page draws its own missing-data and non-connection errors.
   const segmentResource = segment === 'leaderboards' ? boards : segment === 'glance' ? glance.resource : stream;
   const offline = mine.offline || segmentResource.offline;
   const inlineError = pickInlineError(mine.error, segmentResource.error);
@@ -185,14 +184,10 @@ function GroupsTabContent({ userId }: { userId: string }) {
       selectedGroupId={selectedGroupId}
     />
   );
-  const notices = segment === 'cows' || segment === 'meets' || segment === 'predictions' || segment === 'exercises' ? null : (
-    <>
-      {offline ? <GroupOfflineBanner lastUpdatedAtMs={segmentResource.lastUpdatedAtMs ?? mine.lastUpdatedAtMs} /> : null}
-      {inlineError && (groups !== null || segmentResource.data !== null) ? (
-        <GroupInlineError error={inlineError} onRetry={onRefresh} testID="groups-inline-error" />
-      ) : null}
-    </>
-  );
+  const ownsNotices = segment !== 'cows' && segment !== 'meets' && segment !== 'predictions' && segment !== 'exercises';
+  const notices = ownsNotices && inlineError && (groups !== null || segmentResource.data !== null) ? (
+    <GroupInlineError error={inlineError} onRetry={onRefresh} testID="groups-inline-error" />
+  ) : null;
 
   if (!hasGroups || !selectedGroupId) {
     return (

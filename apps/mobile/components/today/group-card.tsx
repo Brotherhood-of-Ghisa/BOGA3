@@ -30,8 +30,6 @@ export type TodayGroupCardProps = {
   groupName: string;
   /** My groups, for the switch beside the name; one group hides it. */
   groups: { groupId: string; name: string }[];
-  /** The Groups section already displays an offline notice above these cards. */
-  hasOfflineBanner?: boolean;
   onSelectGroup: (groupId: string) => void;
   summary: GroupWeekSummaryResult;
   myUserId: string;
@@ -124,7 +122,6 @@ export function TodayGroupCard({
   selectedGroupId,
   groupName,
   groups,
-  hasOfflineBanner,
   onSelectGroup,
   summary,
   myUserId,
@@ -180,8 +177,7 @@ export function TodayGroupCard({
         range={range}
         accessibilityRange={formatWeekRange(localWeekWindow(new Date(nowMs)), dateFormat)}
       />
-      <TodayCoWSummaries key={`${myUserId}:${selectedGroupId}`} groupId={selectedGroupId} userId={myUserId}
-        hasOfflineBanner={hasOfflineBanner} />
+      <TodayCoWSummaries key={`${myUserId}:${selectedGroupId}`} groupId={selectedGroupId} userId={myUserId} />
       <TodayMeetCard key={`meet:${myUserId}:${selectedGroupId}`} groupId={selectedGroupId} userId={myUserId} />
       {/* Members training now, then the latest completed sessions: a card each. */}
       {sessions.live.length > 0 ? (

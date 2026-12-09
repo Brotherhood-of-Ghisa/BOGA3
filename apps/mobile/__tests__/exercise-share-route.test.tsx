@@ -250,8 +250,8 @@ describe('ExerciseShareRoute', () => {
     renderWithTheme(<ExerciseShareRoute />);
 
     expect(await screen.findByTestId('exercise-share-offline-empty-state')).toBeTruthy();
-    expect(screen.getByText("You're offline")).toBeTruthy();
-    expect(screen.getByText("This loads when you're back online.")).toBeTruthy();
+    expect(screen.getByText("Group data unavailable")).toBeTruthy();
+    expect(screen.getByText("This area will load after a successful refresh.")).toBeTruthy();
   });
 
   it('renders error state and allows retry on network/internal failure', async () => {

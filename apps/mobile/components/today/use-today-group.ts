@@ -35,7 +35,6 @@ export type TodayGroupState =
       summary: GroupWeekSummaryResult | null;
       offline: boolean;
       error: GroupApiError | null;
-      lastUpdatedAtMs: number | null;
       refresh: () => Promise<void>;
     };
 
@@ -47,11 +46,11 @@ const systemNow = () => new Date();
  * Groups screen's (last viewed, else the first group), so picking a group on
  * either screen moves both.
  */
-export function useTodayGroup(now: () => Date = systemNow): TodayGroupState {
+export function useTodayGroup(diagnosticsActive: boolean, now: () => Date = systemNow): TodayGroupState {
   const { isConfigured, user } = useAuth();
   const userId = isConfigured ? (user?.id ?? null) : null;
 
-  const mine = useGroupResource<GroupListMineResult>({ userId, cacheKey: groupCacheKeys.mine, fetcher: listMyGroups });
+  const mine = useGroupResource<GroupListMineResult>({ userId, cacheKey: groupCacheKeys.mine, fetcher: listMyGroups, diagnosticsActive });
   const groups = mine.data?.groups ?? null;
 
   // The selection lives in `last-viewed-group`; a pick re-renders to read it.
@@ -80,6 +79,7 @@ export function useTodayGroup(now: () => Date = systemNow): TodayGroupState {
     cacheKey: selectedGroupId ? groupCacheKeys.weekSummary(selectedGroupId) : null,
     fetcher,
     evictGroupIdOnNotFound: selectedGroupId,
+    diagnosticsActive,
   });
 
   // Lost access to the selected group: re-read My groups so the selection moves on.
@@ -107,7 +107,6 @@ export function useTodayGroup(now: () => Date = systemNow): TodayGroupState {
     offline: mine.offline || week.offline,
     // A lost group is not an error to show: My groups re-reads and the selection moves on.
     error: mine.error ?? (week.lostAccess ? null : week.error),
-    lastUpdatedAtMs: (current ? week.lastUpdatedAtMs : null) ?? mine.lastUpdatedAtMs,
     refresh,
   };
 }

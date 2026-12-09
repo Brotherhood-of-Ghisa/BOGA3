@@ -5,7 +5,6 @@ import { Pressable, Text, View } from 'react-native';
 import { Card, CompactHeader, FigureText, Icon, makeStyles, uiGeometry, uiSpace, uiTypography, useUiText } from '@/components/ui';
 import { CoWRows } from '@/components/groups/cow-preview';
 import { GroupInlineError, GroupMissingDataState, pickInlineError } from '@/components/groups/group-state-view';
-import { GroupOfflineBanner } from '@/components/groups/offline-banner';
 import { coWAccessibleDates, coWDateRange, coWStatus } from '@/src/groups/cow-presentation';
 import type { CoWMetric } from '@/src/groups/cow-scoring';
 import type { CoWRankingWire, CoWResultWire, CoWSummaryWire } from '@/src/groups/cow-wire';
@@ -24,7 +23,6 @@ export const todayCoWRanking = (result: CoWResultWire): CoWRankingWire | undefin
 
 type CardProps = {
   resource: GroupResourceState<CoWSummaryWire>;
-  hasOfflineBanner?: boolean;
   /** Shows last week's CoW; the title and testIDs follow. */
   previous: boolean;
   dateFormat: ExerciseDateFormat;
@@ -54,10 +52,10 @@ function WeekStepper({ label, accessibilityLabel, onEarlier, onLater, testID }: 
  * One CoW in its own card: the title and week between `‹ ›`, the exercise
  * (opening that CoW), then its 1RM podium. A confirmed empty week shows No CoW.
  */
-export function TodayCoWCard({ resource, hasOfflineBanner, previous, dateFormat, userId, onEarlier, onLater, onOpen, onRetry }: CardProps) {
+export function TodayCoWCard({ resource, previous, dateFormat, userId, onEarlier, onLater, onOpen, onRetry }: CardProps) {
   const styles = useStyles();
   const text = useUiText();
-  const { data, offline, error, lastUpdatedAtMs } = resource;
+  const { data, offline, error } = resource;
   const prefix = previous ? 'today-cow-previous' : 'today-cow-current';
   const result = previous || data?.selection === 'current' ? data?.result ?? null : null;
   const title = previous ? 'Last Week CoW' : 'Current CoW';
@@ -70,7 +68,6 @@ export function TodayCoWCard({ resource, hasOfflineBanner, previous, dateFormat,
   const status = result ? (previous && settled ? 'Last week · Final' : coWStatus(result.cow, result.state)) : null;
   return <Card testID="today-cow-card">
     <View style={styles.content} testID={prefix}>
-      {offline && data && !hasOfflineBanner && <GroupOfflineBanner lastUpdatedAtMs={lastUpdatedAtMs} />}
       {inlineError && data && <GroupInlineError error={inlineError} onRetry={onRetry} testID={`${prefix}-error`} />}
       <View style={styles.heading}>
         <View style={styles.title}><CompactHeader label={title} accessibilityRole="header" /></View>
@@ -106,14 +103,14 @@ function emptyWeekStart(currentWeek: string | null | undefined, previous: boolea
  * Today's CoW card starts on this week and steps to last week even when either
  * is empty. Both summary reads use the group's calendar and expire independently.
  */
-export function TodayCoWSummaries({ groupId, userId, hasOfflineBanner }: {
-  groupId: string; userId: string; hasOfflineBanner?: boolean;
+export function TodayCoWSummaries({ groupId, userId }: {
+  groupId: string; userId: string;
 }) {
   const router = useRouter();
   const dateFormat = useDateFormat();
-  const current = useCoWSummary(groupId, userId);
-  const previous = useCoWSummary(groupId, userId, true);
   const [showPrevious, setShowPrevious] = useState(false);
+  const current = useCoWSummary(groupId, userId, false, !showPrevious);
+  const previous = useCoWSummary(groupId, userId, true, showPrevious);
   const refreshCurrent = current.refresh;
   const refreshPrevious = previous.refresh;
   const retry = useCallback(() => { void Promise.all([refreshCurrent(), refreshPrevious()]); }, [refreshCurrent, refreshPrevious]);
@@ -125,16 +122,15 @@ export function TodayCoWSummaries({ groupId, userId, hasOfflineBanner }: {
   const previousView = mismatch ? { ...previous, data: null } : legacyFinal ? {
     ...previous,
     data: current.data,
-    lastUpdatedAtMs: current.lastUpdatedAtMs,
     error: previous.error ?? current.error,
     offline: previous.offline || current.offline,
   } : previous;
   const open = (result: CoWResultWire, metric: CoWMetric) => router.push(coWsHref(groupId, result.cow.cow_id, metric));
   return showPrevious
     ? <TodayCoWCard resource={previousView} previous dateFormat={dateFormat} userId={userId}
-      hasOfflineBanner={hasOfflineBanner} onLater={() => setShowPrevious(false)} onOpen={open} onRetry={retry} />
+      onLater={() => setShowPrevious(false)} onOpen={open} onRetry={retry} />
     : <TodayCoWCard resource={current} previous={false} dateFormat={dateFormat} userId={userId}
-      hasOfflineBanner={hasOfflineBanner} onEarlier={() => setShowPrevious(true)} onOpen={open} onRetry={retry} />;
+      onEarlier={() => setShowPrevious(true)} onOpen={open} onRetry={retry} />;
 }
 
 const useStyles = makeStyles(() => ({

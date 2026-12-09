@@ -4,7 +4,6 @@ import { Text, View } from 'react-native';
 import { PageRefreshControl } from '@/components/ui/page-refresh-control';
 import { ActionButton, CompactCard, FigureText, Icon, ScreenScroll, uiGeometry, uiSpace, useUiGroundTone, useUiText } from '@/components/ui';
 import { GroupInlineError, GroupLostAccessState, GroupMissingDataState, GroupStateView, pickInlineError } from '@/components/groups/group-state-view';
-import { GroupOfflineBanner } from '@/components/groups/offline-banner';
 import { CoWPreview } from '@/components/groups/cow-preview';
 import { canManageGroup, getGroup, groupCacheKeys, useGroupOnlinePages, useGroupResource } from '@/src/groups';
 import { listCoWs, listCompetitionExercises } from '@/src/groups/api';
@@ -49,7 +48,6 @@ export function GroupCoWsPage({ userId, groupId, metric = null, embedded = false
   }, [edge, refreshList, refreshCalendar]);
   if (group.lostAccess || catalogue.lostAccess || cows.lostAccess || calendar.lostAccess || summary.lostAccess) return <GroupLostAccessState testID="cows-lost-access" />;
   const error = pickInlineError(group.error, catalogue.error, cows.error, calendar.error, summary.error);
-  const offline = group.offline || cows.offline || summary.offline;
   const shown = summary.data?.result;
   const currentId = summary.data?.selection === 'current' ? shown?.cow.cow_id : null;
   const next = cows.items.find(cow => cow.state === 'scheduled');
@@ -66,7 +64,6 @@ export function GroupCoWsPage({ userId, groupId, metric = null, embedded = false
   const manager = Boolean(group.data && canManageGroup(group.data.group.my_role));
   return <ScreenScroll testID="cows-screen" contentContainerStyle={embedded ? { padding: 0 } : undefined} refreshControl={<PageRefreshControl refreshing={cows.refreshing || summary.refreshing} onRefresh={() => void refresh()} />}>
     {!embedded ? <Text allowFontScaling={false} style={[text.title, page.ink]}>{group.data?.group.name ?? 'Group'}</Text> : null}
-    {offline ? <GroupOfflineBanner lastUpdatedAtMs={summary.lastUpdatedAtMs} /> : null}
     {error && (summary.data || cows.firstPage) ? <GroupInlineError error={error} onRetry={() => void refresh()} testID="cows-error" /> : null}
     <Text allowFontScaling={false} style={[text.label, page.muted]}>This week</Text>
     {summary.data ? summary.data.selection === 'current' ? preview : <Text allowFontScaling={false} style={[text.meta, page.muted]}>No CoW this week</Text>
