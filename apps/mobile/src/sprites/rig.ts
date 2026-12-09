@@ -41,11 +41,16 @@ export type Effects = {
   chalk?: boolean;
   zzz?: boolean;
   ghost?: { dy: number; alpha: number; x?: number; y?: number };
-  // Scenery drawn behind the character: the flat bench, the pull-up bar or the cable stack.
+  dumbbellsDown?: boolean;
+  // Scenery drawn behind the character.
   scene?: Scene;
 };
 
-export type Scene = 'bench' | 'pullup' | 'cable';
+export type LegMachineScene = 'leg-curl' | 'leg-extension';
+export type SeatedScene = 'preacher' | LegMachineScene | 'arnold-press';
+export type Scene = 'bench' | 'pullup' | 'cable' | SeatedScene;
+
+export const ARNOLD_DUMBBELL_REST: Point = [23, 27];
 
 export type Keyframe = { pose: Pose; fx: Effects & { tick: number } };
 

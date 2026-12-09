@@ -1,10 +1,13 @@
 import type { BoGaAnimation } from './animations';
+import { ARNOLD_PRESS_CLIPS } from './clips-arnold-press';
 import { BENCH_CLIPS } from './clips-bench';
 import { COMPLETION_CLIPS, type CompletionClipId } from './completion-clips';
 import { idleLoop } from './idle';
 import { CURL_CLIPS } from './clips-curl';
 import { DEADLIFT_CLIPS } from './clips-deadlift';
+import { LEG_CURL_CLIPS, LEG_EXTENSION_CLIPS } from './clips-leg-machines';
 import { PULLUP_CLIPS } from './clips-pullup';
+import { PREACHER_CURL_CLIPS } from './clips-preacher-curl';
 import { PUSHDOWN_CLIPS } from './clips-pushdown';
 import { SQUAT_CLIPS } from './clips-squat';
 import { CARD_MOODS, type CardMood, type LiftClips } from './lift-clips';
@@ -35,6 +38,10 @@ export type Clip = { id: ClipId; keyframes: Keyframe[]; loop: boolean; tail: Key
 const LIFTS: Readonly<Record<BoGaAnimation, LiftClips>> = {
   squat: SQUAT_CLIPS, deadlift: DEADLIFT_CLIPS, bench: BENCH_CLIPS,
   pullup: PULLUP_CLIPS, curl: CURL_CLIPS, pushdown: PUSHDOWN_CLIPS,
+  'preacher-curl': PREACHER_CURL_CLIPS,
+  'seated-leg-curl-machine': LEG_CURL_CLIPS,
+  'seated-leg-extension-machine': LEG_EXTENSION_CLIPS,
+  'dumbbell-arnold-press': ARNOLD_PRESS_CLIPS,
 };
 
 export const cardClipId = (lift: BoGaAnimation, mood: CardMood): CardClipId => `${lift}/${mood}`;

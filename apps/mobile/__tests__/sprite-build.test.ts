@@ -27,6 +27,7 @@ it('regenerates the standalone catalog and shipped BoGa artwork byte for byte on
     };
     const hashes = build('first');
     expect(hashes).toMatchObject(reference);
+    expect(Object.keys(hashes).filter((file) => file.endsWith('.preview.json'))).toEqual(['barbell-back-squat.preview.json']);
     const shipped = join(mobile, 'src/sprites');
     for (const asset of readdirSync(shipped).filter((file) => file.endsWith('.json'))) {
       expect({ [asset]: hashes[asset] }).toEqual({ [asset]: digest(readFileSync(join(shipped, asset))) });
