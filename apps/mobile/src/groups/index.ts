@@ -57,7 +57,7 @@ export {
   type GroupActionResult,
   type GroupActionState,
 } from './use-group-action';
-export { projectNetInfoOnline, useNetworkOnline } from './use-network-online';
+export { useNetworkOnline } from './use-network-online';
 export * from './link-view-model';
 export * from './week-summary-view-model';
 // `use-group-exercise-linking.ts` is imported by path, not from this barrel: it

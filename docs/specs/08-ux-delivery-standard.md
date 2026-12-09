@@ -92,14 +92,14 @@ Use this section as the single source of truth for reusable UX patterns.
    - Intent: scan other people's recent activity at a glance and drill into one item.
    - Usage: the group stream (`components/groups/group-stream-list.tsx`): session cards (`stream-session-card.tsx`) and competition event cards (`group-metric-stream-card.tsx`).
    - Rules: a summary `Card` link that never expands; the whole card is one accessible press target that navigates to the detail; a session card shows who, the status in text plus a glyph, never a colour ("Training now" beside the `set-current` ring, or "Completed · duration" in `ink-muted`), when/where, and counts in Plex Mono when the reader returns exercises ([[notifications.workout-watch]]); newest first, in server order: a record card is never moved under its session card. A record card reads `<name> · GR`, its figures following [[copy.no-weight-unit]] and its certification in words (`Uncertified` / `Certified by …` / `Certification ended`), with no band and no inline action: certifying happens in the record sheet it opens (pattern 11). A withdrawn GR (its set edited or deleted) leaves its place and shows once, dated at withdrawal, as the same card read `<name> · GR withdrawn` with no certification and never the private cause. Membership events (joined / left / removed) are lighter rows behind a `rule` hairline, not cards.
-7. Offline marker pattern
-   - Intent: keep cached server data usable offline without hiding that it may be stale.
-   - Usage: every group read screen (`components/groups/offline-banner.tsx`).
-   - Rules: a neutral `Notice` with the `offline` glyph above the content, announced when it appears, reads `Offline · last updated HH:MM` (local time of the cached payload); no warning hue (the glyph and the words carry it); cached data stays visible; with no cache, show an offline empty state (`StatePanel`) instead of a spinner; the marker clears on the next successful refresh.
+7. Connection status pattern
+   - Decision: [[connectivity.shared-status]].
+   - Usage: the shared app frame and Settings → Data & sync (`components/connectivity/connection-status.tsx`).
+   - Rules: one tappable card at the bottom of the frame uses the offline glyph and neutral ink. It names the device outage or the failed Groups connection. Settings integrates the summary into Sync status. The footer sheet and Settings share the event log. A sync row shows its outcome and time, expanding in place to show transfer counts, duration and any error. Cached content stays visible.
 8. Pull-to-refresh pattern
    - Intent: an explicit, familiar refresh for server-backed lists that also refresh automatically.
    - Usage: group lists and screens (`RefreshControl`).
-   - Rules: only a user pull shows the spinner; automatic refreshes (focus, polling) stay silent; a failed pull surfaces through the offline marker or the inline error with `Retry`, never a blocking dialog.
+   - Rules: only a user pull shows the spinner; automatic refreshes (focus, polling) stay silent; a failed pull surfaces through the shared connection card or the inline error with `Retry`, never a blocking dialog.
 9. Online-only write pattern
    - Intent: writes to shared server data either happen now or visibly do not happen — never silently queued.
    - Usage: every group write (`src/groups/use-group-action.ts`, `components/groups/write-notice.tsx`).

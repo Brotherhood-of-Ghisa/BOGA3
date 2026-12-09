@@ -28,6 +28,7 @@ import type { CompetitionExerciseListWire } from './competition-wire';
 import { competitionLinkExercise } from './competition-view-model';
 import { retireCompetitionAccount } from './competition-cache-retirement';
 import { useNetworkOnline } from './use-network-online';
+import { trackGroupRead, useGroupReadDiagnostics, useGroupReadRetry } from './use-read-diagnostics';
 
 /**
  * The signed-in user id for optional group UI on non-group screens (the
@@ -114,6 +115,7 @@ export const readCachedGroupExerciseCatalogs = (
 };
 
 export function useGroupExerciseLinking({ userId }: { userId: string | null }): GroupExerciseLinkingState {
+  const diagnostics = useGroupReadDiagnostics(userId);
   const online = useNetworkOnline(userId !== null);
   const generation = useSyncExternalStore(subscribeCompetitionCache,
     () => getCompetitionCacheGeneration(userId),() => getCompetitionCacheGeneration(userId));
@@ -200,14 +202,14 @@ export function useGroupExerciseLinking({ userId }: { userId: string | null }): 
     };
   }, [userId,identity,generation]);
 
-  const refresh = useCallback((): Promise<void> => {
+  const refresh = useCallback((connectionChecked?: true): Promise<void> => {
     if (!userId) {
       return Promise.resolve();
     }
     if (inFlightRef.current) {
       return inFlightRef.current;
     }
-    if (onlineRef.current === false) {
+    if (onlineRef.current === false && connectionChecked !== true) {
       return Promise.resolve();
     }
 
@@ -224,7 +226,7 @@ export function useGroupExerciseLinking({ userId }: { userId: string | null }): 
 
       let mine: GroupListMineResult;
       try {
-        mine = await listMyGroups();
+        mine = await trackGroupRead(diagnostics, 'Group memberships', listMyGroups);
       } catch (caught) {
         const error = toGroupApiError(caught);
         if (!isCurrent()) return;
@@ -238,7 +240,7 @@ export function useGroupExerciseLinking({ userId }: { userId: string | null }): 
       const results = await Promise.all(
         mine.groups.map(async (group) => {
           try {
-            return { group, result: await listCompetitionExercises(group.group_id), error: null };
+            return { group, result: await trackGroupRead(diagnostics, 'Group exercises', () => listCompetitionExercises(group.group_id)), error: null };
           } catch (caught) {
             return { group, result: null, error: toGroupApiError(caught) };
           }
@@ -306,7 +308,10 @@ export function useGroupExerciseLinking({ userId }: { userId: string | null }): 
 
     inFlightRef.current = run;
     return run;
-  }, [userId]);
+  }, [diagnostics, userId]);
+
+  useGroupReadRetry(diagnostics, refresh, visible.networkFailed,
+    userId !== null && !visible.error?.invalidPayload && visible.error?.code !== 'UPDATE_REQUIRED');
 
   useFocusEffect(
     useCallback(() => {

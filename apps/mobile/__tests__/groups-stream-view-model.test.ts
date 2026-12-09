@@ -11,7 +11,6 @@ import {
   formatGroupDateTime,
   formatMemberCount,
   formatMyRole,
-  formatOfflineMarker,
   groupsStreamPath,
   resolveSelectedGroupId,
   formatStreamStartedAt,
@@ -124,15 +123,13 @@ describe('group stream view model', () => {
     });
   });
 
-  describe('time, offline marker, and role wording', () => {
+  describe('time and role wording', () => {
     const at = new Date(2026, 8, 7, 6, 4).getTime();
 
-    it('formats local times for cards, the friend view, and the offline marker (contract)', () => {
+    it('formats local times for cards and the friend view', () => {
       expect(formatClockTime(at)).toBe('06:04');
       expect(formatStreamStartedAt(at, 'DD-MM-YYYY')).toBe('07-09-2026 06:04');
       expect(formatGroupDateTime(at, 'DD-MM-YYYY')).toBe('07-09-2026 06:04');
-      expect(formatOfflineMarker(at)).toBe('Offline · last updated 06:04');
-      expect(formatOfflineMarker(null)).toBe('Offline');
     });
 
     it('words member counts and my role', () => {

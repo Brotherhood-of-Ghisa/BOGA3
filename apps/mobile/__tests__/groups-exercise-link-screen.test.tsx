@@ -235,7 +235,6 @@ describe('Link screen', () => {
     warmCache();
     await renderScreen();
 
-    expect(await screen.findByTestId('groups-offline-banner')).toHaveTextContent('Offline · last updated 09:05');
     const linkButton = await screen.findByTestId('exercise-link-link-gx-bench');
     api.listMyGroups.mockClear();
     api.listCompetitionExercises.mockClear();

@@ -5,10 +5,10 @@ import { coWSummaryExpiresAt } from './cow-wire';
 import { useGroupResource } from './use-group-resource';
 
 /** An offline card expires at its server-selected edge; it never relabels itself as a final. */
-export function useCoWSummary(groupId: string | null, userId: string | null, previous = false) {
+export function useCoWSummary(groupId: string | null, userId: string | null, previous = false, diagnosticsActive = true) {
   const fetcher = useCallback(() => (previous ? getPreviousCoWSummary : getCoWSummary)(groupId!), [groupId, previous]);
   const resource = useGroupResource({ userId, cacheKey: groupId ? groupCacheKeys.cowSummary(groupId, previous) : null,
-    fetcher, evictGroupIdOnNotFound: groupId });
+    fetcher, evictGroupIdOnNotFound: groupId, diagnosticsActive });
   const [now, setNow] = useState(() => Date.now());
   const refresh = resource.refresh;
   const unset = resource.data?.week_start === null && resource.data.selection === 'none';

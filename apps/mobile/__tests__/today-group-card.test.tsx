@@ -9,7 +9,7 @@
  */
 
 import * as mockReact from 'react';
-import { ScrollView } from 'react-native';
+import { ScrollView, Text } from 'react-native';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 
 jest.mock('@/src/data/bootstrap', () =>
@@ -19,13 +19,20 @@ jest.mock('@/src/data/bootstrap', () =>
 
 type MockNetInfoListener = (state: { isConnected: boolean | null }) => void;
 let mockInitialOnline: boolean | null = null;
+const mockListeners = new Set<MockNetInfoListener>();
+const mockRefreshNetwork = jest.fn();
+function reportNetwork(isConnected: boolean | null) {
+  act(() => mockListeners.forEach(listener => listener({ isConnected })));
+}
 jest.mock('@react-native-community/netinfo', () => ({
   __esModule: true,
   default: {
     addEventListener: (listener: MockNetInfoListener) => {
       if (mockInitialOnline !== null) listener({ isConnected: mockInitialOnline });
-      return () => undefined;
+      mockListeners.add(listener);
+      return () => { mockListeners.delete(listener); };
     },
+    refresh: () => mockRefreshNetwork(),
   },
 }));
 
@@ -49,6 +56,9 @@ jest.mock('@/src/groups/api', () => ({
   getCompetitionStream: jest.fn(),
 }));
 
+import { ConnectionStatus } from '@/components/connectivity/connection-status';
+import { ConnectionDiagnosticsContext } from '@/src/connectivity/context';
+import { createConnectionDiagnostics } from '@/src/connectivity/diagnostics';
 import { bootstrapLocalDataLayer } from '@/src/data/bootstrap';
 import * as groupsApi from '@/src/groups/api';
 import {
@@ -129,9 +139,16 @@ const signedIn = () => mockUseAuth.mockReturnValue({ isConfigured: true, user: {
 // Boot first, as the app's root layout does.
 const renderToday = async () => {
   await bootLocalApp();
-  const view = render(<TodayRoute />);
+  const diagnostics = createConnectionDiagnostics(ME);
+  const frame = (content: mockReact.ReactNode) => (
+    <ConnectionDiagnosticsContext.Provider value={diagnostics}>
+      {content}
+      <ConnectionStatus diagnostics={diagnostics} />
+    </ConnectionDiagnosticsContext.Provider>
+  );
+  const view = render(frame(<TodayRoute />));
   await waitForGone(() => screen.queryByTestId('today-progress-loading'));
-  return view;
+  return { ...view, openLocalScreen: () => view.rerender(frame(<Text>Local screen</Text>)) };
 };
 
 const byId = (testID: string) => screen.getByTestId(testID);
@@ -142,6 +159,7 @@ beforeEach(() => {
   jest.setSystemTime(NOW);
   mockPush.mockReset();
   mockInitialOnline = null;
+  mockRefreshNetwork.mockReset();
   setLastViewedGroupId(null);
   api.listMyGroups.mockReset();
   api.getCompetitionWeek.mockReset();
@@ -437,7 +455,7 @@ describe('Today: the group card', () => {
 });
 
 describe('Today: the group card offline and on errors', () => {
-  it('keeps the cached week, with the offline marker, when the device goes offline', async () => {
+  it('keeps the cached week and one shared status card when the device goes offline', async () => {
     api.listMyGroups.mockResolvedValue({ groups: [IRON] });
     api.getCompetitionWeek.mockResolvedValue(summary());
     const view = await renderToday();
@@ -449,12 +467,91 @@ describe('Today: the group card offline and on errors', () => {
     mockInitialOnline = false;
     api.getCompetitionWeek.mockReset();
     api.getCompetitionWeek.mockRejectedValue(new GroupApiError('NETWORK', 'offline'));
-    await renderToday();
+    const offlineView = await renderToday();
 
     await waitFor(() => expect(byId('today-group-card')).toBeTruthy());
-    expect(byId('groups-offline-banner')).toBeTruthy();
+    expect(screen.getAllByText('Offline')).toHaveLength(1);
     expect(byId('today-group-board-row-me-working-sets')).toHaveTextContent('21');
     expect(api.getCompetitionWeek.mock.calls.length).toBeLessThanOrEqual(1);
+
+    offlineView.openLocalScreen();
+    expect(screen.getByText('Local screen')).toBeTruthy();
+    expect(screen.getAllByText('Offline')).toHaveLength(1);
+    fireEvent.press(byId('connection-status-card'));
+    expect(screen.getByText('Device network')).toBeTruthy();
+    mockRefreshNetwork.mockResolvedValue({ isConnected: false });
+    fireEvent.press(byId('connection-retry'));
+    expect(await screen.findByText('The device is still offline.')).toBeTruthy();
+    expect(mockRefreshNetwork).toHaveBeenCalledTimes(1);
+    expect(api.getCompetitionWeek.mock.calls.length).toBeLessThanOrEqual(1);
+  });
+
+  it('shows device Online during a Groups outage, logs failed reads and can recover the board from the sheet', async () => {
+    mockInitialOnline = true;
+    api.listMyGroups.mockResolvedValue({ groups: [IRON] });
+    api.getCompetitionWeek.mockResolvedValue(summary());
+    const view = await renderToday();
+    await screen.findByTestId('today-group-board-row-me-working-sets');
+    view.unmount();
+
+    api.getCompetitionWeek.mockRejectedValue(new GroupApiError('NETWORK', 'raw private request details'));
+    await renderToday();
+    expect(screen.queryByTestId('connection-status-card')).toBeNull();
+    fireEvent.press(byId('today-group-section-tab'));
+    const statusCard = await screen.findByTestId('connection-status-card');
+    expect(statusCard).toHaveTextContent('Can’t reach Groups');
+    expect(screen.getAllByTestId('connection-status-card')).toHaveLength(1);
+    fireEvent.press(statusCard);
+    expect(screen.getByText(/Online · since/)).toBeTruthy();
+    expect(screen.getByText('0 seconds ago')).toBeTruthy();
+    expect(screen.getByText(/Groups · NETWORK · \d+ seconds? ago/)).toBeTruthy();
+    fireEvent.press(screen.getByText('Event log'));
+    expect(screen.getByText('Groups · NETWORK')).toBeTruthy();
+    expect(screen.queryByText(/raw private/)).toBeNull();
+    fireEvent.press(screen.getByLabelText('Back to connection status'));
+
+    api.getCompetitionWeek.mockResolvedValue(summary({ members: [
+      { rank: 1, member: member(ME), working_sets: 25, group_records: 0 },
+    ] }));
+    mockRefreshNetwork.mockResolvedValue({ isConnected: true });
+    fireEvent.press(byId('connection-retry'));
+    expect(await screen.findByText('Group refresh finished.')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('connection-status-sheet-backdrop', { includeHiddenElements: true }));
+    await waitForGone(() => screen.queryByTestId('connection-status-card'));
+    expect(byId('today-group-board-row-me-working-sets')).toHaveTextContent('25');
+  });
+
+  it('shows a failed preloaded CoW read only when that week is in view', async () => {
+    mockInitialOnline = true;
+    api.listMyGroups.mockResolvedValue({ groups: [IRON] });
+    api.getCompetitionWeek.mockResolvedValue(summary());
+    api.getPreviousCoWSummary.mockRejectedValueOnce(new GroupApiError('NETWORK', 'network error'));
+    await renderToday();
+    fireEvent.press(byId('today-group-section-tab'));
+    expect(await screen.findByText('No CoW')).toBeTruthy();
+    expect(screen.queryByTestId('connection-status-card')).toBeNull();
+
+    fireEvent.press(screen.getByRole('button', { name: 'Last week' }));
+    expect(await screen.findByTestId('connection-status-card')).toHaveTextContent('Can’t reach Groups');
+  });
+
+  it('rechecks focused group data when the device reconnects', async () => {
+    api.listMyGroups.mockResolvedValue({ groups: [IRON] });
+    api.getCompetitionWeek.mockResolvedValue(summary());
+    await renderToday();
+    await screen.findByTestId('today-group-board-row-me-working-sets');
+    fireEvent.press(byId('today-group-section-tab'));
+    reportNetwork(false);
+    expect(byId('connection-status-card')).toHaveTextContent('Offline');
+    reportNetwork(null);
+    expect(screen.queryByTestId('connection-status-card')).toBeNull();
+
+    api.getCompetitionWeek.mockResolvedValue(summary({ members: [
+      { rank: 1, member: member(ME), working_sets: 25, group_records: 0 },
+    ] }));
+    reportNetwork(true);
+    await waitFor(() => expect(byId('today-group-board-row-me-working-sets')).toHaveTextContent('25'));
+    expect(screen.queryByTestId('connection-status-card')).toBeNull();
   });
 
   it('never shows an earlier week from the cache as this week', async () => {

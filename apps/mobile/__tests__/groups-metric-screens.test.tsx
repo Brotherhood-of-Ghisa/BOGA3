@@ -247,5 +247,4 @@ it('reopens the closed cached stream offline without private context',async()=>{
   mockInitialOnline=false;api.getCompetitionStream.mockRejectedValue(new GroupApiError('NETWORK','Offline'));
   render(<GroupsTabRoute />);
   expect(await screen.findByTestId('group-metric-stream-metric-record')).toHaveTextContent(/45.7 %BW/);
-  expect(await screen.findByTestId('groups-offline-banner')).toHaveTextContent(/Offline/);
 });

@@ -60,6 +60,18 @@ jest.mock('@/src/sync/sync-gate-state-bridge', () => ({
   stopSyncGateStateBridge: (...args: unknown[]) => mockStopSyncGateStateBridge(...args),
 }));
 
+// NetInfo's native bridge has no device in this suite.
+let mockDeviceConnected = true;
+jest.mock('@react-native-community/netinfo', () => ({
+  __esModule: true,
+  default: {
+    addEventListener: (report: (state: { isConnected: boolean }) => void) => {
+      report({ isConnected: mockDeviceConnected });
+      return () => undefined;
+    },
+  },
+}));
+
 // Route access is covered by its own specs (root-route-access, root-stack-routing);
 // here every app route is open so this test stays focused on the boot-effect
 // wiring and the stack's screen options.
@@ -148,7 +160,7 @@ jest.mock('expo-router', () => {
   };
 });
 
-import { act, render, screen, waitFor } from '@testing-library/react-native';
+import { act, render, screen, within, waitFor } from '@testing-library/react-native';
 import { Storage } from 'expo-sqlite/kv-store';
 
 import RootLayout from '../app/_layout';
@@ -270,6 +282,18 @@ describe('RootLayout auth bootstrap wiring', () => {
     expect(screen.getByTestId('screen-(tabs)')).toBeTruthy();
     expect(screen.getByTestId('screen-profile')).toBeTruthy();
     expect(screen.getByTestId('screen-connected-agents')).toBeTruthy();
+  });
+
+  it('mounts one shared offline status beside the root navigator', async () => {
+    mockDeviceConnected = false;
+    try {
+      render(<RootLayout />);
+      expect(await screen.findByTestId('connection-status-card')).toHaveTextContent('Offline');
+      expect(screen.getAllByTestId('connection-status-card')).toHaveLength(1);
+      expect(within(screen.getByTestId('root-stack')).queryByTestId('connection-status-card')).toBeNull();
+    } finally {
+      mockDeviceConnected = true;
+    }
   });
 
   it('gives every detail screen an arrow-only native back affordance', () => {

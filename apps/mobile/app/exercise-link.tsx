@@ -6,7 +6,6 @@ import { PageRefreshControl } from '@/components/ui/page-refresh-control';
 import {
   GroupInlineError,
   GroupLoadingState,
-  GroupOfflineBanner,
   GroupStateView,
   GroupsSignInRequired,
   GroupWriteNotice,
@@ -170,7 +169,6 @@ function ExerciseLinkContent({ userId }: { userId: string }) {
       refreshControl={<PageRefreshControl onRefresh={onRefresh} refreshing={pulling} />}
       testID="exercise-link-screen">
       <Stack.Screen options={{ title }} />
-      {linking.offline ? <GroupOfflineBanner lastUpdatedAtMs={linking.lastUpdatedAtMs} /> : null}
       {notice ? <GroupWriteNotice message={notice.text} testID="exercise-link-notice" tone={notice.tone} /> : null}
       {loaded && inlineError ? (
         <GroupInlineError error={inlineError} onRetry={onRefresh} testID="exercise-link-inline-error" />

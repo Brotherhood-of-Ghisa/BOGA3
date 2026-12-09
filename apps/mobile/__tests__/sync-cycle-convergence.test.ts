@@ -18,6 +18,7 @@ import { subscribeToBodyWeightContext } from '@/src/bodyweight/invalidation';
 
 import { eq } from 'drizzle-orm';
 
+import { setLoggingUserId } from '@/src/logging/currentUser';
 import type { LogEventParams } from '@/src/logging/logEvent';
 import { __resetClockForTests, PRIMARY_RUNTIME_STATE_ID } from '@/src/data/clock';
 import { gyms, sessions, syncRuntimeState } from '@/src/data/schema';
@@ -33,7 +34,7 @@ import {
   __resetCycleErrorSignalForTests,
   getCycleErrorCode,
 } from '@/src/sync/cycle-error-signal';
-import { runSyncCycle, type WireEntity } from '@/src/sync/cycle';
+import { BATCH_CAP, runSyncCycle, type WireEntity } from '@/src/sync/cycle';
 import { getLastRowsPushedAtMs, subscribeToRowsPushed } from '@/src/sync/push-signal';
 
 import {
@@ -592,6 +593,37 @@ describe('structured cycle-result logging', () => {
     expect(logs[0].context).not.toHaveProperty('exception_message');
   });
 
+  it.each(['converged', 'internal'] as const)('counts successful transfers across batches and pages on %s', async outcome => {
+    database.insert(gyms).values(Array.from({ length: BATCH_CAP + 1 }, (_, id) =>
+      ({ id: `pending-${id}`, name: `Local ${id}`, localDirty: true, localUpdatedAtMs: 50 }))).run();
+    let pulls = 0;
+    let pushes = 0;
+    mockRpc.mockImplementation(async (name: string, args: { layer?: number }) => {
+      if (name === 'sync_push') {
+        pushes += 1;
+        return outcome === 'internal' && pushes === 2
+          ? { data: null, error: { code: '500', message: 'network blip' } }
+          : pushOk;
+      }
+      if (args.layer !== 0 || pulls >= 2) return { data: emptyPage, error: null };
+      pulls += 1;
+      const id = `received-${pulls}`;
+      return { data: {
+        entities: [gymEntity(id, 100)],
+        next_cursor: { server_received_at: '2026-05-29T10:00:00.000Z', owner_user_id: 'u', type: 'gyms', id },
+        has_more: pulls === 1,
+      }, error: null };
+    });
+
+    await expect(runSyncCycle()).resolves.toBe(outcome);
+    const reports = cycleResultLogs();
+    expect(reports).toHaveLength(1);
+    expect(reports[0].context).toMatchObject({
+      outcome, pulled_rows: 2, pushed_rows: outcome === 'converged' ? BATCH_CAP + 1 : BATCH_CAP,
+      duration_ms: expect.any(Number),
+    });
+  });
+
   it('logs an auth-required result at warn with no exception message', async () => {
     mockRpc.mockImplementation(async () => ({
       data: { error: { code: 'AUTH_REQUIRED', message: 'requires an authenticated JWT' } },
@@ -626,6 +658,28 @@ describe('structured cycle-result logging', () => {
       error_code: 'INTERNAL',
       exception_message: expect.stringContaining('network blip'),
     });
+  });
+
+  it('keeps a result anonymous after sign-out clears the initiating account’s logging mirror', async () => {
+    const owner = 'signing-out';
+    jest.mocked(getSignedInUserId).mockResolvedValue(owner);
+    mockNotificationSession.mockResolvedValue({ data: { session: { user: { id: owner }, access_token: 'test' } } });
+    database.update(syncRuntimeState).set({ accountUserId: owner }).run();
+    setLoggingUserId(owner);
+    mockRpc.mockImplementation(async () => {
+      setLoggingUserId(null);
+      return { data: null, error: { code: '500', message: 'Old account request detail' } };
+    });
+
+    try {
+      await expect(runSyncCycle()).resolves.toBe('internal');
+      const [report] = cycleResultLogs();
+      expect(report).toMatchObject({ userId: null, context: { outcome: 'internal', error_code: 'INTERNAL' } });
+      expect(report.context).not.toHaveProperty('exception_message');
+    } finally {
+      setLoggingUserId(null);
+      jest.mocked(getSignedInUserId).mockResolvedValue(null);
+    }
   });
 
   it('logs a structural result at error with the FK code when the cycle classifies a FK failure', async () => {

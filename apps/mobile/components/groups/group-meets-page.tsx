@@ -12,7 +12,6 @@ import { useMeetClock, useMeets } from '@/src/groups/use-meets';
 import { MeetLeaderboard } from './meet-leaderboard';
 import { MeetListCard } from './meet-summary-card';
 import { GroupInlineError, GroupLostAccessState, GroupMissingDataState, pickInlineError } from './group-state-view';
-import { GroupOfflineBanner } from './offline-banner';
 import { usePullToRefresh } from './use-pull-to-refresh';
 
 /**
@@ -49,7 +48,6 @@ export function GroupMeetsPage({ groupId, userId, embedded = false }: { groupId:
   const past = [...new Map([...(meets.data?.past ?? []), ...(older?.past ?? [])].map(m => [m.meet_id, m])).values()];
   return <ScreenScroll testID="meets-screen" contentContainerStyle={embedded ? { padding: 0 } : undefined}
     refreshControl={<PageRefreshControl refreshing={refresh.pulling} onRefresh={refresh.onRefresh} />}>
-    {meets.offline ? <GroupOfflineBanner lastUpdatedAtMs={meets.lastUpdatedAtMs} /> : null}
     {error && meets.data ? <GroupInlineError testID="meet-inline-error" error={error} onRetry={() => void meets.refresh()} /> : null}
     {!meets.data ? <GroupMissingDataState error={error} offline={meets.offline} onRetry={() => void meets.refresh()} testIDPrefix="meets" /> : <>
       <SectionHeader title="Next meet" trailing={group.data && canManageGroup(group.data.group.my_role)

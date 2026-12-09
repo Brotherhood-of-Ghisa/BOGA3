@@ -1,6 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 
-import { GroupInlineError, GroupMissingDataState, GroupOfflineBanner, pickInlineError } from '@/components/groups';
+import { GroupInlineError, GroupMissingDataState, pickInlineError } from '@/components/groups';
 import { uiSpace } from '@/components/ui/tokens';
 
 import { TodayGroupCard } from './group-card';
@@ -68,7 +68,6 @@ function AvailableContent({ state, nowMs, onFindGroup, onOpenGroup, onOpenSessio
     <TodayGroupCard
       groupName={selected.name}
       groups={groups}
-      hasOfflineBanner={state.offline}
       onSelectGroup={state.selectGroup}
       myUserId={state.myUserId}
       nowMs={nowMs}
@@ -82,7 +81,7 @@ function AvailableContent({ state, nowMs, onFindGroup, onOpenGroup, onOpenSessio
 
 /**
  * The Groups section's body: the account panels, then (signed in)
- * the offline marker and an inline error above the cached card, the no-group
+ * an inline error above the cached card, the no-group
  * panel, or the missing-data states while nothing is cached.
  */
 export function TodayGroupSection({ state, onSignIn, ...rest }: TodayGroupSectionProps) {
@@ -93,11 +92,6 @@ export function TodayGroupSection({ state, onSignIn, ...rest }: TodayGroupSectio
   const hasCard = state.summary !== null;
   return (
     <View style={[styles.list, styles.fill]}>
-      {state.offline ? (
-        <View style={styles.inset}>
-          <GroupOfflineBanner lastUpdatedAtMs={state.lastUpdatedAtMs} />
-        </View>
-      ) : null}
       {inlineError && hasCard ? (
         <View style={styles.inset}>
           <GroupInlineError error={inlineError} onRetry={() => void state.refresh()} testID="today-group-inline-error" />

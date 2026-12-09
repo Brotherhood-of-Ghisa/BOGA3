@@ -117,7 +117,6 @@ const groundOf = (node: TestNode): unknown => {
 const USER_ID = 'user-me';
 const GROUP_ID = 'group-a';
 const EXERCISE_ID = 'ge-bench';
-/** 09:05 local on 11 Sep 2026, so "last updated 09:05" holds in any time zone. */
 const T0 = new Date(2026, 8, 11, 9, 5).getTime();
 const SEP_10 = new Date(2026, 8, 10, 18, 0).getTime();
 
@@ -302,14 +301,13 @@ describe('Groups screen Leaderboards segment (E1.1)', () => {
     expect(screen.queryByTestId('group-medals')).toBeNull();
   });
 
-  it('offline: renders cached podiums with the offline marker, and requests nothing', async () => {
+  it('offline: renders cached podiums and requests nothing', async () => {
     seedCache(groupCacheKeys.mine, { groups: [detail.group] });
     seedCache(groupCacheKeys.boards(GROUP_ID), METRIC_PODIUMS);
     mockInitialOnline = false;
     await openLeaderboards();
 
     expect(await screen.findByTestId(`group-podium-card-${EXERCISE_ID}`)).toBeTruthy();
-    expect(screen.getByTestId('groups-offline-banner')).toHaveTextContent('Offline · last updated 09:05');
     expect(screen.getByTestId('group-medals-row-u1').props.accessibilityLabel).toContain('Gold 1');
     expect(screen.getByTestId('group-medals-unranked')).toHaveTextContent('You · Not ranked');
     expect(api.getCompetitionPodiums).not.toHaveBeenCalled();
@@ -535,12 +533,11 @@ describe('Full board (E1.2)', () => {
     expect(api.getCompetitionBoard).toHaveBeenCalledTimes(calls);
   });
 
-  it('going offline keeps loaded rows with the offline marker', async () => {
+  it('going offline keeps loaded rows', async () => {
     api.getCompetitionBoard.mockResolvedValue(boardPage([row(1, 'u1', 'Dave')]));
     openBoard();
     await screen.findByTestId('group-board-row-1');
     emitNetInfo(false);
-    expect(await screen.findByTestId('groups-offline-banner')).toHaveTextContent(/^Offline · last updated \d\d:\d\d$/);
     expect(screen.getByTestId('group-board-row-1')).toBeTruthy();
   });
 

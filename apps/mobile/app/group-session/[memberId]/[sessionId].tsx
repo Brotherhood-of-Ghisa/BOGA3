@@ -8,7 +8,6 @@ import {
   FriendSessionContent,
   GroupInlineError,
   GroupMissingDataState,
-  GroupOfflineBanner,
   GroupSessionHeaderTitle,
   GroupStateView,
   GroupsSignInRequired,
@@ -140,7 +139,6 @@ function GroupSessionContent({ userId, groupId, memberId, sessionId }: { userId:
       <GroupSessionHeader groupName={group.data?.group.name ?? null} session={session} userId={userId} />
       <ActiveFriendWorkout groupId={groupId} session={session} online={online !== false && !detail.offline}
         reloadSummary={detail.refresh} refreshControl={<PageRefreshControl onRefresh={onRefresh} refreshing={pulling} />}>
-        {detail.offline ? <GroupOfflineBanner lastUpdatedAtMs={detail.lastUpdatedAtMs} /> : null}
         {inlineError ? <GroupInlineError error={inlineError} onRetry={onRefresh} testID="group-session-inline-error" /> : null}
       </ActiveFriendWorkout>
     </>
@@ -155,7 +153,6 @@ function GroupSessionContent({ userId, groupId, memberId, sessionId }: { userId:
         <UnavailableState />
       ) : (
         <>
-          {detail.offline ? <GroupOfflineBanner lastUpdatedAtMs={detail.lastUpdatedAtMs} /> : null}
           {session && inlineError ? (
             <GroupInlineError error={inlineError} onRetry={onRefresh} testID="group-session-inline-error" />
           ) : null}

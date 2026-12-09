@@ -42,6 +42,7 @@ import { nowMonotonic, observeRemoteTimestamp, PRIMARY_RUNTIME_STATE_ID, type Tr
 import { repairProvenanceForWirePage } from '@/src/data/session-drafts';
 import { repairRoutineUseClaimsForWirePage } from '@/src/data/session-plan-use-store';
 import * as schema from '@/src/data/schema';
+import { getLoggingUserId } from '@/src/logging/currentUser';
 import { logEvent } from '@/src/logging/logEvent';
 import {
   findPushBatchFkViolations,
@@ -155,6 +156,11 @@ export class SyncCycleError extends Error {
  * and status surfaces derive their view from the same result.
  */
 export type SyncCycleOutcome = 'converged' | 'auth-required' | 'fk-violation' | 'update-required' | 'internal';
+
+/** Entity envelopes transferred during a cycle, including completed work before a failure. */
+export type SyncTransferCounts = { pushed: number; pulled: number };
+
+type CycleMeasurement = { userId: string | null; startedAt: number; transfer: SyncTransferCounts };
 
 /**
  * Maps a server response into a sync error code, or null when the response is a
@@ -508,6 +514,7 @@ const logPushContinuedAfterQuarantine = (
 const logCycleOutcome = (
   outcome: SyncCycleOutcome,
   errorCode: SyncErrorCode | null,
+  measurement: CycleMeasurement,
   error?: unknown,
 ): void => {
   const level: 'info' | 'warn' | 'error' =
@@ -516,7 +523,10 @@ const logCycleOutcome = (
   // Server FK_VIOLATION carries structured batch context (which table/column/
   // row ids) on the SyncCycleError; lift it into the log so the failure names
   // the offending values instead of just the constraint.
-  const detail = error instanceof SyncCycleError ? error.detail : undefined;
+  // When sign-out clears the logging mirror, a late cycle cannot queue a log
+  // owned by the previous account or expose its technical context to the next.
+  const sameAccount = measurement.userId === getLoggingUserId();
+  const detail = sameAccount && error instanceof SyncCycleError ? error.detail : undefined;
 
   try {
     void logEvent({
@@ -524,10 +534,14 @@ const logCycleOutcome = (
       source: 'sync',
       event: 'sync.cycle_result',
       message: 'Sync cycle finished.',
+      userId: sameAccount ? measurement.userId : null,
       context: {
         outcome,
         error_code: errorCode,
-        ...(error !== undefined ? { exception_message: sanitizeExceptionMessage(error) } : {}),
+        duration_ms: Math.round(performance.now() - measurement.startedAt),
+        pushed_rows: measurement.transfer.pushed,
+        pulled_rows: measurement.transfer.pulled,
+        ...(sameAccount && error !== undefined ? { exception_message: sanitizeExceptionMessage(error) } : {}),
         ...(detail ? { fk_violation: detail } : {}),
       },
     }).catch(() => undefined);
@@ -1931,6 +1945,7 @@ const syncPostDrainMerges = async (
 const runPullLeg = async (
   database: LocalDatabase,
   reporter?: PullProgressReporter,
+  transfer?: SyncTransferCounts,
 ): Promise<PullLegResult> => {
   let receivedTotal = 0;
   let changedTotal = 0;
@@ -1950,6 +1965,7 @@ const runPullLeg = async (
         (tx) => readCursorMap(tx as Transaction)[String(layer)] ?? null,
       );
       const page = await callSyncPull(database, layer, cursor);
+      if (transfer) transfer.pulled += page.entities.length;
       remoteMergeSequence = Math.max(remoteMergeSequence, page.merge_sequence ?? 0);
       conflictCount = Math.max(conflictCount, page.merge_conflict_count ?? 0);
 
@@ -2001,7 +2017,8 @@ const runPullLeg = async (
 export const runFirstFullPull = async (
   database: LocalDatabase,
   reporter?: PullProgressReporter,
-): Promise<number> => (await runPullLeg(database, reporter)).received;
+  transfer?: SyncTransferCounts,
+): Promise<number> => (await runPullLeg(database, reporter, transfer)).received;
 
 /** Stable map key for a row's identity across the in-flight push window. */
 const rowKey = (type: EntityTableName, id: string): string => `${type} ${id}`;
@@ -2012,7 +2029,7 @@ const rowKey = (type: EntityTableName, id: string): string => `${type} ${id}`;
  * since it was serialised. Returns the number of rows pushed so the cycle can
  * tell whether the push leg was quiet.
  */
-const runPushLeg = async (database: LocalDatabase): Promise<number> => {
+const runPushLeg = async (database: LocalDatabase, transfer: SyncTransferCounts): Promise<number> => {
   let pushedTotal = 0;
 
   // Rows this drain has already sent at least once. A row stays dirty after its
@@ -2127,6 +2144,7 @@ const runPushLeg = async (database: LocalDatabase): Promise<number> => {
     }
 
     await callSyncPush(database, batch);
+    transfer.pushed += batch.length;
 
     // Clear the dirty bit one row at a time, each in its own transaction, so a
     // concurrent local edit on a different row is never clobbered and a row
@@ -2205,18 +2223,20 @@ const runPushLeg = async (database: LocalDatabase): Promise<number> => {
 export const runSyncCycle = (): Promise<SyncCycleOutcome> => withLocalDataLock(runSyncCycleLocked);
 
 const runSyncCycleLocked = async (): Promise<SyncCycleOutcome> => {
-  const database = await bootstrapLocalDataLayer();
+  const measurement: CycleMeasurement = { userId: getLoggingUserId(), startedAt: performance.now(), transfer: { pushed: 0, pulled: 0 } };
   // Rows the push legs sent: once the cycle ends, server-derived readers
   // (group reads) are told the server has them.
   let pushedRows = 0;
 
   try {
+    const database = await bootstrapLocalDataLayer();
     // The local store must belong to the account this cycle syncs as. A store
     // that holds another account's rows and pull cursors is wiped first, so the
     // bootstrapper below restores this account from scratch instead of pulling
     // incrementally from the previous account's positions. No session (null) is
     // left to the RPCs, which report AUTH_REQUIRED without mutating anything.
     const userId = await getSignedInUserId();
+    measurement.userId = userId;
     if (userId) {
       await ensureLocalDataOwnedBy(database, userId);
     }
@@ -2225,7 +2245,7 @@ const runSyncCycleLocked = async (): Promise<SyncCycleOutcome> => {
     // nothing for this user, then mark the first cycle as drained. A no-op once
     // it has completed for this device-account. Runs before the convergence
     // loop so a fresh account has its seeded rows ready to push in the same call.
-    await runBootstrapper(database);
+    await runBootstrapper(database, measurement.transfer);
 
     // Before the first pull leg: re-pull any layer on which this build applies
     // a type the build that advanced its cursor did not. After the bootstrapper,
@@ -2248,7 +2268,7 @@ const runSyncCycleLocked = async (): Promise<SyncCycleOutcome> => {
     // nothing. Anything else is real work the next round must follow.
     let targetsAdoptionChecked = false;
     for (;;) {
-      const pulledBefore = await runPullLeg(database);
+      const pulledBefore = await runPullLeg(database, undefined, measurement.transfer);
       // A replay can make deferred old-client metadata safe to seed in this round.
       runBundleMigrations(database);
       // Once per cycle, after a drained pull: an upload this makes pushes below.
@@ -2257,20 +2277,24 @@ const runSyncCycleLocked = async (): Promise<SyncCycleOutcome> => {
         await adoptOrUploadMuscleTargets(userId);
         await migrateLegacyMuscleSetupLogged();
       }
-      const pushed = await runPushLegRecoveringLostAttachment(database);
+      const pushed = await runPushLegRecoveringLostAttachment(database, measurement.transfer);
       if (pushed === null) {
         continue;
       }
       pushedRows += pushed;
-      const pulledAfter = await runPullLeg(database);
+      const pulledAfter = await runPullLeg(database, undefined, measurement.transfer);
 
       if (pulledBefore.changed === 0 && pushed === 0 && pulledAfter.changed === 0) {
         await confirmSyncedNotificationCompletions(database, entityToWire, userId);
-        return markConverged();
+        const outcome = markConverged();
+        logCycleOutcome(outcome, null, measurement);
+        return outcome;
       }
     }
   } catch (error) {
-    return classifyThrow(error);
+    const outcome = classifyThrow(error);
+    logFailedCycle(outcome, measurement, error);
+    return outcome;
   } finally {
     if (pushedRows > 0) {
       notifyRowsPushed();
@@ -2289,15 +2313,15 @@ const runSyncCycleLocked = async (): Promise<SyncCycleOutcome> => {
  * restart. A recovery pull that changes nothing rethrows the push error, so the
  * loop never spins holding the sync lock.
  */
-const runPushLegRecoveringLostAttachment = async (database: LocalDatabase): Promise<number | null> => {
+const runPushLegRecoveringLostAttachment = async (database: LocalDatabase, transfer: SyncTransferCounts): Promise<number | null> => {
   try {
-    return await runPushLeg(database);
+    return await runPushLeg(database, transfer);
   } catch (error) {
     if (!(error instanceof SyncCycleError && error.code === 'BLOCK_ALREADY_ATTACHED')) {
       throw error;
     }
     logProvenanceArbitrationRepair('push');
-    const recoveryPull = await runPullLeg(database);
+    const recoveryPull = await runPullLeg(database, undefined, transfer);
     if (recoveryPull.changed === 0) {
       throw error;
     }
@@ -2315,9 +2339,17 @@ const runPushLegRecoveringLostAttachment = async (database: LocalDatabase): Prom
 const markConverged = (): SyncCycleOutcome => {
   clearAuthRequired();
   clearCycleError();
-  logCycleOutcome('converged', null);
   return 'converged';
 };
+
+function logFailedCycle(outcome: SyncCycleOutcome, measurement: CycleMeasurement, error: unknown) {
+  if (outcome === 'auth-required') {
+    logCycleOutcome(outcome, null, measurement);
+    return;
+  }
+  const code = outcome === 'internal' || !(error instanceof SyncCycleError) ? 'INTERNAL' : error.code;
+  logCycleOutcome(outcome, code, measurement, error);
+}
 
 /**
  * The technical detail the first-sync gate shows under a failure: the same
@@ -2342,7 +2374,6 @@ const describeErrorDetail = (error: unknown): string => sanitizeExceptionMessage
 const classifyThrow = (error: unknown): SyncCycleOutcome => {
   if (error instanceof SyncCycleError && error.code === 'UPDATE_REQUIRED') {
     markCycleError('UPDATE_REQUIRED', describeErrorDetail(error));
-    logCycleOutcome('update-required', 'UPDATE_REQUIRED', error);
     return 'update-required';
   }
   if (error instanceof SyncCycleError && error.code === 'AUTH_REQUIRED') {
@@ -2353,7 +2384,6 @@ const classifyThrow = (error: unknown): SyncCycleOutcome => {
     // is a route decision, not an in-gate error, so the failure code stays clear.
     markAuthRequired();
     clearCycleError();
-    logCycleOutcome('auth-required', null);
     return 'auth-required';
   }
 
@@ -2366,7 +2396,6 @@ const classifyThrow = (error: unknown): SyncCycleOutcome => {
     // so a watching gate shows the error and a single Retry rather than trapping
     // the user behind a silent block.
     markCycleError(error.code, describeErrorDetail(error));
-    logCycleOutcome('fk-violation', error.code, error);
     return 'fk-violation';
   }
 
@@ -2376,6 +2405,5 @@ const classifyThrow = (error: unknown): SyncCycleOutcome => {
   // re-pushes and re-pulls the same state. Record the code so a watching gate
   // shows the error and a single Retry.
   markCycleError('INTERNAL', describeErrorDetail(error));
-  logCycleOutcome('internal', 'INTERNAL', error);
   return 'internal';
 };

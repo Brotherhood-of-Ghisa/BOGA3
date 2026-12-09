@@ -80,10 +80,6 @@ export const formatStreamStartedAt = formatMonthDayTime;
 /** The local start stamp for a friend's session view. */
 export const formatGroupDateTime = formatLocalDateTime;
 
-/** The groups contract offline marker: "Offline · last updated HH:MM" ("Offline" with nothing cached). */
-export const formatOfflineMarker = (lastUpdatedAtMs: number | null): string =>
-  lastUpdatedAtMs === null ? 'Offline' : `Offline · last updated ${formatClockTime(lastUpdatedAtMs)}`;
-
 export const GROUP_ROLE_LABELS: Record<GroupRole, string> = { owner: 'Owner', admin: 'Admin', member: 'Member' };
 
 const MY_ROLE_SENTENCES: Record<GroupRole, string> = {

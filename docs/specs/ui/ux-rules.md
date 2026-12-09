@@ -24,7 +24,7 @@ test names specify it.
 | A counted session, a record, figure formats, and how code implements the facts | `docs/specs/tech/training-metrics-contract.md` |
 | Optional bodyweight calculations, personal or group | `docs/specs/tech/bodyweight-load-contract.md` |
 | Group screens, group writes, boards and certification | `docs/specs/tech/groups-contract.md`, `docs/specs/tech/group-competition-contract.md` |
-| A reusable interaction pattern (stream card, offline marker, online-only write, row logger, link card) | `docs/specs/08-ux-delivery-standard.md` "UX patterns" |
+| A reusable interaction pattern (stream card, connection status, online-only write, row logger, link card) | `docs/specs/08-ux-delivery-standard.md` "UX patterns" |
 | Device-local preferences (browser sort, look-back, effort columns) | `docs/specs/05-data-model.md` "Device-local preferences" |
 
 ## Analytical periods

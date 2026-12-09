@@ -41,7 +41,7 @@ export type SwipePagesProps = {
   /** The page in view. A swipe or a tab reports the next one through `onPageChange`; a new value scrolls to it. */
   page: number;
   onPageChange: (index: number) => void;
-  /** Drawn between the tabs and the pages, full width (an offline banner). */
+  /** Drawn between the tabs and the pages, full width. */
   banner?: ReactNode;
   /** Let a long tab row scroll independently of the pages beneath it. */
   scrollTabs?: boolean;

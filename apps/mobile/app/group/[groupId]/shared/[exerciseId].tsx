@@ -8,7 +8,7 @@ import { groupCacheKeys, useGroupResource } from '@/src/groups';
 import { listGroupSharedLibrary } from '@/src/groups/api';
 import type { GroupSharedLibraryItem } from '@/src/groups/competition-wire';
 import { formatMemberName } from '@/src/groups/stream-view-model';
-import { GroupStateView, GroupMissingDataState, GroupsSignInRequired, GroupOfflineBanner } from '@/components/groups';
+import { GroupStateView, GroupMissingDataState, GroupsSignInRequired } from '@/components/groups';
 import { GroupExerciseVoteSection } from '@/components/groups/group-exercise-vote';
 import { GroupTechniqueVideoLibrary } from '@/components/groups/group-technique-video-library';
 
@@ -28,7 +28,6 @@ function SharedExerciseDetails({ groupId, exerciseId, userId }: { groupId: strin
     || (resource.dataReadEpoch >= 0 && !resource.offline && !resource.error && !resource.refreshing));
   return (
     <ScreenScroll testID="group-shared-exercise-details">
-      {resource.offline ? <GroupOfflineBanner lastUpdatedAtMs={resource.lastUpdatedAtMs} /> : null}
       {visible ? <SharedExerciseFields item={item} userId={userId} />
         : resource.data || resource.lostAccess ? <GroupStateView title="This exercise is no longer available" testID="group-shared-detail-unavailable" />
           : <GroupMissingDataState error={resource.error} offline={resource.offline} onRetry={resource.refresh} testIDPrefix="group-shared-detail" />}

@@ -4,6 +4,17 @@ jest.mock('@/src/data/bootstrap', () =>
   require('./helpers/local-data').localDataBootstrapModule());
 let mockUserId = 'A';
 jest.mock('@/src/auth', () => ({ useAuth: () => ({ user: { id: mockUserId } }) }));
+const mockRefreshNetwork = jest.fn();
+jest.mock('@react-native-community/netinfo', () => ({
+  __esModule: true,
+  default: {
+    addEventListener: (report: (state: { isConnected: boolean }) => void) => {
+      report({ isConnected: true });
+      return () => undefined;
+    },
+    refresh: () => mockRefreshNetwork(),
+  },
+}));
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn() }), useLocalSearchParams: () => ({}),
   useIsFocused: () => true,
@@ -13,6 +24,7 @@ jest.mock('expo-router', () => ({
 
 import { act, fireEvent, renderHook, screen, waitFor, within } from '@testing-library/react-native';
 import { Storage } from 'expo-sqlite/kv-store';
+import { ConnectionStatus } from '@/components/connectivity/connection-status';
 import {
   DataSyncSettingsScreen,
   EffortSettingsScreen,
@@ -27,6 +39,7 @@ import { useUiText } from '@/components/ui/text-roles';
 import { AppThemeProvider } from '@/components/ui/theme-context';
 import { renderWithTheme } from './helpers/theme';
 import { uiFonts, uiTypography } from '@/components/ui/tokens';
+import { createConnectionDiagnostics } from '@/src/connectivity/diagnostics';
 import { __resetAccountLocalPreferencesForTests, ensureAccountLocalPreferencesLoaded, getAccountLocalPreferenceState, setAccountLocalPreferenceAccount } from '@/src/preferences/account-local';
 import { updatePreferences } from '@/src/preferences/hooks';
 import { closeLocalData, loadMaestroFixture, resetLocalData } from './helpers/local-data';
@@ -68,6 +81,40 @@ beforeEach(() => { mockUserId = 'A'; resetLocalData(); });
 afterEach(() => { jest.restoreAllMocks(); closeLocalData(); });
 
 const LABEL = { fontFamily: uiFonts.display.family, fontWeight: '700', fontSize: uiTypography.size.xxs, textTransform: 'uppercase' } as const;
+
+it('shows connection diagnostics inline and opens the shared sync event log from Data & sync', async () => {
+  setAccountLocalPreferenceAccount('A', true);
+  await ensureAccountLocalPreferencesLoaded();
+  mockRefreshNetwork.mockClear().mockResolvedValueOnce({ isConnected: true });
+  const diagnostics = createConnectionDiagnostics('A');
+  diagnostics.startRead('Group data')('NETWORK');
+  diagnostics.reportSync({ outcome: 'internal', errorCode: 'INTERNAL', pushed: 25, pulled: 9, durationMs: 1750 }, Date.now(), 1);
+  renderWithTheme(<ConnectionStatus diagnostics={diagnostics}>
+    <DataSyncSettingsScreen />
+  </ConnectionStatus>);
+
+  expect(screen.queryByTestId('connection-status-card')).toBeNull();
+  expect(screen.getByTestId('settings-sync-status-network')).toHaveTextContent(/Online · since/);
+  expect(screen.getByTestId('settings-sync-status-error')).toHaveTextContent(/Sync · INTERNAL\s*\d+ seconds? ago/);
+  expect(screen.getByTestId('settings-sync-status-refresh-button')).toBeEnabled();
+  fireEvent.press(screen.getByTestId('settings-sync-status-refresh-button'));
+  await waitFor(() => expect(mockRefreshNetwork).toHaveBeenCalledTimes(1));
+
+  fireEvent.press(screen.getByRole('button', { name: 'Event log' }));
+  const sheet = within(screen.getByTestId('connection-status-sheet'));
+  expect(sheet.queryByText('Device network')).toBeNull();
+  expect(sheet.getByText('Connected')).toBeTruthy();
+  expect(sheet.getByText('Sync failed')).toBeTruthy();
+  expect(sheet.queryByText('Rows sent')).toBeNull();
+  fireEvent.press(sheet.getByTestId('connection-sync-event-2'));
+  expect(sheet.getByTestId('connection-sync-event-2-sent')).toHaveTextContent(/Rows sent.*25/);
+  expect(sheet.getByText('Rows received')).toBeTruthy();
+  expect(sheet.getByText('1750 ms')).toBeTruthy();
+  expect(sheet.getByText('INTERNAL')).toBeTruthy();
+  expect(sheet.queryByText('Sync details')).toBeNull();
+  fireEvent.press(sheet.getByTestId('connection-sync-event-2'));
+  expect(sheet.queryByText('Rows sent')).toBeNull();
+});
 
 it('offers Recovery Days above the two segments and keeps a failed choice on the saved value until Refresh', async () => {
   await openSettings();

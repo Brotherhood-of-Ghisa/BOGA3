@@ -11,7 +11,6 @@ import { isPredictionMarketNotFound } from '@/src/groups/api';
 import { usePredictionClock, usePredictionThread } from '@/src/groups/use-predictions';
 import { useDateFormat } from '@/src/preferences/hooks';
 import { GroupInlineError, GroupMissingDataState, GroupStateView, pickInlineError } from './group-state-view';
-import { GroupOfflineBanner } from './offline-banner';
 import {
   PredictionBetLine, PredictionBlockHeading, PredictionKindPill, PredictionOfferLine, PredictionReleasedOfferLine, PredictionSidesHeader, type PredictionKind,
 } from './prediction-blocks';
@@ -35,7 +34,6 @@ export function PredictionThreadPage({ groupId, marketId, userId }: { groupId: s
     </ScreenScroll>;
   }
   return <ScreenScroll testID="prediction-thread-screen" refreshControl={<PageRefreshControl refreshing={refresh.pulling} onRefresh={refresh.onRefresh} />}>
-    {thread.offline ? <GroupOfflineBanner lastUpdatedAtMs={thread.lastUpdatedAtMs} /> : null}
     {error && view ? <GroupInlineError testID="prediction-thread-error" error={error} onRetry={() => void thread.refresh()} /> : null}
     {!view ? <GroupMissingDataState error={error} offline={thread.offline} onRetry={() => void thread.refresh()} testIDPrefix="prediction-thread" /> : <>
       <PredictionThreadHeader view={view} nowMs={nowMs} />

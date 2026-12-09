@@ -125,9 +125,9 @@ export function GroupMissingDataState({ offline, error, onRetry, testIDPrefix }:
   if (offline) {
     return (
       <GroupStateView
-        body="This loads when you're back online."
+        body="This area will load after a successful refresh."
         testID={`${testIDPrefix}-offline-empty-state`}
-        title="You're offline"
+        title="Group data unavailable"
       />
     );
   }

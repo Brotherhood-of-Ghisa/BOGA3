@@ -1,16 +1,13 @@
 // Live online/offline for group screens. The sync status accessor
 // (`src/sync/sync-status.ts` → `getSchedulerStatus`) is a snapshot getter with
 // no subscription API, so per `docs/specs/tech/groups-contract.md` groups
-// keep their own NetInfo listener rather than changing `src/sync`. It applies
-// the scheduler's projection rule: online iff `isConnected === true`.
+// keep their own NetInfo listener rather than changing `src/sync`.
 
-import NetInfo, { type NetInfoState } from '@react-native-community/netinfo';
+import NetInfo from '@react-native-community/netinfo';
 import { useEffect, useState } from 'react';
 
-export const projectNetInfoOnline = (state: Pick<NetInfoState, 'isConnected'>): boolean => state.isConnected === true;
-
 /**
- * `true` online, `false` offline, `null` until NetInfo's first report
+ * `true` online, `false` offline, `null` when NetInfo has no connection state
  * (unknown). Callers treat only `false` as offline, so an unknown state never
  * blocks a request; a real transport failure still surfaces as `NETWORK`.
  */
@@ -23,7 +20,7 @@ export const useNetworkOnline = (enabled = true): boolean | null => {
     () =>
       enabled
         ? NetInfo.addEventListener((state) => {
-            setOnline(projectNetInfoOnline(state));
+            setOnline(state.isConnected);
           })
         : undefined,
     [enabled],

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useIsFocused, useRouter, type Href } from 'expo-router';
 import {
   TodayCards,
@@ -25,6 +26,7 @@ export type TodayScreenProps = {
   loadPlan?: TodayPlanLoader;
   now?: () => Date;
   groupState: TodayGroupState;
+  onSelectPage?: (page: number) => void;
 };
 
 const systemNow = () => new Date();
@@ -32,7 +34,7 @@ const systemNow = () => new Date();
 // Today has no title (the tab names the page) and no primary action, so no
 // `accent`: a full-height card each for Plan, You and Groups, swiped between,
 // opening on You.
-export function TodayScreen({ isFocused = true, loadProgress, loadPlan, now = systemNow, groupState }: TodayScreenProps) {
+export function TodayScreen({ isFocused = true, loadProgress, loadPlan, now = systemNow, groupState, onSelectPage }: TodayScreenProps) {
   const router = useRouter();
   const { state: planState, retry: retryPlan, setCountSecondary } = useTodayPlan({ isFocused, load: loadPlan, now });
   const planHandlers = {
@@ -76,6 +78,7 @@ export function TodayScreen({ isFocused = true, loadProgress, loadPlan, now = sy
   return (
     <TodayCards
       initialPage={1}
+      onSelectPage={onSelectPage}
       pages={[
         {
           key: 'plan',
@@ -205,6 +208,7 @@ function TodayProgressSection({
 
 export default function TodayRoute() {
   const isFocused = useIsFocused();
-  const groupState = useTodayGroup();
-  return <TodayScreen groupState={groupState} isFocused={isFocused} />;
+  const [page, setPage] = useState(1);
+  const groupState = useTodayGroup(page === 2);
+  return <TodayScreen groupState={groupState} isFocused={isFocused} onSelectPage={setPage} />;
 }

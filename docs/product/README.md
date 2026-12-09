@@ -9,6 +9,7 @@ facts as needed. Authoring: load `docs/procedures/product-facts-authoring.md`.
 | `appearance.md` | seasonal icons and human figures; which presets take a mode; which marks Solid bars recolours |
 | `exercise.md` | browser history, quick workout entry, merging definitions, history conversion, stale-edit recovery |
 | `set.md` | any set, set count, record, Volume or 1RM figure; set rows |
+| `connectivity.md` | shared connection status and diagnostics |
 | `copy.md` | any words on screen (every UI change); dates; blank history cells |
 | `comparison.md` | period or session comparisons, change figures (`+4`, `+12%`), history windows and reference samples |
 | `1rm.md` | the 1RM estimate or its display |

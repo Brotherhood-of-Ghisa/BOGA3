@@ -7,7 +7,6 @@ import {
   GroupInlineError,
   GroupLostAccessState,
   GroupMissingDataState,
-  GroupOfflineBanner,
   GroupsSignInRequired,
   pickInlineError,
   useGroupScreenStyles,
@@ -100,7 +99,6 @@ function GroupScreenContent({ userId, groupId }: { userId: string; groupId: stri
       style={groupScreenStyles.screen}
       testID="group-screen">
       <Stack.Screen options={{ title: data.group.name }} />
-      {group.offline ? <GroupOfflineBanner lastUpdatedAtMs={group.lastUpdatedAtMs} /> : null}
       {inlineError ? <GroupInlineError error={inlineError} onRetry={onRefresh} testID="group-screen-inline-error" /> : null}
       <GroupSettings groupId={groupId} key={`${userId}:${groupId}`} offline={group.offline} refreshGroup={group.refresh} summary={data.group} userId={userId} />
     </ScrollView>

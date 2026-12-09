@@ -20,7 +20,6 @@ import { useGroupExerciseVoting } from '@/src/groups/use-group-exercise-votes';
 import { GroupLibraryMenu, useLibraryMenu } from './group-library-menu';
 import { GroupLibraryTable, type LibraryListOptions } from './group-library-table';
 import { GroupInlineError, GroupLostAccessState, GroupMissingDataState, GroupStateView, pickInlineError } from './group-state-view';
-import { GroupOfflineBanner } from './offline-banner';
 import { GroupWriteNotice } from './write-notice';
 
 type SharedExercisesProps = {
@@ -68,7 +67,6 @@ export function GroupSharedExercisesList({ summary, userId, options, shareOpen, 
   if (lost) return <GroupLostAccessState testID="group-shared-lost-access" />;
   return (
     <>
-      {offline ? <GroupOfflineBanner lastUpdatedAtMs={resource.lastUpdatedAtMs} /> : null}
       {resource.data && error ? <GroupInlineError error={error} onRetry={resource.refresh} testID="group-shared-inline-error" /> : null}
       {feedback ? <GroupWriteNotice message={feedback.message} tone={feedback.tone} testID="group-shared-exercises-feedback" /> : null}
       {resource.data ? rows.length ? <GroupLibraryTable rows={rows.map(item => ({

@@ -196,13 +196,12 @@ describe('the Predictions page', () => {
     expect(api.getPredictionBoard.mock.calls.length).toBeGreaterThan(1);
   });
 
-  it('renders the cached page offline with its banner and reads nothing on refresh', async () => {
+  it('renders the cached page offline and reads nothing on refresh', async () => {
     writeGroupCache(mockFixture.database, { cacheKey: groupCacheKeys.predictionBoard(GROUP_ID), userId: 'u-alex', payload: boardFixture(), fetchedAtMs: Date.now() });
     writeGroupCache(mockFixture.database, { cacheKey: groupCacheKeys.predictionRanking(GROUP_ID), userId: 'u-alex', payload: rankingFixture(), fetchedAtMs: Date.now() });
     mockOnline = false;
     page();
     expect(await screen.findByTestId('prediction-ranking')).toBeTruthy();
-    expect(await screen.findByText(/Offline/)).toBeTruthy();
     const count = api.getPredictionBoard.mock.calls.length;
     fireEvent(screen.getByTestId('predictions-screen'), 'refresh');
     await settle();

@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { Card } from '@/components/ui/card';
 import { SwipePages, type SwipePageFrame } from '@/components/ui/swipe-pages';
+import { ConnectionReadVisibleContext } from '@/src/connectivity/context';
 
 export { pageAtOffset } from '@/components/ui/swipe-pages';
 
@@ -23,17 +24,26 @@ export type TodayCardPage = {
  * a framed panel gets one card. Each page fills the height between the tabs
  * and the tab bar and scrolls if its cards cannot fit.
  */
-export function TodayCards({ pages, initialPage = 0, testID }: { pages: TodayCardPage[]; initialPage?: number; testID: string }) {
+export function TodayCards({ pages, initialPage = 0, onSelectPage, testID }: {
+  pages: TodayCardPage[];
+  initialPage?: number;
+  onSelectPage?: (page: number) => void;
+  testID: string;
+}) {
   const [page, setPage] = useState(initialPage);
   return (
     <SwipePages
-      onPageChange={setPage}
+      onPageChange={next => { setPage(next); onSelectPage?.(next); }}
       page={page}
-      pages={pages.map((candidate) => ({
+      pages={pages.map((candidate, index) => ({
         key: candidate.key,
         label: candidate.label,
         tabTestID: `${candidate.testID}-tab`,
-        render: (frame) => <TodayPage frame={frame} page={candidate} />,
+        render: (frame) => (
+          <ConnectionReadVisibleContext.Provider value={index === page}>
+            <TodayPage frame={frame} page={candidate} />
+          </ConnectionReadVisibleContext.Provider>
+        ),
       }))}
       testID={testID}
     />

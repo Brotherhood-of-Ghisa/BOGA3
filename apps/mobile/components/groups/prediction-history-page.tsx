@@ -7,7 +7,6 @@ import { buildPredictionHistoryWeek, predictionReader, type PredictionHistoryWee
 import { usePredictionHistory } from '@/src/groups/use-predictions';
 import { useDateFormat } from '@/src/preferences/hooks';
 import { GroupInlineError, GroupMissingDataState, GroupStateView, pickInlineError } from './group-state-view';
-import { GroupOfflineBanner } from './offline-banner';
 import { statsTableColumnWidth } from '@/components/stats/stats-table';
 import { PredictionBetLine, PredictionMarketSection } from './prediction-blocks';
 import { ProfitFigure } from './prediction-profit';
@@ -30,7 +29,6 @@ export function PredictionHistoryPage({ groupId, userId }: { groupId: string; us
     return <ScreenScroll testID="prediction-history-screen"><GroupStateView testID="prediction-history-unavailable" title="Predictions aren't available" /></ScreenScroll>;
   }
   return <ScreenScroll testID="prediction-history-screen" refreshControl={<PageRefreshControl refreshing={refresh.pulling} onRefresh={refresh.onRefresh} />}>
-    {history.offline ? <GroupOfflineBanner lastUpdatedAtMs={history.loadedAtMs} /> : null}
     {!history.firstPage ? <GroupMissingDataState error={error} offline={history.offline} onRetry={() => void history.refresh()} testIDPrefix="prediction-history" /> : <>
       {error ? <GroupInlineError testID="prediction-history-error" error={error} onRetry={() => void (history.loadMoreError ? history.loadMore() : history.refresh())} /> : null}
       {weeks.map(week => <HistoryWeek key={week.weekStart} groupId={groupId} week={week} />)}

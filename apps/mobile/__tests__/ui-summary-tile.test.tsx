@@ -62,7 +62,6 @@ it.each(SUMMARY_STATES.map(item => item.value))('renders the %s reference fixtur
     expect(screen.getByTestId('ui-gallery-summary-action')).toHaveTextContent('Retry');
   }
   if (state === 'zero') expect(screen.getByTestId('group-week-totals-prs-value')).toHaveTextContent('0');
-  if (state === 'offline') expect(screen.getByTestId('groups-offline-banner')).toBeTruthy();
 });
 
 it('cycles states, toggles long content and normalizes unknown state input', () => {

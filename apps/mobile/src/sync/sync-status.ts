@@ -21,6 +21,7 @@ import { bootstrapLocalDataLayer, type LocalDatabase } from '@/src/data/bootstra
 import { PRIMARY_RUNTIME_STATE_ID } from '@/src/data/clock';
 import * as schema from '@/src/data/schema';
 import { getAuthRequiredSignal } from '@/src/sync/auth-required-signal';
+import { getCycleErrorCode, type CycleErrorCode } from '@/src/sync/cycle-error-signal';
 import { getSchedulerStatus } from '@/src/sync/scheduler';
 
 /**
@@ -69,6 +70,8 @@ export interface SyncStatusSnapshot {
   dirtyCount: number;
   /** The latest cycle's error message, or null when the latest cycle was clean. */
   errorMessage: string | null;
+  /** The code for the active cycle failure, excluding a merge-review message. */
+  cycleErrorCode?: CycleErrorCode;
   /** True when the latest cycle reported that no user is signed in. */
   authRequired: boolean;
   /** The scheduler's live three-valued network projection. */
@@ -140,9 +143,11 @@ export const getSyncStatus = async (): Promise<SyncStatusSnapshot> => {
   ]);
 
   const owner = readLocalDataOwner(database);
+  const cycleErrorCode = getCycleErrorCode();
   const mergeReviewCount = owner ? (readMergeLocal<MergeReviewItem[]>(database, owner, 'conflicts') ?? []).length +
     listMergeLocal(database, owner, 'pending').length + listMergeLocal(database, owner, 'operation').length : 0;
   return {
+    ...(cycleErrorCode ? { cycleErrorCode } : {}),
     ...(mergeReviewCount ? { mergeReviewCount } : {}),
     lastSuccessAtMs: schedulerStatus.lastSuccessAtMs,
     dirtyCount,

@@ -687,12 +687,11 @@ it.each(['active', 'empty'])('Today steps to an empty last week and back when th
   expect(within(screen.getByTestId('today-cow-current')).getByText(thisWeek === 'empty' ? 'No CoW' : 'Pull-up')).toBeTruthy();
 });
 
-it('Today marks a cached empty week as offline when no section notice is present', async () => {
+it('Today keeps the cached CoW empty week visible offline', async () => {
   api.getPreviousCoWSummary.mockResolvedValue({ ...summary(), selection: 'none', result: null });
   renderWithTheme(<TodayCoWSummaries groupId="g1" userId="u1" />);
   fireEvent.press(screen.getByRole('button', { name: 'Last week' }));
   await screen.findByText('No CoW');
   emitNetwork(false);
-  expect(screen.getByTestId('groups-offline-banner')).toBeTruthy();
   expect(screen.getByText('No CoW')).toBeTruthy();
 });

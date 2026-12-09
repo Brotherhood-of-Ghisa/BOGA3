@@ -24,6 +24,7 @@ import { GroupApiError, isCoWNotFound, isGroupExerciseNotFound, isMeetNotFound, 
 import { getCompetitionCacheGeneration, subscribeCompetitionCache,observeGroupCompetitionPolicy } from './cache';
 import { retireCompetitionAccount } from './competition-cache-retirement';
 import { useNetworkOnline } from './use-network-online';
+import { trackGroupRead, useGroupReadDiagnostics, useGroupReadRetry } from './use-read-diagnostics';
 
 export type GroupOnlinePagesOptions<TPage, TItem, TCursor> = {
   /** Signed-in user id. Null disables every request. */
@@ -126,6 +127,7 @@ export function useGroupOnlinePages<TPage, TItem, TCursor>({
   itemKey,
   notFoundIsMissing = false,
 }: GroupOnlinePagesOptions<TPage, TItem, TCursor>): GroupOnlinePagesState<TPage, TItem> {
+  const diagnostics = useGroupReadDiagnostics(userId);
   const online = useNetworkOnline();
   const cacheGeneration = useSyncExternalStore(subscribeCompetitionCache,
     () => getCompetitionCacheGeneration(userId),() => getCompetitionCacheGeneration(userId));
@@ -193,14 +195,14 @@ export function useGroupOnlinePages<TPage, TItem, TCursor>({
     await cleanup;
   },[userId,identity,setState]);
 
-  const refresh = useCallback((): Promise<void> => {
+  const refresh = useCallback((connectionChecked?: true): Promise<void> => {
     if (identity === null) {
       return Promise.resolve();
     }
     if (inFlightRef.current) {
       return inFlightRef.current;
     }
-    if (onlineRef.current === false) {
+    if (onlineRef.current === false && connectionChecked !== true) {
       return Promise.resolve();
     }
 
@@ -217,7 +219,7 @@ export function useGroupOnlinePages<TPage, TItem, TCursor>({
       const callbacks = callbacksRef.current;
       let page: TPage;
       try {
-        page = await callbacks.fetchPage(null);
+        page = await trackGroupRead(diagnostics, 'Group results', () => callbacks.fetchPage(null));
       } catch (caught) {
         const error = toGroupApiError(caught);
         if (!isCurrent()) return;
@@ -254,7 +256,7 @@ export function useGroupOnlinePages<TPage, TItem, TCursor>({
 
     inFlightRef.current = run;
     return run;
-  }, [identity, groupId,handleNotFound, handleUnsafe,setState,userId]);
+  }, [diagnostics, identity, groupId,handleNotFound, handleUnsafe,setState,userId]);
 
   // A new view: drop the old view's requests, then load its first page (the
   // state already reads empty for it).
@@ -266,6 +268,8 @@ export function useGroupOnlinePages<TPage, TItem, TCursor>({
   }, [identity,cacheGeneration]);
 
   usePageFocus(cacheGeneration,state,refresh);
+  useGroupReadRetry(diagnostics, refresh, state.networkFailed,
+    identity !== null && !state.error?.invalidPayload && state.error?.code !== 'UPDATE_REQUIRED');
 
   const loadMore = useCallback(async (): Promise<void> => {
     const current = stateRef.current;
@@ -288,7 +292,7 @@ export function useGroupOnlinePages<TPage, TItem, TCursor>({
     setState((previous) => ({ ...previous, loadingMore: true, loadMoreError: null }));
     const callbacks = callbacksRef.current;
     try {
-      const page = await callbacks.fetchPage(cursor);
+      const page = await trackGroupRead(diagnostics, 'More group results', () => callbacks.fetchPage(cursor));
       if (!isCurrent()) return;
       const database=await bootstrapLocalDataLayer();
       if (!isCurrent() || !userId) return;
@@ -316,7 +320,7 @@ export function useGroupOnlinePages<TPage, TItem, TCursor>({
         loadingMoreRef.current = false;
       }
     }
-  }, [identity, groupId,handleNotFound, handleUnsafe,setState,userId,refresh]);
+  }, [diagnostics, identity, groupId,handleNotFound, handleUnsafe,setState,userId,refresh]);
 
   return {
     firstPage: state.firstPage,

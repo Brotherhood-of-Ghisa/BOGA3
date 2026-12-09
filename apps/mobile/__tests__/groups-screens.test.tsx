@@ -108,7 +108,6 @@ import GroupSessionRoute from '../app/group-session/[memberId]/[sessionId]';
 const api = groupsApi as jest.Mocked<typeof groupsApi>;
 
 const USER_ID = 'user-me';
-/** 09:05 local, so "last updated 09:05" holds in any time zone. */
 const T0 = new Date(2026, 8, 11, 9, 5).getTime();
 
 const GROUP_A: GroupSummary = { group_id: 'group-a', name: 'Garage Gym', description: 'Early crew', member_count: 3, my_role: 'owner', bodyweight_calculations_enabled: false };
@@ -766,7 +765,7 @@ describe('Groups tab', () => {
     expect(api.listMyGroups).toHaveBeenCalledTimes(2);
   });
 
-  it('keeps the cached stream under the offline marker when the refresh fails with NETWORK', async () => {
+  it('keeps the cached stream when the refresh fails with NETWORK', async () => {
     seed(groupCacheKeys.mine, { groups: [GROUP_A] });
     seed(groupCacheKeys.stream('group-a'), page([completedItem()]));
     api.listMyGroups.mockRejectedValue(networkError());
@@ -774,11 +773,8 @@ describe('Groups tab', () => {
     api.getCompetitionPeriodTotals.mockRejectedValue(networkError());
 
     render(<GroupsTabRoute />);
-    // At a glance has nothing cached, so the marker dates My groups.
-    expect(await screen.findByText('Offline · last updated 09:05')).toBeTruthy();
     expect(await screen.findByTestId('group-glance-offline-empty-state')).toBeTruthy();
     await openStream();
-    expect(await screen.findByText('Offline · last updated 09:05')).toBeTruthy();
     expect(await screen.findByTestId(cardID('friend-1:s-1'))).toBeTruthy();
     expect(screen.queryByTestId('groups-inline-error')).toBeNull();
   });
@@ -787,8 +783,7 @@ describe('Groups tab', () => {
     api.listMyGroups.mockRejectedValue(networkError());
     api.getCompetitionStream.mockRejectedValue(networkError());
     render(<GroupsTabRoute />);
-    expect(await screen.findByTestId('groups-offline-empty-state')).toBeTruthy();
-    expect(screen.getByText('Offline')).toBeTruthy();
+    expect(await screen.findByTestId('groups-offline-empty-state')).toHaveTextContent(/Group data unavailable/);
   });
 
   it('shows an error with Retry on a non-network failure, and Retry loads the stream', async () => {
@@ -1009,7 +1004,6 @@ describe('Group screen', () => {
       rerender(<GroupScreenRoute />);
 
       await waitFor(() => expect(screen.getByTestId('group-details-name')).toHaveTextContent(/Lunch Lifters/));
-      expect(await screen.findByText('Offline · last updated 09:05')).toBeTruthy();
       expect(screen.queryByRole('switch', { name: 'Mute notifications' })).toBeNull();
       expect(within(screen.getByTestId('group-notifications-status')).getByText('Offline')).toBeTruthy();
     } finally { notificationRead.mockRestore(); }
@@ -1369,12 +1363,11 @@ describe("Friend's session view", () => {
     await waitFor(() => expect(cached(groupCacheKeys.session('group-a','friend-1', 's-1'))).toBeNull());
   });
 
-  it('shows the cached detail under the offline marker when offline', async () => {
+  it('shows the cached session details offline', async () => {
     seed(groupCacheKeys.session('group-a','friend-1', 's-1'), sessionDetail());
     api.getCompetitionSession.mockRejectedValue(networkError());
     render(<GroupSessionRoute />);
-    expect(await screen.findByText('Offline · last updated 09:05')).toBeTruthy();
-    expect(screen.getByText('Bench Press')).toBeTruthy();
+    expect(await screen.findByText('Bench Press')).toBeTruthy();
   });
 });
 
