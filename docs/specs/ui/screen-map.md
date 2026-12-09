@@ -144,7 +144,7 @@ repurposing one. The `/groups` tab is above.
 - The date format and the past-records gym scope are **account-local to this
   device**: sign-out hides them, returning to the account restores them, and a
   database rebuild preserves them. Preference-storage failures surface in one
-  place — Settings' Data & sync `Error` row, retried by its `Refresh` — so no
+  place — Settings' Data & sync `Last error` row, retried by its `Refresh` — so no
   preference control or exercise browser grows its own error box.
 - Settings home's Appearance row names the theme, and a preset's mode when it
   is not light.

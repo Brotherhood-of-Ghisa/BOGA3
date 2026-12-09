@@ -36,6 +36,8 @@ import { SyncStatusPanel } from '@/components/sync-status/sync-status-panel';
 import { uiTextFor } from '@/components/ui';
 import { uiFonts, uiTypography } from '@/components/ui/tokens';
 import { launchTheme } from '@/components/ui/theme-launch';
+import { ConnectionDiagnosticsContext } from '@/src/connectivity/context';
+import { createConnectionDiagnostics } from '@/src/connectivity/diagnostics';
 import { rolesFor } from './helpers/theme';
 import type { SyncStatusSnapshot } from '@/src/sync/sync-status';
 
@@ -59,6 +61,31 @@ const renderPanel = (overrides: Partial<SyncStatusSnapshot> = {}, onRequestSync 
 };
 
 describe('Settings sync-status panel', () => {
+  it('keeps an active instruction alongside a historical sync error and its age', async () => {
+    const diagnostics = createConnectionDiagnostics('owner');
+    diagnostics.reportSync({ outcome: 'internal', errorCode: 'INTERNAL', pushed: 0, pulled: 0, durationMs: 80 }, Date.now(), 1);
+    const readStatus = jest.fn().mockResolvedValue({ ...baseStatus, cycleErrorCode: 'UPDATE_REQUIRED', errorMessage: 'Update the app to continue syncing.' });
+    render(<ConnectionDiagnosticsContext.Provider value={diagnostics}>
+      <SyncStatusPanel readStatus={readStatus} />
+    </ConnectionDiagnosticsContext.Provider>);
+
+    await waitFor(() => expect(screen.getByTestId('settings-sync-status-error'))
+      .toHaveTextContent(/Sync · INTERNAL\s*\d+ seconds? ago[\s\S]*Current sync · Update the app to continue syncing/));
+  });
+
+  it('gives the active explanation and age once when it is the newest failure', async () => {
+    const diagnostics = createConnectionDiagnostics('owner');
+    diagnostics.reportSync({ outcome: 'update-required', errorCode: 'UPDATE_REQUIRED', pushed: 0, pulled: 0, durationMs: 40 }, Date.now(), 1);
+    const readStatus = jest.fn().mockResolvedValue({ ...baseStatus, cycleErrorCode: 'UPDATE_REQUIRED', errorMessage: 'Update the app to continue syncing.' });
+    render(<ConnectionDiagnosticsContext.Provider value={diagnostics}>
+      <SyncStatusPanel readStatus={readStatus} />
+    </ConnectionDiagnosticsContext.Provider>);
+
+    await waitFor(() => expect(screen.getByTestId('settings-sync-status-error'))
+      .toHaveTextContent(/Update the app to continue syncing\.\s*\d+ seconds? ago/));
+    expect(screen.getByTestId('settings-sync-status-error')).not.toHaveTextContent(/UPDATE_REQUIRED|Current sync/);
+  });
+
   it('keeps simultaneous sync and preference errors in one Error row and uses Refresh for both', async () => {
     const readStatus = jest.fn().mockResolvedValue({ ...baseStatus, errorMessage: 'server unreachable' });
     const onRequestSync = jest.fn();

@@ -20,7 +20,6 @@ import { launchTheme } from '@/components/ui/theme-launch';
 import { reportLaunchThemeProblem } from '@/src/appearance/launch-theme-report';
 import { AuthProvider, bootstrapAuthState, useAuth } from '@/src/auth';
 import { getDatabaseBackups } from '@/src/backup/database-backups';
-import { ConnectionDiagnosticsContext } from '@/src/connectivity/context';
 import { createConnectionDiagnostics } from '@/src/connectivity/diagnostics';
 import { bootstrapLocalDataLayer } from '@/src/data';
 import { ensureExerciseCatalogLoaded } from '@/src/exercise-catalog/cache';
@@ -115,10 +114,9 @@ function AppFrame() {
   const access = useRootRouteAccess();
   const diagnostics = useMemo(() => createConnectionDiagnostics(userId), [userId]);
   return (
-    <ConnectionDiagnosticsContext.Provider value={diagnostics}>
+    <ConnectionStatus diagnostics={diagnostics} enabled={access === 'app'}>
       <RootStack />
-      {access === 'app' ? <ConnectionStatus key={userId} diagnostics={diagnostics} /> : null}
-    </ConnectionDiagnosticsContext.Provider>
+    </ConnectionStatus>
   );
 }
 

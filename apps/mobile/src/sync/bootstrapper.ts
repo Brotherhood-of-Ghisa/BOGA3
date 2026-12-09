@@ -47,7 +47,7 @@ import { PRIMARY_RUNTIME_STATE_ID } from '@/src/data/clock';
 import { seedSystemExerciseCatalog } from '@/src/data/exercise-catalog-seeds';
 import { syncRuntimeState } from '@/src/data/schema';
 import { invalidateExerciseCatalogCache } from '@/src/exercise-catalog/invalidation';
-import { runFirstFullPull } from '@/src/sync/cycle';
+import { runFirstFullPull, type SyncTransferCounts } from '@/src/sync/cycle';
 import {
   PULL_LAYER_COUNT,
   resetSyncProgress,
@@ -169,7 +169,7 @@ const resetPullCursors = (database: LocalDatabase): void => {
  * was already done. Any error from the pull or seed propagates: the flag is not
  * set, so the next sign-in re-attempts cleanly.
  */
-export const runBootstrapper = async (database: LocalDatabase): Promise<void> => {
+export const runBootstrapper = async (database: LocalDatabase, transfer?: SyncTransferCounts): Promise<void> => {
   if (isBootstrapCompleted(database)) {
     return;
   }
@@ -206,7 +206,7 @@ export const runBootstrapper = async (database: LocalDatabase): Promise<void> =>
       layersCompleted = completed;
       publish('pull');
     },
-  });
+  }, transfer);
 
   // Make sure the pull phase ends reporting all layers drained even if a layer
   // produced no page event (an empty server returns a single empty page).

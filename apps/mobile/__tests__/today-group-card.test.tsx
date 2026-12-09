@@ -502,11 +502,11 @@ describe('Today: the group card offline and on errors', () => {
     expect(statusCard).toHaveTextContent('Can’t reach Groups');
     expect(screen.getAllByTestId('connection-status-card')).toHaveLength(1);
     fireEvent.press(statusCard);
-    expect(screen.getByText('Online')).toBeTruthy();
+    expect(screen.getByText(/Online · since/)).toBeTruthy();
     expect(screen.getByText('0 seconds ago')).toBeTruthy();
-    expect(screen.getByText('Couldn’t reach Groups (NETWORK)')).toBeTruthy();
+    expect(screen.getByText(/Groups · NETWORK · \d+ seconds? ago/)).toBeTruthy();
     fireEvent.press(screen.getByText('Event log'));
-    expect(screen.getByText('Group data failed · NETWORK')).toBeTruthy();
+    expect(screen.getByText('Groups · NETWORK')).toBeTruthy();
     expect(screen.queryByText(/raw private/)).toBeNull();
     fireEvent.press(screen.getByLabelText('Back to connection status'));
 

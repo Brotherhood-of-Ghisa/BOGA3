@@ -2,9 +2,13 @@ import { useDateFormat } from '@/src/preferences/hooks';
 import type { ExerciseDateFormat } from '@/src/preferences/model';
 import { formatLocalDateTime } from '@/src/utils/local-time';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 
+import { OpenConnectionLogContext } from '@/components/connectivity/connection-status-context';
+import { describeConnectionError, formatAge, formatDeviceConnection, useConnectionClock, useConnectionDiagnostics } from '@/components/connectivity/connection-summary';
 import { ActionRow, FormSection, StatePanel, ValueRow } from '@/components/ui';
+import { refreshDeviceConnection } from '@/src/connectivity/device';
+import type { ConnectionError } from '@/src/connectivity/diagnostics';
 import { SETTINGS_SUB_PAGES } from '@/src/navigation/routes';
 import { requestSync } from '@/src/sync/scheduler';
 import {
@@ -75,6 +79,9 @@ function SyncStatusPanelContent({
 }: SyncStatusPanelProps) {
   const [status, setStatus] = useState<SyncStatusSnapshot | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const openConnectionLog = useContext(OpenConnectionLogContext);
+  const { diagnostics, snapshot: connection } = useConnectionDiagnostics();
+  const now = useConnectionClock(connection.lastError !== null || connection.lastAttemptAt !== null);
   const router = useRouter();
   const lifetimeRef = useRef({ active: true });
   const refreshTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -126,6 +133,7 @@ function SyncStatusPanelContent({
     try {
       await onRefreshPreferences?.();
       if (!lifetime.active) return;
+      if (diagnostics) void refreshDeviceConnection(diagnostics);
       if (isSignedIn) await Promise.resolve(onRequestSync());
       if (lifetime.active) await refresh();
     } finally {
@@ -142,28 +150,33 @@ function SyncStatusPanelContent({
         }, 1500);
       }
     }
-  }, [isSignedIn, onRefreshPreferences, onRequestSync, refresh]);
+  }, [diagnostics, isSignedIn, onRefreshPreferences, onRequestSync, refresh]);
 
-  const errorText = [isSignedIn ? resolveErrorText(status) : null, preferenceError]
-    .filter(error => error && error !== 'None').join('\n') || 'None';
+  const syncError = isSignedIn ? resolveErrorText(status) : 'None';
+  const syncErrorCode = status?.authRequired ? 'AUTH_REQUIRED' : status?.cycleErrorCode;
+  const errorText = formatErrorText(connection.lastError, syncError, syncErrorCode, preferenceError, now);
+  const hasActiveError = syncError !== 'None' || Boolean(preferenceError) || connection.groupUnavailable;
 
   return (
     <FormSection testID={isSignedIn ? 'settings-sync-status-card' : 'settings-sync-signed-out-card'} title="Sync status">
       {isSignedIn ? <SyncStatusDetails status={status} /> :
         <StatePanel body="Sign in through Account to sync your training data." fill={false} />}
 
-      {(isSignedIn || preferenceError) ? <ValueRow
-        divider={isSignedIn}
-        label="Error"
+      {isSignedIn || diagnostics ? <NetworkStatusRow connection={diagnostics ? connection : null} status={status} /> : null}
+      {connection.lastAttemptAt === null ? null : <ValueRow divider label="Last Groups attempt"
+        value={formatAge(connection.lastAttemptAt, now)} />}
+      {(isSignedIn || preferenceError || connection.lastError) ? <ValueRow
+        divider={Boolean(isSignedIn || diagnostics)}
+        label="Last error"
         testID="settings-sync-status-error-row"
-        tone={errorText === 'None' ? 'default' : 'danger'}
+        tone={hasActiveError ? 'danger' : 'default'}
         value={errorText}
         valueTestID="settings-sync-status-error"
       /> : null}
 
       {isSignedIn && (status?.mergeReviewCount ?? 0) > 0 ? <ActionRow divider kind="navigate" label="Review changes"
         onPress={() => router.push(SETTINGS_SUB_PAGES.reviewChanges)} testID="settings-merge-review" /> : null}
-      {(isSignedIn || preferenceError) ? <ActionRow
+      {(isSignedIn || preferenceError || diagnostics) ? <ActionRow
         accessibilityLabel={isRefreshing ? 'Refreshing data status…' : 'Refresh data and sync status'}
         divider
         disabled={isRefreshing}
@@ -172,13 +185,14 @@ function SyncStatusPanelContent({
         onPress={() => { void handleManualRefresh(); }}
         testID="settings-sync-status-refresh-button"
       /> : null}
+      {openConnectionLog ? <ActionRow divider label="Event log" onPress={openConnectionLog}
+        testID="settings-connection-event-log-row" /> : null}
     </FormSection>
   );
 }
 
 function SyncStatusDetails({ status }: { status: SyncStatusSnapshot | null }) {
   const dateFormat = useDateFormat();
-  const networkState: SyncNetworkState = status?.networkState ?? 'unknown';
   return <>
     <ValueRow
       label="Last successful sync"
@@ -193,17 +207,31 @@ function SyncStatusDetails({ status }: { status: SyncStatusSnapshot | null }) {
       value={String(status?.dirtyCount ?? 0)}
       valueTestID="settings-sync-status-dirty-count"
     />
-    {/* Offline is the glyph and the word, never a warning hue (G3). */}
-    <ValueRow
+  </>;
+}
+
+function NetworkStatusRow({ connection, status }: {
+  connection: ReturnType<typeof useConnectionDiagnostics>['snapshot'] | null;
+  status: SyncStatusSnapshot | null;
+}) {
+  const networkState = connection?.device ?? status?.networkState ?? 'unknown';
+  return <ValueRow
       divider
       label="Network"
       testID="settings-sync-status-network-row"
-      value={NETWORK_LABELS[networkState]}
+      value={connection ? formatDeviceConnection(networkState, connection.deviceSince) : NETWORK_LABELS[networkState]}
       valueIcon={networkState === 'offline' ? 'offline' : undefined}
       valueIconTestID="settings-sync-status-network-offline-glyph"
       valueTestID="settings-sync-status-network"
-    />
-  </>;
+    />;
+}
+
+function formatErrorText(lastError: ConnectionError | null, syncError: string, syncErrorCode: string | undefined, preferenceError: string | null, now: number) {
+  const age = lastError ? formatAge(lastError.at, now) : null;
+  const matchingError = lastError?.source === 'sync' && lastError.code === syncErrorCode && syncError !== 'None';
+  const recorded = lastError ? `${matchingError ? syncError : describeConnectionError(lastError)}\n${age}` : null;
+  const current = !matchingError && syncError !== 'None' ? (recorded ? `Current sync · ${syncError}` : syncError) : null;
+  return [recorded, current, preferenceError].filter(Boolean).join('\n') || 'None';
 }
 
 /**
