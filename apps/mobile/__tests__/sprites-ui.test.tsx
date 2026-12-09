@@ -20,6 +20,7 @@ import { Path, Rect } from 'react-native-svg';
 
 import SettingsSpritesRoute from '@/app/settings-sprites';
 import SettingsSpritesCharacterRoute from '@/app/settings-sprites-character';
+import SettingsSpritesColourRoute from '@/app/settings-sprites-colour';
 import { AnimationRow } from '@/components/sprites/animation-picker';
 import { BackSquatSprite } from '@/components/sprites/back-squat-sprite';
 import { CardSprite, useCardSpriteForm } from '@/components/sprites/card-sprite';
@@ -47,11 +48,12 @@ import { clipById, clipFrames, SPRITE_FPS } from '@/src/sprites/clips';
 import { SPRITE_ANIMATION_LABELS } from '@/src/sprites/animations';
 import backSquat from '@/src/sprites/barbell-back-squat.preview.json';
 import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
-import { buildRamps } from '@/src/sprites/palette';
+import { buildRamps, hexToHsl, hslToHex } from '@/src/sprites/palette';
 import umarellArtwork from '@/src/sprites/umarell-artwork.json';
 import { renderWithTheme } from './helpers/theme';
 import { useState } from 'react';
 import { AppState, StyleSheet, Text } from 'react-native';
+import { SliderRow } from '@/components/ui/slider-row';
 import { SWATCH_HIT_SLOP } from '@/components/ui/swatch-row';
 import { uiGeometry } from '@/components/ui/tokens';
 
@@ -612,11 +614,64 @@ describe('Settings → Sprites', () => {
     expect(screen.getByText(characterSummary(DEFAULT_SPRITE_CHARACTER))).toBeTruthy();
   });
 
-  it('cycles the preview through its clips', () => {
+  it('plays the BoGa clips in turn after switching the preview library', () => {
     jest.useFakeTimers();
-    renderWithTheme(<SpritesSettingsScreen />);
+    const view = renderWithTheme(<SpritesSettingsScreen />);
+    const preview = 'settings-sprites-preview';
+    fireEvent.press(screen.getByTestId(`${preview}-library-boga`));
+    expect(view.UNSAFE_getByType(SpriteView).props.clip).toBe('squat/pr');
+    act(() => { jest.advanceTimersByTime((clipById('squat/pr').keyframes.length * 1000) / SPRITE_FPS + 1200); });
+    expect(view.UNSAFE_getByType(SpriteView).props.clip).toBe('squat/below');
+    fireEvent.press(screen.getByTestId(`${preview}-library-exercise-sprites`));
+    expect(view.UNSAFE_getByType(BackSquatSprite).props.loop).toBe(true);
+  });
+
+  it('carries the library across Settings, Customise and custom colour, and previews unsaved edits', () => {
+    jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
+    jest.useFakeTimers();
+    const view = renderWithTheme(<SettingsSpritesRoute />);
+    const selected = (preview: string, library: string) =>
+      expect(screen.getByTestId(`${preview}-library-${library}`)).toHaveProp('accessibilityState', { selected: true });
+    const paths = (preview: string) =>
+      within(screen.getByTestId(preview, { includeHiddenElements: true })).UNSAFE_getAllByType(Path).map(node => node.props);
+
+    selected('settings-sprites-preview', 'exercise-sprites');
+    fireEvent.press(screen.getByTestId('settings-sprites-preview-library-boga'));
+    fireEvent.press(screen.getByTestId('settings-sprites-character-row'));
+    view.rerender(<SettingsSpritesCharacterRoute />);
+    selected('settings-sprites-character-preview', 'boga');
+    fireEvent.press(screen.getByTestId('settings-sprites-character-preview-library-exercise-sprites'));
+    fireEvent.press(screen.getByTestId('settings-sprites-colour-top-olive'));
+    fireEvent.press(screen.getByTestId('settings-sprites-hair-ponytail'));
+    fireEvent.press(screen.getByTestId('settings-sprites-accessory-cap'));
+    const customised = paths('settings-sprites-character-preview');
+    expect(customised).toEqual(expect.arrayContaining([
+      expect.objectContaining({ fill: '#5d7d4a' }),
+      expect.objectContaining({ d: backSquat.heads.ponytail[0][1] }),
+      expect.objectContaining({ d: backSquat.hats.cap[0][1] }),
+    ]));
+
+    fireEvent.press(screen.getByTestId('settings-sprites-colour-top-custom'));
+    mockParams = { part: 'top' };
+    view.rerender(<SettingsSpritesColourRoute />);
+    const preview = 'settings-sprites-colour-preview';
+    selected(preview, 'exercise-sprites');
+    const { s, l } = hexToHsl('#5d7d4a');
+    const colour = hslToHex({ h: 200, s: Math.round(s * 100) / 100, l: Math.round(l * 100) / 100 });
+    const hue = view.UNSAFE_getAllByType(SliderRow).find(slider => slider.props.label === 'Hue')!;
+    fireEvent(hue, 'change', 200);
+    expect(paths(preview)).toContainEqual(expect.objectContaining({ fill: colour }));
+    expect(values().spriteCharacter.top).toBe('#5d7d4a');
+
+    fireEvent.press(screen.getByTestId(`${preview}-library-boga`));
+    const rects = () => within(screen.getByTestId(preview, { includeHiddenElements: true })).UNSAFE_getAllByType(Rect).map(node => node.props);
+    expect(rects()).toContainEqual(expect.objectContaining({ fill: colour }));
+    const still = rects();
     act(() => { jest.advanceTimersByTime(30_000); });
-    expect(screen.getByTestId('settings-sprites-preview', { includeHiddenElements: true })).toBeTruthy();
+    expect(rects()).toEqual(still);
+    view.rerender(<SettingsSpritesCharacterRoute />);
+    selected('settings-sprites-character-preview', 'boga');
+    fireEvent.press(screen.getByTestId('settings-sprites-character-preview-library-exercise-sprites'));
   });
 
   it('picks swatches in place, opens a custom colour, and chooses hair and the extra by segment', () => {

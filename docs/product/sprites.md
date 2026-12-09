@@ -9,11 +9,11 @@
 | Exercise logger | Off, Default or Geezer. Defaults to Default. |
 | Timer | Independent switch. |
 | Assignment | With Sprites on, the editor assigns the animation for Cards and the logger. |
-| Animations | BoGa has Squat, Deadlift, Bench press, Pull-up, Bicep curl, Tricep pushdown, Preacher Curl, Seated Leg Curl Machine, Seated Leg Extension Machine and Dumbbell Arnold Press. Exercise Sprites has Barbell Back Squat. |
+| Animations | The picker groups lift animations by library. |
 | Geezer | Idles, plays one rep per confirmed set, and reacts on completion ([[sprites.workout-reactions]]). |
 | Umarell | Separate opt-in for every active logger. Customise saves one of three designs. |
 | Floating controls | Umarell starts left, Geezer right. Drag either and double-tap to cycle its saved size. |
-| Character | Customisable colours, hair and accessory |
+| Character | Colours, hair and accessory apply to both libraries. The preview library follows you across Sprites, Customise and custom colour. |
 
 Why: an experiment the lifter opts into, so it appears only where it was
 asked for.
@@ -21,8 +21,10 @@ Code: `apps/mobile/src/preferences/model.ts`;
 `apps/mobile/components/sprites/use-sprite-settings.ts`;
 `apps/mobile/components/sprites/workout-mini-host.tsx`;
 `apps/mobile/components/sprites/character-settings.tsx`;
+`apps/mobile/components/sprites/sprite-preview.tsx`;
 `apps/mobile/components/session-view/session-platform.tsx`;
-`apps/mobile/components/sprites/animation-picker.tsx`.
+`apps/mobile/components/sprites/animation-picker.tsx`;
+`apps/mobile/src/sprites/animations.ts`.
 
 ### sprites.workout-reactions · definition · accepted
 

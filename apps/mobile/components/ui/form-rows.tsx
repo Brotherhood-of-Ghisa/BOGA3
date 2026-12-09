@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { FigureText } from '@/components/ui/figure-text';
 import { Icon, type IconName } from '@/components/ui/icon';
@@ -19,6 +19,7 @@ export type SegmentRowProps<TValue extends string | number> = {
   options: readonly SegmentedControlOption<TValue>[];
   value: TValue;
   onChange: (next: TValue) => void;
+  controlStyle?: StyleProp<ViewStyle>;
   // `<prefix>-row` on the control, `<prefix>-<value>` on each segment.
   testIDPrefix: string;
   divider?: boolean;
@@ -28,7 +29,7 @@ export type SegmentRowProps<TValue extends string | number> = {
 
 /** One of up to three short options: the label, with its segmented control under it in the row. */
 export function SegmentRow<TValue extends string | number>({
-  label, options, value, onChange, testIDPrefix, divider = false, disabled = false, testID,
+  label, options, value, onChange, controlStyle, testIDPrefix, divider = false, disabled = false, testID,
 }: SegmentRowProps<TValue>) {
   return (
     <ListRow density="list" disabled={disabled} divider={divider} label={label} testID={testID}>
@@ -38,6 +39,7 @@ export function SegmentRow<TValue extends string | number>({
           disabled={disabled}
           onChange={onChange}
           options={options}
+          style={controlStyle}
           testIDPrefix={testIDPrefix}
           value={value}
         />
