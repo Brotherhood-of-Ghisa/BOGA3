@@ -116,8 +116,7 @@ place each under `docs/specs/**`, routed from here.
 
 ## Design work (all contributors and agents)
 
-Before creating, changing or regenerating sprites, load the
-[BoGa sprite authoring guide](apps/mobile/scripts/sprites/README.md).
+For sprite requests, authoring, or regeneration in either library, use the [sprite authoring guide](apps/mobile/scripts/sprites/README.md).
 
 For UI blocks, first load `docs/specs/ui/components-catalog.md`; pattern selection,
 derivation and review follow `docs/specs/08-ux-delivery-standard.md`.
