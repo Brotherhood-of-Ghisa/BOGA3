@@ -1,10 +1,11 @@
 import { FormSection, RadioRow } from '@/components/ui';
 import { useAccountLocalPreferenceState } from '@/src/preferences/hooks';
-import { BACK_SQUAT_ANIMATION, SPRITE_LIBRARIES, type SpriteLibrary } from '@/src/sprites/animations';
+import { BACK_SQUAT_ANIMATION, KETTLEBELL_SWING_ANIMATION, SPRITE_LIBRARIES, type SpriteLibrary } from '@/src/sprites/animations';
 import type { ClipId } from '@/src/sprites/clips';
 import { isImportedReaction, type ImportedReaction } from '@/src/sprites/reaction-artwork';
 
 import { BackSquatSprite } from './back-squat-sprite';
+import { KettlebellSwingSprite } from './kettlebell-swing-sprite';
 import { ReactionSprite } from './reaction-sprite';
 import { SpriteView } from './sprite-view';
 
@@ -16,7 +17,7 @@ export function SpriteAnimationOptions<T extends string>({
   options: readonly { value: T; label: string; library: SpriteLibrary }[];
   defaultLabel?: string;
   onChange: (value: T | null) => void;
-  previewClip: (value: T) => ClipId | ImportedReaction | typeof BACK_SQUAT_ANIMATION;
+  previewClip: (value: T) => ClipId | ImportedReaction | typeof BACK_SQUAT_ANIMATION | typeof KETTLEBELL_SWING_ANIMATION;
   testID: string;
   value: string | null;
 }) {
@@ -30,7 +31,9 @@ export function SpriteAnimationOptions<T extends string>({
     const clip = option ? previewClip(option.value) : null;
     const preview = clip === BACK_SQUAT_ANIMATION
       ? <BackSquatSprite character={character} loop size={64} testID="back-squat-preview" />
-      : isImportedReaction(clip)
+      : clip === KETTLEBELL_SWING_ANIMATION
+        ? <KettlebellSwingSprite character={character} loop size={64} testID={`${rowID}-preview`} />
+        : isImportedReaction(clip)
         ? <ReactionSprite character={character} clip={clip} preview size={64} testID={`${rowID}-preview`} />
         : clip && <SpriteView character={character} clip={clip} loop size={64} testID={`${rowID}-preview`} />;
     return (

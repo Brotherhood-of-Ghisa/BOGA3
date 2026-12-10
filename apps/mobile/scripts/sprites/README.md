@@ -47,4 +47,4 @@ For existing specialised artwork, use the corresponding sources.
 1. Use the requested library. Preserve the library and saved animation ID when revising an existing clip unless the brief changes them.
 2. Verify the requested preview or app surface. For an assignable clip, check playback after saving its assignment. Check the loop seam or final pose and the reduced-motion still.
 3. Regenerate bundled artwork when its source changes. Review the generated diff, including any deliberate catalog hash updates in the [build parity test](../../__tests__/sprite-build.test.ts).
-4. Run `./boga test fast` for sprite code changes. The parity test checks the standalone build at `bb00c1d`, the scrolling-phone export at BoGa `36df7b6f`, all bundled assets, and reproducibility across two builds.
+4. Run `./boga test fast` for sprite code changes. The parity test checks the standalone catalog, the scrolling-phone export at BoGa `36df7b6f`, all bundled assets, and reproducibility across two builds.

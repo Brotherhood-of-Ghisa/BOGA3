@@ -13,8 +13,10 @@ import { NavigationContext } from 'expo-router/react-navigation';
 
 import { RestTimerBar } from '@/components/session-recorder/rest-timer-bar';
 import { BackSquatSetReaction, BackSquatSprite } from '@/components/sprites/back-squat-sprite';
+import { KettlebellSwingSprite } from '@/components/sprites/kettlebell-swing-sprite';
 import { CardSprite } from '@/components/sprites/card-sprite';
 import { ExercisePageSprite, PAGE_SPRITE_SIZE, useExercisePageSpritePlayback, usePageSpriteLift } from '@/components/sprites/exercise-page-sprite';
+import { ReactionSprite } from '@/components/sprites/reaction-sprite';
 import { SpriteView, useSpriteFrame } from '@/components/sprites/sprite-view';
 import { SpritesSettingsScreen } from '@/components/sprites/sprites-settings';
 import { useSpriteActive } from '@/components/sprites/use-sprite-active';
@@ -30,6 +32,7 @@ import type { SessionViewExerciseCard } from '@/src/session-recorder/session-vie
 import type { SpriteAnimation } from '@/src/sprites/animations';
 import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
 import { clipById, SPRITE_FPS, type ClipId } from '@/src/sprites/clips';
+import swing from '@/src/sprites/kettlebell-swing.preview.json';
 import backSquat from '@/src/sprites/barbell-back-squat.preview.json';
 import { renderWithTheme } from './helpers/theme';
 
@@ -262,6 +265,27 @@ describe('the exercise page sprite', () => {
     expect(clip()).toBe('squat/waiting');
     view.rerender(<ExerciseSpriteFixture restKey="rest-2" />);
     expect(clip()).toBe('asleep');
+  });
+
+  it('demos five kettlebell swings and uses the rep count of a confirmed set', async () => {
+    const view = renderWithTheme(<ExerciseSpriteFixture lift="kettlebell-swing" confirmed={{ reps: 2, oneRepMax: 106 }} />);
+    await act(async () => {});
+    jest.useFakeTimers();
+    const sprite = () => view.UNSAFE_getByType(KettlebellSwingSprite).props;
+    const span = (reps: number) => (swing.frames.length - 1 + (reps - 1) * swing.rep) * 1000 / SPRITE_FPS;
+
+    expect(swing.previewReps).toBe(5);
+    fireEvent.press(screen.getByLabelText('Play five demo swings'));
+    act(() => { jest.advanceTimersByTime(span(4)); });
+    expect(sprite().standing).toBeUndefined();
+    act(() => { jest.advanceTimersByTime(1000 * swing.rep / SPRITE_FPS + 100); });
+    expect(sprite().standing).toBe(true);
+
+    fireEvent.press(screen.getByTestId('confirm-fixture-set'));
+    expect(sprite().repeat).toBe(2);
+    act(() => { jest.advanceTimersByTime(span(2) + 100); });
+    expect(view.UNSAFE_queryByType(KettlebellSwingSprite)).toBeNull();
+    expect(view.UNSAFE_getByType(ReactionSprite).props.clip).toBe('celebration');
   });
 
   it('queues each confirmed set with its own reps and estimated 1RM', async () => {

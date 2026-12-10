@@ -1,6 +1,7 @@
 /** The animations an exercise can play ([[sprites.settings]]), stored on its definition. */
 
 export const BACK_SQUAT_ANIMATION = 'barbell-back-squat';
+export const KETTLEBELL_SWING_ANIMATION = 'kettlebell-swing';
 export const SPRITE_LIBRARIES = [
   {
     id: 'boga', label: 'BoGa', animations: [
@@ -8,7 +9,7 @@ export const SPRITE_LIBRARIES = [
       'seated-leg-curl-machine', 'seated-leg-extension-machine', 'dumbbell-arnold-press',
     ],
   },
-  { id: 'exercise-sprites', label: 'Exercise Sprites', animations: [BACK_SQUAT_ANIMATION] },
+  { id: 'exercise-sprites', label: 'Exercise Sprites', animations: [BACK_SQUAT_ANIMATION, KETTLEBELL_SWING_ANIMATION] },
 ] as const;
 export const SPRITE_ANIMATIONS = SPRITE_LIBRARIES.flatMap(({ animations }) => [...animations]);
 export type BoGaAnimation = (typeof SPRITE_LIBRARIES)[0]['animations'][number];
@@ -20,6 +21,7 @@ export const isBoGaAnimation = (animation: SpriteAnimation): animation is BoGaAn
 
 export const SPRITE_ANIMATION_LABELS: Readonly<Record<SpriteAnimation, string>> = {
   squat: 'Squat', deadlift: 'Deadlift', bench: 'Bench press',
+  [KETTLEBELL_SWING_ANIMATION]: 'Kettlebell Swing',
   [BACK_SQUAT_ANIMATION]: 'Barbell Back Squat',
   'preacher-curl': 'Preacher Curl',
   'seated-leg-curl-machine': 'Seated Leg Curl Machine',

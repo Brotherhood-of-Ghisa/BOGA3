@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { compileCatalog } from './src/compiler.ts';
+import { compilePlatformCartwheel } from './src/platform-cartwheel.ts';
 import { parsePalette } from './src/palette.ts';
 import { compileSquatPreview } from './src/squat-preview.ts';
 import { compileUmarell } from './src/umarell.ts';
@@ -36,6 +37,7 @@ const squat = compileSquatPreview(palette);
 const mobile = {
   'barbell-back-squat.preview.json': JSON.stringify(squat) + '\n',
   ...compileWorkoutArtwork(palette, squat),
+  'platform-cartwheel.artwork.json': compilePlatformCartwheel(palette),
   'umarell-artwork.json': compileUmarell(),
 };
 const outputs = {
