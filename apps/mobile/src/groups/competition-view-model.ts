@@ -77,7 +77,7 @@ export function buildCompetitionRow(row: CompetitionBoardRowWire,scope: GroupBoa
 export function buildCompetitionPodiums(payload: CompetitionPodiumsWire,userId: string | null,
   dateFormat: ExerciseDateFormat): PodiumCardViewModel[] {
   return payload.podiums.map(({ exercise,board }) => {
-    const podium=board.state === 'rebuilding' ? [] : board.entries.slice(0,3);
+    const podium=board.state === 'rebuilding' ? [] : board.entries.filter(row => row.rank <= 3);
     const rows=podium.map(row => ({ key: row.member.user_id,
       rank: row.rank,memberLabel: formatBoardMemberLabel(row.member,row.former,userId),isMe: row.member.user_id === userId,
       valueLabel: formatCompetitionValue(row),dateLabel: formatBoardDate(row.performance.achieved_at_ms,dateFormat) }));

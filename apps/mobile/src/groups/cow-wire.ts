@@ -69,7 +69,7 @@ function isCoWRanking(value: unknown, result: CoWResultWire): value is CoWRankin
   const rows = value.entries as CoWRowWire[];
   const ranks = rows.flatMap(row => row.rank === null ? [] : [row.rank]);
   return new Set(rows.map(row => row.member.user_id)).size === rows.length &&
-    ranks.every((rank, index) => rank <= (value.entry_count as number) && (index === 0 || rank > ranks[index - 1])) &&
+    ranks.every((rank, index) => rank <= (value.entry_count as number) && (index === 0 || rank >= ranks[index - 1])) &&
     (result.state === 'ready' || rows.length === 0) &&
     !(result.normalized === false && result.exercise?.rules.bodyweight_calculations_enabled &&
       result.exercise.rules.bodyweight_contribution > 0 && rows.some(row => row.value !== null));
@@ -98,7 +98,7 @@ export function isCoWSummaryWire(value: unknown): value is CoWSummaryWire {
   if (value.selection === 'none') return value.result === null;
   if (!isCoWResultWire(value.result) || value.result.cow.group_id !== value.group_id ||
     value.result.rankings.length !== value.result.cow.metrics.length || value.result.rankings.some(ranking =>
-      ranking.entries.length > 3 || ranking.entries.some(row => row.rank === null || row.rank > 3))) return false;
+      ranking.entries.some(row => row.rank === null || row.rank > 3))) return false;
   if (value.selection === 'current') return value.result.cow.starts_at_us <= value.observed_at_us && value.result.cow.ends_at_us > value.observed_at_us;
   if (value.selection === 'previous') {
     if (!dateKey(value.week_start)) return false;
@@ -112,10 +112,13 @@ export function isCoWSummaryWire(value: unknown): value is CoWSummaryWire {
     value.result.cow.ends_at_us <= value.observed_at_us;
 }
 
+export const coWSummaryCachePrefix = (groupId: string, previous: boolean) =>
+  `${previous ? 'cow-previous-summary' : 'cow-summary'}:v10:${groupId}:places-v1`;
+
 /** The read alias is group-scoped; the stored key also pins the server's selection and publication. */
 export function coWSummaryCacheKey(value: CoWSummaryWire, previous = false): string {
   const result = value.result;
-  return `${previous ? 'cow-previous-summary' : 'cow-summary'}:v10:${value.group_id}:${value.week_start ?? 'unset'}:${value.calendar_revision}:` +
+  return `${coWSummaryCachePrefix(value.group_id, previous)}:${value.week_start ?? 'unset'}:${value.calendar_revision}:` +
     `${result?.cow.cow_id ?? 'none'}:${result?.cow.revision ?? 0}:${result?.publication_id ?? 'pending'}:` +
     `${result?.exercise?.rules.rules_revision ?? 0}:${result?.bodyweight_calculations_enabled ?? 'unset'}`;
 }

@@ -20,7 +20,7 @@ type MedalBoardProps = {
   onOpenMember?: (row: MedalRow) => void;
 };
 
-/** Standalone compact ListCard: top three, own-row footer, in-place expansion. */
+/** Standalone compact ListCard: podium places, own-row footer, in-place expansion. */
 export function GroupMedalBoard({ board, title = 'Medals', testIDPrefix = 'group-medals', emptyLabel = 'No medals yet', medalMarks = false, onOpenMember }: MedalBoardProps) {
   const columns = medalMarks ? MARK_COLUMNS : COLUMNS;
   const [expanded, setExpanded] = useState(false);
@@ -28,7 +28,8 @@ export function GroupMedalBoard({ board, title = 'Medals', testIDPrefix = 'group
   const text = useUiText();
   const tone = useUiTextTone();
   const widths = columns.map(column => statsTableColumnWidth(column.label, board.rows.map(row => String(row[column.key]))));
-  const shown = expanded ? board.rows : board.rows.slice(0, 3);
+  const podium = board.rows.filter(row => row.rank <= 3);
+  const shown = expanded ? board.rows : podium;
   const own = board.me && !shown.some(row => row.isMe) ? board.me : null;
   const counts = (row?: MedalRow) => <View style={styles.counts}>
     {columns.map((column, index) => <Text allowFontScaling={false} key={column.key}
@@ -50,7 +51,7 @@ export function GroupMedalBoard({ board, title = 'Medals', testIDPrefix = 'group
         <Text allowFontScaling={false} style={text.body}><Text allowFontScaling={false} style={text.bodyStrong}>You</Text>
           <Text allowFontScaling={false} style={tone.muted}> · Not ranked</Text></Text>
       </ListRow> : null}
-      {board.rows.length > 3 ? <ListRow density="compact" expanded={expanded}
+      {board.rows.length > podium.length ? <ListRow density="compact" expanded={expanded}
         label={expanded ? 'Show less' : 'Show all'} onPress={() => setExpanded(!expanded)} testID={`${testIDPrefix}-toggle`} /> : null}
     </> : null}>
     {board.state === 'rebuilding' || board.rows.length === 0 ? <ListRow density="compact" testID={`${testIDPrefix}-empty`}

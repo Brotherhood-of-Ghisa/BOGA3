@@ -588,11 +588,11 @@ const MEET_PLANT_STATEMENTS = [
  * The last statement voids a record: member 3's best Bench press set is
  * edited down, so the next apply voids its record.
  */
-export const postSteadyPlantStatements = (): string[] => [
+export const postSteadyPlantStatements = (sharedPlaces: boolean): string[] => [
   `insert into app_public.group_cows(id,group_id,group_exercise_id,week_start,time_zone,starts_at,ends_at,metrics,create_key,
-     created_by,available_at,definition_xid)
+     created_by,available_at,definition_xid,shared_places)
      select gen_random_uuid(),f.group_id,ge.id,w.week,'UTC',lower(w.bounds),upper(w.bounds),array['e1rm','improvement','volume'],
-       'perf-cow-'||k,(select uid from perf_members where idx=1),clock_timestamp(),0
+       'perf-cow-'||k,(select uid from perf_members where idx=1),clock_timestamp(),0,${sharedPlaces}
      from perf_fx f, perf_group_exercises ge, generate_series(0,1) k,
        lateral (select app_public.group_cow_week('UTC',now())-7*k as week) w0,
        lateral (select w0.week,app_public.group_cow_bounds('UTC',w0.week) as bounds) w
@@ -910,7 +910,7 @@ type RecordFailure = (fn: string) => (error: Error) => void;
  * from here on runs the old and new definitions side by side.
  */
 const buildPoint = async (
-  session: Tier1Session, run: Tier1Run, point: ReadPathPoint, publishParity: PublishParity | null,
+  session: Tier1Session, run: Tier1Run, point: ReadPathPoint, publishParity: PublishParity | null, sharedPlaces: boolean,
 ): Promise<ReadPathContext | null> => {
   await session.begin();
   await configureHosted(session);
@@ -928,7 +928,7 @@ const buildPoint = async (
   [point.fixture] = await session.exec<ReadPathPoint['fixture']>(FIXTURE_COUNTS_SQL);
   point.incomplete = await drain(run, session, 'steady state');
   if (point.incomplete) return null;
-  for (const statement of postSteadyPlantStatements()) await session.exec(statement);
+  for (const statement of postSteadyPlantStatements(sharedPlaces)) await session.exec(statement);
   point.incomplete = await drain(run, session, 'steady state after the planted cases');
   if (point.incomplete) return null;
   [point.plants] = await session.exec<PlantChecks>(PLANT_CHECKS_SQL);
@@ -1027,15 +1027,17 @@ export const runReadPathPoint = async (historyDays: number, options: Tier1Option
     point.errors[fn] = error.message;
   };
   try {
-    const context = await buildPoint(session, run, point, null);
+    // Old readers are compared on ordinal publications produced under their rule.
+    const context = await buildPoint(session, run, point, null, !options.parity);
     if (!context) return point;
     options.log(`[${name}] steady state after ${Math.round((Date.now() - startedAt) / 1000)} s: ${point.fixture.sets} sets`);
     // Reads first, against the steady state the planted cases left.
     const viewer: Viewer = { role: 'authenticated', userId: context.viewer, sessionId: context.viewerSession };
     const reads = READ_PATH_RPCS.filter((item) => item.via === 'member' && item.fn !== 'notification_confirm_completion');
-    await warmUp(session, viewer, reads, context);
+    const readViewer = { ...viewer, sharedPlaces: true };
+    await warmUp(session, readViewer, reads, context);
     for (const rpc of reads) {
-      await session.call(viewer, rpc.fn, rpc.args!(context), true).catch(recordFailure(rpc.fn));
+      await session.call(readViewer, rpc.fn, rpc.args!(context), true).catch(recordFailure(rpc.fn));
     }
     const measuredReads = session.take();
     const steps = await measureWorkout(session, run, context, viewer, recordFailure);
@@ -1068,7 +1070,7 @@ export const runPublishParity = async (historyDays: number, options: Tier1Option
   const { client, session, run, point } = await openPoint(historyDays, options);
   const parity = new PublishParity(session);
   try {
-    const context = await buildPoint(session, run, point, parity);
+    const context = await buildPoint(session, run, point, parity, false);
     if (context) {
       const viewer: Viewer = { role: 'authenticated', userId: context.viewer, sessionId: context.viewerSession };
       const steps = await measureWorkout(session, run, context, viewer, () => () => undefined);

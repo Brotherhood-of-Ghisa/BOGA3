@@ -55,6 +55,21 @@ it('distinguishes current pending/unavailable/empty and exactly previous final s
   expect(isCoWSummaryWire({ ...summary, result: { ...cowResult(), rankings: [] } })).toBe(false);
 });
 
+it('accepts a podium with more than three athletes and shared places', () => {
+  const summary = cowSummary();
+  const ranking = summary.result!.rankings[0];
+  const row = ranking.entries[0];
+  ranking.entries = [1, 2, 3, 3].map((rank, index) => ({
+    ...row, rank, value: 160 - rank, member: { user_id: `u${index}`, username: null },
+  }));
+  ranking.entry_count = 5;
+  expect(isCoWSummaryWire(summary)).toBe(true);
+  ranking.entries[3].rank = 4;
+  expect(isCoWSummaryWire(summary)).toBe(false);
+  ranking.entries[3].rank = 2;
+  expect(isCoWResultWire(summary.result)).toBe(false);
+});
+
 it('binds the summary to account, group, week, revision and publication; full results have no cache key', () => {
   const payload = cowSummary(); const alias = groupCacheKeys.cowSummary('g1'); const fetchedAtMs = Date.now();
   writeGroupCache(fixture.database, { cacheKey: alias, userId: 'u1', payload, fetchedAtMs });

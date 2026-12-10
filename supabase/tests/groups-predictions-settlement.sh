@@ -564,6 +564,16 @@ run_psql "begin; set local session_replication_role = replica;
       jsonb_build_object('metric', 'volume', 'unit', 'kg_reps', 'unavailableMemberIds', '[]'::jsonb, 'entries', '[]'::jsonb))
    where id = '${COW_W}';
   commit;" >/dev/null
+expect_sql "both joint CoW winners satisfy a first-place prediction" "begin;
+  set local session_replication_role=replica;
+  update app_public.group_cows set final_rankings=jsonb_set(
+    jsonb_set(final_rankings,'{0,entries,1,rank}','1'),'{0,entries,1,value}','140') where id='${COW_W}';
+  select string_agg(app_public.group_prediction_figure_outcome(m,f.is_void,f.figure)||':'||f.figure,',' order by m.id)
+    from app_public.group_prediction_markets m
+    join app_public.group_prediction_boards b on b.group_id=m.group_id and b.week_start=m.week_start
+    cross join lateral app_public.group_prediction_market_figure(m,b,b.ends_at) f
+    where m.id in ('${M_COW_YES}','${M_COW_NO}');
+  rollback;" "yes:1,yes:1"
 # A pending comparison job of the group holds settlement; once drained, it settles.
 run_psql "insert into app_public.group_metric_eval_queue(group_id, group_exercise_id, causes)
   values ('${GROUP}', '${ROW}', '{set}');" >/dev/null

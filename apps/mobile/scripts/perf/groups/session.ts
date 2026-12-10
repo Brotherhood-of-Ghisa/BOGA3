@@ -21,7 +21,7 @@ import type { RpcFailure } from './group-eval-mirror.ts';
 export type Caller =
   | { role: 'service_role' }
   | { role: 'postgres' }
-  | { role: 'authenticated'; userId: string; /** The auth session the JWT names, as a signed-in app's does. */ sessionId?: string };
+  | { role: 'authenticated'; userId: string; /** The auth session the JWT names, as a signed-in app's does. */ sessionId?: string; sharedPlaces?: boolean };
 
 /** One measured RPC; `error` is its SQLSTATE when it failed (57014: the call budget). */
 export type CallRecord = { fn: string; counters: Counters; error: string | null };
@@ -29,7 +29,7 @@ export type CallRecord = { fn: string; counters: Counters; error: string | null 
 const NULL_RESULT = '<<perf:null>>';
 const IDENT = /^[a-z_][a-z0-9_]*$/;
 
-const SYNC_HEADERS = JSON.stringify({ 'x-boga-sync-protocol': '8', 'x-boga-group-contract': '4' });
+const SYNC_HEADERS = { 'x-boga-sync-protocol': '8', 'x-boga-group-contract': '4' };
 
 const TABLE_SNAPSHOT_SQL = `select schemaname||'.'||relname as t, n_tup_ins::bigint as ins, n_tup_upd::bigint as upd,
   n_tup_del::bigint as del, coalesce(seq_scan,0)::bigint as seq, coalesce(idx_scan,0)::bigint as idx,
@@ -171,11 +171,14 @@ export class Tier1Session {
       ? JSON.stringify({ sub: caller.userId, role: 'authenticated', aud: 'authenticated',
         ...(caller.sessionId ? { session_id: caller.sessionId } : {}) })
       : caller.role === 'service_role' ? JSON.stringify({ role: 'service_role' }) : '';
+    const headers = caller.role === 'authenticated'
+      ? { ...SYNC_HEADERS, ...(caller.sharedPlaces ? { 'x-boga-group-shared-places': '1' } : {}) }
+      : {};
     await this.client.query(
       `select set_config('app.group_eval_kicked','',true), set_config('boga.notification_kicked','',true),
          set_config('request.jwt.claims',$1,true), set_config('request.jwt.claim.sub',$2,true),
          set_config('request.headers',$3,true)`,
-      [claims, caller.role === 'authenticated' ? caller.userId : '', caller.role === 'authenticated' ? SYNC_HEADERS : '{}'],
+      [claims, caller.role === 'authenticated' ? caller.userId : '', JSON.stringify(headers)],
     );
     if (caller.role !== 'postgres') await this.client.query(`set role ${caller.role}`);
   }

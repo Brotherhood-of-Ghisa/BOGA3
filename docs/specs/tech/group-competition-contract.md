@@ -78,8 +78,11 @@ about its stored source definition.
 Keep finite unrounded kernel values through publication/ranking. Display
 rounding is presentation only; values are never quantized for ranking.
 Per-member ties use achieved instant, exercise order, set order, set-created
-instant and binary set ID; member ranking ties use achieved instant then member
-UUID. History retains original metric/unit/revision; old kg
+instant and binary set ID. With `x-boga-group-shared-places: 1`, board reads use
+[[groups.medals]] for places and retain achieved instant then member UUID for
+stable row ordering and pagination. Older clients receive ordinal places.
+Record and lead-change attribution use the existing achieved order. History
+retains original metric/unit/revision; old kg
 Weight values are historical Weight, never relabeled Volume or percentage.
 
 ## 2. Public boundary

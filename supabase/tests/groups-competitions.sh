@@ -799,6 +799,11 @@ check 'full precision ranks unequal values ahead of UUID/time tie breakers' \
    ((.entries[]|select(.member.user_id==$r)|.value)>(.entries[]|select(.member.user_id==$a)|.value)) and
    ((.entries[]|select(.member.user_id==$r)|(.value*1000000|round))==(.entries[]|select(.member.user_id==$a)|(.value*1000000|round)))' \
   --arg r "${RIVAL_UID}" --arg a "${ATHLETE_UID}"
+SHARED_BOARD_ARGS="$(jq -nc --arg g "${GID}" --arg x "${GX}" \
+  '{p_group_id:$g,p_group_exercise_id:$x,p_metric:"volume",p_certified:false,p_limit:1}')"
+GROUP_SHARED_PLACES=1 rpc "${OWNER_TOKEN}" group_competition_board "$(jq '.p_limit=2' <<<"${SHARED_BOARD_ARGS}")"
+expect_ok 'distinct full-precision scores on shared-place board'
+check 'distinct scores still rank first and second' '[.entries[].rank]==[1,2]'
 for weight in 0 ''; do
   next_cuam; push "${ATHLETE_TOKEN}" 'unweighted normalized performed set' "$(e_set "${T}-ATHLETE-set" "${T}-ATHLETE-se" 0 "${weight}" 5 '' "${CUAM}" null rir_0)"
   drain unweighted; board volume; check 'unweighted bodyweight Volume is eligible' 'any(.entries[];.member.user_id==$u and .value==500)' --arg u "${ATHLETE_UID}"

@@ -39,7 +39,7 @@ export function isCompetitionCachePayload(key: string, value: unknown): boolean 
   if (kind === 'group') return exact(value,['group','members']) && summary(value.group) && record(value.group) &&
     value.group.group_id === groupId && Array.isArray(value.members) && value.members.every(member);
   if (kind === 'group-exercises') return isCompetitionExerciseListWire(value);
-  if (kind === 'boards') return scope[1] === 'all' && scope.length === 2 && isCompetitionPodiumsWire(value) && !value.certified;
+  if (kind === 'boards') return scope[1] === 'all' && scope[2] === 'places-v1' && scope.length === 3 && isCompetitionPodiumsWire(value) && !value.certified;
   if (kind === 'week') return exact(value,['windowStartMs','summary']) &&
     Number.isSafeInteger(value.windowStartMs) && isCompetitionWeekSummaryWire(value.summary) && value.summary.group_id === groupId;
   if (kind === 'glance') return scope[1] === 'week' && /^(0|-[1-9][0-9]*)$/.test(scope[2] ?? '') &&
@@ -80,7 +80,7 @@ function meetCachePayload(kind: string, scope: string[], value: unknown): boolea
 }
 
 function streamCachePayload(scope: string[], value: unknown, groupId: string): boolean {
-  return scope.length === 2 && scope[1] === 'watch-v1' && isCompetitionStreamWire(value) && value.items.every(item => item.kind === 'session'
+  return scope.length === 2 && scope[1] === 'places-v1' && isCompetitionStreamWire(value) && value.items.every(item => item.kind === 'session'
     ? item.groups.every(group => group.group_id === groupId)
     : item.kind === 'cow' ? item.definition.group_id === groupId
     : item.kind === 'meet' ? true

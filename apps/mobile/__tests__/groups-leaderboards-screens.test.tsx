@@ -249,6 +249,19 @@ describe('Groups screen Leaderboards segment (E1.1)', () => {
     expect(mockRouter.push).toHaveBeenCalledWith(`/group/${GROUP_ID}/leaderboards/${EXERCISE_ID}`);
   });
 
+  it('shows every joint bronze in the exercise podium and medal tally', async () => {
+    const entries = [row(1, 'u1', 'Dave'), row(2, 'u2', 'Sam'), row(3, 'u3', 'Kim'), row(3, 'u4', 'Blake')];
+    api.getCompetitionPodiums.mockResolvedValue({ contract_version: 4, certified: false, podiums: [
+      { exercise: BENCH, board: boardPage(entries, { certified: false }) },
+    ] });
+    await openLeaderboards();
+    await screen.findByTestId(`group-podium-card-${EXERCISE_ID}`);
+    expect(screen.getAllByTestId(`group-podium-card-${EXERCISE_ID}-row-3`)).toHaveLength(2);
+    expect(screen.getByTestId('group-medals-row-u3').props.accessibilityLabel).toContain('Bronze 1');
+    expect(screen.getByTestId('group-medals-row-u4').props.accessibilityLabel).toContain('Bronze 1');
+    expect(screen.queryByTestId('group-medals-toggle')).toBeNull();
+  });
+
   it('narrows the podium cards by exercise name, ignoring case and outer spaces', async () => {
     await openLeaderboards();
     await screen.findByTestId(`group-podium-card-${EXERCISE_ID}`);

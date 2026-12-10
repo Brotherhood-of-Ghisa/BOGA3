@@ -77,6 +77,22 @@ it('keeps independent winners, empty metrics and suppressed original winners dis
   expect(buildCoWStreamCard(cowStreamItem('unavailable'),'u1','DD-MM-YYYY').details).toEqual(['Group comparisons unavailable']);
 });
 
+it('renders each joint winner on the results card', () => {
+  const item = cowStreamItem('results');
+  const ranking = item.result!.rankings[0];
+  ranking.entries.push({ ...ranking.entries[0], member: { user_id: 'u2', username: 'Blake' } });
+  ranking.entry_count = 2;
+  expect(isCoWStreamItemWire(item)).toBe(true);
+  renderWithTheme(<CoWStreamCard item={item} userId="u1" />);
+  expect(screen.getByText(/You · 50\.0/)).toBeTruthy();
+  expect(screen.getByText(/Blake · 50\.0/)).toBeTruthy();
+  ranking.entries = ranking.entries.map(row => ({ ...row, value: null, state: 'unavailable' }));
+  expect(isCoWStreamItemWire(item)).toBe(true);
+  expect(buildCoWStreamCard(item, 'u1', 'DD-MM-YYYY').details).toEqual(expect.arrayContaining([
+    expect.stringContaining('You · Unavailable'), expect.stringContaining('Blake · Unavailable'),
+  ]));
+});
+
 it('preserves before/after exercise and metric descriptions and exact replacement identity', () => {
   const item=cowStreamItem('updated');
   item.previous!.metrics=['volume'];
@@ -119,9 +135,9 @@ it('drops a stream page cached before withdrawals carried their records, keeping
   const db=createInMemoryDatabase();
   try {
     const current=groupCacheKeys.stream('g1');
-    expect(current).toBe('stream:v10:g1:watch-v1');
+    expect(current).toBe('stream:v10:g1:places-v1');
     writeGroupCache(db.database,{ cacheKey: current,userId: 'u1',payload: stream(),fetchedAtMs: 1 });
-    for (const old of ['stream:v10:g1:meets-v1','stream:v10:g1:withdrawn-records-v1','stream:v10:g1:cow-events-v1','stream:v10:g1:group-records-v1'])
+    for (const old of ['stream:v10:g1:watch-v1','stream:v10:g1:meets-v1','stream:v10:g1:withdrawn-records-v1','stream:v10:g1:cow-events-v1','stream:v10:g1:group-records-v1'])
       db.database.insert(groupCache).values({ cacheKey: old,userId: 'u1',payloadJson: JSON.stringify(stream()),fetchedAtMs: 1 }).run();
     evictObsoleteGroupCache(db.database,'u1');
     const keys=db.database.select().from(groupCache).all().map(row => row.cacheKey);

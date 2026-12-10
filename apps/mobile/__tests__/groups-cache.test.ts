@@ -112,7 +112,7 @@ it.each([
   expect(readGroupCache(fixture.database,key,'u1')).toBeNull();
 });
 it('keeps podiums under the All scope only', () => {
-  expect(groupCacheKeys.boards('g1')).toBe('boards:v10:g1:all');
+  expect(groupCacheKeys.boards('g1')).toBe('boards:v10:g1:all:places-v1');
   const certified={ contract_version: 4,certified: true,podiums: [] };
   expect(() => put(groupCacheKeys.boards('g1'),certified)).toThrow('Unsafe group cache payload.');
   // The key podiums used before they read All is never read again.
