@@ -640,7 +640,10 @@ describe('Session view', () => {
     const platform = () => screen.getByTestId('session-platform', hidden);
     act(() => updatePreferences({
       spritesEnabled: true, sessionSpriteMode: 'platform', exerciseSpriteMode: 'mini',
-      spriteReactions: { idle: 'phone-scroll', celebration: null, toughDay: null },
+      spriteReactions: {
+        boga: { idle: 'resting', celebration: null, toughDay: null },
+        'exercise-sprites': { idle: null, celebration: null, toughDay: null },
+      },
     }));
     const anchor = (id: string) => screen.getByTestId(`session-platform-card-anchor-${id}`);
     fireEvent(screen.getByTestId('session-platform-gym-anchor'), 'layout', {

@@ -15,8 +15,7 @@ import { drawPose, PULLUP_BAR, shadeGrid, SPRITE_GRID, toRuns, type Cell, type S
 import rack from '@/src/sprites/back-squat-rack.reaction.json';
 import squat from '@/src/sprites/barbell-back-squat.preview.json';
 import { REACTION_ARTWORK } from '@/src/sprites/reaction-artwork';
-import { completionReaction } from '@/src/sprites/completion-reactions';
-import { DEFAULT_SPRITE_REACTIONS } from '@/src/sprites/reactions';
+import { DEFAULT_SPRITE_REACTIONS, spriteReaction } from '@/src/sprites/reactions';
 import { BOTTOM, mixPose, PINNED, STAND, Timeline, withoutPlate } from '@/src/sprites/rig';
 
 const LOOK: SpriteLook = { hairStyle: 'short', accessory: 'headband', floor: true };
@@ -202,19 +201,18 @@ describe('sprite raster', () => {
 });
 
 describe('sprite clips', () => {
-  it('takes a compatible lift override or saved choice and otherwise uses the library default', () => {
-    const saved = { ...DEFAULT_SPRITE_REACTIONS, celebration: 'bench/above', toughDay: 'squat/below' } as const;
-    const imported = 'barbell-back-squat';
-    expect(completionReaction('celebration', saved, imported, { celebration: 'medal' })).toBe('medal');
-    expect(completionReaction('celebration', saved, imported, { celebration: 'sunglasses' })).toBe('celebration');
-    expect(completionReaction('celebration', saved, 'bench')).toBe('victory-selfie');
-    expect(completionReaction('celebration', saved, 'preacher-curl')).toBe('victory-selfie');
-    expect(completionReaction('toughDay', saved, 'bench')).toBe('seeing-ghosts');
-    expect(completionReaction('toughDay', saved, imported)).toBe('defeat');
-    const medal = { ...DEFAULT_SPRITE_REACTIONS, celebration: 'medal' } as const;
-    expect(completionReaction('celebration', medal, imported)).toBe('medal');
-    expect(completionReaction('celebration', medal, 'bench')).toBe('fist-pump');
-    expect(completionReaction('toughDay', DEFAULT_SPRITE_REACTIONS, 'bench')).toBe('slump');
+  it('returns the selected clip or None for each outcome and animation library', () => {
+    const saved = {
+      boga: { celebration: 'victory-selfie', toughDay: 'seeing-ghosts', idle: 'resting' },
+      'exercise-sprites': { celebration: 'medal', toughDay: null, idle: 'mirror-check' },
+    } as const;
+    expect(spriteReaction(saved, 'bench', 'celebration')).toBe('victory-selfie');
+    expect(spriteReaction(saved, 'preacher-curl', 'toughDay')).toBe('seeing-ghosts');
+    expect(spriteReaction(saved, 'bench', 'idle')).toBe('resting');
+    expect(spriteReaction(saved, 'barbell-back-squat', 'celebration')).toBe('medal');
+    expect(spriteReaction(saved, 'barbell-back-squat', 'toughDay')).toBeNull();
+    expect(spriteReaction(saved, 'barbell-back-squat', 'idle')).toBe('mirror-check');
+    expect(spriteReaction(DEFAULT_SPRITE_REACTIONS, 'bench', 'celebration')).toBeNull();
   });
 
   it.each(['fist-pump', 'slump', 'sunglasses', 'victory-selfie', 'seeing-ghosts', 'wipeout'] as const)(

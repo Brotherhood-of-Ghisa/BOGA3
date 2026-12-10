@@ -34,13 +34,15 @@ type PreviewProps = {
   testID: string;
 };
 
+export const useSpriteLibrary = () => useSyncExternalStore(subscribeLibrary, readLibrary, readLibrary);
+
 /** A live view of the same character in each library ([[sprites.settings]]). */
-export function SpritePreview({ clips, character, testID }: PreviewProps) {
-  const selected = useSyncExternalStore(subscribeLibrary, readLibrary, readLibrary);
+export function SpritePreview({ clips, character, testID, libraryLabel = 'Preview library' }: PreviewProps & { libraryLabel?: string }) {
+  const selected = useSpriteLibrary();
   return (
     <>
       <SegmentRow
-        label="Preview library"
+        label={libraryLabel}
         onChange={selectLibrary}
         options={LIBRARIES}
         controlStyle={styles.library}

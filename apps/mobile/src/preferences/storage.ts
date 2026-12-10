@@ -1,5 +1,6 @@
 import { Storage } from 'expo-sqlite/kv-store';
 import { DEFAULT_DISPLAY_EFFORTS } from '../exercise-calculations/effort-policy';
+import { readLegacySpriteReactions } from '../sprites/reactions';
 import {
   type AccountLocalPreferences,
   DEFAULT_ACCOUNT_LOCAL_PREFERENCES,
@@ -40,10 +41,7 @@ export function initializeMuscleCountingPreferences(profile: PreferenceProfile):
 export function readScopedPreferences(profile: PreferenceProfile) {
   const valid: Partial<AccountLocalPreferences> = {};
   for (const field of preferenceFields) {
-    const raw = Storage.getItemSync(preferenceKey(profile, field));
-    const value = booleanPreferenceFields.includes(field)
-      ? raw === 'true' ? true : raw === 'false' ? false : null
-      : textPreferenceFields.includes(field) ? raw : parseJsonPreference(raw);
+    const value = decodePreference(field, Storage.getItemSync(preferenceKey(profile, field)));
     if (isPreferenceValue(field, value)) Object.assign(valid, { [field]: value });
   }
   // Profiles created before independent Volume settings used secondary Sets by default.
@@ -69,6 +67,13 @@ export function readScopedPreferences(profile: PreferenceProfile) {
     }
   }
   return { values: { ...DEFAULT_ACCOUNT_LOCAL_PREFERENCES, ...valid }, valid };
+}
+
+function decodePreference(field: keyof AccountLocalPreferences, raw: string | null): unknown {
+  if (booleanPreferenceFields.includes(field)) return raw === 'true' ? true : raw === 'false' ? false : null;
+  if (textPreferenceFields.includes(field)) return raw;
+  const value = parseJsonPreference(raw);
+  return field === 'spriteReactions' ? readLegacySpriteReactions(value) ?? value : value;
 }
 
 function parseJsonPreference(raw: string | null): unknown {

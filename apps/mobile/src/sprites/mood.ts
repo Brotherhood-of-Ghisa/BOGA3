@@ -1,5 +1,6 @@
 import type { TimerClipId } from './clips';
 import type { CardMood } from './lift-clips';
+import type { CompletionOutcome } from './reactions';
 
 /**
  * Which clip a sprite plays: a card's mood is [[sprites.card-mood]], pinned by
@@ -50,7 +51,7 @@ export type CardSpriteInput = {
 };
 
 /**
- * A 1RM record plays the PR; every set done settles on the recent-form mood;
+ * A 1RM record requests a celebration; every set done settles on the recent-form mood;
  * a set done plays a rep; before any set, a first time or waiting.
  */
 export const cardMood = (input: CardSpriteInput): CardMood => {
@@ -60,6 +61,12 @@ export const cardMood = (input: CardSpriteInput): CardMood => {
   if (input.doneCount > 0) return 'rep';
   return input.recentBestsKg?.length === 0 ? 'first' : 'waiting';
 };
+
+export function reactionOutcome(mood: CardMood): CompletionOutcome | null {
+  if (mood === 'pr' || mood === 'above') return 'celebration';
+  if (mood === 'below' || mood === 'way-below') return 'toughDay';
+  return null;
+}
 
 export type TimerSpriteInput =
   | { mode: 'rest'; status: 'running' | 'completed'; remainingSec: number; overSec: number }

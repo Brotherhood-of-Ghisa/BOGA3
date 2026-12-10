@@ -24,9 +24,8 @@ type SpriteViewProps = {
   loop?: boolean;
   // Play just the clip, then hand control to the caller.
   onEnd?: () => void;
-  // One-shot playback may repeat the action or play just its ending reaction.
+  // One-shot playback may repeat the action.
   repeat?: number;
-  tailOnly?: boolean;
   paused?: boolean;
   testID?: string;
 };
@@ -109,16 +108,14 @@ export function SpriteArtwork({ frame, character, size, testID }: {
  * assistive technology; the screen's words carry the meaning.
  */
 export function SpriteView({
-  clip, character, size, playKey = '', floor = false, loop, onEnd, repeat = 1, tailOnly = false, paused = false, testID,
+  clip, character, size, playKey = '', floor = false, loop, onEnd, repeat = 1, paused = false, testID,
 }: SpriteViewProps) {
   const definition = clipById(clip);
   const all = useMemo(
     () => clipFrames(clip, { hairStyle: character.hairStyle, accessory: character.accessory, floor }),
     [clip, character.hairStyle, character.accessory, floor],
   );
-  const start = tailOnly ? definition.keyframes.length : 0;
-  const length = tailOnly ? definition.tail.length : all.length;
-  const clipLength = !tailOnly && (loop || onEnd) ? definition.keyframes.length : length;
+  const clipLength = loop || onEnd ? definition.keyframes.length : all.length;
   const frameCount = clipLength * repeat;
   const active = useSpriteActive() && !paused;
   const last = frameCount - 1;
@@ -128,7 +125,7 @@ export function SpriteView({
   }, [active, index, last, onEnd]);
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none">
-      <SpriteArtwork character={character} frame={all[start + index % clipLength]} size={size} testID={testID} />
+      <SpriteArtwork character={character} frame={all[index % clipLength]} size={size} testID={testID} />
     </View>
   );
 }

@@ -1,20 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, type StyleProp, type ViewStyle } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 
 import { useExerciseCatalog } from '@/src/exercise-catalog/cache';
 import type { SessionViewExerciseCard } from '@/src/session-recorder/session-view-model';
-import { BACK_SQUAT_ANIMATION, KETTLEBELL_SWING_ANIMATION, isBoGaAnimation, isSpriteAnimation, type ExerciseSpriteAnimation, type SpriteAnimation } from '@/src/sprites/animations';
+import { KETTLEBELL_SWING_ANIMATION, isBoGaAnimation, isSpriteAnimation, type ExerciseSpriteAnimation, type SpriteAnimation } from '@/src/sprites/animations';
 import type { SpriteCharacter } from '@/src/sprites/character';
 import { cardClipId } from '@/src/sprites/clips';
-import { completionReaction } from '@/src/sprites/completion-reactions';
-import type { CardMood } from '@/src/sprites/lift-clips';
-import { isImportedReaction } from '@/src/sprites/reaction-artwork';
-import { cardMood, type CardSpriteInput } from '@/src/sprites/mood';
+import { cardMood, reactionOutcome, type CardSpriteInput } from '@/src/sprites/mood';
+import { spriteReaction } from '@/src/sprites/reactions';
 import { loadRecentBestE1rms } from '@/src/sprites/recent-form';
 
-import { ExerciseRepReaction, ExerciseRepSprite } from './exercise-rep-sprite';
+import { ExerciseRepSprite } from './exercise-rep-sprite';
 import { KettlebellSwingSprite } from './kettlebell-swing-sprite';
-import { ReactionSprite } from './reaction-sprite';
+import { WorkoutReactionSprite } from './reaction-sprite';
 import { SpriteView } from './sprite-view';
 import { useSpriteSettings } from './use-sprite-settings';
 
@@ -68,8 +67,8 @@ export function useCardSpriteForm(cards: readonly SessionViewExerciseCard[]) {
 export type MoodSpriteFacts = Omit<CardSpriteInput, 'recentBestsKg'>;
 
 /**
- * A lift's take on `cardMood`, looping once played; a rep replays on each set
- * done, and a tap replays.
+ * A lift demonstrates a rep or plays the named reaction for its mood.
+ * A rep replays on each set done, and a tap replays the artwork.
  */
 export function MoodSprite({ facts, lift, character, recentBestsKg, size, floor = false, testID, style }: {
   facts: MoodSpriteFacts;
@@ -81,11 +80,22 @@ export function MoodSprite({ facts, lift, character, recentBestsKg, size, floor 
   testID: string;
   style?: StyleProp<ViewStyle>;
 }) {
+  const { reactions } = useSpriteSettings();
+  const reduced = useReducedMotion();
   const mood = cardMood({ ...facts, recentBestsKg });
+  const outcome = reactionOutcome(mood);
+  const reaction = outcome ? spriteReaction(reactions, lift, outcome) : null;
+  const idle = spriteReaction(reactions, lift, 'idle');
+  const rep = mood === 'rep' || (mood === 'pr' && !reaction && facts.doneCount > 0 && facts.doneCount < facts.totalCount);
   const cue = `${facts.doneCount}:${mood}`;
   const [replay, setReplay] = useState<{ count: number; cue: string | null }>({ count: 0, cue: null });
+  const [finishedRep, setFinishedRep] = useState<string | null>(null);
   if (replay.cue !== null && replay.cue !== cue) setReplay({ ...replay, cue: null });
-  const playKey = `${mood === 'rep' ? facts.doneCount : ''}:${replay.count}`;
+  if (finishedRep !== null && !rep) setFinishedRep(null);
+  const repKey = `${cue}:${replay.count}`;
+  const playingRep = rep && finishedRep !== repKey;
+  const clip = playingRep ? null : reaction ?? idle;
+  const onRepEnd = playingRep && idle && !reduced ? () => setFinishedRep(repKey) : undefined;
   const artwork = { character, size, testID };
   return (
     <Pressable
@@ -94,28 +104,21 @@ export function MoodSprite({ facts, lift, character, recentBestsKg, size, floor 
       onPress={() => setReplay(({ count }) => ({ count: count + 1, cue }))}
       style={style}
       testID={`${testID}-replay`}>
-      {isBoGaAnimation(lift)
-        ? <SpriteView {...artwork} clip={cardClipId(lift, mood)} floor={floor} playKey={playKey} />
-        : <ImportedCardSprite {...artwork} animation={lift} complete={facts.totalCount > 0 && facts.doneCount >= facts.totalCount}
-            key={`${mood}:${playKey}`} mood={mood} replayed={replay.cue === cue} />}
+      {clip
+        ? <WorkoutReactionSprite {...artwork} animation={lift} clip={clip} floor={floor} key={`${repKey}:${clip}`} />
+        : isBoGaAnimation(lift)
+          ? <SpriteView {...artwork} clip={cardClipId(lift, playingRep ? 'rep' : 'waiting')} floor={floor} onEnd={onRepEnd} playKey={repKey} />
+          : <ImportedCardSprite {...artwork} animation={lift} onEnd={onRepEnd} rep={playingRep} replayed={replay.cue === cue} key={repKey} />}
     </Pressable>
   );
 }
 
-function ImportedCardSprite({ animation, complete, mood, replayed, ...artwork }: {
-  animation: ExerciseSpriteAnimation; complete: boolean; mood: CardMood; replayed: boolean; character: SpriteCharacter; size: number; testID: string;
+function ImportedCardSprite({ animation, onEnd, rep, replayed, ...artwork }: {
+  animation: ExerciseSpriteAnimation; onEnd?: () => void; rep: boolean; replayed: boolean; character: SpriteCharacter; size: number; testID: string;
 }) {
-  const { reactions } = useSpriteSettings();
-  const outcome = mood === 'above' || mood === 'pr' ? 'celebration'
-    : mood === 'below' || mood === 'way-below' ? 'toughDay' : null;
-  if (animation !== KETTLEBELL_SWING_ANIMATION && outcome && !complete) {
-    return <ExerciseRepReaction {...artwork} animation={animation} tone={outcome === 'celebration' ? 'up' : 'down'} />;
-  }
-  const clip = outcome && completionReaction(outcome, reactions, animation);
-  if (isImportedReaction(clip)) return <ReactionSprite {...artwork} clip={clip} afterSquat={animation === BACK_SQUAT_ANIMATION} />;
   return animation === KETTLEBELL_SWING_ANIMATION
-    ? <KettlebellSwingSprite {...artwork} repeat={replayed ? undefined : 1} standing={mood !== 'rep' && !replayed} />
-    : <ExerciseRepSprite {...artwork} animation={animation} still={mood !== 'rep'} />;
+    ? <KettlebellSwingSprite {...artwork} onEnd={onEnd} repeat={replayed ? undefined : 1} standing={!rep && !replayed} />
+    : <ExerciseRepSprite {...artwork} animation={animation} onEnd={onEnd} still={!rep} />;
 }
 
 /**

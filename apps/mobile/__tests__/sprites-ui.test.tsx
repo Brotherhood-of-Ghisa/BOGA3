@@ -26,6 +26,7 @@ import { ExerciseRepSprite, ImportedSpriteArtwork } from '@/components/sprites/e
 import { KettlebellSwingSprite } from '@/components/sprites/kettlebell-swing-sprite';
 import { CardSprite, useCardSpriteForm } from '@/components/sprites/card-sprite';
 import { CharacterColourScreen, CharacterSettingsScreen } from '@/components/sprites/character-settings';
+import { ReactionSprite, WorkoutReactionSprite } from '@/components/sprites/reaction-sprite';
 import { SpriteView, useSpriteFrame } from '@/components/sprites/sprite-view';
 import { characterSummary, SpritesSettingsScreen } from '@/components/sprites/sprites-settings';
 import { TimerSprite, timerSpriteInput, useRestOverSec } from '@/components/sprites/timer-sprite';
@@ -51,6 +52,7 @@ import backSquat from '@/src/sprites/barbell-back-squat.preview.json';
 import facePull from '@/src/sprites/lying-face-pull.preview.json';
 import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
 import { buildRamps, hexToHsl, hslToHex } from '@/src/sprites/palette';
+import { DEFAULT_SPRITE_REACTIONS } from '@/src/sprites/reactions';
 import umarellArtwork from '@/src/sprites/umarell-artwork.json';
 import { renderWithTheme } from './helpers/theme';
 import { useState } from 'react';
@@ -135,15 +137,35 @@ describe('sprite preferences', () => {
     expect(readScopedPreferences(profile).values).toMatchObject({ sessionSpriteMode: 'platform', exerciseSpriteMode: 'default' });
   });
 
-  it('only accepts saved clips from the corresponding reaction catalogue', () => {
-    const choices = { celebration: 'squat/pr', toughDay: 'squat/below', idle: 'phone-scroll' };
+  it('validates the library and kind of each named reaction', () => {
+    const choices = { ...DEFAULT_SPRITE_REACTIONS, boga: { celebration: 'sunglasses', toughDay: 'seeing-ghosts', idle: 'resting' } };
     expect(isPreferenceValue('spriteReactions', choices)).toBe(true);
-    expect(isPreferenceValue('spriteReactions', { ...choices, idle: null })).toBe(true);
-    expect(isPreferenceValue('spriteReactions', { ...choices, idle: 'squat/below' })).toBe(false);
-    expect(isPreferenceValue('spriteReactions', { ...choices, celebration: 'phone-scroll' })).toBe(false);
-    expect(isPreferenceValue('spriteReactions', { idle: 'phone-scroll' })).toBe(false);
+    expect(isPreferenceValue('spriteReactions', DEFAULT_SPRITE_REACTIONS)).toBe(true);
+    expect(isPreferenceValue('spriteReactions', { ...choices, boga: { ...choices.boga, celebration: 'medal' } })).toBe(false);
+    expect(isPreferenceValue('spriteReactions', { ...choices, boga: { ...choices.boga, idle: 'seeing-ghosts' } })).toBe(false);
+    expect(isPreferenceValue('spriteReactions', { boga: choices.boga })).toBe(false);
     expect(isPreferenceValue('spriteReactions', null)).toBe(false);
   });
+
+  it.each([
+    [
+      { celebration: 'medal', toughDay: 'deadlift/way-below', idle: 'phone-scroll', exerciseIdle: 'mirror-check' },
+      { boga: { celebration: null, toughDay: 'wipeout', idle: 'resting' }, 'exercise-sprites': { celebration: 'medal', toughDay: null, idle: 'mirror-check' } },
+    ],
+    [
+      { celebration: 'bench/above', toughDay: 'defeat', idle: null },
+      { boga: { celebration: 'victory-selfie', toughDay: null, idle: null }, 'exercise-sprites': { celebration: null, toughDay: 'defeat', idle: null } },
+    ],
+    [{ celebration: null, toughDay: null, idle: null }, DEFAULT_SPRITE_REACTIONS],
+  ])('preserves legacy named clips and reads old Default as None (%j)', (legacy, expected) => {
+    const profile = 'account:legacy-reactions';
+    Storage.setItemSync(preferenceKey(profile, 'spriteReactions'), JSON.stringify(legacy));
+    const { spriteReactions } = readScopedPreferences(profile).values;
+    expect(spriteReactions).toEqual(expected);
+    writeScopedPreference(profile, 'spriteReactions', spriteReactions);
+    expect(readScopedPreferences(profile).values.spriteReactions).toEqual(expected);
+  });
+
 });
 
 describe('Umarell previews', () => {
@@ -223,6 +245,9 @@ describe('SpriteView', () => {
 });
 
 it('replays kettlebell swings on tap and celebrates a card record', () => {
+  updatePreferences({ spriteReactions: {
+    ...DEFAULT_SPRITE_REACTIONS, 'exercise-sprites': { ...DEFAULT_SPRITE_REACTIONS['exercise-sprites'], celebration: 'medal' },
+  } });
   const sprite = (record: boolean, doneCount = 0) => <CardSprite card={card({ oneRepMaxRecord: record, doneCount })} lift="kettlebell-swing"
     character={DEFAULT_SPRITE_CHARACTER} recentBestsKg={[100]} size={48} />;
   const view = renderWithTheme(sprite(false));
@@ -236,7 +261,7 @@ it('replays kettlebell swings on tap and celebrates a card record', () => {
   view.rerender(sprite(false, 1));
   expect(view.UNSAFE_getByType(KettlebellSwingSprite).props.repeat).toBe(1);
   view.rerender(sprite(true, 1));
-  expect(view.UNSAFE_queryByType(KettlebellSwingSprite)).toBeNull();
+  expect(view.UNSAFE_getByType(ReactionSprite).props.clip).toBe('medal');
   expect(screen.getByTestId('session-view-exercise-se-1-sprite', { includeHiddenElements: true })).toBeTruthy();
 });
 
@@ -424,6 +449,32 @@ describe('the session card sprite', () => {
     expect(screen.getByTestId('session-view-exercise-se-1-sprite', { includeHiddenElements: true })).toBeTruthy();
   });
 
+  it.each([
+    ['squat', 'resting', clipById('squat/rep').keyframes.length * 1000 / SPRITE_FPS],
+    ['barbell-back-squat', 'mirror-check', backSquat.frames.at(-1)!.atMs],
+  ] as const)('plays a %s rep before its named idle even when a PR has no Celebration', (lift, idle, repMs) => {
+    jest.useFakeTimers();
+    updatePreferences({ spriteReactions: {
+      boga: { celebration: null, toughDay: null, idle: 'resting' },
+      'exercise-sprites': { celebration: null, toughDay: null, idle: 'mirror-check' },
+    } });
+    const renderCard = (doneCount: number) => (
+      <CardSprite card={card({ doneCount, oneRepMaxRecord: true })} character={DEFAULT_SPRITE_CHARACTER}
+        lift={lift} recentBestsKg={[100]} size={32} />
+    );
+    const view = renderWithTheme(renderCard(1));
+    const reaction = () => view.UNSAFE_queryByType(WorkoutReactionSprite);
+    expect(reaction()).toBeNull();
+    act(() => jest.advanceTimersByTime(repMs));
+    expect(reaction()?.props.clip).toBe(idle);
+    view.rerender(renderCard(2));
+    expect(reaction()).toBeNull();
+    act(() => jest.advanceTimersByTime(repMs));
+    expect(reaction()?.props.clip).toBe(idle);
+    fireEvent.press(screen.getByTestId('session-view-exercise-se-1-sprite-replay', { includeHiddenElements: true }));
+    expect(reaction()).toBeNull();
+  });
+
   it('uses the saved look for the imported rep and keeps each card in its library', () => {
     jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
     const character = {
@@ -481,23 +532,26 @@ describe('the session card sprite', () => {
     expect(posePaths()).not.toEqual(waiting);
   });
 
-  it('shows distinct seated card artwork for below usual and very bad performance', () => {
-    jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
-    const renderCard = (score: number) => <CardSprite
-      card={card({ doneCount: 3, sessionBestE1rmKg: score })}
-      character={DEFAULT_SPRITE_CHARACTER}
-      lift="seated-leg-extension-machine"
-      recentBestsKg={[100]}
-      size={48}
-    />;
-    const { rerender } = renderWithTheme(renderCard(95));
-    const currentClip = () => screen.UNSAFE_getByType(SpriteView).props.clip;
-    const currentPixels = () => screen.UNSAFE_getAllByType(Rect).map(({ props }) => props);
-    expect(currentClip()).toBe('seated-leg-extension-machine/below');
-    const below = currentPixels();
-    rerender(renderCard(70));
-    expect(currentClip()).toBe('seated-leg-extension-machine/way-below');
-    expect(currentPixels()).not.toEqual(below);
+  it('plays the same-library card reaction and waits if that library has None', () => {
+    const reactions = {
+      boga: { celebration: 'sunglasses', toughDay: 'wipeout', idle: null },
+      'exercise-sprites': { celebration: 'medal', toughDay: null, idle: 'mirror-check' },
+    } as const;
+    updatePreferences({ spriteReactions: reactions });
+    const renderCard = (lift: 'seated-leg-extension-machine' | 'seated-leg-extension-machine-exercise-sprites', score: number) => (
+      <CardSprite card={card({ doneCount: 3, sessionBestE1rmKg: score })} character={DEFAULT_SPRITE_CHARACTER}
+        lift={lift} recentBestsKg={[100]} size={48} />
+    );
+    const { rerender } = renderWithTheme(renderCard('seated-leg-extension-machine', 95));
+    expect(screen.UNSAFE_getByType(SpriteView).props.clip).toBe('wipeout');
+    rerender(renderCard('seated-leg-extension-machine', 70));
+    expect(screen.UNSAFE_getByType(SpriteView).props.clip).toBe('wipeout');
+    rerender(renderCard('seated-leg-extension-machine', 110));
+    expect(screen.UNSAFE_getByType(SpriteView).props.clip).toBe('sunglasses');
+    rerender(renderCard('seated-leg-extension-machine-exercise-sprites', 110));
+    expect(screen.UNSAFE_getByType(ReactionSprite).props.clip).toBe('medal');
+    rerender(renderCard('seated-leg-extension-machine-exercise-sprites', 70));
+    expect(screen.UNSAFE_getByType(ReactionSprite).props.clip).toBe('mirror-check');
   });
 
   it('plays each card\'s lift, and loads recent form, only for exercises whose definition has a listed animation', async () => {
@@ -593,75 +647,67 @@ describe('Settings → Sprites', () => {
     expect(readScopedPreferences(profile).values.exerciseSpriteMode).toBe('default');
   });
 
-  it('opens workout reactions from Customise and saves each choice per account on this device', async () => {
-    updatePreferences({ spriteReactions: { celebration: 'squat/pr', toughDay: null, idle: null } });
+  it('edits and previews each reaction in Customise for the selected library and account', async () => {
     const { rerender } = renderWithTheme(<SettingsSpritesRoute />);
-    for (const key of ['idle', 'celebration', 'toughDay']) {
-      expect(screen.queryByTestId(`settings-sprites-${key}`)).toBeNull();
-    }
+    expect(screen.queryByTestId('settings-sprites-celebration')).toBeNull();
     fireEvent.press(screen.getByTestId('settings-sprites-character-row'));
     expect(mockPush).toHaveBeenLastCalledWith('/settings-sprites-character');
     const showCustomise = () => rerender(<SettingsSpritesCharacterRoute />);
-    showCustomise();
-    expect(screen.getByTestId('settings-sprites-celebration')).toHaveProp('accessibilityLabel', 'Celebration: Sunglasses');
-
-    const showPicker = (reaction: string) => {
-      mockParams = { reaction };
+    const library = (name: string) => fireEvent.press(screen.getByTestId(`settings-sprites-character-preview-library-${name}`));
+    const row = (kind: string) => screen.getByTestId(`settings-sprites-${kind}`);
+    const showPicker = (kind: string) => {
+      mockParams = { reaction: kind };
       rerender(<SettingsSpritesRoute />);
     };
-    const pick = (key: string, option: string) => {
-      const rowID = `settings-sprites-${key}`;
-      fireEvent.press(screen.getByTestId(rowID));
-      expect(mockPush).toHaveBeenLastCalledWith({ pathname: '/settings-sprites', params: { reaction: key } });
-      showPicker(key);
-      const optionID = `${rowID}-${option}`;
-      if (option !== 'none') expect(screen.getByTestId(`${optionID}-preview`, { includeHiddenElements: true })).toBeTruthy();
-      fireEvent.press(screen.getByTestId(optionID));
-      expect(screen.getByTestId(optionID)).toHaveProp('accessibilityState', expect.objectContaining({ checked: true }));
+    const pick = (kind: string, value: string, other: string) => {
+      fireEvent.press(row(kind));
+      expect(mockPush).toHaveBeenLastCalledWith({ pathname: '/settings-sprites', params: { reaction: kind } });
+      showPicker(kind);
+      const id = `settings-sprites-${kind}-${value}`;
+      expect(screen.queryByTestId(`settings-sprites-${kind}-${other}`)).toBeNull();
+      expect(screen.queryByText('Default')).toBeNull();
+      if (value !== 'none') expect(screen.getByTestId(`${id}-preview`, { includeHiddenElements: true })).toBeTruthy();
+      fireEvent.press(screen.getByTestId(id));
+      expect(screen.getByTestId(id)).toHaveProp('accessibilityState', expect.objectContaining({ checked: true }));
       showCustomise();
     };
-    pick('celebration', 'medal');
-    pick('toughDay', 'deadlift/way-below');
-    pick('idle', 'phone-scroll');
-    expect(screen.getByTestId('settings-sprites-idle')).toHaveProp('accessibilityLabel', 'Idle: Phone scroll');
-    const selected = { celebration: 'medal', toughDay: 'deadlift/way-below', idle: 'phone-scroll' };
-    expect(values().spriteReactions).toEqual(selected);
 
-    for (const [account, expectedIdle] of [['B', 'Default'], ['A', 'Phone scroll']]) {
+    showCustomise();
+    library('boga');
+    expect(row('celebration')).toHaveProp('accessibilityLabel', 'Celebration: None');
+    pick('celebration', 'sunglasses', 'medal');
+    pick('toughDay', 'wipeout', 'defeat');
+    pick('idle', 'resting', 'mirror-check');
+
+    library('exercise-sprites');
+    expect(row('celebration')).toHaveProp('accessibilityLabel', 'Celebration: None');
+    pick('celebration', 'medal', 'sunglasses');
+    pick('toughDay', 'defeat', 'wipeout');
+    pick('idle', 'mirror-check', 'resting');
+    expect(row('idle')).toHaveProp('accessibilityLabel', 'Idle: Mirror check');
+    expect(row('celebration')).toHaveProp('accessibilityLabel', 'Celebration: Medal');
+
+    const selected = {
+      boga: { celebration: 'sunglasses', toughDay: 'wipeout', idle: 'resting' },
+      'exercise-sprites': { celebration: 'medal', toughDay: 'defeat', idle: 'mirror-check' },
+    };
+    expect(readScopedPreferences('account:A').values.spriteReactions).toEqual(selected);
+
+    for (const [account, expected] of [['B', 'None'], ['A', 'Medal']]) {
       await act(async () => {
         setAccountLocalPreferenceAccount(account, true);
         await ensureAccountLocalPreferencesLoaded();
       });
-      expect(screen.getByTestId('settings-sprites-idle')).toHaveProp('accessibilityLabel', `Idle: ${expectedIdle}`);
+      expect(row('celebration')).toHaveProp('accessibilityLabel', `Celebration: ${expected}`);
     }
-    expect(values().spriteReactions).toEqual(selected);
-    pick('idle', 'none');
-    expect(values().spriteReactions).toEqual({ ...selected, idle: null });
+    pick('celebration', 'none', 'sunglasses');
+    expect(row('celebration')).toHaveProp('accessibilityLabel', 'Celebration: None');
+    library('boga');
+    expect(row('celebration')).toHaveProp('accessibilityLabel', 'Celebration: Sunglasses');
+    expect(values().spriteReactions.boga).toEqual(selected.boga);
+
     showPicker('unknown');
     expect(screen.getByTestId('settings-sprites-screen')).toBeTruthy();
-  });
-
-  it('previews both Exercise Sprites idles and saves the choice separately from BoGa', () => {
-    const stored = { idle: 'phone-scroll', celebration: null, toughDay: null } as const;
-    updatePreferences({ spriteReactions: stored });
-    mockParams = { reaction: 'idle' };
-    renderWithTheme(<SettingsSpritesRoute />);
-    const pick = (value: string) => fireEvent.press(screen.getByTestId(`settings-sprites-idle-${value}`));
-
-    expect(screen.getByTestId('settings-sprites-idle-phone-scroll')).toHaveProp('accessibilityState', { checked: true });
-    fireEvent.press(screen.getByTestId('settings-idle-library-exercise-sprites'));
-    expect(screen.getByTestId('settings-sprites-idle-none')).toHaveProp('accessibilityState', { checked: true });
-    for (const id of ['scrolling-phone', 'mirror-check']) {
-      expect(screen.getByTestId(`settings-sprites-idle-${id}-preview`, { includeHiddenElements: true })).toBeTruthy();
-      pick(id);
-      expect(screen.getByTestId(`settings-sprites-idle-${id}`)).toHaveProp('accessibilityState', { checked: true });
-      expect(readScopedPreferences('account:A').values.spriteReactions).toEqual({ ...stored, exerciseIdle: id });
-    }
-    pick('none');
-    expect(values().spriteReactions).toEqual({ ...stored, exerciseIdle: null });
-    fireEvent.press(screen.getByTestId('settings-idle-library-boga'));
-    expect(screen.getByTestId('settings-sprites-idle-phone-scroll')).toHaveProp('accessibilityState', { checked: true });
-    expect(isPreferenceValue('spriteReactions', { ...stored, exerciseIdle: 'medal' })).toBe(false);
   });
 
   it('saves Platform, the exercise logger and timer independently', () => {

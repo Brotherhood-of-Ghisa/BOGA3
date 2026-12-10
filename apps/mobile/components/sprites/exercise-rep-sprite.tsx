@@ -10,13 +10,12 @@ import arnoldPress from '@/src/sprites/dumbbell-arnold-press-exercise-sprites.pr
 import bicepsCurl from '@/src/sprites/dumbbell-biceps-curl.preview.json';
 import inclineBench from '@/src/sprites/incline-dumbbell-bench-press.preview.json';
 import facePull from '@/src/sprites/lying-face-pull.preview.json';
-import { buildRamps, SPRITE_EFFECT_COLOURS } from '@/src/sprites/palette';
+import { buildRamps } from '@/src/sprites/palette';
 import preacherCurl from '@/src/sprites/preacher-curl-exercise-sprites.preview.json';
 import legCurl from '@/src/sprites/seated-leg-curl-machine-exercise-sprites.preview.json';
 import legExtension from '@/src/sprites/seated-leg-extension-machine-exercise-sprites.preview.json';
 
 import { MirrorScene } from './mirror-scene';
-import { useSpriteFrame } from './sprite-view';
 import { useSpriteActive } from './use-sprite-active';
 
 type ExerciseRepAnimation = Exclude<ExerciseSpriteAnimation, typeof KETTLEBELL_SWING_ANIMATION>;
@@ -97,51 +96,6 @@ function ExerciseRepPlayback({ animation, character, size, loop = false, repeat 
     if (ended) onEnd?.();
   }, [ended, onEnd]);
   return <ImportedSpriteArtwork adornments={adornments} character={character} frame={frame} size={size} testID={testID} viewBox={viewBox} />;
-}
-
-const SET_REACTION_FRAMES = 12;
-
-function reactionOffset(animation: ExerciseRepAnimation, { head }: ArtworkFrame) {
-  if (animation === BACK_SQUAT_ANIMATION) return [0, 0];
-  if (animation === LYING_FACE_PULL_ANIMATION) return [-60, 78];
-  return [head[0] - 135, head[1] + 20];
-}
-
-export function exerciseRepReactionPlacement(animation: ExerciseRepAnimation) {
-  const { frames, viewBox } = artwork[animation];
-  const [x, y] = reactionOffset(animation, frames[frames.length - 1]);
-  return { x, y, viewBox };
-}
-
-// The lifter reacts in the final pose while holding the equipment.
-export function ExerciseRepReaction({ animation, character, onEnd, size, testID, tone }: {
-  animation: ExerciseRepAnimation; character: SpriteCharacter; onEnd?: () => void; size: number; testID: string; tone: 'up' | 'down';
-}) {
-  const active = useSpriteActive();
-  const index = useSpriteFrame(SET_REACTION_FRAMES, null, 3, tone, !active);
-  useEffect(() => {
-    if (active && index === SET_REACTION_FRAMES - 1) onEnd?.();
-  }, [active, index, onEnd]);
-  const rising = tone === 'up';
-  const offset = Math.floor(index / 2) * (rising ? -5 : 5);
-  const { adornments, frames, viewBox } = artwork[animation];
-  const frame = frames[frames.length - 1];
-  const [x, y] = reactionOffset(animation, frame);
-  return (
-    <ImportedSpriteArtwork adornments={adornments} character={character} frame={frame} size={size} testID={testID} viewBox={viewBox}>
-      {index > 0 && index < SET_REACTION_FRAMES - 1 && (
-        <G x={x} y={y + offset}>
-          <SetReactionMarks tone={tone} />
-        </G>
-      )}
-    </ImportedSpriteArtwork>
-  );
-}
-
-export function SetReactionMarks({ tone }: { tone: 'up' | 'down' }) {
-  return tone === 'up'
-    ? <Path d="M225 30h5v5h5v5h-5v5h-5v-5h-5v-5h5z M245 50h5v5h-5z" fill={SPRITE_EFFECT_COLOURS.sparkle} />
-    : <Path d="M225 42h5v5h5v10h-10v-5h-5v-5h5z" fill={SPRITE_EFFECT_COLOURS.sweat} />;
 }
 
 export function ImportedSpriteArtwork({ adornments = squat, character, children, frame, mirror, size, testID, viewBox }: {

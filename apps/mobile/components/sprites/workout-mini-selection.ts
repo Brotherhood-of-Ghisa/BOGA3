@@ -4,8 +4,8 @@ import { useCallback, useRef, useSyncExternalStore } from 'react';
 import { getAccountLocalPreferenceAccountRevision, getAccountLocalPreferenceState } from '@/src/preferences/account-local';
 import type { SessionExerciseDraftState } from '@/src/session-recorder/use-session-exercise-draft';
 import { isSpriteAnimation, type SpriteAnimation } from '@/src/sprites/animations';
-import { completionReaction, type CompletionOutcome, type CompletionReaction } from '@/src/sprites/completion-reactions';
-import { oneRmMood } from '@/src/sprites/mood';
+import { spriteReaction, type CompletionOutcome, type ReactionClip } from '@/src/sprites/reactions';
+import { oneRmMood, reactionOutcome } from '@/src/sprites/mood';
 
 import { useSpriteSettings } from './use-sprite-settings';
 
@@ -14,18 +14,18 @@ type MiniExercise = {
   definitionId: string;
   name: string;
 };
-type RepCue = { kind: 'rep'; animation: SpriteAnimation; id: number; reps: number; tone: 'up' | 'down' | null };
+type RepCue = { kind: 'rep'; animation: SpriteAnimation; id: number; reps: number; clip: ReactionClip | null };
 type CompletionCue = {
   kind: 'complete';
   animation: SpriteAnimation;
   id: number;
-  clip: CompletionReaction;
+  clip: ReactionClip;
   outcome: CompletionOutcome;
   previousRep: RepCue | null;
   onEnd: () => void;
 };
 export type WorkoutMiniCue = RepCue | CompletionCue;
-type SetPlayback = Pick<RepCue, 'kind' | 'reps' | 'tone'>;
+type SetPlayback = Pick<RepCue, 'kind' | 'reps'> & { outcome: CompletionOutcome | null };
 type CompletionPlayback = Pick<CompletionCue, 'outcome' | 'onEnd'>;
 type PlaybackRequest = SetPlayback | (CompletionPlayback & { kind: 'complete' }) | { kind: 'idle' };
 
@@ -109,12 +109,15 @@ export function useWorkoutMiniExercise(
       if (current.cue?.kind === 'rep') stopWorkoutMiniCue(current.cue);
       return null;
     }
-    const id = ++cueId;
-    const cue: WorkoutMiniCue = request.kind === 'complete' ? {
-      ...request, animation, id,
-      clip: completionReaction(request.outcome, pending.spriteReactions ?? values.spriteReactions, animation),
-      previousRep: current.cue?.kind === 'rep' ? current.cue : null,
-    } : { ...request, animation, id };
+    const { outcome } = request;
+    const clip = outcome ? spriteReaction(pending.spriteReactions ?? values.spriteReactions, animation, outcome) : null;
+    let cue: WorkoutMiniCue;
+    if (request.kind === 'complete') {
+      if (!clip) return null;
+      cue = { ...request, animation, id: ++cueId, clip, previousRep: current.cue?.kind === 'rep' ? current.cue : null };
+    } else {
+      cue = { kind: 'rep', animation, id: ++cueId, reps: request.reps, clip };
+    }
     publish({ ...current, cue });
     return cue;
   };
@@ -125,8 +128,7 @@ export function useWorkoutMiniExercise(
       return;
     }
     const mood = oneRmMood(oneRepMax, recentBestsKg ?? []);
-    const tone = mood === 'above' ? 'up' : mood === 'below' || mood === 'way-below' ? 'down' : null;
-    play({ kind: 'rep', reps, tone });
+    play({ kind: 'rep', reps, outcome: reactionOutcome(mood) });
   };
 
   useFocusEffect(useCallback(() => {

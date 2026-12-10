@@ -7,10 +7,10 @@ import { SETTINGS_SUB_PAGES, spritesColourHref } from '@/src/navigation/routes';
 import { updatePreferences, useAccountLocalPreferenceState } from '@/src/preferences/hooks';
 import { CHARACTER_SWATCHES, type Accessory, type HairStyle, type SpriteCharacter } from '@/src/sprites/character';
 import { hexToHsl, hslToHex, type CharacterMaterial } from '@/src/sprites/palette';
-import { EXERCISE_SPRITE_IDLES, SPRITE_REACTION_PICKERS } from '@/src/sprites/reactions';
+import { SPRITE_REACTION_PICKERS } from '@/src/sprites/reactions';
 import { UMARELL_OPTIONS, type UmarellStyle } from '@/src/sprites/umarell';
 
-import { SpritePreview } from './sprite-preview';
+import { SpritePreview, useSpriteLibrary } from './sprite-preview';
 import { UmarellSprite } from './umarell-sprite';
 
 const PREVIEW_CLIPS = ['squat/pr', 'squat/above'] as const;
@@ -42,12 +42,12 @@ export function CharacterSettingsScreen() {
   const router = useRouter();
   const { values, pending } = useAccountLocalPreferenceState();
   const character = pending.spriteCharacter ?? values.spriteCharacter;
-  const reactions = pending.spriteReactions ?? values.spriteReactions;
-  const exerciseIdle = EXERCISE_SPRITE_IDLES.find(option => option.value === reactions.exerciseIdle)?.label;
+  const library = useSpriteLibrary();
+  const reactions = (pending.spriteReactions ?? values.spriteReactions)[library];
   return (
     <SubPage testID="settings-sprites-character-screen">
       <FormSection>
-        <SpritePreview character={character} clips={PREVIEW_CLIPS} testID="settings-sprites-character-preview" />
+        <SpritePreview character={character} clips={PREVIEW_CLIPS} libraryLabel="Library" testID="settings-sprites-character-preview" />
       </FormSection>
       <FormSection title="Workout reactions">
         {SPRITE_REACTION_PICKERS.map(({ key, label, options }, index) => (
@@ -57,9 +57,7 @@ export function CharacterSettingsScreen() {
             label={label}
             onPress={() => router.push({ pathname: SETTINGS_SUB_PAGES.sprites, params: { reaction: key } })}
             testID={`settings-sprites-${key}`}
-            value={(key === 'idle' && exerciseIdle
-              ? reactions.idle ? '2 choices' : exerciseIdle
-              : options.find((option) => option.value === reactions[key])?.label) ?? 'Default'}
+            value={options.find(option => option.library === library && option.value === reactions[key])?.label ?? 'None'}
           />
         ))}
       </FormSection>
