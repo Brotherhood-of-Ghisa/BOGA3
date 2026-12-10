@@ -32,9 +32,11 @@ import type { SessionViewExerciseCard } from '@/src/session-recorder/session-vie
 import type { SpriteAnimation } from '@/src/sprites/animations';
 import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
 import { clipById, SPRITE_FPS, type ClipId } from '@/src/sprites/clips';
+import inclineBench from '@/src/sprites/incline-dumbbell-bench-press.preview.json';
 import swing from '@/src/sprites/kettlebell-swing.preview.json';
 import backSquat from '@/src/sprites/barbell-back-squat.preview.json';
 import facePull from '@/src/sprites/lying-face-pull.preview.json';
+import preacherCurl from '@/src/sprites/preacher-curl-exercise-sprites.preview.json';
 import { renderWithTheme } from './helpers/theme';
 
 const values = () => getAccountLocalPreferenceState().values;
@@ -120,6 +122,16 @@ describe('the session sprite size', () => {
     expect(sprite).toBeGreaterThan(name);
     expect(count).toBeGreaterThan(sprite);
   });
+
+  it.each(['incline-dumbbell-bench-press', 'preacher-curl-exercise-sprites'] as const)(
+    'plays %s on a Small card after a confirmed set',
+    (lift) => {
+      const { UNSAFE_getByType } = renderWithTheme(
+        <CardSprite card={card({ doneCount: 1 })} character={DEFAULT_SPRITE_CHARACTER} lift={lift} recentBestsKg={null} size={32} />,
+      );
+      expect(UNSAFE_getByType(ExerciseRepSprite).props).toMatchObject({ animation: lift, size: 32, still: false });
+    },
+  );
 });
 
 describe('a sprite that never freezes', () => {
@@ -328,16 +340,18 @@ describe('the exercise page sprite', () => {
     expect(view.UNSAFE_getByType(ExerciseRepSprite).props.still).toBe(true);
   });
 
-  it('plays the assigned face pull on the default logger and returns to its starting pose', async () => {
-    const view = renderWithTheme(<ExerciseSpriteFixture lift="lying-face-pull" />);
+  it.each([
+    ['lying-face-pull', facePull], ['incline-dumbbell-bench-press', inclineBench], ['preacher-curl-exercise-sprites', preacherCurl],
+  ] as const)('plays %s on the default logger and returns to its starting pose', async (animation, art) => {
+    const view = renderWithTheme(<ExerciseSpriteFixture lift={animation} />);
     await act(async () => {});
     jest.useFakeTimers();
     const playback = () => view.UNSAFE_getByType(ExerciseRepSprite).props;
-    expect(playback()).toMatchObject({ animation: 'lying-face-pull', still: true });
+    expect(playback()).toMatchObject({ animation, still: true });
     fireEvent.press(screen.getByLabelText('Play a demo rep'));
-    expect(playback()).toMatchObject({ animation: 'lying-face-pull', repeat: 1 });
-    act(() => jest.advanceTimersByTime(facePull.frames.at(-1)!.atMs));
-    expect(playback()).toMatchObject({ animation: 'lying-face-pull', still: true });
+    expect(playback()).toMatchObject({ animation, repeat: 1 });
+    act(() => jest.advanceTimersByTime(art.frames.at(-1)!.atMs));
+    expect(playback()).toMatchObject({ animation, still: true });
   });
 
   it('plays the logged Arnold reps, shows the very bad aftermath once and returns to BoGa waiting', async () => {

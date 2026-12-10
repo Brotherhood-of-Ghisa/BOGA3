@@ -9,7 +9,7 @@
 | Exercise logger | Off, Default or Geezer. Defaults to Default. |
 | Timer | Independent switch. |
 | Assignment | With Sprites on, the editor assigns the animation for Cards and the logger. |
-| Animations | The picker groups lift animations by library. |
+| Animations | The picker groups lifts by library and names the style when both libraries offer the same lift. |
 | Geezer | Idles, plays one rep per confirmed set, and reacts on completion ([[sprites.workout-reactions]]). |
 | Umarell | Separate opt-in for every active logger. Customise saves one of three designs. |
 | Floating controls | Umarell starts left, Geezer right. Drag either and double-tap to cycle its saved size. |
