@@ -101,12 +101,17 @@ export function ExerciseRepReaction({ animation, character, onEnd, size, testID,
     <ImportedSpriteArtwork character={character} frame={frames[frames.length - 1]} size={size} testID={testID} viewBox={viewBox}>
       {index > 0 && index < SET_REACTION_FRAMES - 1 && (
         <G x={facePull ? -60 : 0} y={offset + (facePull ? 78 : 0)}>
-          {rising ? <Path d="M225 30h5v5h5v5h-5v5h-5v-5h-5v-5h5z M245 50h5v5h-5z" fill={SPRITE_EFFECT_COLOURS.sparkle} />
-            : <Path d="M225 42h5v5h5v10h-10v-5h-5v-5h5z" fill={SPRITE_EFFECT_COLOURS.sweat} />}
+          <SetReactionMarks tone={tone} />
         </G>
       )}
     </ImportedSpriteArtwork>
   );
+}
+
+export function SetReactionMarks({ tone }: { tone: 'up' | 'down' }) {
+  return tone === 'up'
+    ? <Path d="M225 30h5v5h5v5h-5v5h-5v-5h-5v-5h5z M245 50h5v5h-5z" fill={SPRITE_EFFECT_COLOURS.sparkle} />
+    : <Path d="M225 42h5v5h5v10h-10v-5h-5v-5h5z" fill={SPRITE_EFFECT_COLOURS.sweat} />;
 }
 
 export function ImportedSpriteArtwork({ character, children, frame, mirror, size, testID, viewBox }: {
