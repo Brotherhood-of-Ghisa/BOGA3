@@ -65,7 +65,8 @@ jest.mock('@/src/groups/use-group-exercise-linking', () => ({
 
 import ExercisePageRoute from '@/app/session/[sessionId]/exercise/[sessionExerciseId]';
 import { ExercisePageScreen } from '@/components/exercise-page/exercise-page-screen';
-import { BackSquatSprite } from '@/components/sprites/back-squat-sprite';
+import { BackSquatSprite, ImportedSpriteArtwork } from '@/components/sprites/back-squat-sprite';
+import { ReactionSprite } from '@/components/sprites/reaction-sprite';
 import { SpriteView } from '@/components/sprites/sprite-view';
 import { UmarellSprite } from '@/components/sprites/umarell-sprite';
 import { WorkoutMiniHost } from '@/components/sprites/workout-mini-host';
@@ -92,7 +93,9 @@ import { setAccountLocalPreferenceAccount, ensureAccountLocalPreferencesLoaded }
 import { __resetRestTimerForTests, startRestTimer } from '@/src/session-recorder/rest-timer';
 import type { SpriteAnimation } from '@/src/sprites/animations';
 import { clipById, SPRITE_FPS } from '@/src/sprites/clips';
+import rack from '@/src/sprites/back-squat-rack.reaction.json';
 import backSquat from '@/src/sprites/barbell-back-squat.preview.json';
+import { REACTION_ARTWORK } from '@/src/sprites/reaction-artwork';
 import {
   bootLocalApp,
   closeLocalData,
@@ -399,6 +402,60 @@ describe('ExercisePageScreen', () => {
 
     await saveAnimation('none');
     await waitForGone(() => screen.queryByTestId('workout-mini'));
+  });
+
+  it.each(['scrolling-phone', 'mirror-check'] as const)('racks, plays %s and picks up the bar for the next rep', async (exerciseIdle) => {
+    jest.replaceProperty(AppState, 'currentState', 'active');
+    jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(false);
+    await seedMiniBench(false, 'barbell-back-squat');
+    act(() => updatePreferences({
+      spritesEnabled: true, exerciseSpriteMode: 'mini',
+      spriteReactions: { idle: 'phone-scroll', exerciseIdle, celebration: null, toughDay: null },
+    }));
+    mockPathname = loggerPath();
+    jest.useFakeTimers();
+    renderWithTheme(<><ExercisePageScreen sessionExerciseId={BENCH} sessionId={SESSION} /><WorkoutMiniHost /></>);
+    await screen.findByTestId('workout-mini');
+    const mini = () => within(screen.getByTestId('workout-mini'));
+    const art = () => mini().UNSAFE_getByType(ImportedSpriteArtwork);
+    const advance = (ms: number) => act(() => jest.advanceTimersByTime(ms));
+    expect(mini().UNSAFE_getByType(ReactionSprite).props).toMatchObject({ clip: exerciseIdle, afterSquat: true });
+    advance(rack.frames.length * 1000 / SPRITE_FPS);
+    expect(art().props.viewBox).toBe(REACTION_ARTWORK[exerciseIdle].viewBox);
+
+    fireEvent.press(screen.getByTestId('exercise-set-logger-commit'));
+    expect(art().props.testID).toBe('workout-mini-pick-up-bar');
+    advance(rack.frames.length * 1000 / SPRITE_FPS);
+    expect(mini().UNSAFE_getByType(BackSquatSprite).props.onEnd).toEqual(expect.any(Function));
+    advance(backSquat.frames.at(-1)!.atMs);
+    expect(mini().UNSAFE_getByType(ReactionSprite).props).toMatchObject({ clip: exerciseIdle, afterSquat: true });
+  });
+
+  it('completes from the current bar position when pickup is interrupted', async () => {
+    jest.replaceProperty(AppState, 'currentState', 'active');
+    jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(false);
+    await seedMiniBench(false, 'barbell-back-squat');
+    act(() => updatePreferences({
+      spritesEnabled: true, exerciseSpriteMode: 'mini',
+      spriteReactions: { idle: null, exerciseIdle: 'mirror-check', celebration: 'medal', toughDay: null },
+    }));
+    mockPathname = loggerPath();
+    jest.useFakeTimers();
+    renderWithTheme(<><ExercisePageScreen sessionExerciseId={BENCH} sessionId={SESSION} /><WorkoutMiniHost /></>);
+    await screen.findByTestId('workout-mini');
+    act(() => jest.advanceTimersByTime(1000));
+    fireEvent.press(screen.getByTestId('exercise-set-logger-commit'));
+    act(() => jest.advanceTimersByTime(250));
+
+    const pickup = within(screen.getByTestId('workout-mini')).UNSAFE_getByType(ImportedSpriteArtwork).props.frame;
+    expect(rack.frames.indexOf(pickup)).toBeGreaterThan(0);
+    expect(rack.frames.indexOf(pickup)).toBeLessThan(rack.frames.length - 1);
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('exercise-complete'));
+      pressAlertButton('Complete');
+    });
+    const reaction = within(screen.getByTestId('geezer-completion-fade')).UNSAFE_getByType(ImportedSpriteArtwork);
+    expect(reaction.props.frame).toBe(pickup);
   });
 
   it('holds the default completion still with Reduce Motion and waits when the logger reopens', async () => {

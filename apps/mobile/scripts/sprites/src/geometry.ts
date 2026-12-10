@@ -144,6 +144,22 @@ function leg(hip: Point, knee: Point, ankle: Point, far: boolean): Shape[] {
   ];
 }
 
+function shortsLeg(hip: Point, knee: Point, ankle: Point, far: boolean): Shape[] {
+  const hem = blendPoint(hip, knee, 0.52);
+  const sock = blendPoint(knee, ankle, 0.79);
+  const skin = far ? 'skinShadow' : 'skinBase';
+  return [
+    line(hip, knee, far ? 21 : 24, 'outline'),
+    line(knee, ankle, far ? 16 : 19, 'outline'),
+    line(hem, knee, far ? 14 : 17, skin),
+    line(knee, sock, far ? 9 : 12, skin),
+    line(sock, ankle, far ? 9 : 12, 'paleNeutral'),
+    { ...line(hip, hem, far ? 14 : 17, far ? 'slateShadow' : 'slateBase'), garment: 'bottoms' },
+    { ...line(shift(hip, 5), shift(hem, 5), 4, 'slateHighlight'), garment: 'bottoms' },
+    ...(!far ? [line(shift(blendPoint(hem, knee, 0.28), 4), shift(blendPoint(hem, knee, 0.7), 5), 5, 'skinHighlight')] : []),
+  ];
+}
+
 function weightPlate(center: Point, radius: number, far: boolean): Shape[] {
   return [
     circle(center, radius, 'outline'),
@@ -223,13 +239,16 @@ function frontShoe(at: Point, shaded: boolean): Shape[] {
 
 type Arm = { shoulder: Point; elbow: Point; wrist: Point };
 
-function drawArm({ shoulder, elbow, wrist }: Arm, shaded: boolean): Shape[] {
+function drawArm({ shoulder, elbow, wrist }: Arm, shaded: boolean, showBiceps = false): Shape[] {
   const sleeve = point(shoulder.x + (elbow.x - shoulder.x) * 0.33, shoulder.y + (elbow.y - shoulder.y) * 0.33);
   return [
     line(shoulder, elbow, 18, 'outline'),
     line(shoulder, sleeve, 20, shaded ? 'jerseyShadow' : 'jerseyHighlight'),
     line(elbow, wrist, 15, 'outline'),
     line(sleeve, elbow, 10, shaded ? 'skinShadow' : 'skinBase'),
+    ...(showBiceps && wrist.y < shoulder.y - 15 ? [
+      line(blendPoint(shoulder, elbow, 0.48), blendPoint(shoulder, elbow, 0.68), 14, 'skinHighlight'),
+    ] : []),
     line(elbow, wrist, 9, shaded ? 'skinShadow' : 'skinBase'),
   ];
 }
@@ -275,7 +294,7 @@ function turnedArm(pose: Pose, project: ReturnType<typeof projectView>, side: -1
 }
 
 export function drawReactionPose(
-  pose: Pose, farPose: Pose, equipment: ReactionEquipment, motion: Record<Motion, number>, angle: ViewAngle,
+  pose: Pose, farPose: Pose, equipment: ReactionEquipment, motion: Record<Motion, number>, angle: ViewAngle, mirrorLook = false,
 ): Shape[] {
   const { headDropPx, swipe, medalLift } = motion;
   const project = projectView(angle);
@@ -317,7 +336,7 @@ export function drawReactionPose(
       box(shift(medal, -3, -5), 5, 5, 'paleNeutral'));
   }
 
-  const { back, front } = turnedPoseLayers(dipped, 'none', angle, { near: left, far: right });
+  const { back, front } = turnedPoseLayers(dipped, 'none', angle, { near: left, far: right }, mirrorLook);
   return [
     box(point(85, floorY - pixelSize), 150, pixelSize, 'ground'),
     ...back,
@@ -328,7 +347,7 @@ export function drawReactionPose(
   ];
 }
 
-function turnedPoseLayers(pose: Pose, equipment: Equipment | 'none', angle: ViewAngle, arms?: { near: Arm; far: Arm }) {
+function turnedPoseLayers(pose: Pose, equipment: Equipment | 'none', angle: ViewAngle, arms?: { near: Arm; far: Arm }, mirrorLook = false) {
   const front = angle === 90;
   const project = projectView(angle);
   const { hip, knee, shoulder, head, prop } = pose;
@@ -336,10 +355,11 @@ function turnedPoseLayers(pose: Pose, equipment: Equipment | 'none', angle: View
   const kneeSpread = equipment === 'none'
     ? (hip.y - pose.ankle.y + lengths.shin + lengths.thigh) * 0.4
     : 0;
+  const drawLeg = mirrorLook ? shortsLeg : leg;
   const legAt = (side: -1 | 1, shaded: boolean): Shape[] => {
     const foot = project(pose.ankle, 18 * side);
     return [
-      ...leg(project(hip, 12 * side), project(knee, (18 + kneeSpread) * side), foot, shaded),
+      ...drawLeg(project(hip, 12 * side), project(knee, (18 + kneeSpread) * side), foot, shaded),
       ...(angle <= 30 ? shoe(foot, shaded) : frontShoe(foot, shaded)),
     ];
   };
@@ -367,7 +387,7 @@ function turnedPoseLayers(pose: Pose, equipment: Equipment | 'none', angle: View
   ];
   const foreground = [
     ...(front ? drawArm(farArm, false) : []),
-    ...drawArm(nearArm, false),
+    ...drawArm(nearArm, false, mirrorLook),
     ...(loaded
       ? [...(front ? weightPlate(farPlate, 13, false) : []), ...weightPlate(nearPlate, 13, false)]
       : equipment === 'dumbbells' ? [...dumbbell(farArm.wrist, !front, front), ...dumbbell(nearArm.wrist, false, front)] : []),

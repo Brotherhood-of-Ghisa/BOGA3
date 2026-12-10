@@ -33,17 +33,15 @@ const html = template
   .replace('<!-- SPRITE_DEFS -->', () => definitions)
   .replace('<!-- SPRITE_MANIFEST -->', () => JSON.stringify(manifest).replaceAll('<', '\\u003c'));
 const squat = compileSquatPreview(palette);
-const { 'scrolling-phone.reaction.json': scrollingPhone, ...reactions } = compileWorkoutArtwork(palette, squat);
 const mobile = {
   'barbell-back-squat.preview.json': JSON.stringify(squat) + '\n',
-  ...reactions,
+  ...compileWorkoutArtwork(palette, squat),
   'umarell-artwork.json': compileUmarell(),
 };
 const outputs = {
   'sprites.svg': svg,
   'manifest.json': JSON.stringify(manifest, null, 2) + '\n',
   'index.html': html,
-  'scrolling-phone.reaction.json': scrollingPhone,
   ...mobile,
 };
 await mkdir(outputDir, { recursive: true });

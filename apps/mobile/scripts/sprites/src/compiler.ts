@@ -49,7 +49,9 @@ export function samplePose(poses: ClipSource['poses'], atMs: number): Record<Joi
   return sampleFramePose(poses, atMs).angles;
 }
 
-function renderPose({ angles, motion }: ReturnType<typeof sampleFramePose>, equipment: ClipSource['equipment']) {
+export const sampleMotion = (poses: ClipSource['poses'], atMs: number) => sampleFramePose(poses, atMs).motion;
+
+function renderPose({ angles, motion }: ReturnType<typeof sampleFramePose>, equipment: ClipSource['equipment'], mirrorLook: boolean) {
   if (equipment === 'incline-bench') return (angle: ViewAngle) => inclinePressFrame(angles.press, angle);
   if (isReactionEquipment(equipment)) {
     const { farUpperArm, farElbow, liftPx } = motion;
@@ -57,7 +59,7 @@ function renderPose({ angles, motion }: ReturnType<typeof sampleFramePose>, equi
     const farPose = resolvePose({ ...angles, upperArm: farUpperArm, elbow: farElbow }, 'none', liftPx);
     const farIssues = validateFrame(farPose, [], 'none', liftPx);
     return (angle: ViewAngle) => {
-      const shapes = drawReactionPose(pose, farPose, equipment, motion, angle);
+      const shapes = drawReactionPose(pose, farPose, equipment, motion, angle, mirrorLook);
       return { shapes, issues: [...validateFrame(pose, shapes, 'none', liftPx), ...farIssues] };
     };
   }
@@ -68,14 +70,14 @@ function renderPose({ angles, motion }: ReturnType<typeof sampleFramePose>, equi
   };
 }
 
-export function compileClip(input: unknown, file: string) {
+export function compileClip(input: unknown, file: string, mirrorLook = false) {
   const lintIssues = lintClip(input);
   if (lintIssues.length) throw new Error(lintIssues.map(issue => file + ': ' + issue).join('\n'));
 
   const source = input as ClipSource;
   const labels = new Map(source.poses.map(pose => [pose.atMs, pose.label]));
   const frames: Frame[] = sampleTimes(source.poses).map(atMs => {
-    const render = renderPose(sampleFramePose(source.poses, atMs), source.equipment);
+    const render = renderPose(sampleFramePose(source.poses, atMs), source.equipment, mirrorLook);
     const drawings = viewAngles.map(angle => {
       const { shapes, issues } = render(angle);
       if (issues.length) throw new Error(file + ' (' + source.id + '), ' + atMs + ' ms, ' + angle + '°: ' + issues.join('; '));
