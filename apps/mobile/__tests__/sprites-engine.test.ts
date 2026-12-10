@@ -238,11 +238,23 @@ describe('sprite clips', () => {
     });
     expect(rack.frames.at(-1)?.head).toEqual(REACTION_ARTWORK.celebration.frames[0].head);
     expect(rack.viewBox).toBe(squat.viewBox);
-    expect(Object.values(REACTION_ARTWORK).every(({ viewBox }) => viewBox === squat.viewBox)).toBe(true);
+    expect([REACTION_ARTWORK.medal, REACTION_ARTWORK.celebration, REACTION_ARTWORK.defeat]
+      .every(({ viewBox }) => viewBox === squat.viewBox)).toBe(true);
     expect(medal.loop).toBe(false);
     expect(medal.frames[medal.still].head).not.toEqual(medal.frames[0].head);
     expect(medal.frames[medal.still].front).not.toEqual(medal.frames[0].front);
     expect(medal.frames.at(-1)).toEqual(medal.frames[0]);
+  });
+
+  it('loops the imported idles and exports the Mirror check nod with a flex still', () => {
+    const phone = REACTION_ARTWORK['scrolling-phone'];
+    const mirror = REACTION_ARTWORK['mirror-check'];
+    expect(phone.loop).toBe(true);
+    expect(mirror.loop).toBe(true);
+    expect(phone.frames[phone.still]).toBeDefined();
+    expect(mirror.frames[mirror.still].headTilt).toBeGreaterThan(0);
+    expect(Math.max(...mirror.frames.map(({ headTilt }) => headTilt))).toBeGreaterThan(20);
+    expect(mirror.frames[0].body.map(([fill]) => fill)).toContain('bottomsBase');
   });
 
   it.each(ALL_CLIPS)('%s draws every frame at 32×32', (id) => {

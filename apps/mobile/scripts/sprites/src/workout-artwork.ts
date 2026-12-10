@@ -5,9 +5,10 @@ import celebration from '../clips/celebration.ts';
 import defeat from '../clips/defeat.ts';
 import medal from '../clips/medal.ts';
 import phone from '../clips/scrolling-phone.ts';
-import { compileClip, samplePose } from './compiler.ts';
+import { compileClip, sampleMotion, samplePose } from './compiler.ts';
 import { face, resolvePose, shapeBounds, sidePoseLayers } from './geometry.ts';
 import type { Point, Shape } from './geometry.ts';
+import mirror from './mirror-idle.ts';
 import type { Palette } from './palette.ts';
 import { toPixelPaths } from './pixels.ts';
 import type { ClipSource } from './source.ts';
@@ -15,7 +16,7 @@ import { characterInk, type compileSquatPreview } from './squat-preview.ts';
 
 type SceneShape = Shape & { alpha?: string };
 type PreviewFrame = ReturnType<typeof compileSquatPreview>['frames'][number];
-type ArtworkFrame = Omit<PreviewFrame, 'atMs'>;
+type ArtworkFrame = Omit<PreviewFrame, 'atMs'> & { headTilt?: number };
 
 // Preserve the provenance recorded in the original mobile exports.
 const source = '72d1da971bdb6ac600e6fa0a5d9b8b7018ba942d';
@@ -68,7 +69,9 @@ function serialize(frames: readonly ArtworkFrame[], loop: boolean, still: number
 }
 
 function compileReaction(clip: ClipSource, stillLabel: string, palette: Palette, viewport = viewBox) {
-  const { frames } = compileClip(clip, 'clips/' + clip.id + '.ts');
+  const mirrorLook = clip === mirror;
+  const file = mirrorLook ? 'src/mirror-idle.ts' : 'clips/' + clip.id + '.ts';
+  const { frames } = compileClip(clip, file, mirrorLook);
   const last = frames[frames.length - 1];
   const samples = Array.from({ length: Math.ceil(last.atMs * 12 / 1000) }, (_, index) =>
     frames.findLast((frame) => frame.atMs <= index * 1000 / 12)!);
@@ -77,9 +80,13 @@ function compileReaction(clip: ClipSource, stillLabel: string, palette: Palette,
   assert(stillAt !== undefined, clip.id + ' has no pose labelled ' + stillLabel);
   const still = samples.findIndex(({ atMs }) => atMs >= stillAt);
   assert(still >= 0, clip.id + ' has no sampled still frame');
-  return serialize(samples.map(({ atMs, drawings }) =>
-    exportFrame(drawings[0], resolvePose(samplePose(clip.poses, atMs), 'none').hip, palette)),
-  Boolean(clip.loop), still, viewport);
+  const artwork = samples.map(({ atMs, drawings }) => {
+    const frame = exportFrame(drawings[0], resolvePose(samplePose(clip.poses, atMs), 'none').hip, palette);
+    if (!mirrorLook) return frame;
+    const { headDropPx } = sampleMotion(clip.poses, atMs);
+    return { ...frame, headTilt: Math.round(headDropPx * 0.16 * 180 / Math.PI) };
+  });
+  return serialize(artwork, Boolean(clip.loop), still, viewport);
 }
 
 const shift = (point: Point, dx: number): Point => ({ x: point.x + dx, y: point.y });
@@ -125,6 +132,7 @@ export function compileWorkoutArtwork(palette: Palette, preview: ReturnType<type
     'defeat.reaction.json': compileReaction(defeat, 'Hold the slump', palette),
     'medal.reaction.json': compileReaction(medal, 'Bite the medal', palette),
     'scrolling-phone.reaction.json': compileReaction(phone, 'Reading', palette, '55 0 240 240'),
+    'mirror-check.reaction.json': compileReaction(mirror, 'Flex biceps', palette, '0 0 320 260'),
     'back-squat-rack.reaction.json': compileRack(palette, preview.frames[preview.frames.length - 1]),
   };
 }

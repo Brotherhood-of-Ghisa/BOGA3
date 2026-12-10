@@ -591,6 +591,29 @@ describe('Settings → Sprites', () => {
     expect(screen.getByTestId('settings-sprites-screen')).toBeTruthy();
   });
 
+  it('previews both Exercise Sprites idles and saves the choice separately from BoGa', () => {
+    const stored = { idle: 'phone-scroll', celebration: null, toughDay: null } as const;
+    updatePreferences({ spriteReactions: stored });
+    mockParams = { reaction: 'idle' };
+    renderWithTheme(<SettingsSpritesRoute />);
+    const pick = (value: string) => fireEvent.press(screen.getByTestId(`settings-sprites-idle-${value}`));
+
+    expect(screen.getByTestId('settings-sprites-idle-phone-scroll')).toHaveProp('accessibilityState', { checked: true });
+    fireEvent.press(screen.getByTestId('settings-idle-library-exercise-sprites'));
+    expect(screen.getByTestId('settings-sprites-idle-none')).toHaveProp('accessibilityState', { checked: true });
+    for (const id of ['scrolling-phone', 'mirror-check']) {
+      expect(screen.getByTestId(`settings-sprites-idle-${id}-preview`, { includeHiddenElements: true })).toBeTruthy();
+      pick(id);
+      expect(screen.getByTestId(`settings-sprites-idle-${id}`)).toHaveProp('accessibilityState', { checked: true });
+      expect(readScopedPreferences('account:A').values.spriteReactions).toEqual({ ...stored, exerciseIdle: id });
+    }
+    pick('none');
+    expect(values().spriteReactions).toEqual({ ...stored, exerciseIdle: null });
+    fireEvent.press(screen.getByTestId('settings-idle-library-boga'));
+    expect(screen.getByTestId('settings-sprites-idle-phone-scroll')).toHaveProp('accessibilityState', { checked: true });
+    expect(isPreferenceValue('spriteReactions', { ...stored, exerciseIdle: 'medal' })).toBe(false);
+  });
+
   it('saves Platform, the exercise logger and timer independently', () => {
     renderWithTheme(<SpritesSettingsScreen />);
     const platform = () => screen.getByTestId('settings-sprites-session-platform');

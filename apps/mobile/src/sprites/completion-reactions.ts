@@ -2,11 +2,11 @@ import { isBoGaAnimation, type SpriteAnimation } from './animations';
 import type { ClipId } from './clips';
 import type { CompletionClipId } from './completion-clips';
 import { isImportedReaction, type ImportedReaction } from './reaction-artwork';
-import type { SpriteReactions } from './reactions';
+import type { ExerciseSpriteIdle, SpriteReactions } from './reactions';
 
 export type CompletionOutcome = 'celebration' | 'toughDay';
-export type CompletionReaction = CompletionClipId | ImportedReaction;
-type SavedReaction = NonNullable<SpriteReactions[keyof SpriteReactions]>;
+export type CompletionReaction = CompletionClipId | Exclude<ImportedReaction, ExerciseSpriteIdle>;
+type SavedReaction = NonNullable<SpriteReactions[Exclude<keyof SpriteReactions, 'exerciseIdle'>]>;
 type LiftCompletionClips = Partial<Record<CompletionOutcome, CompletionReaction>>;
 
 // Entries are added only when a lift has its own authored completion.

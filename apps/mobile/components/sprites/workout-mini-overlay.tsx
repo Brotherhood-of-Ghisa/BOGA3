@@ -1,4 +1,4 @@
-import { useLayoutEffect } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { GestureDetector, useCompetingGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler';
 import Animated, { ReduceMotion, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -14,7 +14,7 @@ import { isImportedReaction } from '@/src/sprites/reaction-artwork';
 import type { UmarellStyle } from '@/src/sprites/umarell';
 
 import { BackSquatSprite } from './back-squat-sprite';
-import { ReactionSprite } from './reaction-sprite';
+import { PickUpBarSprite, ReactionSprite, type SquatBar } from './reaction-sprite';
 import { SpriteView } from './sprite-view';
 import { UmarellSprite } from './umarell-sprite';
 import { useSpriteSettings } from './use-sprite-settings';
@@ -142,7 +142,12 @@ function GeezerArtwork({ animation, character, cue, size }: {
   const reduced = useReducedMotion();
   const completion = cue?.kind === 'complete' ? cue : null;
   const rep = cue?.kind === 'rep' ? cue : completion?.previousRep;
-  const fade = !!completion && !reduced && (!!rep || (animation !== BACK_SQUAT_ANIMATION && reactions.idle !== null));
+  const backSquat = animation === BACK_SQUAT_ANIMATION;
+  const [barPosition, setBarPosition] = useState(0);
+  // A new cue can interrupt either direction of the rack transition.
+  const bar = backSquat && reactions.exerciseIdle ? { position: barPosition, setPosition: setBarPosition } : undefined;
+  const customIdle = backSquat ? !!bar : reactions.idle !== null;
+  const fade = !!completion && !reduced && (!!rep || customIdle);
   const progress = useSharedValue(0);
   useLayoutEffect(() => {
     progress.set(fade ? withTiming(1, { duration: COMPLETION_FADE_MS, reduceMotion: ReduceMotion.System }) : 0);
@@ -155,20 +160,21 @@ function GeezerArtwork({ animation, character, cue, size }: {
       {(!completion || fade) && (
         <Animated.View key={rep?.id ?? 'idle'} style={[StyleSheet.absoluteFill, outgoing]}>
           {rep
-            ? <WorkoutMiniRepSprite character={character} cue={rep} paused={fade} size={size} />
-            : <WorkoutMiniIdle animation={animation} character={character} paused={fade} size={size} />}
+            ? <WorkoutMiniRepSprite bar={bar} character={character} cue={rep} paused={fade} size={size} />
+            : <WorkoutMiniIdle animation={animation} bar={bar} character={character} paused={fade} size={size} />}
         </Animated.View>
       )}
       {completion && (
         <Animated.View key={completion.id} style={[StyleSheet.absoluteFill, incoming]} testID={fade ? 'geezer-completion-fade' : undefined}>
-          <WorkoutMiniCompletionSprite character={character} cue={completion} reduced={reduced} size={size} />
+          <WorkoutMiniCompletionSprite bar={bar} character={character} cue={completion} reduced={reduced} size={size} />
         </Animated.View>
       )}
     </>
   );
 }
 
-function WorkoutMiniCompletionSprite({ character, cue, reduced, size }: {
+function WorkoutMiniCompletionSprite({ bar, character, cue, reduced, size }: {
+  bar?: SquatBar;
   character: SpriteCharacter;
   cue: Extract<WorkoutMiniCue, { kind: 'complete' }>;
   reduced: boolean;
@@ -176,12 +182,14 @@ function WorkoutMiniCompletionSprite({ character, cue, reduced, size }: {
 }) {
   const { clip, outcome } = cue;
   const artwork = { character, size, onEnd: reduced ? undefined : cue.onEnd, testID: `workout-mini-${outcome}-${clip}` };
-  return isImportedReaction(clip) ? <ReactionSprite {...artwork} clip={clip} afterSquat /> : <SpriteView {...artwork} clip={clip} />;
+  return isImportedReaction(clip) ? <ReactionSprite {...artwork} afterSquat bar={bar} clip={clip} /> : <SpriteView {...artwork} clip={clip} />;
 }
 
-function WorkoutMiniRepSprite({ character, cue, paused, size }: {
-  character: SpriteCharacter; cue: Extract<WorkoutMiniCue, { kind: 'rep' }>; paused: boolean; size: WorkoutMiniSize;
+function WorkoutMiniRepSprite({ bar, character, cue, paused, size }: {
+  bar?: SquatBar; character: SpriteCharacter; cue: Extract<WorkoutMiniCue, { kind: 'rep' }>; paused: boolean; size: WorkoutMiniSize;
 }) {
+  const [loaded, setLoaded] = useState(!bar?.position);
+  if (bar && !loaded) return <PickUpBarSprite bar={bar} character={character} onEnd={() => setLoaded(true)} paused={paused} size={size} />;
   const onEnd = () => stopWorkoutMiniCue(cue);
   return cue.animation === BACK_SQUAT_ANIMATION
     ? <BackSquatSprite character={character} onEnd={onEnd} paused={paused} size={size} />

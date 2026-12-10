@@ -25,6 +25,10 @@ const FIXED_COLOURS: Readonly<Record<FixedMaterial, string>> = {
 };
 
 const FLUSH = '#d8463c';
+export const MIRROR_COLOURS = {
+  frame: '#3e425b', edge: '#6d7489', glass: '#aec7ca', shine: '#bdd3d4', floor: '#bfc9c1',
+} as const;
+
 export const SPRITE_EFFECT_COLOURS = { sparkle: '#e0a325', sweat: '#7fd3ff' } as const;
 
 type Hsl = { h: number; s: number; l: number };

@@ -7,6 +7,7 @@ import preview from '@/src/sprites/barbell-back-squat.preview.json';
 import type { SpriteCharacter } from '@/src/sprites/character';
 import { buildRamps, SPRITE_EFFECT_COLOURS } from '@/src/sprites/palette';
 
+import { MirrorScene } from './mirror-scene';
 import { useSpriteFrame } from './sprite-view';
 import { useSpriteActive } from './use-sprite-active';
 
@@ -93,10 +94,11 @@ export function BackSquatSetReaction({ character, onEnd, size, testID, tone }: {
   );
 }
 
-export function ImportedSpriteArtwork({ character, children, frame, size, testID, viewBox }: {
+export function ImportedSpriteArtwork({ character, children, frame, mirror, size, testID, viewBox }: {
   character: SpriteCharacter;
   children?: ReactNode;
-  frame: Omit<typeof frames[number], 'atMs'>;
+  frame: Omit<typeof frames[number], 'atMs'> & { headTilt?: number };
+  mirror?: boolean;
   size: number;
   testID?: string;
   viewBox: string;
@@ -112,17 +114,24 @@ export function ImportedSpriteArtwork({ character, children, frame, size, testID
     };
   }, [character]);
   const { accessory, hairStyle } = character;
-  return (
-    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none">
-      <Svg height={size} testID={testID} viewBox={viewBox} width={size}>
-        {paint(frame.body, fills)}
-        {accessory === 'belt' ? paint(frame.belt, fills) : null}
-        <G x={frame.head[0]} y={frame.head[1]}>
+  const figure = (
+    <>
+      {paint(frame.body, fills)}
+      {accessory === 'belt' ? paint(frame.belt, fills) : null}
+      <G x={frame.head[0]} y={frame.head[1]}>
+        <G originX={54} originY={77} rotation={frame.headTilt}>
           {paint(heads[hairStyle], fills)}
           {accessory === 'headband' || accessory === 'cap' ? paint(hats[accessory], fills) : null}
         </G>
-        {paint(frame.front, fills)}
-        {accessory === 'wraps' ? paint(frame.wraps, fills) : null}
+      </G>
+      {paint(frame.front, fills)}
+      {accessory === 'wraps' ? paint(frame.wraps, fills) : null}
+    </>
+  );
+  return (
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none">
+      <Svg height={size} testID={testID} viewBox={viewBox} width={size}>
+        {mirror ? <MirrorScene>{figure}</MirrorScene> : figure}
         {children}
       </Svg>
     </View>

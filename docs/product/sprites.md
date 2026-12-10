@@ -28,15 +28,16 @@ Code: `apps/mobile/src/preferences/model.ts`;
 
 ### sprites.workout-reactions · definition · accepted
 
-Customise saves one Celebration, Tough Day and Idle choice per account on
-this device. Each picker lists choices by library. Default uses the library's
-own clip. An exercise-specific clip takes priority when the pose requires it.
-BoGa can wait standing or on its phone. Barbell Back Squat waits with the bar
-loaded, reacts in that stance between sets, and racks it for full reactions.
-After Complete exercise saves, Geezer plays Tough Day if the best 1RM is Way
-below your usual ([[sprites.card-mood]]) and Celebration otherwise. It uses
-the saved choice when it belongs to the exercise's library. Reduce Motion
-shows a still frame.
+Customise saves one Celebration and Tough Day choice, plus a separate Idle
+choice for each library, per account on this device. Default uses the
+library's own clip. An exercise-specific clip takes priority when the pose
+requires it. BoGa can wait standing or scroll its phone. Barbell Back Squat
+defaults to waiting loaded. In Geezer, Phone scroll and Mirror check wait
+with the bar racked. Geezer picks it up for the next rep and racks it again
+before the idle or a full reaction. After Complete exercise saves, Geezer
+plays Tough Day if the best 1RM is Way below your usual ([[sprites.card-mood]])
+and Celebration otherwise, using choices from the exercise's library. Reduce
+Motion shows a still frame.
 
 Why: lifters can choose how their character waits and reacts.
 Code: `apps/mobile/components/sprites/character-settings.tsx`;

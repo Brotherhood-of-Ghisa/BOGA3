@@ -7,7 +7,7 @@ import { SETTINGS_SUB_PAGES, spritesColourHref } from '@/src/navigation/routes';
 import { updatePreferences, useAccountLocalPreferenceState } from '@/src/preferences/hooks';
 import { CHARACTER_SWATCHES, type Accessory, type HairStyle, type SpriteCharacter } from '@/src/sprites/character';
 import { hexToHsl, hslToHex, type CharacterMaterial } from '@/src/sprites/palette';
-import { SPRITE_REACTION_PICKERS } from '@/src/sprites/reactions';
+import { EXERCISE_SPRITE_IDLES, SPRITE_REACTION_PICKERS } from '@/src/sprites/reactions';
 import { UMARELL_OPTIONS, type UmarellStyle } from '@/src/sprites/umarell';
 
 import { SpritePreview } from './sprite-preview';
@@ -43,6 +43,7 @@ export function CharacterSettingsScreen() {
   const { values, pending } = useAccountLocalPreferenceState();
   const character = pending.spriteCharacter ?? values.spriteCharacter;
   const reactions = pending.spriteReactions ?? values.spriteReactions;
+  const exerciseIdle = EXERCISE_SPRITE_IDLES.find(option => option.value === reactions.exerciseIdle)?.label;
   return (
     <SubPage testID="settings-sprites-character-screen">
       <FormSection>
@@ -56,7 +57,9 @@ export function CharacterSettingsScreen() {
             label={label}
             onPress={() => router.push({ pathname: SETTINGS_SUB_PAGES.sprites, params: { reaction: key } })}
             testID={`settings-sprites-${key}`}
-            value={options.find((option) => option.value === reactions[key])?.label ?? 'Default'}
+            value={(key === 'idle' && exerciseIdle
+              ? reactions.idle ? '2 choices' : exerciseIdle
+              : options.find((option) => option.value === reactions[key])?.label) ?? 'Default'}
           />
         ))}
       </FormSection>

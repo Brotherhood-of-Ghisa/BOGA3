@@ -8,6 +8,7 @@ import { drawPose } from '@/src/sprites/raster';
 import { REST_STAND } from '@/src/sprites/rig';
 
 import { BackSquatSprite } from './back-squat-sprite';
+import { ReactionSprite, type SquatBar } from './reaction-sprite';
 import { SpriteArtwork, SpriteView, useSpriteFrame } from './sprite-view';
 import { useSpriteSettings } from './use-sprite-settings';
 
@@ -15,10 +16,13 @@ const waiting = idleLoop({ pose: REST_STAND, fx: { tick: 0 } }, 'usual');
 
 type IdleProps = { character: SpriteCharacter; size: number };
 
-export function WorkoutMiniIdle({ animation, character, paused, size }: IdleProps & { animation: SpriteAnimation; paused?: boolean }) {
+export function WorkoutMiniIdle({ animation, bar, character, paused, size }: IdleProps & { animation: SpriteAnimation; bar?: SquatBar; paused?: boolean }) {
   const { reactions } = useSpriteSettings();
   if (!isBoGaAnimation(animation)) {
-    return <BackSquatSprite character={character} size={size} standing testID="workout-mini-idle" />;
+    const idle = reactions.exerciseIdle;
+    return idle
+      ? <ReactionSprite afterSquat bar={bar} character={character} clip={idle} paused={paused} size={size} testID={`workout-mini-idle-${idle}`} />
+      : <BackSquatSprite character={character} size={size} standing testID="workout-mini-idle" />;
   }
   return reactions.idle
     ? <SpriteView character={character} clip="resting" paused={paused} size={size} testID="workout-mini-idle-phone" />
