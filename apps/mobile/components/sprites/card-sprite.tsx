@@ -3,7 +3,7 @@ import { Pressable, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useExerciseCatalog } from '@/src/exercise-catalog/cache';
 import type { SessionViewExerciseCard } from '@/src/session-recorder/session-view-model';
-import { BACK_SQUAT_ANIMATION, isSpriteAnimation, type SpriteAnimation } from '@/src/sprites/animations';
+import { BACK_SQUAT_ANIMATION, KETTLEBELL_SWING_ANIMATION, isBoGaAnimation, isSpriteAnimation, type SpriteAnimation } from '@/src/sprites/animations';
 import type { SpriteCharacter } from '@/src/sprites/character';
 import { cardClipId } from '@/src/sprites/clips';
 import { completionReaction } from '@/src/sprites/completion-reactions';
@@ -13,6 +13,7 @@ import { cardMood, type CardSpriteInput } from '@/src/sprites/mood';
 import { loadRecentBestE1rms } from '@/src/sprites/recent-form';
 
 import { BackSquatSetReaction, BackSquatSprite } from './back-squat-sprite';
+import { KettlebellSwingSprite } from './kettlebell-swing-sprite';
 import { ReactionSprite } from './reaction-sprite';
 import { SpriteView } from './sprite-view';
 import { useSpriteSettings } from './use-sprite-settings';
@@ -80,36 +81,41 @@ export function MoodSprite({ facts, lift, character, recentBestsKg, size, floor 
   testID: string;
   style?: StyleProp<ViewStyle>;
 }) {
-  const [replays, setReplays] = useState(0);
   const mood = cardMood({ ...facts, recentBestsKg });
-  const playKey = `${mood === 'rep' ? facts.doneCount : ''}:${replays}`;
+  const cue = `${facts.doneCount}:${mood}`;
+  const [replay, setReplay] = useState<{ count: number; cue: string | null }>({ count: 0, cue: null });
+  if (replay.cue !== null && replay.cue !== cue) setReplay({ ...replay, cue: null });
+  const playKey = `${mood === 'rep' ? facts.doneCount : ''}:${replay.count}`;
   const artwork = { character, size, testID };
   return (
     <Pressable
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      onPress={() => setReplays((count) => count + 1)}
+      onPress={() => setReplay(({ count }) => ({ count: count + 1, cue }))}
       style={style}
       testID={`${testID}-replay`}>
-      {lift === BACK_SQUAT_ANIMATION
-        ? <ImportedSquatCardSprite {...artwork} complete={facts.totalCount > 0 && facts.doneCount >= facts.totalCount} key={`${mood}:${playKey}`} mood={mood} />
-        : <SpriteView {...artwork} clip={cardClipId(lift, mood)} floor={floor} playKey={playKey} />}
+      {isBoGaAnimation(lift)
+        ? <SpriteView {...artwork} clip={cardClipId(lift, mood)} floor={floor} playKey={playKey} />
+        : <ImportedLiftCardSprite {...artwork} complete={facts.totalCount > 0 && facts.doneCount >= facts.totalCount}
+            key={`${mood}:${playKey}`} lift={lift} mood={mood} replayed={replay.cue === cue} />}
     </Pressable>
   );
 }
 
-/** The imported rep holds its final loaded stance. A card reaction starts with racking. */
-function ImportedSquatCardSprite({ complete, mood, ...artwork }: {
-  complete: boolean; mood: CardMood; character: SpriteCharacter; size: number; testID: string;
+function ImportedLiftCardSprite({ complete, mood, lift, replayed, ...artwork }: {
+  complete: boolean; mood: CardMood; replayed: boolean; character: SpriteCharacter; size: number; testID: string;
+  lift: typeof BACK_SQUAT_ANIMATION | typeof KETTLEBELL_SWING_ANIMATION;
 }) {
   const { reactions } = useSpriteSettings();
   const outcome = mood === 'above' || mood === 'pr' ? 'celebration'
     : mood === 'below' || mood === 'way-below' ? 'toughDay' : null;
-  if (outcome && !complete) return <BackSquatSetReaction {...artwork} tone={outcome === 'celebration' ? 'up' : 'down'} />;
-  const clip = outcome && completionReaction(outcome, reactions, BACK_SQUAT_ANIMATION);
-  return isImportedReaction(clip)
-    ? <ReactionSprite {...artwork} clip={clip} afterSquat />
-    : <BackSquatSprite {...artwork} standing={mood !== 'rep'} />;
+  const squat = lift === BACK_SQUAT_ANIMATION;
+  if (squat && outcome && !complete) return <BackSquatSetReaction {...artwork} tone={outcome === 'celebration' ? 'up' : 'down'} />;
+  const clip = outcome && completionReaction(outcome, reactions, lift);
+  if (isImportedReaction(clip)) return <ReactionSprite {...artwork} clip={clip} afterSquat={squat} />;
+  return squat
+    ? <BackSquatSprite {...artwork} standing={mood !== 'rep'} />
+    : <KettlebellSwingSprite {...artwork} repeat={replayed ? undefined : 1} standing={mood !== 'rep' && !replayed} />;
 }
 
 /**

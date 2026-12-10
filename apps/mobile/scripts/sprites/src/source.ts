@@ -18,10 +18,11 @@ export const motionLimits = {
   liftPx: [0, 8],
   swipe: [0, 1],
   medalLift: [0, 1],
+  bellPitch: [-90, 45],
 } as const;
 
 export type Motion = keyof typeof motionLimits;
-export type ReactionEquipment = 'none' | 'phone' | 'medal';
+export type ReactionEquipment = 'none' | 'phone' | 'medal' | 'kettlebell';
 
 export type ClipSource = {
   id: string;
@@ -39,10 +40,10 @@ export type ClipSource = {
 
 const clipKeys = ['id', 'title', 'description', 'equipment', 'loop', 'poses'];
 const poseKeys = ['atMs', 'label', 'angles', 'motion'];
-const motionEquipment: Partial<Record<Motion, ReactionEquipment>> = { swipe: 'phone', medalLift: 'medal' };
+const motionEquipment: Partial<Record<Motion, ReactionEquipment>> = { swipe: 'phone', medalLift: 'medal', bellPitch: 'kettlebell' };
 
 export function isReactionEquipment(equipment: unknown): equipment is ReactionEquipment {
-  return equipment === 'none' || equipment === 'phone' || equipment === 'medal';
+  return equipment === 'none' || equipment === 'phone' || equipment === 'medal' || equipment === 'kettlebell';
 }
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -113,7 +114,8 @@ function lintMotion(value: unknown, equipment: unknown, path: string): string[] 
 }
 
 function lintPoses(value: unknown, equipment: unknown): string[] {
-  if (!Array.isArray(value) || value.length < 2 || value.length > 16) return ['poses must contain 2–16 key poses'];
+  const limit = equipment === 'kettlebell' ? 64 : 16;
+  if (!Array.isArray(value) || value.length < 2 || value.length > limit) return ['poses must contain 2–' + limit + ' key poses'];
   let previous = -1;
   return Array.from(value, (pose: unknown, index) => {
     const path = 'poses[' + index + ']';
@@ -141,7 +143,7 @@ export function lintClip(value: unknown): string[] {
   if (!text(title, 80)) issues.push('title must be 1–80 characters');
   if (!text(description, 300)) issues.push('description must be 1–300 characters');
   if (equipment !== 'barbell' && equipment !== 'dumbbells' && equipment !== 'incline-bench' && !isReactionEquipment(equipment)) {
-    issues.push('equipment must be barbell, dumbbells, incline-bench, none, phone, or medal');
+    issues.push('equipment must be barbell, dumbbells, incline-bench, none, phone, medal, or kettlebell');
   }
   if (loop !== undefined && typeof loop !== 'boolean') issues.push('loop must be a boolean');
   return issues.concat(lintPoses(poses, equipment));

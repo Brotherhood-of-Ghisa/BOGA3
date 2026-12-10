@@ -3,13 +3,15 @@ import { Pressable, StyleSheet } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
 import { uiSpace } from '@/components/ui/tokens';
-import { BACK_SQUAT_ANIMATION, type SpriteAnimation } from '@/src/sprites/animations';
+import { BACK_SQUAT_ANIMATION, KETTLEBELL_SWING_ANIMATION, isBoGaAnimation, type SpriteAnimation } from '@/src/sprites/animations';
 import type { SpriteCharacter } from '@/src/sprites/character';
 import { cardClipId } from '@/src/sprites/clips';
 import { oneRmMood, type OneRmMood } from '@/src/sprites/mood';
 
 import { BackSquatSetReaction, BackSquatSprite } from './back-squat-sprite';
 import { useDefinitionLifts, useRecentForm } from './card-sprite';
+import { KettlebellSwingSprite } from './kettlebell-swing-sprite';
+import { ReactionSprite } from './reaction-sprite';
 import { SpriteView } from './sprite-view';
 import { useSpriteSettings } from './use-sprite-settings';
 
@@ -91,7 +93,7 @@ function ExerciseSetAnimation({ lift, character, cue, end, recentBestsKg }: {
       return;
     }
     const mood = cue.result === null || recentBestsKg === null ? 'usual' : oneRmMood(cue.result, recentBestsKg);
-    if (lift === BACK_SQUAT_ANIMATION && (mood === 'first' || mood === 'usual')) end(cue.id);
+    if (!isBoGaAnimation(lift) && (mood === 'first' || mood === 'usual')) end(cue.id);
     else setReaction(mood);
   };
   const artwork = { character, size: PAGE_SPRITE_SIZE, testID: SPRITE_ID };
@@ -99,6 +101,11 @@ function ExerciseSetAnimation({ lift, character, cue, end, recentBestsKg }: {
     return reaction
       ? <BackSquatSetReaction {...artwork} onEnd={() => end(cue.id)} tone={reaction === 'above' ? 'up' : 'down'} />
       : <BackSquatSprite {...artwork} onEnd={finishRepSequence} repeat={cue.reps} />;
+  }
+  if (lift === KETTLEBELL_SWING_ANIMATION) {
+    return reaction
+      ? <ReactionSprite {...artwork} clip={reaction === 'above' ? 'celebration' : 'defeat'} onEnd={() => end(cue.id)} />
+      : <KettlebellSwingSprite {...artwork} onEnd={finishRepSequence} repeat={cue.result === 'demo' ? undefined : cue.reps} />;
   }
   if (reaction) {
     // Play the mood's aftermath only, so its lift never adds reps to the set.
@@ -117,7 +124,7 @@ export function ExercisePageSprite({ lift, playback }: {
   const { asleep, cue, demo, end, recentBestsKg } = playback;
   return (
     <Pressable
-      accessibilityLabel="Play a demo rep"
+      accessibilityLabel={lift === KETTLEBELL_SWING_ANIMATION ? 'Play five demo swings' : 'Play a demo rep'}
       accessibilityRole="button"
       onPress={demo}
       style={styles.slot}
@@ -126,6 +133,8 @@ export function ExercisePageSprite({ lift, playback }: {
         <ExerciseSetAnimation character={settings.character} cue={cue} end={end} key={cue.id} lift={lift} recentBestsKg={recentBestsKg} />
       ) : lift === BACK_SQUAT_ANIMATION ? (
         <BackSquatSprite character={settings.character} size={PAGE_SPRITE_SIZE} standing testID={SPRITE_ID} />
+      ) : lift === KETTLEBELL_SWING_ANIMATION ? (
+        <KettlebellSwingSprite character={settings.character} size={PAGE_SPRITE_SIZE} standing testID={SPRITE_ID} />
       ) : (
         <SpriteView
           character={settings.character}

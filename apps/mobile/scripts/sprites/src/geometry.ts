@@ -52,15 +52,15 @@ export function resolvePose(angles: Angles, equipment: Equipment | 'none', liftP
   return { ankle: foot, knee, hip, shoulder, elbow, wrist, head, prop: wrist, backSupport, torsoAngle };
 }
 
-const line = (a: Point, b: Point, width: number, role: PaletteRole): Line => ({ kind: 'line', a, b, width, role });
-const circle = (center: Point, radius: number, role: PaletteRole): Circle => ({ kind: 'circle', center, radius, role });
-const polygon = (points: Point[], role: PaletteRole): Polygon => ({ kind: 'polygon', points, role });
+export const line = (a: Point, b: Point, width: number, role: PaletteRole): Line => ({ kind: 'line', a, b, width, role });
+export const circle = (center: Point, radius: number, role: PaletteRole): Circle => ({ kind: 'circle', center, radius, role });
+export const polygon = (points: Point[], role: PaletteRole): Polygon => ({ kind: 'polygon', points, role });
 
 function box(topLeft: Point, w: number, h: number, role: PaletteRole): Polygon {
   return polygon([topLeft, shift(topLeft, w), shift(topLeft, w, h), shift(topLeft, 0, h)], role);
 }
 
-function shoe(at: Point, far: boolean): Shape[] {
+export function shoe(at: Point, far: boolean): Shape[] {
   return [
     polygon([
       shift(at, -9, -9), shift(at, 6, -9), shift(at, 12, 0), shift(at, 22, 1),
@@ -134,7 +134,7 @@ export function face(at: Point, pixels: readonly string[] = headPixels): Shape[]
     [box(point(left + x * pixelSize, top + y * pixelSize), pixelSize, pixelSize, headRoles[mark])]));
 }
 
-function leg(hip: Point, knee: Point, ankle: Point, far: boolean): Shape[] {
+export function leg(hip: Point, knee: Point, ankle: Point, far: boolean): Shape[] {
   return [
     line(hip, knee, far ? 21 : 24, 'outline'),
     line(knee, ankle, far ? 16 : 19, 'outline'),
@@ -239,7 +239,7 @@ function frontShoe(at: Point, shaded: boolean): Shape[] {
 
 type Arm = { shoulder: Point; elbow: Point; wrist: Point };
 
-function drawArm({ shoulder, elbow, wrist }: Arm, shaded: boolean, showBiceps = false): Shape[] {
+export function drawArm({ shoulder, elbow, wrist }: Arm, shaded: boolean, showBiceps = false): Shape[] {
   const sleeve = point(shoulder.x + (elbow.x - shoulder.x) * 0.33, shoulder.y + (elbow.y - shoulder.y) * 0.33);
   return [
     line(shoulder, elbow, 18, 'outline'),
@@ -293,6 +293,21 @@ function turnedArm(pose: Pose, project: ReturnType<typeof projectView>, side: -1
   };
 }
 
+function drawKettlebell(grip: Point, pitch: number): Shape[] {
+  const radians = pitch * Math.PI / 180;
+  const at = ([x, y]: readonly number[]) => shift(grip, x * Math.cos(radians) - y * Math.sin(radians),
+    x * Math.sin(radians) + y * Math.cos(radians));
+  const handle = [[-9, 12], [-9, 2], [-5, -3], [6, -3], [10, 2], [10, 12]].map(at);
+  const rim = (width: number, role: PaletteRole) => handle.slice(1).map((end, index) => line(handle[index], end, width, role));
+  return [
+    ...rim(8, 'outline'), ...rim(4.5, 'slateHighlight'),
+    polygon([[-8, 9], [8, 9], [14, 14], [17, 21], [15, 30], [11, 35], [-11, 35], [-16, 30], [-17, 21], [-14, 14]].map(at), 'outline'),
+    polygon([[-8, 13], [7, 13], [12, 17], [13, 24], [9, 31], [-10, 31], [-13, 26], [-13, 18]].map(at), 'plateShadow'),
+    polygon([[-8, 13], [6, 13], [10, 16], [10, 25], [-9, 25], [-12, 22], [-11, 16]].map(at), 'plateBase'),
+    line(at([-7, 17]), at([1, 16]), 4, 'headbandShadow'),
+  ];
+}
+
 export function drawReactionPose(
   pose: Pose, farPose: Pose, equipment: ReactionEquipment, motion: Record<Motion, number>, angle: ViewAngle, mirrorLook = false,
 ): Shape[] {
@@ -336,14 +351,21 @@ export function drawReactionPose(
       box(shift(medal, -3, -5), 5, 5, 'paleNeutral'));
   }
 
+  const bell = equipment === 'kettlebell';
+  if (bell) {
+    left.wrist = project(pose.wrist, 7);
+    right.wrist = project(farPose.wrist, -7);
+    props.push(...drawKettlebell(blendPoint(left.wrist, right.wrist, 0.5),
+      motion.bellPitch * Math.cos(angle * Math.PI / 180)));
+  }
+
   const { back, front } = turnedPoseLayers(dipped, 'none', angle, { near: left, far: right }, mirrorLook);
   return [
     box(point(85, floorY - pixelSize), 150, pixelSize, 'ground'),
     ...back,
     ...ribbon,
     ...face(head, angle === 0 ? headPixels : turnedHeads[angle]),
-    ...front,
-    ...props,
+    ...(bell ? [...front.slice(0, -4), ...props, ...front.slice(-4)] : [...front, ...props]),
   ];
 }
 

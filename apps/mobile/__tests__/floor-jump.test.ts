@@ -1,3 +1,4 @@
+import { CARTWHEEL_FRAME_COUNT, platformCartwheelFrame } from '@/src/sprites/platform-cartwheel';
 import { FLOOR_JUMP_LAST_FRAME, floorJumpFrame, pickFloorJumpVariant } from '@/src/sprites/floor-jump';
 import { advancePlatformMotion, reconcilePlatformMotion, startPlatformMotion } from '@/src/sprites/platform-motion';
 
@@ -17,6 +18,31 @@ describe('workout floor jump', () => {
     expect(pickFloorJumpVariant(null, 0)).toBe(0);
     expect(pickFloorJumpVariant(0, 0)).toBe(1);
     expect(pickFloorJumpVariant(0, 0.99)).toBe(2);
+  });
+});
+
+describe('exercise-card cartwheels', () => {
+  it.each([
+    [{ x: 290, y: 234 }, { x: 113, y: 117 }, false],
+    [{ x: 113, y: 117 }, { x: 290, y: 234 }, true],
+    [{ x: 290, y: 234 }, { x: 113, y: 312 }, false],
+  ])('travels from %j to the measured edge %j', (from, to, mirrored) => {
+    const jump = { from, to, variant: 0 };
+    const sequence = Array.from({ length: CARTWHEEL_FRAME_COUNT }, (_, i) => platformCartwheelFrame(jump, i));
+    const inversions = sequence.filter(({ frame }, i) => {
+      const inverted = (angle: number) => Math.cos(angle * Math.PI / 180) < -0.9;
+      return i > 0 && inverted(frame.headTilt) && !inverted(sequence[i - 1].frame.headTilt);
+    });
+
+    expect(inversions).toHaveLength(4);
+    for (const { at, frame } of inversions.slice(0, 3)) {
+      expect(at.y + (54 - frame.y) * 0.72).toBeCloseTo(from.y);
+    }
+    expect(Math.abs(inversions[3].at.x - to.x)).toBeLessThan(Math.abs(inversions[2].at.x - to.x));
+    const last = sequence.at(-1)!;
+    expect(last.mirrored).toBe(mirrored);
+    expect(last.at.x).toBeCloseTo(to.x);
+    expect(last.at.y + (60 - last.frame.y) * 0.72).toBeCloseTo(to.y);
   });
 });
 

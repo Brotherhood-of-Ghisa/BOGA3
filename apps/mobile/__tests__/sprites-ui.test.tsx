@@ -22,6 +22,7 @@ import SettingsSpritesRoute from '@/app/settings-sprites';
 import SettingsSpritesCharacterRoute from '@/app/settings-sprites-character';
 import SettingsSpritesColourRoute from '@/app/settings-sprites-colour';
 import { AnimationRow } from '@/components/sprites/animation-picker';
+import { KettlebellSwingSprite } from '@/components/sprites/kettlebell-swing-sprite';
 import { BackSquatSprite } from '@/components/sprites/back-squat-sprite';
 import { CardSprite, useCardSpriteForm } from '@/components/sprites/card-sprite';
 import { CharacterColourScreen, CharacterSettingsScreen } from '@/components/sprites/character-settings';
@@ -220,6 +221,33 @@ describe('SpriteView', () => {
   });
 });
 
+it('replays kettlebell swings on tap and celebrates a card record', () => {
+  const sprite = (record: boolean, doneCount = 0) => <CardSprite card={card({ oneRepMaxRecord: record, doneCount })} lift="kettlebell-swing"
+    character={DEFAULT_SPRITE_CHARACTER} recentBestsKg={[100]} size={48} />;
+  const view = renderWithTheme(sprite(false));
+  expect(view.UNSAFE_getByType(KettlebellSwingSprite).props.standing).toBe(true);
+  fireEvent.press(screen.getByTestId('session-view-exercise-se-1-sprite-replay', { includeHiddenElements: true }));
+  expect(view.UNSAFE_getByType(KettlebellSwingSprite).props.standing).toBe(false);
+  view.rerender(sprite(false, 1));
+  expect(view.UNSAFE_getByType(KettlebellSwingSprite).props).toMatchObject({ repeat: 1, standing: false });
+  fireEvent.press(screen.getByTestId('session-view-exercise-se-1-sprite-replay', { includeHiddenElements: true }));
+  view.rerender(sprite(false, 0));
+  view.rerender(sprite(false, 1));
+  expect(view.UNSAFE_getByType(KettlebellSwingSprite).props.repeat).toBe(1);
+  view.rerender(sprite(true, 1));
+  expect(view.UNSAFE_queryByType(KettlebellSwingSprite)).toBeNull();
+  expect(screen.getByTestId('session-view-exercise-se-1-sprite', { includeHiddenElements: true })).toBeTruthy();
+});
+
+it('offers a live Kettlebell Swing preview in the assignment picker', () => {
+  const onChange = jest.fn();
+  renderWithTheme(<AnimationRow onChange={onChange} value={null} />);
+  fireEvent.press(screen.getByTestId('exercise-editor-animation'));
+  expect(screen.getByTestId('exercise-editor-animation-kettlebell-swing-preview', { includeHiddenElements: true })).toBeTruthy();
+  fireEvent.press(screen.getByLabelText('Animation Kettlebell Swing'));
+  expect(onChange).toHaveBeenCalledWith('kettlebell-swing');
+});
+
 describe('the workout platform', () => {
   const hidden = { includeHiddenElements: true };
   const gym = { x: 16, y: 32, width: 320, height: 72 };
@@ -290,6 +318,24 @@ describe('the workout platform', () => {
     act(() => { jest.advanceTimersByTime(100); });
     expect(view.UNSAFE_getByType(SpriteView).props).toMatchObject({ clip, repeat: 2 });
     expect(view.UNSAFE_queryByType(BackSquatSprite)).toBeNull();
+  });
+
+  it('uses the cartwheel art between cards and plays an assigned swing on arrival', () => {
+    jest.useFakeTimers();
+    jest.replaceProperty(AppState, 'currentState', 'active');
+    const second = card({ id: 'se-2', exerciseDefinitionId: 'def-swing' });
+    mockCatalogExercises = [{ id: 'def-swing', spriteAnimation: 'kettlebell-swing' }];
+    const layout = new Map([...anchors, ['se-2', { ...exercise, y: exercise.y + exercise.height + 12 }]]);
+    const view = renderWithTheme(<SessionPlatform anchors={layout} cards={[card(), second]} character={DEFAULT_SPRITE_CHARACTER} />);
+    act(() => { jest.advanceTimersByTime(1000); });
+    act(() => { jest.advanceTimersByTime(100); });
+    act(() => { jest.advanceTimersByTime(8000); });
+    expect(view.UNSAFE_queryByType(SpriteView)).toBeNull();
+    expect(StyleSheet.flatten(screen.getByTestId('session-platform-position', hidden).props.style).transform)
+      .toEqual([{ scaleX: 1 }]);
+    act(() => { jest.advanceTimersByTime(8000); });
+    act(() => { jest.advanceTimersByTime(100); });
+    expect(view.UNSAFE_getByType(KettlebellSwingSprite).props).toMatchObject({ size: 32, paused: false });
   });
 
   it('shows a still scene while Reduce Motion is on', () => {

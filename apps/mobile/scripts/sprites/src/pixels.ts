@@ -39,8 +39,8 @@ function covers(shape: Shape, p: Point): boolean {
   }
 }
 
-function paint(shapes: readonly Shape[], inkFor: (shape: Shape) => string): (string | undefined)[] {
-  const pixels: (string | undefined)[] = Array(columns * rows);
+function paint(shapes: readonly Shape[], inkFor: (shape: Shape) => string, rowCount = rows): (string | undefined)[] {
+  const pixels: (string | undefined)[] = Array(columns * rowCount);
   for (const shape of shapes) {
     const colour = inkFor(shape);
     const [left, top, right, bottom] = shapeBounds(shape);
@@ -60,8 +60,8 @@ export function toPixelSvg(shapes: readonly Shape[], palette: Palette): string {
     '    <path fill="' + fill + '" d="' + path + '"/>').join('\n');
 }
 
-export function toPixelPaths(shapes: readonly Shape[], inkFor: (shape: Shape) => string): [string, string][] {
-  return pixelPaths(paint(shapes, inkFor), columns, rows, pixelSize);
+export function toPixelPaths(shapes: readonly Shape[], inkFor: (shape: Shape) => string, rowCount = rows): [string, string][] {
+  return pixelPaths(paint(shapes, inkFor, rowCount), columns, rowCount, pixelSize);
 }
 
 export function pixelPaths(
