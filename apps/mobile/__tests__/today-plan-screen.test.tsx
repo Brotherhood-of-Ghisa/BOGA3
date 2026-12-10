@@ -140,7 +140,7 @@ const expectNoPressedFill = (testID: string, resting: object) => {
 };
 
 describe('Today: the Plan page over real data', () => {
-  it('allows Muscle to wrap above its sort indicator on a narrow seven-day table with five three-digit days', async () => {
+  it('allows Muscle to wrap on a narrow seven-day table with five three-digit days', async () => {
     await bootLocalApp();
     act(() => updatePreferences({ progressGrouped: true, recoveryDays: 7, weeklyWorkingSetTarget: 1024 }));
     for (const day of [25, 27, 28, 29, 30]) {
@@ -148,12 +148,8 @@ describe('Today: the Plan page over real data', () => {
     }
     await renderToday();
     fireEvent(text('today-screen'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 375, height: 667 } } });
-    const nameHeader = text('today-plan-recovery-sort-name');
-    fireEvent.press(nameHeader);
-    expect(nameHeader).toHaveStyle({ flexDirection: 'column', minHeight: uiGeometry.tapTarget });
-    expect(nameHeader).toHaveProp('hitSlop', { right: uiGeometry.tapTarget });
-    expect(within(nameHeader).getByText('Muscle').props.numberOfLines).toBeUndefined();
-    expect(screen.getByTestId('today-plan-recovery-sort-name-indicator-up', { includeHiddenElements: true })).toBeTruthy();
+    const muscle = within(text('today-plan-recovery-card')).getByText('Muscle');
+    expect(muscle.props.numberOfLines).toBeUndefined();
     expect(text('today-plan-group-Chest-day-0')).toHaveTextContent('128');
     expect(text('today-plan-group-Chest-day-5')).toHaveTextContent('128');
     fireEvent.press(text('today-plan-group-Chest'));
@@ -178,6 +174,14 @@ describe('Today: the Plan page over real data', () => {
     expect(text('today-plan-recovery-sort-target')).toHaveStyle({ width: familyWidth });
     expect(text('today-plan-muscle-chest').props.accessibilityLabel).toContain('Friday 30-10-2026: 128 sets');
     expect(text('today-plan-muscle-chest').props.accessibilityLabel).toContain('this week 512 of 1024 sets');
+
+    act(() => updatePreferences({ progressGrouped: false }));
+    const nameHeader = text('today-plan-recovery-sort-name');
+    fireEvent.press(nameHeader);
+    expect(nameHeader).toHaveStyle({ flexDirection: 'column', minHeight: uiGeometry.tapTarget });
+    expect(nameHeader).toHaveProp('hitSlop', { right: uiGeometry.tapTarget });
+    expect(within(nameHeader).getByText('Muscle').props.numberOfLines).toBeUndefined();
+    expect(screen.getByTestId('today-plan-recovery-sort-name-indicator-up', { includeHiddenElements: true })).toBeTruthy();
   });
 
   it('switches both ways over real older work, keeping weekly figures, full names and expanded families', async () => {
@@ -793,25 +797,48 @@ describe('Today: the Plan page over real data', () => {
     expect(target.props.accessibilityLabel).toContain('Current sort: low to high.');
   });
 
-  it('sorts family summaries and expanded muscles while retaining the open families', async () => {
+  it('sorts families by the sum of muscle shortfalls and expanded muscles by their own shortfalls', async () => {
     await bootLocalApp();
-    act(() => updatePreferences({ progressGrouped: true, muscleTargetMode: 'per-muscle', muscleTargetOverrides: { biceps: 1 } }));
+    act(() => updatePreferences({
+      progressGrouped: true, progressCountSecondary: true, weeklyWorkingSetTarget: 3, muscleTargetMode: 'per-muscle',
+      muscleTargetOverrides: { biceps: 4, brachialis: 4, triceps: 4 },
+    }));
+    await exerciseCatalogData.saveExerciseCatalogExercise({
+      id: BENCH.id, name: BENCH.name, mappings: [{ muscleGroupId: 'biceps', role: 'primary', weight: 1 }],
+    });
+    await exerciseCatalogData.saveExerciseCatalogExercise({
+      id: SQUAT.id, name: SQUAT.name, mappings: [
+        { muscleGroupId: 'triceps', role: 'primary', weight: 1 },
+        { muscleGroupId: 'forearms_grip', role: 'secondary', weight: 1 },
+      ],
+    });
+    await logSession('mon', local(2026, 10, 26, 9), [{ ...BENCH, count: 1 }]);
+    await logSession('fri', local(2026, 10, 30, 9), [{ ...SQUAT, count: 6 }]);
     await renderToday();
 
+    const families = () => screen.getAllByTestId(/^today-plan-group-(Arms|Core|Lower Legs)$/)
+      .map(row => row.props.testID.replace('today-plan-group-', ''));
+    const target = text('today-plan-recovery-sort-target');
+    const card = within(text('today-plan-recovery-card'));
     const arms = text('today-plan-group-Arms');
-    const groups = () => screen.getAllByRole('button')
-      .filter(button => button.props.testID?.startsWith('today-plan-group-')).map(button => button.props.testID as string);
     fireEvent.press(arms);
-    fireEvent.press(text('today-plan-recovery-sort-name'));
-    expect(groups()).toEqual(groups().sort((left, right) => left.localeCompare(right)));
-    expect(muscleRows()).toEqual(['biceps', 'brachialis', 'forearms_grip', 'triceps']);
 
-    fireEvent.press(text('today-plan-recovery-sort-target'));
+    expect(card.queryByRole('button', { name: /^Muscle\./ })).toBeNull();
+    expect(card.queryByText('Sets remaining')).toBeNull();
+    expect(target).toHaveTextContent('Target');
+    // Arms has a 7-set shortfall despite 10/15 overall. Core and Lower Legs each need 6.
+    expect(text('today-plan-group-Arms-week')).toHaveTextContent('10/15');
+    expect(families()).toEqual(['Arms', 'Core', 'Lower Legs']);
+    expect(muscleRows()).toEqual(['brachialis', 'biceps', 'forearms_grip', 'triceps']);
     expect(arms).toHaveProp('accessibilityState', { expanded: true });
-    expect(text('today-plan-group-Legs')).toHaveProp('accessibilityState', { expanded: false });
-    const targets = groups().map(id => Number((text(id).props.accessibilityLabel as string).match(/of (\d+) sets/)?.[1]));
-    expect(targets).toEqual([...targets].sort((left, right) => right - left));
-    expect(muscleRows()).toEqual(['brachialis', 'forearms_grip', 'triceps', 'biceps']);
+    expect(target).toHaveProp('accessibilityState', { selected: true });
+    expect(target.props.accessibilityLabel).toContain('Target, sets remaining. Current sort: high to low.');
+
+    fireEvent.press(target);
+    expect(families()).toEqual(['Core', 'Lower Legs', 'Arms']);
+    expect(muscleRows()).toEqual(['forearms_grip', 'triceps', 'biceps', 'brachialis']);
+    expect(target.props.accessibilityLabel).toContain('Target, sets remaining. Current sort: low to high.');
+    expect(arms).toHaveProp('accessibilityState', { expanded: true });
   });
 
   it('opens Planner from the plan card', async () => {
