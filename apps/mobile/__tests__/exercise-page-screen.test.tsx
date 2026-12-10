@@ -65,7 +65,7 @@ jest.mock('@/src/groups/use-group-exercise-linking', () => ({
 
 import ExercisePageRoute from '@/app/session/[sessionId]/exercise/[sessionExerciseId]';
 import { ExercisePageScreen } from '@/components/exercise-page/exercise-page-screen';
-import { BackSquatSprite, ImportedSpriteArtwork } from '@/components/sprites/back-squat-sprite';
+import { ExerciseRepSprite, ImportedSpriteArtwork } from '@/components/sprites/exercise-rep-sprite';
 import { ReactionSprite } from '@/components/sprites/reaction-sprite';
 import { SpriteView } from '@/components/sprites/sprite-view';
 import { UmarellSprite } from '@/components/sprites/umarell-sprite';
@@ -95,6 +95,7 @@ import type { SpriteAnimation } from '@/src/sprites/animations';
 import { clipById, SPRITE_FPS } from '@/src/sprites/clips';
 import rack from '@/src/sprites/back-squat-rack.reaction.json';
 import backSquat from '@/src/sprites/barbell-back-squat.preview.json';
+import facePull from '@/src/sprites/lying-face-pull.preview.json';
 import { REACTION_ARTWORK } from '@/src/sprites/reaction-artwork';
 import {
   bootLocalApp,
@@ -355,7 +356,9 @@ describe('ExercisePageScreen', () => {
     expect(phoneIdle()).toBeTruthy();
   });
 
-  it('plays the imported Back Squat selected in the editor and returns to waiting', async () => {
+  it.each([
+    ['barbell-back-squat', backSquat], ['lying-face-pull', facePull],
+  ] as const)('plays the imported %s selected in the editor and returns to waiting', async (animation, preview) => {
     jest.replaceProperty(AppState, 'currentState', 'active');
     jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(false);
     await seedMiniBench(true);
@@ -389,15 +392,15 @@ describe('ExercisePageScreen', () => {
       await waitForGone(() => screen.queryByTestId('exercise-editor'));
     };
 
-    await saveAnimation('barbell-back-squat');
+    await saveAnimation(animation);
     confirmAgain();
-    expect(mini().UNSAFE_getByType(BackSquatSprite).props).toMatchObject({ size: 64, onEnd: expect.any(Function) });
+    expect(mini().UNSAFE_getByType(ExerciseRepSprite).props).toMatchObject({ animation, size: 64, onEnd: expect.any(Function) });
     miniKeyboard(true);
     miniKeyboard(false);
     expect(miniIdle()).toBeTruthy();
     confirmAgain();
-    expect(mini().UNSAFE_getByType(BackSquatSprite)).toBeTruthy();
-    await act(async () => jest.advanceTimersByTime(backSquat.frames.at(-1)!.atMs));
+    expect(mini().UNSAFE_getByType(ExerciseRepSprite)).toBeTruthy();
+    await act(async () => jest.advanceTimersByTime(preview.frames.at(-1)!.atMs));
     expect(miniIdle()).toBeTruthy();
 
     await saveAnimation('none');
@@ -426,7 +429,7 @@ describe('ExercisePageScreen', () => {
     fireEvent.press(screen.getByTestId('exercise-set-logger-commit'));
     expect(art().props.testID).toBe('workout-mini-pick-up-bar');
     advance(rack.frames.length * 1000 / SPRITE_FPS);
-    expect(mini().UNSAFE_getByType(BackSquatSprite).props.onEnd).toEqual(expect.any(Function));
+    expect(mini().UNSAFE_getByType(ExerciseRepSprite).props.onEnd).toEqual(expect.any(Function));
     advance(backSquat.frames.at(-1)!.atMs);
     expect(mini().UNSAFE_getByType(ReactionSprite).props).toMatchObject({ clip: exerciseIdle, afterSquat: true });
   });
@@ -576,7 +579,7 @@ describe('ExercisePageScreen', () => {
     mockPathname = loggerPath();
     renderWithTheme(<><ExercisePageScreen sessionExerciseId={BENCH} sessionId={SESSION} /><WorkoutMiniHost /></>);
     await screen.findByTestId('workout-mini');
-    expect(within(screen.getByTestId('workout-mini')).UNSAFE_getByType(BackSquatSprite).props.standing).toBe(true);
+    expect(within(screen.getByTestId('workout-mini')).UNSAFE_getByType(ExerciseRepSprite).props.still).toBe(true);
     jest.useFakeTimers();
     miniKeyboard(true);
     await act(async () => {

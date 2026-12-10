@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent, type LayoutRectangle } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
-import { ImportedSpriteArtwork } from '@/components/sprites/back-squat-sprite';
+import { ImportedSpriteArtwork } from '@/components/sprites/exercise-rep-sprite';
 import { KettlebellSwingSprite } from '@/components/sprites/kettlebell-swing-sprite';
 import { useDefinitionLifts } from '@/components/sprites/card-sprite';
 import { SpriteArtwork, SpriteView, useSpriteFrame } from '@/components/sprites/sprite-view';

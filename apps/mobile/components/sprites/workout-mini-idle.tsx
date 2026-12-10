@@ -7,7 +7,7 @@ import { idleLoop, IDLE_FRAMES } from '@/src/sprites/idle';
 import { drawPose } from '@/src/sprites/raster';
 import { REST_STAND } from '@/src/sprites/rig';
 
-import { BackSquatSprite } from './back-squat-sprite';
+import { ExerciseRepSprite } from './exercise-rep-sprite';
 import { KettlebellSwingSprite } from './kettlebell-swing-sprite';
 import { ReactionSprite, type SquatBar } from './reaction-sprite';
 import { SpriteArtwork, SpriteView, useSpriteFrame } from './sprite-view';
@@ -22,10 +22,9 @@ export function WorkoutMiniIdle({ animation, bar, character, paused, size }: Idl
   if (!isBoGaAnimation(animation)) {
     const idle = reactions.exerciseIdle;
     if (idle) return <ReactionSprite afterSquat={animation === BACK_SQUAT_ANIMATION} bar={bar} character={character} clip={idle} paused={paused} size={size} testID={`workout-mini-idle-${idle}`} />;
-    if (animation === KETTLEBELL_SWING_ANIMATION) {
-      return <KettlebellSwingSprite character={character} size={size} standing testID="workout-mini-idle" />;
-    }
-    return <BackSquatSprite character={character} size={size} standing testID="workout-mini-idle" />;
+    return animation === KETTLEBELL_SWING_ANIMATION
+      ? <KettlebellSwingSprite character={character} size={size} standing testID="workout-mini-idle" />
+      : <ExerciseRepSprite animation={animation} character={character} size={size} still testID="workout-mini-idle" />;
   }
   return reactions.idle
     ? <SpriteView character={character} clip="resting" paused={paused} size={size} testID="workout-mini-idle-phone" />

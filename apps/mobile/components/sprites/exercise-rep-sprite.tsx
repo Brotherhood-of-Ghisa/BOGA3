@@ -3,23 +3,29 @@ import { View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import Svg, { G, Path } from 'react-native-svg';
 
-import preview from '@/src/sprites/barbell-back-squat.preview.json';
+import { BACK_SQUAT_ANIMATION, LYING_FACE_PULL_ANIMATION } from '@/src/sprites/animations';
+import squat from '@/src/sprites/barbell-back-squat.preview.json';
 import type { SpriteCharacter } from '@/src/sprites/character';
+import facePull from '@/src/sprites/lying-face-pull.preview.json';
 import { buildRamps, SPRITE_EFFECT_COLOURS } from '@/src/sprites/palette';
 
 import { MirrorScene } from './mirror-scene';
 import { useSpriteFrame } from './sprite-view';
 import { useSpriteActive } from './use-sprite-active';
 
-const { frames, heads, hats, viewBox } = preview;
-const last = frames.length - 1;
+const artwork = { [BACK_SQUAT_ANIMATION]: squat, [LYING_FACE_PULL_ANIMATION]: facePull };
+type ExerciseRepAnimation = keyof typeof artwork;
+const { heads, hats } = squat;
+type ArtworkFrame = Omit<typeof squat.frames[number], 'atMs'> & { headTilt?: number };
+type RepFrame = ArtworkFrame & { atMs: number };
 
-function useBackSquatFrame(loop: boolean, repeat: number, paused: boolean) {
+function useExerciseRepFrame(frames: readonly RepFrame[], loop: boolean, repeat: number, paused: boolean) {
   const active = useSpriteActive();
   const reduced = useReducedMotion();
   const [index, setIndex] = useState(0);
   const [ended, setEnded] = useState(false);
   const cursor = useRef({ index: 0, completed: 0 });
+  const last = frames.length - 1;
   useEffect(() => {
     if (reduced || !active || ended || paused) return undefined;
     const step = cursor.current;
@@ -42,7 +48,7 @@ function useBackSquatFrame(loop: boolean, repeat: number, paused: boolean) {
     }
     let timer = schedule();
     return () => clearTimeout(timer);
-  }, [active, ended, loop, paused, reduced, repeat]);
+  }, [active, ended, frames, last, loop, paused, reduced, repeat]);
   return { frame: frames[reduced ? 0 : index], ended: ended && active && !paused };
 }
 
@@ -50,19 +56,26 @@ function paint(paths: readonly string[][], fills: Readonly<Record<string, string
   return paths.map(([fill, d]) => <Path d={d} fill={fills[fill] ?? fill} key={fill} />);
 }
 
-/** The imported side-view rep, with the saved character in the picker and on workout cards. */
-export function BackSquatSprite({ character, size, loop = false, repeat = 1, paused = false, standing = false, onEnd, testID }: {
+/** Imported reps share the picker and workout playback clock. */
+export function ExerciseRepSprite({ animation, ...props }: ExerciseRepProps & { animation: ExerciseRepAnimation }) {
+  return <ExerciseRepPlayback key={animation} {...props} animation={animation} />;
+}
+
+type ExerciseRepProps = {
   character: SpriteCharacter;
   size: number;
   loop?: boolean;
   repeat?: number;
   paused?: boolean;
-  standing?: boolean;
+  still?: boolean;
   // Called after the requested reps have played.
   onEnd?: () => void;
   testID?: string;
-}) {
-  const { frame, ended } = useBackSquatFrame(loop, repeat, paused || standing);
+};
+
+function ExerciseRepPlayback({ animation, character, size, loop = false, repeat = 1, paused = false, still = false, onEnd, testID }: ExerciseRepProps & { animation: ExerciseRepAnimation }) {
+  const { frames, viewBox } = artwork[animation];
+  const { frame, ended } = useExerciseRepFrame(frames, loop, repeat, paused || still);
   useEffect(() => {
     if (ended) onEnd?.();
   }, [ended, onEnd]);
@@ -71,9 +84,9 @@ export function BackSquatSprite({ character, size, loop = false, repeat = 1, pau
 
 const SET_REACTION_FRAMES = 12;
 
-// A loaded lifter can react after a set while keeping both hands on the bar.
-export function BackSquatSetReaction({ character, onEnd, size, testID, tone }: {
-  character: SpriteCharacter; onEnd?: () => void; size: number; testID: string; tone: 'up' | 'down';
+// The lifter reacts in the final pose while holding the equipment.
+export function ExerciseRepReaction({ animation, character, onEnd, size, testID, tone }: {
+  animation: ExerciseRepAnimation; character: SpriteCharacter; onEnd?: () => void; size: number; testID: string; tone: 'up' | 'down';
 }) {
   const active = useSpriteActive();
   const index = useSpriteFrame(SET_REACTION_FRAMES, null, 3, tone, !active);
@@ -82,10 +95,12 @@ export function BackSquatSetReaction({ character, onEnd, size, testID, tone }: {
   }, [active, index, onEnd]);
   const rising = tone === 'up';
   const offset = Math.floor(index / 2) * (rising ? -5 : 5);
+  const { frames, viewBox } = artwork[animation];
+  const facePull = animation === LYING_FACE_PULL_ANIMATION;
   return (
-    <ImportedSpriteArtwork character={character} frame={frames[last]} size={size} testID={testID} viewBox={viewBox}>
+    <ImportedSpriteArtwork character={character} frame={frames[frames.length - 1]} size={size} testID={testID} viewBox={viewBox}>
       {index > 0 && index < SET_REACTION_FRAMES - 1 && (
-        <G y={offset}>
+        <G x={facePull ? -60 : 0} y={offset + (facePull ? 78 : 0)}>
           {rising ? <Path d="M225 30h5v5h5v5h-5v5h-5v-5h-5v-5h5z M245 50h5v5h-5z" fill={SPRITE_EFFECT_COLOURS.sparkle} />
             : <Path d="M225 42h5v5h5v10h-10v-5h-5v-5h5z" fill={SPRITE_EFFECT_COLOURS.sweat} />}
         </G>
@@ -97,7 +112,7 @@ export function BackSquatSetReaction({ character, onEnd, size, testID, tone }: {
 export function ImportedSpriteArtwork({ character, children, frame, mirror, size, testID, viewBox }: {
   character: SpriteCharacter;
   children?: ReactNode;
-  frame: Omit<typeof frames[number], 'atMs'> & { headTilt?: number };
+  frame: ArtworkFrame;
   mirror?: boolean;
   size: number;
   testID?: string;

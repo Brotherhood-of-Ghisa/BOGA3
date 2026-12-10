@@ -13,7 +13,7 @@ import { cardClipId } from '@/src/sprites/clips';
 import { isImportedReaction } from '@/src/sprites/reaction-artwork';
 import type { UmarellStyle } from '@/src/sprites/umarell';
 
-import { BackSquatSprite } from './back-squat-sprite';
+import { ExerciseRepSprite } from './exercise-rep-sprite';
 import { KettlebellSwingSprite } from './kettlebell-swing-sprite';
 import { PickUpBarSprite, ReactionSprite, type SquatBar } from './reaction-sprite';
 import { SpriteView } from './sprite-view';
@@ -167,15 +167,14 @@ function GeezerArtwork({ animation, character, cue, size }: {
       )}
       {completion && (
         <Animated.View key={completion.id} style={[StyleSheet.absoluteFill, incoming]} testID={fade ? 'geezer-completion-fade' : undefined}>
-          <WorkoutMiniCompletionSprite afterSquat={backSquat} bar={bar} character={character} cue={completion} reduced={reduced} size={size} />
+          <WorkoutMiniCompletionSprite bar={bar} character={character} cue={completion} reduced={reduced} size={size} />
         </Animated.View>
       )}
     </>
   );
 }
 
-function WorkoutMiniCompletionSprite({ afterSquat, bar, character, cue, reduced, size }: {
-  afterSquat: boolean;
+function WorkoutMiniCompletionSprite({ bar, character, cue, reduced, size }: {
   bar?: SquatBar;
   character: SpriteCharacter;
   cue: Extract<WorkoutMiniCue, { kind: 'complete' }>;
@@ -184,7 +183,9 @@ function WorkoutMiniCompletionSprite({ afterSquat, bar, character, cue, reduced,
 }) {
   const { clip, outcome } = cue;
   const artwork = { character, size, onEnd: reduced ? undefined : cue.onEnd, testID: `workout-mini-${outcome}-${clip}` };
-  return isImportedReaction(clip) ? <ReactionSprite {...artwork} afterSquat={afterSquat} bar={bar} clip={clip} /> : <SpriteView {...artwork} clip={clip} />;
+  return isImportedReaction(clip)
+    ? <ReactionSprite {...artwork} afterSquat={cue.animation === BACK_SQUAT_ANIMATION} bar={bar} clip={clip} />
+    : <SpriteView {...artwork} clip={clip} />;
 }
 
 function WorkoutMiniRepSprite({ bar, character, cue, paused, size }: {
@@ -196,9 +197,9 @@ function WorkoutMiniRepSprite({ bar, character, cue, paused, size }: {
   if (cue.animation === KETTLEBELL_SWING_ANIMATION) {
     return <KettlebellSwingSprite character={character} onEnd={onEnd} paused={paused} repeat={1} size={size} />;
   }
-  return cue.animation === BACK_SQUAT_ANIMATION
-    ? <BackSquatSprite character={character} onEnd={onEnd} paused={paused} size={size} />
-    : <SpriteView character={character} clip={cardClipId(cue.animation, 'rep')} onEnd={onEnd} paused={paused} size={size} />;
+  return isBoGaAnimation(cue.animation)
+    ? <SpriteView character={character} clip={cardClipId(cue.animation, 'rep')} onEnd={onEnd} paused={paused} size={size} />
+    : <ExerciseRepSprite animation={cue.animation} character={character} onEnd={onEnd} paused={paused} size={size} />;
 }
 
 const styles = StyleSheet.create({

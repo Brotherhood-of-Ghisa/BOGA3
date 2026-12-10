@@ -7,12 +7,12 @@ import { join, resolve } from 'node:path';
 const mobile = resolve(__dirname, '..');
 const digest = (contents: Buffer) => createHash('sha256').update(contents).digest('hex');
 
-// Standalone catalog with Kettlebell Swing and unchanged squat and phone exports.
+// Standalone catalog with both imported lifts and unchanged squat and phone exports.
 const reference = {
   'barbell-back-squat.preview.json': '9681209b614468c27de616fb5485a868de2122d0477fc49e879074a558da402c',
-  'index.html': 'f81df1365fd8b996e7e847171635fb92ca3df56265c5e57b30cdcf577f363c04',
-  'manifest.json': '91b65908eaf3f01db0e58b55a564b694a544a1202687240bd77d3bf8398360aa',
-  'sprites.svg': '526e48b4b15ec845565dfef99fc97234dd069154bc3a5c28163848a5ba5738cf',
+  'index.html': '28e30d70019bf464d96c06330bb52219586b10a137258c29b365d48c2274bc09',
+  'manifest.json': 'd436a2592a739d2c290735726f1da93dd0a0d9420cc3c8506ff2260dc96b87a7',
+  'sprites.svg': '79326cf02fde189b730831720a1feef92a1a2713806c76ecb2329103ac50f3f4',
   'scrolling-phone.reaction.json': 'db099e95fa073f85138e014d2ddc78f1d7eaac5da5fdf35e982262ce7de844d0',
 };
 
@@ -28,7 +28,7 @@ it('regenerates the standalone catalog and shipped BoGa artwork byte for byte on
     const hashes = build('first');
     expect(hashes).toMatchObject(reference);
     expect(Object.keys(hashes).filter((file) => file.endsWith('.preview.json'))).toEqual([
-      'barbell-back-squat.preview.json', 'kettlebell-swing.preview.json',
+      'barbell-back-squat.preview.json', 'kettlebell-swing.preview.json', 'lying-face-pull.preview.json',
     ]);
     const shipped = join(mobile, 'src/sprites');
     for (const asset of readdirSync(shipped).filter((file) => file.endsWith('.json'))) {

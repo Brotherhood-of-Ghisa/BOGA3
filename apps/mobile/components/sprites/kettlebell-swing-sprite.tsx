@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import artwork from '@/src/sprites/kettlebell-swing.preview.json';
 import type { SpriteCharacter } from '@/src/sprites/character';
 
-import { ImportedSpriteArtwork } from './back-squat-sprite';
+import { ImportedSpriteArtwork } from './exercise-rep-sprite';
 import { useSpriteFrame } from './sprite-view';
 import { useSpriteActive } from './use-sprite-active';
 
