@@ -52,13 +52,14 @@ Code: `apps/mobile/components/sprites/character-settings.tsx`;
 | --- | --- |
 | Timer | Its bar and fullscreen, never Tools' timers |
 | Session cards | Right after the exercise's name, Small, Medium or Large (32, 48 or 64 pt), Medium by default |
-| Platform | The gym summary’s top edge is the starting point. The first exercise starts the first jump. Exercise-card bottom edges are the ledges. The BoGa sprite jumps and does reps. An exercise outside BoGa gets a generic move. |
-| Default exercise logger | 64 pt above Complete exercise. Does one demo rep on tap. After rest expiry, BoGa sleeps until logger interaction. A confirmed rep set plays the logged reps and reacts to the set's 1RM against recent form ([[sprites.card-mood]]). |
+| Platform | Starts at the gym summary. Between exercise cards, three cartwheels on the departure edge precede an aerial to the landing edge. Kettlebell Swing and BoGa lifts play on arrival. Others get a generic move. |
+| Default exercise logger | 64 pt above Complete exercise. Tapping demos one rep or five kettlebell swings. After rest expiry, BoGa sleeps until logger interaction. A confirmed rep set plays the logged reps and reacts to the set's 1RM against recent form ([[sprites.card-mood]]). |
 | Reduce Motion | Sprites display still frames. |
 | Never | The set logger's rows, or a finished session's cards and exercise page |
 
 Why: decorative movement keeps workout controls and figures readable.
-Code: `apps/mobile/components/sprites/exercise-page-sprite.tsx`;
+Code: `apps/mobile/components/session-view/session-platform.tsx`;
+`apps/mobile/components/sprites/exercise-page-sprite.tsx`;
 `apps/mobile/src/sprites/idle.ts`.
 
 ### sprites.card-mood · calculation · accepted

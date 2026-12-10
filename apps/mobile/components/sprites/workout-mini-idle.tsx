@@ -1,13 +1,14 @@
 import { useMemo } from 'react';
 import { View } from 'react-native';
 
-import { BACK_SQUAT_ANIMATION, isBoGaAnimation, type SpriteAnimation } from '@/src/sprites/animations';
+import { BACK_SQUAT_ANIMATION, KETTLEBELL_SWING_ANIMATION, isBoGaAnimation, type SpriteAnimation } from '@/src/sprites/animations';
 import type { SpriteCharacter } from '@/src/sprites/character';
 import { idleLoop, IDLE_FRAMES } from '@/src/sprites/idle';
 import { drawPose } from '@/src/sprites/raster';
 import { REST_STAND } from '@/src/sprites/rig';
 
 import { ExerciseRepSprite } from './exercise-rep-sprite';
+import { KettlebellSwingSprite } from './kettlebell-swing-sprite';
 import { ReactionSprite, type SquatBar } from './reaction-sprite';
 import { SpriteArtwork, SpriteView, useSpriteFrame } from './sprite-view';
 import { useSpriteSettings } from './use-sprite-settings';
@@ -20,8 +21,9 @@ export function WorkoutMiniIdle({ animation, bar, character, paused, size }: Idl
   const { reactions } = useSpriteSettings();
   if (!isBoGaAnimation(animation)) {
     const idle = reactions.exerciseIdle;
-    return idle
-      ? <ReactionSprite afterSquat={animation === BACK_SQUAT_ANIMATION} bar={bar} character={character} clip={idle} paused={paused} size={size} testID={`workout-mini-idle-${idle}`} />
+    if (idle) return <ReactionSprite afterSquat={animation === BACK_SQUAT_ANIMATION} bar={bar} character={character} clip={idle} paused={paused} size={size} testID={`workout-mini-idle-${idle}`} />;
+    return animation === KETTLEBELL_SWING_ANIMATION
+      ? <KettlebellSwingSprite character={character} size={size} standing testID="workout-mini-idle" />
       : <ExerciseRepSprite animation={animation} character={character} size={size} still testID="workout-mini-idle" />;
   }
   return reactions.idle

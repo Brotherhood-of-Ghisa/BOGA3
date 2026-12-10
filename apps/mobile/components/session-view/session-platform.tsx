@@ -2,15 +2,18 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent, type LayoutRectangle } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
+import { ImportedSpriteArtwork } from '@/components/sprites/exercise-rep-sprite';
+import { KettlebellSwingSprite } from '@/components/sprites/kettlebell-swing-sprite';
 import { useDefinitionLifts } from '@/components/sprites/card-sprite';
 import { SpriteArtwork, SpriteView, useSpriteFrame } from '@/components/sprites/sprite-view';
 import { useSpriteActive } from '@/components/sprites/use-sprite-active';
 import { useTechniqueVideo } from '@/components/technique-video/playback-context';
 import type { SessionViewExerciseCard } from '@/src/session-recorder/session-view-model';
-import { isBoGaAnimation } from '@/src/sprites/animations';
+import { KETTLEBELL_SWING_ANIMATION, isBoGaAnimation } from '@/src/sprites/animations';
 import type { SpriteCharacter } from '@/src/sprites/character';
 import { cardClipId, SPRITE_FPS } from '@/src/sprites/clips';
 import { FLOOR_JUMP_LAST_FRAME, FLOOR_SPRITE_SIZE, floorJumpFrame } from '@/src/sprites/floor-jump';
+import { CARTWHEEL_FRAME_COUNT, CARTWHEEL_SIZE, CARTWHEEL_VIEW_BOX, platformCartwheelFrame } from '@/src/sprites/platform-cartwheel';
 import { advancePlatformMotion, reconcilePlatformMotion, startPlatformMotion } from '@/src/sprites/platform-motion';
 import { drawPose } from '@/src/sprites/raster';
 import { REST_STAND } from '@/src/sprites/rig';
@@ -65,37 +68,55 @@ export function SessionPlatform({ cards, character, anchors }: {
   const jump = !reduced && motion.phase === 'jump' && from && to ? { from, to, variant: motion.variant } : null;
   const canJump = jump !== null;
   const active = focused && !covered;
-  const frame = useSpriteFrame(FLOOR_JUMP_LAST_FRAME + 1, null, FLOOR_JUMP_LAST_FRAME, String(motion.step), !active || !jump);
+  const cartwheel = motion.from > 0 && motion.from !== motion.to ? jump : null;
+  const lastFrame = cartwheel ? CARTWHEEL_FRAME_COUNT - 1 : FLOOR_JUMP_LAST_FRAME;
+  const frame = useSpriteFrame(lastFrame + 1, null, lastFrame, String(motion.step), !active || !canJump);
   const next = useCallback(() => {
     const moved = advancePlatformMotion(stored);
     setMotion(current => current === stored ? moved : current);
   }, [stored]);
   useEffect(() => {
-    if (!active || !canJump || frame !== FLOOR_JUMP_LAST_FRAME) return;
+    if (!active || !canJump || frame !== lastFrame) return;
     const landed = setTimeout(next, 1000 / SPRITE_FPS);
     return () => clearTimeout(landed);
-  }, [active, canJump, frame, next]);
+  }, [active, canJump, frame, lastFrame, next]);
 
   const still = performing || reduced ? to ?? from : from;
-  const figure = jump ? floorJumpFrame(jump, frame) : still && { at: still, pose: REST_STAND };
+  const aerial = cartwheel ? platformCartwheelFrame(cartwheel, frame) : null;
+  const figure = jump && !cartwheel ? floorJumpFrame(jump, frame) : still && { at: still, pose: REST_STAND };
   const card = cards[motion.to - 1];
   const animation = card && lifts.get(card.exerciseDefinitionId);
   const repClip = animation && isBoGaAnimation(animation) ? cardClipId(animation, 'rep') : 'round';
   const artwork = { character, size: FLOOR_SPRITE_SIZE, testID: 'session-platform-character' };
+  const reps = animation === KETTLEBELL_SWING_ANIMATION
+    ? <KettlebellSwingSprite {...artwork} onEnd={next} paused={!active} />
+    : <SpriteView {...artwork} clip={repClip} onEnd={next} paused={!active} repeat={2} />;
 
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none"
       style={StyleSheet.absoluteFill} testID="session-platform">
-      {figure ? (
+      {aerial ? <CartwheelFigure {...aerial} character={character} /> : figure ? (
         <View style={[styles.character, { left: figure.at.x - FLOOR_SPRITE_SIZE / 2, top: figure.at.y - 30 }]}
           testID="session-platform-position">
-          {performing ? (
-            <SpriteView {...artwork} clip={repClip} onEnd={next} paused={!active} repeat={2} />
-          ) : (
+          {performing ? reps : (
             <SpriteArtwork {...artwork} frame={drawPose(figure.pose, { tick: frame }, { ...character, floor: false })} />
           )}
         </View>
       ) : null}
+    </View>
+  );
+}
+
+function CartwheelFigure({ at, frame, character, mirrored }: ReturnType<typeof platformCartwheelFrame> & {
+  character: SpriteCharacter;
+}) {
+  return (
+    <View style={[styles.character, {
+      left: at.x - CARTWHEEL_SIZE / 2,
+      top: at.y - CARTWHEEL_SIZE / 2,
+      transform: [{ scaleX: mirrored ? -1 : 1 }],
+    }]} testID="session-platform-position">
+      <ImportedSpriteArtwork character={character} frame={frame} size={CARTWHEEL_SIZE} testID="session-platform-character" viewBox={CARTWHEEL_VIEW_BOX} />
     </View>
   );
 }

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import squat from '../clips/barbell-back-squat.ts';
 import celebration from '../clips/celebration.ts';
 import defeat from '../clips/defeat.ts';
+import kettlebell, { swingPreviewReps, swingRepMs, swingStartMs } from '../clips/kettlebell-swing.ts';
 import medal from '../clips/medal.ts';
 import phone from '../clips/scrolling-phone.ts';
 import { compileClip, sampleMotion, samplePose } from './compiler.ts';
@@ -63,8 +64,8 @@ function exportFrame(scene: readonly SceneShape[], hip: Point, palette: Palette)
   };
 }
 
-function serialize(frames: readonly ArtworkFrame[], loop: boolean, still: number, viewport = viewBox): string {
-  const header = JSON.stringify({ source, viewBox: viewport, loop, still, frames: [] }, null, 2).replace('[]\n}', '[\n');
+function serialize(frames: readonly ArtworkFrame[], loop: boolean, still: number, viewport = viewBox, swing?: { lead: number; rep: number; previewReps: number }): string {
+  const header = JSON.stringify({ source: swing ? undefined : source, viewBox: viewport, loop, still, ...swing, frames: [] }, null, 2).replace('[]\n}', '[\n');
   return header + frames.map((frame) => '    ' + JSON.stringify(frame)).join(',\n') + '\n  ]\n}\n';
 }
 
@@ -80,13 +81,18 @@ function compileReaction(clip: ClipSource, stillLabel: string, palette: Palette,
   assert(stillAt !== undefined, clip.id + ' has no pose labelled ' + stillLabel);
   const still = samples.findIndex(({ atMs }) => atMs >= stillAt);
   assert(still >= 0, clip.id + ' has no sampled still frame');
-  const artwork = samples.map(({ atMs, drawings }) => {
+  const swing = clip === kettlebell
+    ? { lead: swingStartMs * 12 / 1000, rep: swingRepMs * 12 / 1000, previewReps: swingPreviewReps }
+    : undefined;
+  const mobileSamples = swing ? samples.filter((_, index) =>
+    index < swing.lead + swing.rep || index >= swing.lead + swing.rep * swing.previewReps) : samples;
+  const artwork = mobileSamples.map(({ atMs, drawings }) => {
     const frame = exportFrame(drawings[0], resolvePose(samplePose(clip.poses, atMs), 'none').hip, palette);
     if (!mirrorLook) return frame;
     const { headDropPx } = sampleMotion(clip.poses, atMs);
     return { ...frame, headTilt: Math.round(headDropPx * 0.16 * 180 / Math.PI) };
   });
-  return serialize(artwork, Boolean(clip.loop), still, viewport);
+  return serialize(artwork, Boolean(clip.loop), still, viewport, swing);
 }
 
 const shift = (point: Point, dx: number): Point => ({ x: point.x + dx, y: point.y });
@@ -128,6 +134,7 @@ function compileRack(palette: Palette, lastSquatFrame: PreviewFrame) {
 
 export function compileWorkoutArtwork(palette: Palette, preview: ReturnType<typeof compileSquatPreview>) {
   return {
+    'kettlebell-swing.preview.json': compileReaction(kettlebell, '1 · Chest height', palette, '40 0 240 240'),
     'celebration.reaction.json': compileReaction(celebration, 'Hold the cheer', palette),
     'defeat.reaction.json': compileReaction(defeat, 'Hold the slump', palette),
     'medal.reaction.json': compileReaction(medal, 'Bite the medal', palette),

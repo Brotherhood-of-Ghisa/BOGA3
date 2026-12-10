@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import Svg, { G, Path } from 'react-native-svg';
 
-import { BACK_SQUAT_ANIMATION, LYING_FACE_PULL_ANIMATION, type ExerciseSpriteAnimation } from '@/src/sprites/animations';
+import { BACK_SQUAT_ANIMATION, LYING_FACE_PULL_ANIMATION } from '@/src/sprites/animations';
 import squat from '@/src/sprites/barbell-back-squat.preview.json';
 import type { SpriteCharacter } from '@/src/sprites/character';
 import facePull from '@/src/sprites/lying-face-pull.preview.json';
@@ -14,6 +14,7 @@ import { useSpriteFrame } from './sprite-view';
 import { useSpriteActive } from './use-sprite-active';
 
 const artwork = { [BACK_SQUAT_ANIMATION]: squat, [LYING_FACE_PULL_ANIMATION]: facePull };
+type ExerciseRepAnimation = keyof typeof artwork;
 const { heads, hats } = squat;
 type ArtworkFrame = Omit<typeof squat.frames[number], 'atMs'> & { headTilt?: number };
 type RepFrame = ArtworkFrame & { atMs: number };
@@ -56,7 +57,7 @@ function paint(paths: readonly string[][], fills: Readonly<Record<string, string
 }
 
 /** Imported reps share the picker and workout playback clock. */
-export function ExerciseRepSprite({ animation, ...props }: ExerciseRepProps & { animation: ExerciseSpriteAnimation }) {
+export function ExerciseRepSprite({ animation, ...props }: ExerciseRepProps & { animation: ExerciseRepAnimation }) {
   return <ExerciseRepPlayback key={animation} {...props} animation={animation} />;
 }
 
@@ -72,7 +73,7 @@ type ExerciseRepProps = {
   testID?: string;
 };
 
-function ExerciseRepPlayback({ animation, character, size, loop = false, repeat = 1, paused = false, still = false, onEnd, testID }: ExerciseRepProps & { animation: ExerciseSpriteAnimation }) {
+function ExerciseRepPlayback({ animation, character, size, loop = false, repeat = 1, paused = false, still = false, onEnd, testID }: ExerciseRepProps & { animation: ExerciseRepAnimation }) {
   const { frames, viewBox } = artwork[animation];
   const { frame, ended } = useExerciseRepFrame(frames, loop, repeat, paused || still);
   useEffect(() => {
@@ -85,7 +86,7 @@ const SET_REACTION_FRAMES = 12;
 
 // The lifter reacts in the final pose while holding the equipment.
 export function ExerciseRepReaction({ animation, character, onEnd, size, testID, tone }: {
-  animation: ExerciseSpriteAnimation; character: SpriteCharacter; onEnd?: () => void; size: number; testID: string; tone: 'up' | 'down';
+  animation: ExerciseRepAnimation; character: SpriteCharacter; onEnd?: () => void; size: number; testID: string; tone: 'up' | 'down';
 }) {
   const active = useSpriteActive();
   const index = useSpriteFrame(SET_REACTION_FRAMES, null, 3, tone, !active);
