@@ -4,7 +4,7 @@ import rack from '@/src/sprites/back-squat-rack.reaction.json';
 import type { SpriteCharacter } from '@/src/sprites/character';
 import { REACTION_ARTWORK, type ImportedReaction } from '@/src/sprites/reaction-artwork';
 
-import { ImportedSpriteArtwork } from './back-squat-sprite';
+import { ImportedSpriteArtwork } from './exercise-rep-sprite';
 import { useSpriteFrame } from './sprite-view';
 import { useSpriteActive } from './use-sprite-active';
 

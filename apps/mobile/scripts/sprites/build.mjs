@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { compileCatalog } from './src/compiler.ts';
+import { compileFacePullPreview } from './src/face-pull-preview.ts';
 import { parsePalette } from './src/palette.ts';
 import { compileSquatPreview } from './src/squat-preview.ts';
 import { compileUmarell } from './src/umarell.ts';
@@ -35,6 +36,7 @@ const html = template
 const squat = compileSquatPreview(palette);
 const mobile = {
   'barbell-back-squat.preview.json': JSON.stringify(squat) + '\n',
+  'lying-face-pull.preview.json': JSON.stringify(compileFacePullPreview(palette)) + '\n',
   ...compileWorkoutArtwork(palette, squat),
   'umarell-artwork.json': compileUmarell(),
 };

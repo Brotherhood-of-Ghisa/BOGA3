@@ -5,6 +5,7 @@ export const angleLimits = {
   upperArm: [-25, 35],
   elbow: [0, 155],
   press: [-10, 82],
+  pull: [0, 110],
 } as const;
 
 export type Joint = keyof typeof angleLimits;
@@ -27,7 +28,7 @@ export type ClipSource = {
   id: string;
   title: string;
   description: string;
-  equipment: 'barbell' | 'dumbbells' | 'incline-bench' | ReactionEquipment;
+  equipment: 'barbell' | 'dumbbells' | 'incline-bench' | 'bench-rope-cable' | ReactionEquipment;
   loop?: boolean;
   poses: readonly {
     atMs: number;
@@ -76,6 +77,14 @@ function lintAngles(value: unknown, equipment: unknown, path: string): string[] 
     }
     if (equipment !== 'incline-bench' && joint === 'press') {
       issues.push(path + '.press requires incline-bench equipment');
+      continue;
+    }
+    if (equipment === 'bench-rope-cable' && joint !== 'pull') {
+      issues.push(path + '.' + joint + ' is fixed by the lying face pull rig');
+      continue;
+    }
+    if (equipment !== 'bench-rope-cable' && joint === 'pull') {
+      issues.push(path + '.pull requires bench-rope-cable equipment');
       continue;
     }
     if (equipment === 'barbell' && (joint === 'upperArm' || joint === 'elbow')) {
@@ -140,8 +149,9 @@ export function lintClip(value: unknown): string[] {
   }
   if (!text(title, 80)) issues.push('title must be 1–80 characters');
   if (!text(description, 300)) issues.push('description must be 1–300 characters');
-  if (equipment !== 'barbell' && equipment !== 'dumbbells' && equipment !== 'incline-bench' && !isReactionEquipment(equipment)) {
-    issues.push('equipment must be barbell, dumbbells, incline-bench, none, phone, or medal');
+  if (equipment !== 'barbell' && equipment !== 'dumbbells' && equipment !== 'incline-bench' &&
+      equipment !== 'bench-rope-cable' && !isReactionEquipment(equipment)) {
+    issues.push('equipment must be barbell, dumbbells, incline-bench, bench-rope-cable, none, phone, or medal');
   }
   if (loop !== undefined && typeof loop !== 'boolean') issues.push('loop must be a boolean');
   return issues.concat(lintPoses(poses, equipment));

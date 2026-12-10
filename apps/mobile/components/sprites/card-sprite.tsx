@@ -3,7 +3,7 @@ import { Pressable, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useExerciseCatalog } from '@/src/exercise-catalog/cache';
 import type { SessionViewExerciseCard } from '@/src/session-recorder/session-view-model';
-import { BACK_SQUAT_ANIMATION, isSpriteAnimation, type SpriteAnimation } from '@/src/sprites/animations';
+import { BACK_SQUAT_ANIMATION, isBoGaAnimation, isSpriteAnimation, type ExerciseSpriteAnimation, type SpriteAnimation } from '@/src/sprites/animations';
 import type { SpriteCharacter } from '@/src/sprites/character';
 import { cardClipId } from '@/src/sprites/clips';
 import { completionReaction } from '@/src/sprites/completion-reactions';
@@ -12,7 +12,7 @@ import { isImportedReaction } from '@/src/sprites/reaction-artwork';
 import { cardMood, type CardSpriteInput } from '@/src/sprites/mood';
 import { loadRecentBestE1rms } from '@/src/sprites/recent-form';
 
-import { BackSquatSetReaction, BackSquatSprite } from './back-squat-sprite';
+import { ExerciseRepReaction, ExerciseRepSprite } from './exercise-rep-sprite';
 import { ReactionSprite } from './reaction-sprite';
 import { SpriteView } from './sprite-view';
 import { useSpriteSettings } from './use-sprite-settings';
@@ -91,25 +91,24 @@ export function MoodSprite({ facts, lift, character, recentBestsKg, size, floor 
       onPress={() => setReplays((count) => count + 1)}
       style={style}
       testID={`${testID}-replay`}>
-      {lift === BACK_SQUAT_ANIMATION
-        ? <ImportedSquatCardSprite {...artwork} complete={facts.totalCount > 0 && facts.doneCount >= facts.totalCount} key={`${mood}:${playKey}`} mood={mood} />
-        : <SpriteView {...artwork} clip={cardClipId(lift, mood)} floor={floor} playKey={playKey} />}
+      {isBoGaAnimation(lift)
+        ? <SpriteView {...artwork} clip={cardClipId(lift, mood)} floor={floor} playKey={playKey} />
+        : <ImportedCardSprite {...artwork} animation={lift} complete={facts.totalCount > 0 && facts.doneCount >= facts.totalCount} key={`${mood}:${playKey}`} mood={mood} />}
     </Pressable>
   );
 }
 
-/** The imported rep holds its final loaded stance. A card reaction starts with racking. */
-function ImportedSquatCardSprite({ complete, mood, ...artwork }: {
-  complete: boolean; mood: CardMood; character: SpriteCharacter; size: number; testID: string;
+function ImportedCardSprite({ animation, complete, mood, ...artwork }: {
+  animation: ExerciseSpriteAnimation; complete: boolean; mood: CardMood; character: SpriteCharacter; size: number; testID: string;
 }) {
   const { reactions } = useSpriteSettings();
   const outcome = mood === 'above' || mood === 'pr' ? 'celebration'
     : mood === 'below' || mood === 'way-below' ? 'toughDay' : null;
-  if (outcome && !complete) return <BackSquatSetReaction {...artwork} tone={outcome === 'celebration' ? 'up' : 'down'} />;
-  const clip = outcome && completionReaction(outcome, reactions, BACK_SQUAT_ANIMATION);
+  if (outcome && !complete) return <ExerciseRepReaction {...artwork} animation={animation} tone={outcome === 'celebration' ? 'up' : 'down'} />;
+  const clip = outcome && completionReaction(outcome, reactions, animation);
   return isImportedReaction(clip)
-    ? <ReactionSprite {...artwork} clip={clip} afterSquat />
-    : <BackSquatSprite {...artwork} standing={mood !== 'rep'} />;
+    ? <ReactionSprite {...artwork} clip={clip} afterSquat={animation === BACK_SQUAT_ANIMATION} />
+    : <ExerciseRepSprite {...artwork} animation={animation} still={mood !== 'rep'} />;
 }
 
 /**

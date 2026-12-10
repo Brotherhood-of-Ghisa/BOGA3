@@ -17,7 +17,7 @@ type Circle = { kind: 'circle'; center: Point; radius: number; role: PaletteRole
 type Polygon = { kind: 'polygon'; points: Point[]; role: PaletteRole };
 export type Shape = (Line | Circle | Polygon) & { garment?: 'bottoms' | 'shoe' };
 
-type Angles = Record<Exclude<Joint, 'press'>, number>;
+type Angles = Record<Exclude<Joint, 'press' | 'pull'>, number>;
 type Equipment = Extract<ClipSource['equipment'], 'barbell' | 'dumbbells'>;
 type Pose = {
   ankle: Point; knee: Point; hip: Point; shoulder: Point; elbow: Point; wrist: Point; head: Point;
@@ -232,7 +232,7 @@ function frontShoe(at: Point, shaded: boolean): Shape[] {
     polygon([shift(at, -9, -8), shift(at, 9, -8), shift(at, 14, 2),
       shift(at, 14, 12), shift(at, -14, 12), shift(at, -14, 2)], 'outline'),
     box(shift(at, -7, -4), 14, 6, shaded ? 'slateShadow' : 'slateBase'),
-    box(shift(at, -9, 2), 18, 5, shaded ? 'slateShadow' : 'jerseyBase'),
+    { ...box(shift(at, -9, 2), 18, 5, shaded ? 'slateShadow' : 'jerseyBase'), garment: 'shoe' },
     box(shift(at, -11, 7), 22, 5, shaded ? 'slateHighlight' : 'paleNeutral'),
   ];
 }
@@ -398,7 +398,7 @@ function turnedPoseLayers(pose: Pose, equipment: Equipment | 'none', angle: View
 }
 
 type SpacePoint = Point & { depth: number };
-type PressArm = Record<keyof Arm, SpacePoint>;
+type SpatialArm = Record<keyof Arm, SpacePoint>;
 
 const benchTilt = -60;
 const benchAnkle = point(208, 218);
@@ -409,7 +409,7 @@ const benchHead = bone(benchShoulder, lengths.head, benchTilt);
 const seat = shift(benchHip, 4, 15);
 const backPad = bone(seat, 87, benchTilt);
 
-function pressArm(side: -1 | 1, pressDeg: number): PressArm {
+function pressArm(side: -1 | 1, pressDeg: number): SpatialArm {
   const elevation = pressDeg * Math.PI / 180;
   const reach = Math.cos(elevation);
   const rise = Math.sin(elevation);
@@ -456,7 +456,7 @@ export function inclinePressFrame(pressDeg: number, angle: ViewAngle) {
   };
   const far = pressArm(-1, pressDeg);
   const near = pressArm(1, pressDeg);
-  const arms = (arm: PressArm, shaded: boolean): Shape[] => {
+  const arms = (arm: SpatialArm, shaded: boolean): Shape[] => {
     const shoulder = project(arm.shoulder, arm.shoulder.depth);
     const elbow = project(arm.elbow, arm.elbow.depth);
     const wrist = project(arm.wrist, arm.wrist.depth);
@@ -487,14 +487,148 @@ export function inclinePressFrame(pressDeg: number, angle: ViewAngle) {
     ...arms(near, false),
   ];
 
-  const issues = validateDrawing(shapes);
-  for (const arm of [far, near]) {
-    const upper = Math.hypot(distance(arm.shoulder, arm.elbow), arm.shoulder.depth - arm.elbow.depth);
-    const lower = Math.hypot(distance(arm.elbow, arm.wrist), arm.elbow.depth - arm.wrist.depth);
-    if (Math.abs(upper - lengths.upperArm) > tolerance) issues.push('upperArm length changed');
-    if (Math.abs(lower - lengths.forearm) > tolerance) issues.push('forearm length changed');
-  }
-  return { shapes, issues };
+  return { shapes, issues: [...validateDrawing(shapes), ...validateArmLengths(far), ...validateArmLengths(near)] };
+}
+
+const flatShoulder = point(115, 156);
+const flatHip = shift(flatShoulder, lengths.torso);
+const flatHead = shift(flatShoulder, -lengths.head - 5, -1);
+const hookedAnkle = point(259, 170);
+const bentKnee = point(221, 134);
+const pulley = point(27, 48);
+
+function facePullArm(side: -1 | 1, pullDeg: number): SpatialArm {
+  const flare = pullDeg * Math.PI / 180;
+  const upperReach = Math.sqrt(lengths.upperArm ** 2 - 10 ** 2);
+  const forearmReach = Math.sqrt(lengths.forearm ** 2 - 9 ** 2);
+  const forearmTilt = (22 + pullDeg * 0.25) * Math.PI / 180;
+  const shoulder = { ...flatShoulder, depth: 19 * side };
+  const elbow = {
+    ...shift(shoulder, -10, -upperReach * Math.cos(flare)),
+    depth: shoulder.depth + side * upperReach * Math.sin(flare),
+  };
+  const wrist = {
+    ...shift(elbow, -forearmReach * Math.sin(forearmTilt), -forearmReach * Math.cos(forearmTilt)),
+    depth: elbow.depth - side * 9,
+  };
+  return { shoulder, elbow, wrist };
+}
+
+function flatBench(project: ReturnType<typeof projectView>): Shape[] {
+  const pad = (depth: number) => [project(point(58, 177), depth), project(point(253, 177), depth)] as const;
+  const [farHead, farFoot] = pad(-23);
+  const [nearHead, nearFoot] = pad(23);
+  const legs = [80, 231].flatMap(x => {
+    const bottom = point(project(point(x, 0)).x, floorY - 5);
+    return [
+      line(project(point(x, 182)), bottom, 10, 'outline'),
+      line(shift(bottom, -17), shift(bottom, 17), 8, 'outline'),
+      line(shift(bottom, -13, -1), shift(bottom, 13, -1), 5, 'slateHighlight'),
+    ];
+  });
+  return [
+    ...legs,
+    polygon([farHead, farFoot, nearFoot, nearHead], 'slateBase'),
+    line(farHead, farFoot, 8, 'slateShadow'),
+    line(nearHead, nearFoot, 11, 'outline'),
+    line(shift(nearHead, 0, -2), shift(nearFoot, 0, -2), 5, 'slateHighlight'),
+  ];
+}
+
+function rotateArtwork(shapes: Shape[], around: Point, degrees: number): Shape[] {
+  const radians = degrees * Math.PI / 180;
+  const cosine = Math.cos(radians);
+  const sine = Math.sin(radians);
+  return shapes.map(shape => {
+    if (shape.kind !== 'polygon') return shape;
+    return {
+      ...shape,
+      points: shape.points.map(p => {
+        const x = p.x - around.x;
+        const y = p.y - around.y;
+        return shift(around, x * cosine - y * sine, x * sine + y * cosine);
+      }),
+    };
+  });
+}
+
+function lyingHead(head: Point, angle: ViewAngle): Shape[] {
+  if (angle === 90) return face(head, turnedHeads[90]);
+  return rotateArtwork(face(head, angle === 0 ? headPixels : turnedHeads[angle]), head, -90);
+}
+
+export function facePullLayers(pullDeg: number, angle: ViewAngle) {
+  const sideView = projectView(angle);
+  const project = (p: Point, depth = 0) =>
+    sideView(shift(p, 0, (p.x - 160) * angle / 360 + depth * (90 - angle) / 600), depth);
+  const projectJoint = (p: SpacePoint) => project(p, p.depth);
+  const far = facePullArm(-1, pullDeg);
+  const near = facePullArm(1, pullDeg);
+  const shoulder = project(flatShoulder);
+  const hip = project(flatHip);
+  const head = project(flatHead);
+  const anchor = project(pulley);
+  const towerTop = shift(anchor, -29 * angle / 90);
+  const towerFoot = point(towerTop.x, floorY - 5);
+  const wrist = near.wrist;
+  // Project the rope junction from the bisector so both branches keep the same length.
+  const ropeReach = Math.sqrt(42 ** 2 - wrist.depth ** 2);
+  const junction = project(blendPoint(wrist, pulley, ropeReach / distance(wrist, pulley)));
+  const drawLeg = (side: -1 | 1) => {
+    const foot = project(hookedAnkle, side * 18);
+    const shaded = side === -1;
+    return [
+      ...shortsLeg(project(flatHip, side * 12), project(bentKnee, side * 19), foot, shaded),
+      ...(angle < 60 ? rotateArtwork(shoe(foot, shaded), foot, -18) : frontShoe(foot, shaded)),
+    ];
+  };
+  const drawGrip = (arm: SpatialArm, shaded: boolean): Shape[] => {
+    const at = projectJoint(arm.wrist);
+    return [
+      ...drawArm({ shoulder: projectJoint(arm.shoulder), elbow: projectJoint(arm.elbow), wrist: at }, shaded),
+      line(junction, at, 6, 'outline'),
+      circle(at, 6, 'outline'),
+      circle(at, 4, shaded ? 'skinShadow' : 'skinHighlight'),
+    ];
+  };
+  const body = [
+    box(point(12, floorY - 5), 294, 5, 'ground'),
+    line(towerTop, towerFoot, 9, 'outline'),
+    line(shift(towerTop, 1), shift(towerFoot, 1), 4, 'slateHighlight'),
+    line(towerTop, anchor, 8, 'outline'),
+    line(shift(towerFoot, -10), shift(towerFoot, 18), 8, 'outline'),
+    ...flatBench(project),
+    ...drawLeg(-1),
+    ...drawLeg(1),
+    ...drawGrip(far, angle !== 90),
+    line(shoulder, head, 13, 'skinShadow'),
+    line(hip, shoulder, 34, 'outline'),
+    line(hip, shoulder, 25, 'jerseyShadow'),
+    line(shift(hip, 0, -4), shift(shoulder, 0, -4), 15, 'jerseyBase'),
+  ];
+  const front = [
+    ...drawGrip(near, false),
+    line(anchor, junction, 5, 'slateHighlight'),
+    circle(junction, 4, 'outline'),
+    circle(anchor, 9, 'outline'),
+    circle(anchor, 5, 'slateHighlight'),
+  ];
+  return { body, head, front, hip, wrists: [projectJoint(far.wrist), projectJoint(near.wrist)], far, near };
+}
+
+export function lyingFacePullFrame(pullDeg: number, angle: ViewAngle) {
+  const { body, head, front, far, near } = facePullLayers(pullDeg, angle);
+  const shapes = [...body, ...lyingHead(head, angle), ...front];
+  return { shapes, issues: [...validateDrawing(shapes), ...validateArmLengths(far), ...validateArmLengths(near)] };
+}
+
+function validateArmLengths({ shoulder, elbow, wrist }: SpatialArm): string[] {
+  const upper = Math.hypot(distance(shoulder, elbow), shoulder.depth - elbow.depth);
+  const lower = Math.hypot(distance(elbow, wrist), elbow.depth - wrist.depth);
+  const issues: string[] = [];
+  if (Math.abs(upper - lengths.upperArm) > tolerance) issues.push('upperArm length changed');
+  if (Math.abs(lower - lengths.forearm) > tolerance) issues.push('forearm length changed');
+  return issues;
 }
 
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);

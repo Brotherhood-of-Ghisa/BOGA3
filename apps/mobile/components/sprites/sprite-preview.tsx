@@ -3,11 +3,11 @@ import { StyleSheet, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
 import { SegmentRow, uiGeometry, uiSpace } from '@/components/ui';
-import { SPRITE_LIBRARIES, type SpriteLibrary } from '@/src/sprites/animations';
+import { BACK_SQUAT_ANIMATION, SPRITE_LIBRARIES, type SpriteLibrary } from '@/src/sprites/animations';
 import type { SpriteCharacter } from '@/src/sprites/character';
 import { clipById, SPRITE_FPS, type CardClipId } from '@/src/sprites/clips';
 
-import { BackSquatSprite } from './back-squat-sprite';
+import { ExerciseRepSprite } from './exercise-rep-sprite';
 import { SpriteView } from './sprite-view';
 import { useSpriteActive } from './use-sprite-active';
 
@@ -49,7 +49,7 @@ export function SpritePreview({ clips, character, testID }: PreviewProps) {
       />
       <View style={styles.preview}>
         {selected === 'exercise-sprites' ? (
-          <BackSquatSprite character={character} loop size={PREVIEW_SIZE} testID={testID} />
+          <ExerciseRepSprite animation={BACK_SQUAT_ANIMATION} character={character} loop size={PREVIEW_SIZE} testID={testID} />
         ) : (
           <BoGaPreview character={character} clips={clips} testID={testID} />
         )}

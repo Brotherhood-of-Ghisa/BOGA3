@@ -12,7 +12,7 @@ import { Rect } from 'react-native-svg';
 import { NavigationContext } from 'expo-router/react-navigation';
 
 import { RestTimerBar } from '@/components/session-recorder/rest-timer-bar';
-import { BackSquatSetReaction, BackSquatSprite } from '@/components/sprites/back-squat-sprite';
+import { ExerciseRepReaction, ExerciseRepSprite } from '@/components/sprites/exercise-rep-sprite';
 import { CardSprite } from '@/components/sprites/card-sprite';
 import { ExercisePageSprite, PAGE_SPRITE_SIZE, useExercisePageSpritePlayback, usePageSpriteLift } from '@/components/sprites/exercise-page-sprite';
 import { SpriteView, useSpriteFrame } from '@/components/sprites/sprite-view';
@@ -31,6 +31,7 @@ import type { SpriteAnimation } from '@/src/sprites/animations';
 import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
 import { clipById, SPRITE_FPS, type ClipId } from '@/src/sprites/clips';
 import backSquat from '@/src/sprites/barbell-back-squat.preview.json';
+import facePull from '@/src/sprites/lying-face-pull.preview.json';
 import { renderWithTheme } from './helpers/theme';
 
 const values = () => getAccountLocalPreferenceState().values;
@@ -293,14 +294,26 @@ describe('the exercise page sprite', () => {
     const view = renderWithTheme(<ExerciseSpriteFixture lift="barbell-back-squat" confirmed={{ reps: 1, oneRepMax: 107 }} />);
     await act(async () => {});
     jest.useFakeTimers();
-    expect(view.UNSAFE_getByType(BackSquatSprite).props.standing).toBe(true);
+    expect(view.UNSAFE_getByType(ExerciseRepSprite).props.still).toBe(true);
     fireEvent.press(screen.getByTestId('confirm-fixture-set'));
-    expect(view.UNSAFE_getByType(BackSquatSprite).props.standing).toBeUndefined();
+    expect(view.UNSAFE_getByType(ExerciseRepSprite).props.still).toBeUndefined();
     act(() => jest.advanceTimersByTime(backSquat.frames.at(-1)!.atMs));
-    expect(view.UNSAFE_getByType(BackSquatSetReaction).props.tone).toBe('up');
+    expect(view.UNSAFE_getByType(ExerciseRepReaction).props.tone).toBe('up');
     expect(view.UNSAFE_queryByType(SpriteView)).toBeNull();
     act(() => jest.advanceTimersByTime(1100));
-    expect(view.UNSAFE_getByType(BackSquatSprite).props.standing).toBe(true);
+    expect(view.UNSAFE_getByType(ExerciseRepSprite).props.still).toBe(true);
+  });
+
+  it('plays the assigned face pull on the default logger and returns to its starting pose', async () => {
+    const view = renderWithTheme(<ExerciseSpriteFixture lift="lying-face-pull" />);
+    await act(async () => {});
+    jest.useFakeTimers();
+    const playback = () => view.UNSAFE_getByType(ExerciseRepSprite).props;
+    expect(playback()).toMatchObject({ animation: 'lying-face-pull', still: true });
+    fireEvent.press(screen.getByLabelText('Play a demo rep'));
+    expect(playback()).toMatchObject({ animation: 'lying-face-pull', repeat: 1 });
+    act(() => jest.advanceTimersByTime(facePull.frames.at(-1)!.atMs));
+    expect(playback()).toMatchObject({ animation: 'lying-face-pull', still: true });
   });
 
   it('plays the logged Arnold reps, shows the very bad aftermath once and returns to BoGa waiting', async () => {
@@ -332,7 +345,7 @@ describe('the exercise page sprite', () => {
     const repMs = backSquat.frames.at(-1)!.atMs;
     renderWithTheme(
       <NavigationContext.Provider value={navigation as never}>
-        <BackSquatSprite character={DEFAULT_SPRITE_CHARACTER} onEnd={finished} repeat={2} size={64} />
+        <ExerciseRepSprite animation="barbell-back-squat" character={DEFAULT_SPRITE_CHARACTER} onEnd={finished} repeat={2} size={64} />
       </NavigationContext.Provider>,
     );
     act(() => { jest.advanceTimersByTime(repMs / 2); listeners.blur(); });

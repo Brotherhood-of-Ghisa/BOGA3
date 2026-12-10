@@ -7,11 +7,13 @@ import curl from '../scripts/sprites/clips/dumbbell-biceps-curl.ts';
 import press from '../scripts/sprites/clips/incline-dumbbell-bench-press.ts';
 import jumping from '../scripts/sprites/clips/jumping.ts';
 import landing from '../scripts/sprites/clips/landing.ts';
+import facePull from '../scripts/sprites/clips/lying-face-pull.ts';
 import medal from '../scripts/sprites/clips/medal.ts';
 import phone from '../scripts/sprites/clips/scrolling-phone.ts';
 import waiting from '../scripts/sprites/clips/waiting-standing.ts';
 import paletteFile from '../scripts/sprites/palette.json';
 import { compileCatalog, compileClip } from '../scripts/sprites/src/compiler.ts';
+import { compileFacePullPreview } from '../scripts/sprites/src/face-pull-preview.ts';
 import { drawPose, resolvePose, shapeBounds, validateFrame } from '../scripts/sprites/src/geometry.ts';
 import { parsePalette } from '../scripts/sprites/src/palette.ts';
 import { toPixelSvg } from '../scripts/sprites/src/pixels.ts';
@@ -24,13 +26,14 @@ const entries = [
   { file: 'clips/barbell-back-squat.ts', source: squat },
   { file: 'clips/dumbbell-biceps-curl.ts', source: curl },
   { file: 'clips/incline-dumbbell-bench-press.ts', source: press },
+  { file: 'clips/lying-face-pull.ts', source: facePull },
 ];
 
 test('compiles identical SVG and manifest regardless of source discovery order', () => {
   const catalog = compileCatalog(entries, palette);
   assert.deepEqual(catalog, compileCatalog([...entries].reverse(), palette));
   assert.equal(catalog.manifest.version, 1);
-  assert.deepEqual(catalog.manifest.clips.map(clip => clip.id), [squat.id, curl.id, press.id]);
+  assert.deepEqual(catalog.manifest.clips.map(clip => clip.id), [squat.id, curl.id, press.id, facePull.id]);
   assert.deepEqual(catalog.manifest.viewAnglesDeg, [0, 30, 60, 90]);
   const frames = catalog.manifest.clips.flatMap(clip => {
     assert.deepEqual(clip.views.map(view => view.angleDeg), [30, 60, 90]);
@@ -258,6 +261,54 @@ test('the incline press keeps its bench and feet fixed while both dumbbells rise
   assert.match(lintClip({ ...press, poses: [
     { ...press.poses[0], angles: { elbow: 10 } }, press.poses[1],
   ] }).join('\n'), /elbow is fixed by the incline press rig/);
+});
+
+test('the lying face pull keeps the rope on both hands and the shoes on the bench', () => {
+  const { frames } = compileClip(facePull, 'lying-face-pull.ts');
+  const peak = frames.find(frame => frame.label === 'Rope at forehead')!;
+  const supports = (shapes: typeof peak.drawings[number]) => shapes.filter(shape =>
+    shape.role === 'paleNeutral' || shape.role === 'slateBase');
+  const grips = (shapes: typeof peak.drawings[number]) => shapes.flatMap(shape =>
+    shape.kind === 'circle' && shape.radius === 6 ? [shape.center] : []);
+  for (const [view, start] of frames[0].drawings.entries()) {
+    const pulled = peak.drawings[view];
+    assert.ok(supports(start).some(shape => shape.role === 'paleNeutral'));
+    assert.equal(grips(start).length, 2);
+    assert.ok(grips(pulled).every((hand, side) => hand.y > grips(start)[side].y + 25));
+    for (const frame of frames) {
+      const drawing = frame.drawings[view];
+      assert.deepEqual(supports(drawing), supports(start));
+      const rope = drawing.filter(shape => shape.kind === 'line' && shape.width === 6);
+      assert.equal(rope.length, 2);
+      assert.ok(rope[0].kind === 'line' && rope[1].kind === 'line');
+      assert.deepEqual(rope[0].a, rope[1].a);
+      assert.deepEqual([rope[0].b, rope[1].b], grips(drawing));
+    }
+  }
+  assert.ok(grips(peak.drawings[2])[0].x - grips(peak.drawings[2])[1].x > 50);
+  assert.match(lintClip({ ...facePull, poses: [
+    { ...facePull.poses[0], angles: { elbow: 20 } }, facePull.poses[1],
+  ] }).join('\n'), /elbow is fixed by the lying face pull rig/);
+  assert.match(lintClip({ ...curl, poses: [
+    { ...curl.poses[0], angles: { pull: 20 } }, curl.poses[1],
+  ] }).join('\n'), /pull requires bench-rope-cable equipment/);
+});
+
+test('ships the approved 60-degree face pull and preserves the loop timing and recolourable parts', () => {
+  const preview = compileFacePullPreview(palette);
+  const { frames } = compileClip(facePull, 'lying-face-pull.ts');
+  assert.equal(preview.viewAngle, 60);
+  assert.deepEqual(preview.frames.map(frame => frame.atMs), frames.map(frame => frame.atMs));
+  const [start] = preview.frames;
+  const peak = preview.frames.find(frame => frame.atMs === facePull.poses[1].atMs)!;
+  assert.deepEqual(start.body, preview.frames.at(-1)!.body);
+  assert.deepEqual(start.front, preview.frames.at(-1)!.front);
+  assert.notDeepEqual(start.front, peak.front);
+  assert.ok(start.body.some(([fill]) => fill === 'topBase'));
+  assert.ok(start.body.some(([fill]) => fill === palette.jerseyBase));
+  assert.ok(start.body.some(([fill]) => fill.startsWith('bottoms')));
+  assert.equal(start.belt[0][0], 'accessoryBase');
+  assert.equal(start.wraps[0][0], 'accessoryBase');
 });
 
 test('rejects an out-of-balance squat between two individually valid key poses', () => {

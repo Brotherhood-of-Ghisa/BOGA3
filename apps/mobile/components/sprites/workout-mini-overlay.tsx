@@ -7,13 +7,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { uiSpace } from '@/components/ui/tokens';
 import { updatePreferences } from '@/src/preferences/hooks';
 import { WORKOUT_MINI_SIZES, type WorkoutMiniSize } from '@/src/preferences/model';
-import { BACK_SQUAT_ANIMATION, type SpriteAnimation } from '@/src/sprites/animations';
+import { BACK_SQUAT_ANIMATION, isBoGaAnimation, type SpriteAnimation } from '@/src/sprites/animations';
 import type { SpriteCharacter } from '@/src/sprites/character';
 import { cardClipId } from '@/src/sprites/clips';
 import { isImportedReaction } from '@/src/sprites/reaction-artwork';
 import type { UmarellStyle } from '@/src/sprites/umarell';
 
-import { BackSquatSprite } from './back-squat-sprite';
+import { ExerciseRepSprite } from './exercise-rep-sprite';
 import { PickUpBarSprite, ReactionSprite, type SquatBar } from './reaction-sprite';
 import { SpriteView } from './sprite-view';
 import { UmarellSprite } from './umarell-sprite';
@@ -146,7 +146,7 @@ function GeezerArtwork({ animation, character, cue, size }: {
   const [barPosition, setBarPosition] = useState(0);
   // A new cue can interrupt either direction of the rack transition.
   const bar = backSquat && reactions.exerciseIdle ? { position: barPosition, setPosition: setBarPosition } : undefined;
-  const customIdle = backSquat ? !!bar : reactions.idle !== null;
+  const customIdle = isBoGaAnimation(animation) ? reactions.idle !== null : reactions.exerciseIdle !== null;
   const fade = !!completion && !reduced && (!!rep || customIdle);
   const progress = useSharedValue(0);
   useLayoutEffect(() => {
@@ -182,7 +182,9 @@ function WorkoutMiniCompletionSprite({ bar, character, cue, reduced, size }: {
 }) {
   const { clip, outcome } = cue;
   const artwork = { character, size, onEnd: reduced ? undefined : cue.onEnd, testID: `workout-mini-${outcome}-${clip}` };
-  return isImportedReaction(clip) ? <ReactionSprite {...artwork} afterSquat bar={bar} clip={clip} /> : <SpriteView {...artwork} clip={clip} />;
+  return isImportedReaction(clip)
+    ? <ReactionSprite {...artwork} afterSquat={cue.animation === BACK_SQUAT_ANIMATION} bar={bar} clip={clip} />
+    : <SpriteView {...artwork} clip={clip} />;
 }
 
 function WorkoutMiniRepSprite({ bar, character, cue, paused, size }: {
@@ -191,9 +193,9 @@ function WorkoutMiniRepSprite({ bar, character, cue, paused, size }: {
   const [loaded, setLoaded] = useState(!bar?.position);
   if (bar && !loaded) return <PickUpBarSprite bar={bar} character={character} onEnd={() => setLoaded(true)} paused={paused} size={size} />;
   const onEnd = () => stopWorkoutMiniCue(cue);
-  return cue.animation === BACK_SQUAT_ANIMATION
-    ? <BackSquatSprite character={character} onEnd={onEnd} paused={paused} size={size} />
-    : <SpriteView character={character} clip={cardClipId(cue.animation, 'rep')} onEnd={onEnd} paused={paused} size={size} />;
+  return isBoGaAnimation(cue.animation)
+    ? <SpriteView character={character} clip={cardClipId(cue.animation, 'rep')} onEnd={onEnd} paused={paused} size={size} />
+    : <ExerciseRepSprite animation={cue.animation} character={character} onEnd={onEnd} paused={paused} size={size} />;
 }
 
 const styles = StyleSheet.create({

@@ -22,7 +22,7 @@ import SettingsSpritesRoute from '@/app/settings-sprites';
 import SettingsSpritesCharacterRoute from '@/app/settings-sprites-character';
 import SettingsSpritesColourRoute from '@/app/settings-sprites-colour';
 import { AnimationRow } from '@/components/sprites/animation-picker';
-import { BackSquatSprite } from '@/components/sprites/back-squat-sprite';
+import { ExerciseRepSprite, ImportedSpriteArtwork } from '@/components/sprites/exercise-rep-sprite';
 import { CardSprite, useCardSpriteForm } from '@/components/sprites/card-sprite';
 import { CharacterColourScreen, CharacterSettingsScreen } from '@/components/sprites/character-settings';
 import { SpriteView, useSpriteFrame } from '@/components/sprites/sprite-view';
@@ -47,6 +47,7 @@ import type { SessionViewExerciseCard } from '@/src/session-recorder/session-vie
 import { clipById, clipFrames, SPRITE_FPS } from '@/src/sprites/clips';
 import { SPRITE_ANIMATION_LABELS } from '@/src/sprites/animations';
 import backSquat from '@/src/sprites/barbell-back-squat.preview.json';
+import facePull from '@/src/sprites/lying-face-pull.preview.json';
 import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
 import { buildRamps, hexToHsl, hslToHex } from '@/src/sprites/palette';
 import umarellArtwork from '@/src/sprites/umarell-artwork.json';
@@ -277,6 +278,7 @@ describe('the workout platform', () => {
 
   it.each([
     ['barbell-back-squat', 'round'],
+    ['lying-face-pull', 'round'],
     ['preacher-curl', 'preacher-curl/rep'],
     ['seated-leg-curl-machine', 'seated-leg-curl-machine/rep'],
     ['seated-leg-extension-machine', 'seated-leg-extension-machine/rep'],
@@ -289,7 +291,7 @@ describe('the workout platform', () => {
     act(() => { jest.advanceTimersByTime(1000); });
     act(() => { jest.advanceTimersByTime(100); });
     expect(view.UNSAFE_getByType(SpriteView).props).toMatchObject({ clip, repeat: 2 });
-    expect(view.UNSAFE_queryByType(BackSquatSprite)).toBeNull();
+    expect(view.UNSAFE_queryByType(ExerciseRepSprite)).toBeNull();
   });
 
   it('shows a still scene while Reduce Motion is on', () => {
@@ -405,30 +407,32 @@ describe('the session card sprite', () => {
     }
   });
 
-  it('plays one imported rep per set or tap, then the lifter waits', () => {
+  it.each([
+    ['barbell-back-squat', backSquat], ['lying-face-pull', facePull],
+  ] as const)('plays one %s rep per set or tap, then the lifter waits', (animation, asset) => {
     jest.useFakeTimers();
     const renderCard = (doneCount: number) => (
-      <CardSprite card={card({ doneCount })} character={DEFAULT_SPRITE_CHARACTER} lift="barbell-back-squat" recentBestsKg={[100]} size={32} />
+      <CardSprite card={card({ doneCount })} character={DEFAULT_SPRITE_CHARACTER} lift={animation} recentBestsKg={[100]} size={32} />
     );
     const { rerender } = renderWithTheme(renderCard(1));
-    const bodyPath = () => screen.UNSAFE_getAllByType(Path)[1].props.d;
-    const standing = bodyPath();
+    const posePaths = () => screen.UNSAFE_getAllByType(Path).map(path => path.props.d);
+    const waiting = posePaths();
     const tick = (ms: number) => { act(() => { jest.advanceTimersByTime(ms); }); };
-    tick(1400);
-    expect(bodyPath()).not.toBe(standing);
+    tick(asset.frames.at(-1)!.atMs / 2);
+    expect(posePaths()).not.toEqual(waiting);
 
     rerender(renderCard(2));
-    expect(bodyPath()).toBe(standing);
+    expect(posePaths()).toEqual(waiting);
     tick(4200);
     // The last frame keeps the same stance and bar as the start of the rep.
-    expect(bodyPath()).toBe(standing);
+    expect(posePaths()).toEqual(waiting);
     expect(screen.UNSAFE_queryAllByType(Rect)).toHaveLength(0);
     tick(1000);
-    expect(bodyPath()).toBe(standing);
+    expect(posePaths()).toEqual(waiting);
 
     fireEvent.press(screen.getByTestId('session-view-exercise-se-1-sprite-replay', { includeHiddenElements: true }));
-    tick(1400);
-    expect(bodyPath()).not.toBe(standing);
+    tick(asset.frames.at(-1)!.atMs / 2);
+    expect(posePaths()).not.toEqual(waiting);
   });
 
   it('shows distinct seated card artwork for below usual and very bad performance', () => {
@@ -646,7 +650,7 @@ describe('Settings → Sprites', () => {
     act(() => { jest.advanceTimersByTime((clipById('squat/pr').keyframes.length * 1000) / SPRITE_FPS + 1200); });
     expect(view.UNSAFE_getByType(SpriteView).props.clip).toBe('squat/below');
     fireEvent.press(screen.getByTestId(`${preview}-library-exercise-sprites`));
-    expect(view.UNSAFE_getByType(BackSquatSprite).props.loop).toBe(true);
+    expect(view.UNSAFE_getByType(ExerciseRepSprite).props.loop).toBe(true);
   });
 
   it('carries the library across Settings, Customise and custom colour, and previews unsaved edits', () => {
@@ -810,6 +814,22 @@ describe('the exercise editor\'s Animation', () => {
     expect(held()).toBe('barbell-back-squat');
   });
 
+  it('selects Lying Face Pull and paints the saved character in the 60-degree still', () => {
+    jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
+    const character = { ...DEFAULT_SPRITE_CHARACTER, top: '#123456', acc: '#abc123', hairStyle: 'ponytail', accessory: 'wraps' } as const;
+    updatePreferences({ spriteCharacter: character });
+    renderWithTheme(<Editor initial={null} />);
+    fireEvent.press(screen.getByTestId('exercise-editor-animation'));
+    const option = screen.getByTestId('exercise-editor-animation-lying-face-pull');
+    const preview = within(option).getByTestId('exercise-editor-animation-lying-face-pull-preview', { includeHiddenElements: true });
+    expect(within(option).UNSAFE_getByType(ImportedSpriteArtwork).props.viewBox).toBe(facePull.viewBox);
+    const fills = within(preview).UNSAFE_getAllByType(Path).map(path => path.props.fill);
+    expect(fills).toEqual(expect.arrayContaining([character.top, character.acc]));
+    fireEvent.press(option);
+    expect(held()).toBe('lying-face-pull');
+    expect(screen.getByTestId('exercise-editor-animation')).toHaveProp('accessibilityLabel', 'Animation: Lying Face Pull');
+  });
+
   it.each([
     'preacher-curl', 'seated-leg-curl-machine', 'seated-leg-extension-machine', 'dumbbell-arnold-press',
   ] as const)('opens the saved %s assignment with shared colours and a still preview', (lift) => {
@@ -832,7 +852,7 @@ describe('the exercise editor\'s Animation', () => {
   it('follows the authored frame times and holds the starting pose for reduced motion', () => {
     jest.useFakeTimers();
     const reducedMotion = jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(false);
-    const preview = <BackSquatSprite character={DEFAULT_SPRITE_CHARACTER} loop size={64} />;
+    const preview = <ExerciseRepSprite animation="barbell-back-squat" character={DEFAULT_SPRITE_CHARACTER} loop size={64} />;
     const { rerender } = renderWithTheme(preview);
     const bodyOutline = () => screen.UNSAFE_getAllByType(Path)[1].props.d;
     const start = bodyOutline();
@@ -842,7 +862,7 @@ describe('the exercise editor\'s Animation', () => {
     expect(bodyOutline()).toBe(start);
 
     reducedMotion.mockReturnValue(true);
-    rerender(<BackSquatSprite character={DEFAULT_SPRITE_CHARACTER} loop size={64} />);
+    rerender(<ExerciseRepSprite animation="barbell-back-squat" character={DEFAULT_SPRITE_CHARACTER} loop size={64} />);
     act(() => { jest.advanceTimersByTime(1400); });
     expect(bodyOutline()).toBe(start);
   });

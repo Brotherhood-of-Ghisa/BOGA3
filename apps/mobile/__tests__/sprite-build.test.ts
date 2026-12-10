@@ -7,12 +7,12 @@ import { join, resolve } from 'node:path';
 const mobile = resolve(__dirname, '..');
 const digest = (contents: Buffer) => createHash('sha256').update(contents).digest('hex');
 
-// Standalone exercise-sprites bb00c1d and the mobile phone export from BoGa 36df7b6f.
+// Standalone catalog with Lying Face Pull and the original mobile exports.
 const reference = {
   'barbell-back-squat.preview.json': '9681209b614468c27de616fb5485a868de2122d0477fc49e879074a558da402c',
-  'index.html': '7f3735b7876e322d133e1910c412b2cfbf6bca1e13af5ce2ee8f2680f250581d',
-  'manifest.json': '6e393b28464b8d6066d481615efa5552220260416d5433da73b63bb05b834b76',
-  'sprites.svg': '6c0f156ff0bcebb236245dfa9c0b86e79cf7d809e6a3c6c263becb83aaabc018',
+  'index.html': '08f8c799d1fd6f4ee10f3ddbef9a752a772b81b367607f7be09ff7b850f33a5b',
+  'manifest.json': 'de4afcade419d9808e0ea25f549479d5cf39a42e64de2070cbf6aab091e58d14',
+  'sprites.svg': 'db176599bb0e1ca7c8f6ef9cfb62f88df34c94941b035f929669b1726aed6fbd',
   'scrolling-phone.reaction.json': 'db099e95fa073f85138e014d2ddc78f1d7eaac5da5fdf35e982262ce7de844d0',
 };
 
@@ -27,7 +27,9 @@ it('regenerates the standalone catalog and shipped BoGa artwork byte for byte on
     };
     const hashes = build('first');
     expect(hashes).toMatchObject(reference);
-    expect(Object.keys(hashes).filter((file) => file.endsWith('.preview.json'))).toEqual(['barbell-back-squat.preview.json']);
+    expect(Object.keys(hashes).filter((file) => file.endsWith('.preview.json'))).toEqual([
+      'barbell-back-squat.preview.json', 'lying-face-pull.preview.json',
+    ]);
     const shipped = join(mobile, 'src/sprites');
     for (const asset of readdirSync(shipped).filter((file) => file.endsWith('.json'))) {
       expect({ [asset]: hashes[asset] }).toEqual({ [asset]: digest(readFileSync(join(shipped, asset))) });
