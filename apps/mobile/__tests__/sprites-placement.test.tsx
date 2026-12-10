@@ -12,11 +12,11 @@ import { Rect } from 'react-native-svg';
 import { NavigationContext } from 'expo-router/react-navigation';
 
 import { RestTimerBar } from '@/components/session-recorder/rest-timer-bar';
-import { ExerciseRepReaction, ExerciseRepSprite } from '@/components/sprites/exercise-rep-sprite';
+import { ExerciseRepSprite } from '@/components/sprites/exercise-rep-sprite';
 import { KettlebellSwingSprite } from '@/components/sprites/kettlebell-swing-sprite';
 import { CardSprite } from '@/components/sprites/card-sprite';
 import { ExercisePageSprite, PAGE_SPRITE_SIZE, useExercisePageSpritePlayback, usePageSpriteLift } from '@/components/sprites/exercise-page-sprite';
-import { ReactionSprite } from '@/components/sprites/reaction-sprite';
+import { PickUpBarSprite, ReactionSprite } from '@/components/sprites/reaction-sprite';
 import { SpriteView, useSpriteFrame } from '@/components/sprites/sprite-view';
 import { SpritesSettingsScreen } from '@/components/sprites/sprites-settings';
 import { useSpriteActive } from '@/components/sprites/use-sprite-active';
@@ -32,8 +32,11 @@ import type { SessionViewExerciseCard } from '@/src/session-recorder/session-vie
 import type { SpriteAnimation } from '@/src/sprites/animations';
 import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
 import { clipById, SPRITE_FPS, type ClipId } from '@/src/sprites/clips';
+import { REACTION_ARTWORK } from '@/src/sprites/reaction-artwork';
+import { DEFAULT_SPRITE_REACTIONS } from '@/src/sprites/reactions';
 import inclineBench from '@/src/sprites/incline-dumbbell-bench-press.preview.json';
 import swing from '@/src/sprites/kettlebell-swing.preview.json';
+import squatRack from '@/src/sprites/back-squat-rack.reaction.json';
 import backSquat from '@/src/sprites/barbell-back-squat.preview.json';
 import facePull from '@/src/sprites/lying-face-pull.preview.json';
 import preacherCurl from '@/src/sprites/preacher-curl-exercise-sprites.preview.json';
@@ -281,6 +284,9 @@ describe('the exercise page sprite', () => {
   });
 
   it('demos five kettlebell swings and uses the rep count of a confirmed set', async () => {
+    updatePreferences({ spriteReactions: {
+      ...DEFAULT_SPRITE_REACTIONS, 'exercise-sprites': { celebration: 'medal', toughDay: null, idle: null },
+    } });
     const view = renderWithTheme(<ExerciseSpriteFixture lift="kettlebell-swing" confirmed={{ reps: 2, oneRepMax: 106 }} />);
     await act(async () => {});
     jest.useFakeTimers();
@@ -298,7 +304,7 @@ describe('the exercise page sprite', () => {
     expect(sprite().repeat).toBe(2);
     act(() => { jest.advanceTimersByTime(span(2) + 100); });
     expect(view.UNSAFE_queryByType(KettlebellSwingSprite)).toBeNull();
-    expect(view.UNSAFE_getByType(ReactionSprite).props.clip).toBe('celebration');
+    expect(view.UNSAFE_getByType(ReactionSprite).props.clip).toBe('medal');
   });
 
   it('queues each confirmed set with its own reps and estimated 1RM', async () => {
@@ -314,6 +320,9 @@ describe('the exercise page sprite', () => {
   });
 
   it('uses recent form that loads after confirmation and before the reps finish', async () => {
+    updatePreferences({ spriteReactions: {
+      ...DEFAULT_SPRITE_REACTIONS, boga: { celebration: 'victory-selfie', toughDay: null, idle: null },
+    } });
     let loadForm!: (data: Map<string, number[]>) => void;
     mockLoadRecent.mockReturnValueOnce(new Promise(resolve => { loadForm = resolve; }));
     const view = renderWithTheme(<ExerciseSpriteFixture confirmed={{ reps: 2, oneRepMax: 107 }} />);
@@ -323,10 +332,13 @@ describe('the exercise page sprite', () => {
     expect(view.UNSAFE_getByType(SpriteView).props.clip).toBe('squat/rep');
     await act(async () => { loadForm(new Map([['def-squat', [100]]])); });
     advanceSpriteClip('squat/rep');
-    expect(view.UNSAFE_getByType(SpriteView).props).toMatchObject({ clip: 'squat/above', tailOnly: true });
+    expect(view.UNSAFE_getByType(SpriteView).props.clip).toBe('victory-selfie');
   });
 
-  it('keeps the imported squat loaded through a set reaction and back into waiting', async () => {
+  it('uses None for an imported squat set even when BoGa has a Celebration', async () => {
+    updatePreferences({ spriteReactions: {
+      ...DEFAULT_SPRITE_REACTIONS, boga: { celebration: 'victory-selfie', toughDay: null, idle: null },
+    } });
     const view = renderWithTheme(<ExerciseSpriteFixture lift="barbell-back-squat" confirmed={{ reps: 1, oneRepMax: 107 }} />);
     await act(async () => {});
     jest.useFakeTimers();
@@ -334,9 +346,23 @@ describe('the exercise page sprite', () => {
     fireEvent.press(screen.getByTestId('confirm-fixture-set'));
     expect(view.UNSAFE_getByType(ExerciseRepSprite).props.still).toBeUndefined();
     act(() => jest.advanceTimersByTime(backSquat.frames.at(-1)!.atMs));
-    expect(view.UNSAFE_getByType(ExerciseRepReaction).props.tone).toBe('up');
-    expect(view.UNSAFE_queryByType(SpriteView)).toBeNull();
-    act(() => jest.advanceTimersByTime(1100));
+    expect(view.UNSAFE_queryByType(ReactionSprite)).toBeNull();
+    expect(view.UNSAFE_getByType(ExerciseRepSprite).props.still).toBe(true);
+  });
+
+  it('picks the squat bar up again after Medal when the imported idle is None', async () => {
+    updatePreferences({ spriteReactions: {
+      ...DEFAULT_SPRITE_REACTIONS, 'exercise-sprites': { celebration: 'medal', toughDay: null, idle: null },
+    } });
+    const view = renderWithTheme(<ExerciseSpriteFixture lift="barbell-back-squat" confirmed={{ reps: 1, oneRepMax: 107 }} />);
+    await act(async () => {});
+    jest.useFakeTimers();
+    fireEvent.press(screen.getByTestId('confirm-fixture-set'));
+    act(() => jest.advanceTimersByTime(backSquat.frames.at(-1)!.atMs));
+    expect(view.UNSAFE_getByType(ReactionSprite).props).toMatchObject({ clip: 'medal', afterSquat: true });
+    act(() => jest.advanceTimersByTime((squatRack.frames.length + REACTION_ARTWORK.medal.frames.length) * 1000 / SPRITE_FPS));
+    expect(view.UNSAFE_getByType(PickUpBarSprite).props.bar.position).toBe(squatRack.frames.length - 1);
+    act(() => jest.advanceTimersByTime(squatRack.frames.length * 1000 / SPRITE_FPS));
     expect(view.UNSAFE_getByType(ExerciseRepSprite).props.still).toBe(true);
   });
 
@@ -354,21 +380,24 @@ describe('the exercise page sprite', () => {
     expect(playback()).toMatchObject({ animation, still: true });
   });
 
-  it('plays the logged Arnold reps, shows the very bad aftermath once and returns to BoGa waiting', async () => {
+  it('plays the logged Arnold reps, shows the named Tough Day clip once and returns to BoGa waiting', async () => {
+    updatePreferences({ spriteReactions: {
+      ...DEFAULT_SPRITE_REACTIONS, boga: { celebration: null, toughDay: 'slump', idle: null },
+    } });
     const view = renderWithTheme(<ExerciseSpriteFixture lift="dumbbell-arnold-press" confirmed={{ reps: 2, oneRepMax: 75 }} />);
     await act(async () => {});
     jest.useFakeTimers();
     const sprite = () => view.UNSAFE_getByType(SpriteView).props;
     const rep = 'dumbbell-arnold-press/rep';
-    const reaction = 'dumbbell-arnold-press/way-below';
+    const reaction = 'slump';
     expect(sprite().clip).toBe('dumbbell-arnold-press/waiting');
     fireEvent.press(screen.getByTestId('confirm-fixture-set'));
     expect(sprite()).toMatchObject({ clip: rep, repeat: 2 });
     advanceSpriteClip(rep);
     expect(sprite().clip).toBe(rep);
     advanceSpriteClip(rep);
-    expect(sprite()).toMatchObject({ clip: reaction, tailOnly: true });
-    act(() => jest.advanceTimersByTime(clipById(reaction).tail.length * 1000 / SPRITE_FPS));
+    expect(sprite()).toMatchObject({ clip: reaction });
+    advanceSpriteClip(reaction);
     expect(sprite().clip).toBe('dumbbell-arnold-press/waiting');
   });
 

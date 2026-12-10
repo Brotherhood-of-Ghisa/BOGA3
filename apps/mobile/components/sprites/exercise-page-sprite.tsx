@@ -3,15 +3,16 @@ import { Pressable, StyleSheet } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
 import { uiSpace } from '@/components/ui/tokens';
-import { KETTLEBELL_SWING_ANIMATION, isBoGaAnimation, type SpriteAnimation } from '@/src/sprites/animations';
+import { BACK_SQUAT_ANIMATION, KETTLEBELL_SWING_ANIMATION, isBoGaAnimation, type SpriteAnimation } from '@/src/sprites/animations';
 import type { SpriteCharacter } from '@/src/sprites/character';
 import { cardClipId } from '@/src/sprites/clips';
-import { oneRmMood, type OneRmMood } from '@/src/sprites/mood';
+import { oneRmMood, reactionOutcome } from '@/src/sprites/mood';
+import { spriteReaction, type ReactionClip, type SpriteReactions } from '@/src/sprites/reactions';
 
-import { ExerciseRepReaction, ExerciseRepSprite } from './exercise-rep-sprite';
+import { ExerciseRepSprite } from './exercise-rep-sprite';
 import { useDefinitionLifts, useRecentForm } from './card-sprite';
 import { KettlebellSwingSprite } from './kettlebell-swing-sprite';
-import { ReactionSprite } from './reaction-sprite';
+import { PickUpBarSprite, WorkoutReactionSprite, type SquatBar } from './reaction-sprite';
 import { SpriteView } from './sprite-view';
 import { useSpriteSettings } from './use-sprite-settings';
 
@@ -79,39 +80,33 @@ export function useExercisePageSpritePlayback(
   };
 }
 
-function ExerciseSetAnimation({ lift, character, cue, end, recentBestsKg }: {
+function ExerciseSetAnimation({ bar, lift, character, cue, end, reactions, recentBestsKg }: {
+  bar?: SquatBar;
   lift: SpriteAnimation;
   character: SpriteCharacter;
   cue: Cue;
   end: (id: number) => void;
+  reactions: SpriteReactions;
   recentBestsKg: readonly number[] | null;
 }) {
-  const [reaction, setReaction] = useState<OneRmMood | null>(null);
+  const [loaded, setLoaded] = useState(!bar?.position);
+  const [reaction, setReaction] = useState<ReactionClip | null>(null);
+  const finish = () => end(cue.id);
   const finishRepSequence = () => {
-    if (cue.result === 'demo') {
-      end(cue.id);
-      return;
-    }
-    const mood = cue.result === null || recentBestsKg === null ? 'usual' : oneRmMood(cue.result, recentBestsKg);
-    if (!isBoGaAnimation(lift) && (mood === 'first' || mood === 'usual')) end(cue.id);
-    else setReaction(mood);
+    const outcome = cue.result === 'demo' || recentBestsKg === null ? null : reactionOutcome(oneRmMood(cue.result, recentBestsKg));
+    const clip = outcome ? spriteReaction(reactions, lift, outcome) : null;
+    if (clip) setReaction(clip);
+    else finish();
   };
   const artwork = { character, size: PAGE_SPRITE_SIZE, testID: SPRITE_ID };
+  if (bar && !loaded) return <PickUpBarSprite {...artwork} bar={bar} onEnd={() => setLoaded(true)} />;
+  if (reaction) return <WorkoutReactionSprite {...artwork} animation={lift} bar={bar} clip={reaction} onEnd={finish} />;
   if (lift === KETTLEBELL_SWING_ANIMATION) {
-    return reaction
-      ? <ReactionSprite {...artwork} clip={reaction === 'above' ? 'celebration' : 'defeat'} onEnd={() => end(cue.id)} />
-      : <KettlebellSwingSprite {...artwork} onEnd={finishRepSequence} repeat={cue.result === 'demo' ? undefined : cue.reps} />;
+    return <KettlebellSwingSprite {...artwork} onEnd={finishRepSequence} repeat={cue.result === 'demo' ? undefined : cue.reps} />;
   }
-  if (!isBoGaAnimation(lift)) {
-    return reaction
-      ? <ExerciseRepReaction {...artwork} animation={lift} onEnd={() => end(cue.id)} tone={reaction === 'above' ? 'up' : 'down'} />
-      : <ExerciseRepSprite {...artwork} animation={lift} onEnd={finishRepSequence} repeat={cue.reps} />;
-  }
-  if (reaction) {
-    // Play the mood's aftermath only, so its lift never adds reps to the set.
-    return <SpriteView {...artwork} clip={cardClipId(lift, reaction)} onEnd={() => end(cue.id)} tailOnly />;
-  }
-  return <SpriteView {...artwork} clip={cardClipId(lift, 'rep')} onEnd={finishRepSequence} repeat={cue.reps} />;
+  return isBoGaAnimation(lift)
+    ? <SpriteView {...artwork} clip={cardClipId(lift, 'rep')} onEnd={finishRepSequence} repeat={cue.reps} />
+    : <ExerciseRepSprite {...artwork} animation={lift} onEnd={finishRepSequence} repeat={cue.reps} />;
 }
 
 /** The exercise-page sprite idles, sleeps or performs a set above Complete exercise. */
@@ -119,9 +114,13 @@ export function ExercisePageSprite({ lift, playback }: {
   lift: SpriteAnimation | null;
   playback: ReturnType<typeof useExercisePageSpritePlayback>;
 }) {
-  const settings = useSpriteSettings();
+  const { character, reactions } = useSpriteSettings();
+  const [barPosition, setBarPosition] = useState(0);
   if (lift === null) return null;
   const { asleep, cue, demo, end, recentBestsKg } = playback;
+  const idle = spriteReaction(reactions, lift, 'idle');
+  const bar = lift === BACK_SQUAT_ANIMATION ? { position: barPosition, setPosition: setBarPosition } : undefined;
+  const artwork = { character, size: PAGE_SPRITE_SIZE, testID: SPRITE_ID };
   return (
     <Pressable
       accessibilityLabel={lift === KETTLEBELL_SWING_ANIMATION ? 'Play five demo swings' : 'Play a demo rep'}
@@ -130,21 +129,26 @@ export function ExercisePageSprite({ lift, playback }: {
       style={styles.slot}
       testID={`${SPRITE_ID}-replay`}>
       {cue ? (
-        <ExerciseSetAnimation character={settings.character} cue={cue} end={end} key={cue.id} lift={lift} recentBestsKg={recentBestsKg} />
-      ) : lift === KETTLEBELL_SWING_ANIMATION ? (
-        <KettlebellSwingSprite character={settings.character} size={PAGE_SPRITE_SIZE} standing testID={SPRITE_ID} />
-      ) : !isBoGaAnimation(lift) ? (
-        <ExerciseRepSprite animation={lift} character={settings.character} size={PAGE_SPRITE_SIZE} still testID={SPRITE_ID} />
+        <ExerciseSetAnimation bar={bar} character={character} cue={cue} end={end} key={cue.id}
+          lift={lift} reactions={reactions} recentBestsKg={recentBestsKg} />
       ) : (
-        <SpriteView
-          character={settings.character}
-          clip={asleep ? 'asleep' : cardClipId(lift, 'waiting')}
-          size={PAGE_SPRITE_SIZE}
-          testID={SPRITE_ID}
-        />
+        <ExerciseWaitingSprite {...artwork} asleep={asleep} bar={bar} idle={idle} lift={lift} />
       )}
     </Pressable>
   );
+}
+
+function ExerciseWaitingSprite({ asleep, bar, idle, lift, ...artwork }: {
+  asleep: boolean; bar?: SquatBar; idle: ReactionClip | null; lift: SpriteAnimation;
+  character: SpriteCharacter; size: number; testID: string;
+}) {
+  if (asleep && isBoGaAnimation(lift)) return <SpriteView {...artwork} clip="asleep" />;
+  if (idle) return <WorkoutReactionSprite {...artwork} animation={lift} bar={bar} clip={idle} />;
+  if (bar && bar.position > 0) return <PickUpBarSprite {...artwork} bar={bar} />;
+  if (lift === KETTLEBELL_SWING_ANIMATION) return <KettlebellSwingSprite {...artwork} standing />;
+  return isBoGaAnimation(lift)
+    ? <SpriteView {...artwork} clip={cardClipId(lift, 'waiting')} />
+    : <ExerciseRepSprite {...artwork} animation={lift} still />;
 }
 
 // The feet meet the button's top: the page's scroll puts `uiSpace.md` between

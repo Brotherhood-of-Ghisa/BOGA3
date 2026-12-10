@@ -11,11 +11,10 @@ import { SpriteView } from './sprite-view';
 
 /** One choice at a time, with the current character in each decorative preview. */
 export function SpriteAnimationOptions<T extends string>({
-  label, options, onChange, previewClip, testID, value, defaultLabel = 'None',
+  label, options, onChange, previewClip, testID, value,
 }: {
   label: string;
   options: readonly { value: T; label: string; library: SpriteLibrary; choiceLabel?: string }[];
-  defaultLabel?: string;
   onChange: (value: T | null) => void;
   previewClip: (value: T) => ClipId | ImportedReaction | ExerciseSpriteAnimation;
   testID: string;
@@ -26,7 +25,7 @@ export function SpriteAnimationOptions<T extends string>({
   const selected = options.find((option) => option.value === value)?.value ?? null;
   const row = (option: (typeof options)[number] | null, index: number) => {
     const optionValue = option?.value ?? null;
-    const optionLabel = option?.label ?? defaultLabel;
+    const optionLabel = option?.label ?? 'None';
     const rowID = `${testID}-${optionValue ?? 'none'}`;
     const clip = option ? previewClip(option.value) : null;
     const artwork = { character, size: 64, testID: clip === BACK_SQUAT_ANIMATION ? 'back-squat-preview' : `${rowID}-preview` };

@@ -1,11 +1,13 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 
+import { BACK_SQUAT_ANIMATION, type SpriteAnimation } from '@/src/sprites/animations';
 import rack from '@/src/sprites/back-squat-rack.reaction.json';
 import type { SpriteCharacter } from '@/src/sprites/character';
-import { REACTION_ARTWORK, type ImportedReaction } from '@/src/sprites/reaction-artwork';
+import { REACTION_ARTWORK, isImportedReaction, type ImportedReaction } from '@/src/sprites/reaction-artwork';
+import type { ReactionClip } from '@/src/sprites/reactions';
 
 import { ImportedSpriteArtwork } from './exercise-rep-sprite';
-import { useSpriteFrame } from './sprite-view';
+import { SpriteView, useSpriteFrame } from './sprite-view';
 import { useSpriteActive } from './use-sprite-active';
 
 export type SquatBar = { position: number; setPosition: (position: number) => void };
@@ -47,8 +49,8 @@ export function ReactionSprite({ afterSquat, bar, character, clip, onEnd, paused
   );
 }
 
-export function PickUpBarSprite({ bar, character, onEnd, paused, size }: {
-  bar: SquatBar; character: SpriteCharacter; onEnd: () => void; paused: boolean; size: number;
+export function PickUpBarSprite({ bar, character, onEnd, paused, size, testID = 'workout-mini-pick-up-bar' }: {
+  bar: SquatBar; character: SpriteCharacter; onEnd?: () => void; paused?: boolean; size: number; testID?: string;
 }) {
   const active = useSpriteActive() && !paused;
   const [rackStart] = useState(bar.position);
@@ -59,7 +61,17 @@ export function PickUpBarSprite({ bar, character, onEnd, paused, size }: {
     if (active) setPosition(position);
   }, [active, position, setPosition]);
   useEffect(() => {
-    if (active && position === 0) onEnd();
+    if (active && position === 0) onEnd?.();
   }, [active, position, onEnd]);
-  return <ImportedSpriteArtwork character={character} frame={rack.frames[position]} size={size} testID="workout-mini-pick-up-bar" viewBox={rack.viewBox} />;
+  return <ImportedSpriteArtwork character={character} frame={rack.frames[position]} size={size} testID={testID} viewBox={rack.viewBox} />;
+}
+
+/** Render the named reaction with the exercise library's artwork. */
+export function WorkoutReactionSprite({ animation, bar, clip, floor, ...artwork }: {
+  animation: SpriteAnimation; bar?: SquatBar; character: SpriteCharacter; clip: ReactionClip;
+  floor?: boolean; onEnd?: () => void; paused?: boolean; size: number; testID: string;
+}) {
+  return isImportedReaction(clip)
+    ? <ReactionSprite {...artwork} afterSquat={animation === BACK_SQUAT_ANIMATION} bar={bar} clip={clip} />
+    : <SpriteView {...artwork} clip={clip} floor={floor} />;
 }

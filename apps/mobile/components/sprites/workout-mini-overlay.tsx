@@ -3,20 +3,19 @@ import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { GestureDetector, useCompetingGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler';
 import Animated, { ReduceMotion, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { G } from 'react-native-svg';
 
 import { uiSpace } from '@/components/ui/tokens';
 import { updatePreferences } from '@/src/preferences/hooks';
 import { WORKOUT_MINI_SIZES, type WorkoutMiniSize } from '@/src/preferences/model';
-import { BACK_SQUAT_ANIMATION, KETTLEBELL_SWING_ANIMATION, LYING_FACE_PULL_ANIMATION, isBoGaAnimation, type SpriteAnimation } from '@/src/sprites/animations';
+import { BACK_SQUAT_ANIMATION, KETTLEBELL_SWING_ANIMATION, isBoGaAnimation, type SpriteAnimation } from '@/src/sprites/animations';
 import type { SpriteCharacter } from '@/src/sprites/character';
-import { cardClipId, clipById } from '@/src/sprites/clips';
-import { isImportedReaction } from '@/src/sprites/reaction-artwork';
+import { cardClipId } from '@/src/sprites/clips';
+import { spriteReaction } from '@/src/sprites/reactions';
 import type { UmarellStyle } from '@/src/sprites/umarell';
 
-import { ExerciseRepSprite, SetReactionMarks, exerciseRepReactionPlacement } from './exercise-rep-sprite';
+import { ExerciseRepSprite } from './exercise-rep-sprite';
 import { KettlebellSwingSprite } from './kettlebell-swing-sprite';
-import { PickUpBarSprite, ReactionSprite, type SquatBar } from './reaction-sprite';
+import { PickUpBarSprite, WorkoutReactionSprite, type SquatBar } from './reaction-sprite';
 import { SpriteView } from './sprite-view';
 import { UmarellSprite } from './umarell-sprite';
 import { useSpriteSettings } from './use-sprite-settings';
@@ -131,7 +130,7 @@ export function WorkoutMiniOverlay(props: {
           testID={testID}>
           {isUmarell
             ? <UmarellSprite size={size} testID="workout-umarell-sprite" variant={props.variant} />
-            : <GeezerArtwork animation={props.animation} character={props.character} cue={props.cue} size={size} />}
+            : <GeezerArtwork key={props.animation} animation={props.animation} character={props.character} cue={props.cue} size={size} />}
         </View>
       </GestureDetector>
     </Animated.View>
@@ -148,9 +147,9 @@ function GeezerArtwork({ animation, character, cue, size }: {
   const backSquat = animation === BACK_SQUAT_ANIMATION;
   const [barPosition, setBarPosition] = useState(0);
   // A new cue can interrupt either direction of the rack transition.
-  const bar = backSquat && reactions.exerciseIdle ? { position: barPosition, setPosition: setBarPosition } : undefined;
-  const customIdle = isBoGaAnimation(animation) ? reactions.idle !== null : reactions.exerciseIdle != null;
-  const fade = !!completion && !reduced && (!!rep || customIdle);
+  const idle = spriteReaction(reactions, animation, 'idle');
+  const bar = backSquat ? { position: barPosition, setPosition: setBarPosition } : undefined;
+  const fade = !!completion && !reduced && (!!rep || !!idle);
   const progress = useSharedValue(0);
   useLayoutEffect(() => {
     progress.set(fade ? withTiming(1, { duration: COMPLETION_FADE_MS, reduceMotion: ReduceMotion.System }) : 0);
@@ -164,7 +163,7 @@ function GeezerArtwork({ animation, character, cue, size }: {
         <Animated.View key={rep?.id ?? 'idle'} style={[StyleSheet.absoluteFill, outgoing]}>
           {rep
             ? <WorkoutMiniRepSprite bar={bar} character={character} cue={rep} paused={fade} size={size} />
-            : <WorkoutMiniIdle animation={animation} bar={bar} character={character} paused={fade} size={size} />}
+            : <WorkoutMiniIdle animation={animation} bar={bar} character={character} clip={idle} paused={fade} size={size} />}
         </Animated.View>
       )}
       {completion && (
@@ -184,65 +183,36 @@ function WorkoutMiniCompletionSprite({ bar, character, cue, reduced, size }: {
   size: WorkoutMiniSize;
 }) {
   const { clip, outcome } = cue;
-  const artwork = { character, size, onEnd: reduced ? undefined : cue.onEnd, testID: `workout-mini-${outcome}-${clip}` };
-  return isImportedReaction(clip)
-    ? <ReactionSprite {...artwork} afterSquat={cue.animation === BACK_SQUAT_ANIMATION} bar={bar} clip={clip} />
-    : <SpriteView {...artwork} clip={clip} />;
+  return <WorkoutReactionSprite animation={cue.animation} bar={bar} character={character} clip={clip}
+    onEnd={reduced ? undefined : cue.onEnd} size={size} testID={`workout-mini-${outcome}-${clip}`} />;
 }
 
 function WorkoutMiniRepSprite({ bar, character, cue, paused, size }: {
   bar?: SquatBar; character: SpriteCharacter; cue: Extract<WorkoutMiniCue, { kind: 'rep' }>; paused: boolean; size: WorkoutMiniSize;
 }) {
   const [loaded, setLoaded] = useState(!bar?.position);
-  const [finished, setFinished] = useState(false);
+  const [phase, setPhase] = useState<'rep' | 'hold' | 'reaction'>('rep');
+  const { animation, clip } = cue;
   useEffect(() => {
-    if (!finished || paused) return;
-    const hold = setTimeout(() => stopWorkoutMiniCue(cue), SET_FINISH_HOLD_MS);
+    if (phase !== 'hold' || paused) return;
+    const hold = setTimeout(() => {
+      if (clip) setPhase('reaction');
+      else stopWorkoutMiniCue(cue);
+    }, SET_FINISH_HOLD_MS);
     return () => clearTimeout(hold);
-  }, [cue, finished, paused]);
+  }, [clip, cue, phase, paused]);
 
   if (bar && !loaded) return <PickUpBarSprite bar={bar} character={character} onEnd={() => setLoaded(true)} paused={paused} size={size} />;
-
-  // Hold the current artwork's exact final frame for the set reaction.
-  const artwork = { character, onEnd: () => setFinished(true), paused: paused || finished, repeat: cue.reps, size };
-  const { animation, tone } = cue;
-  return (
-    <>
-      {animation === KETTLEBELL_SWING_ANIMATION ? <KettlebellSwingSprite {...artwork} />
-        : isBoGaAnimation(animation) ? <SpriteView {...artwork} clip={cardClipId(animation, 'rep')} />
-          : <ExerciseRepSprite {...artwork} animation={animation} />}
-      {finished && tone && <WorkoutMiniSetMarks animation={animation} size={size} tone={tone} />}
-    </>
-  );
-}
-
-function WorkoutMiniSetMarks({ animation, size, tone }: { animation: SpriteAnimation; size: number; tone: 'up' | 'down' }) {
-  const { x, y, viewBox } = workoutMiniSetMarkPlacement(animation);
-  return (
-    <Svg
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      pointerEvents="none"
-      style={StyleSheet.absoluteFill}
-      width={size}
-      height={size}
-      viewBox={viewBox}
-      testID={`workout-mini-set-reaction-${tone}`}>
-      <G x={x} y={y}><SetReactionMarks tone={tone} /></G>
-    </Svg>
-  );
-}
-
-function workoutMiniSetMarkPlacement(animation: SpriteAnimation) {
-  const viewBox = '0 0 256 256';
-  if (isBoGaAnimation(animation)) {
-    const { keyframes } = clipById(cardClipId(animation, 'rep'));
-    const [headX, headY] = keyframes[keyframes.length - 1].pose.head;
-    return { x: Math.min(225, headX * 8 + 24) - 225, y: Math.max(5, headY * 8 - 24) - 30, viewBox };
+  if (phase === 'reaction' && clip) {
+    return <WorkoutReactionSprite animation={animation} bar={bar} character={character} clip={clip}
+      onEnd={() => stopWorkoutMiniCue(cue)} paused={paused} size={size} testID={`workout-mini-set-reaction-${clip}`} />;
   }
-  if (animation === LYING_FACE_PULL_ANIMATION) return { x: -100, y: 78, viewBox };
-  if (animation === KETTLEBELL_SWING_ANIMATION || animation === BACK_SQUAT_ANIMATION) return { x: -35, y: 0, viewBox };
-  return exerciseRepReactionPlacement(animation);
+
+  const artwork = { character, onEnd: () => setPhase('hold'), paused: paused || phase === 'hold', repeat: cue.reps, size };
+  if (animation === KETTLEBELL_SWING_ANIMATION) return <KettlebellSwingSprite {...artwork} />;
+  return isBoGaAnimation(animation)
+    ? <SpriteView {...artwork} clip={cardClipId(animation, 'rep')} />
+    : <ExerciseRepSprite {...artwork} animation={animation} />;
 }
 
 const styles = StyleSheet.create({

@@ -803,7 +803,7 @@ export function ExercisePageScreen({
           ) : null}
           {/* In the scroll, after the set list — not a pinned footer, which
               cost a row of screen above the keyboard on every set. */}
-          <ExercisePageSprite lift={spriteLift} playback={spritePlayback} />
+          <ExercisePageSprite key={spriteLift} lift={spriteLift} playback={spritePlayback} />
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ busy: isCompleting }}

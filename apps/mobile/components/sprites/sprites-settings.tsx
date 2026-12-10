@@ -1,20 +1,16 @@
 import { Stack, useRouter, type Href } from 'expo-router';
-import { useState } from 'react';
 
 import { SubPage } from '@/components/settings/sub-page';
-import { ChoiceRow, FormSection, SegmentRow, SwitchRow } from '@/components/ui';
+import { ActionButton, ChoiceRow, FormSection, Notice, SegmentRow, SwitchRow } from '@/components/ui';
 import { SETTINGS_SUB_PAGES } from '@/src/navigation/routes';
 import { updatePreferences, useAccountLocalPreferenceState } from '@/src/preferences/hooks';
 import type { ExerciseSpriteMode, SessionSpriteMode, SpriteSessionSize } from '@/src/preferences/model';
-import { SPRITE_LIBRARIES, type SpriteLibrary } from '@/src/sprites/animations';
 import type { SpriteCharacter } from '@/src/sprites/character';
-import { reactionPreview } from '@/src/sprites/completion-reactions';
-import { BOGA_SPRITE_IDLES, EXERCISE_SPRITE_IDLES, SPRITE_REACTION_PICKERS, type SpriteReactions } from '@/src/sprites/reactions';
+import type { ReactionClip, SpriteReactionPicker } from '@/src/sprites/reactions';
 
 import { SpriteAnimationOptions } from './animation-options';
-import { SpritePreview } from './sprite-preview';
+import { SpritePreview, useSpriteLibrary } from './sprite-preview';
 
-const LIBRARIES = SPRITE_LIBRARIES.map(({ id, label }) => ({ value: id, label }));
 const PREVIEW_CLIPS = ['squat/pr', 'squat/below', 'squat/way-below'] as const;
 
 const HAIR_LABELS: Readonly<Record<SpriteCharacter['hairStyle'], string>> = {
@@ -117,58 +113,27 @@ export function SpritesSettingsScreen() {
   );
 }
 
-export function SpriteReactionSettingsScreen({ picker }: { picker: (typeof SPRITE_REACTION_PICKERS)[number] }) {
-  const { values, pending } = useAccountLocalPreferenceState();
+export function SpriteReactionSettingsScreen({ picker }: { picker: SpriteReactionPicker }) {
+  const { values, pending, error, retry } = useAccountLocalPreferenceState();
   const current = pending.spriteReactions ?? values.spriteReactions;
+  const library = useSpriteLibrary();
   const { key, label, options } = picker;
   return (
     <>
       <Stack.Screen options={{ title: label }} />
       <SubPage testID="settings-sprite-reaction-screen">
-        {key === 'idle' ? <IdleOptions reactions={current} /> : (
-          <SpriteAnimationOptions<NonNullable<SpriteReactions['celebration' | 'toughDay']>>
-            defaultLabel="Default"
-            label={label}
-            onChange={(clip) => updatePreferences({ spriteReactions: { ...current, [key]: clip } })}
-            options={options}
-            previewClip={reactionPreview}
-            testID={`settings-sprites-${key}`}
-            value={current[key]}
-          />
-        )}
-      </SubPage>
-    </>
-  );
-}
-
-function IdleOptions({ reactions }: { reactions: SpriteReactions }) {
-  const [library, setLibrary] = useState<SpriteLibrary>('boga');
-  return (
-    <>
-      <FormSection>
-        <SegmentRow label="Library" onChange={setLibrary} options={LIBRARIES} testIDPrefix="settings-idle-library" value={library} />
-      </FormSection>
-      {library === 'boga' ? (
-        <SpriteAnimationOptions
-          defaultLabel="Default"
-          label="Idle"
-          onChange={(idle) => updatePreferences({ spriteReactions: { ...reactions, idle } })}
-          options={BOGA_SPRITE_IDLES}
-          previewClip={reactionPreview}
-          testID="settings-sprites-idle"
-          value={reactions.idle}
-        />
-      ) : (
-        <SpriteAnimationOptions
-          defaultLabel="Default"
-          label="Idle"
-          onChange={(exerciseIdle) => updatePreferences({ spriteReactions: { ...reactions, exerciseIdle } })}
-          options={EXERCISE_SPRITE_IDLES}
+        <SpriteAnimationOptions<ReactionClip>
+          label={label}
+          onChange={(clip) => updatePreferences({
+            spriteReactions: { ...current, [library]: { ...current[library], [key]: clip } },
+          })}
+          options={options.filter(option => option.library === library)}
           previewClip={(clip) => clip}
-          testID="settings-sprites-idle"
-          value={reactions.exerciseIdle ?? null}
+          testID={`settings-sprites-${key}`}
+          value={current[library][key]}
         />
-      )}
+        {error && <Notice tone="danger" message={error} action={<ActionButton label="Retry" onPress={retry} variant="text" />} />}
+      </SubPage>
     </>
   );
 }
