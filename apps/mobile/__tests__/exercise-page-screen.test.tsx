@@ -14,6 +14,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-
 import { eq } from 'drizzle-orm';
 import { Alert, AppState, DeviceEventEmitter, Keyboard, Platform, StyleSheet, type AlertButton } from 'react-native';
 import * as Reanimated from 'react-native-reanimated';
+import Svg from 'react-native-svg';
 
 jest.mock('@/src/data/bootstrap', () =>
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- hoisted mock factory.
@@ -96,7 +97,10 @@ import type { SpriteAnimation } from '@/src/sprites/animations';
 import { clipById, SPRITE_FPS } from '@/src/sprites/clips';
 import rack from '@/src/sprites/back-squat-rack.reaction.json';
 import backSquat from '@/src/sprites/barbell-back-squat.preview.json';
+import bicepsCurl from '@/src/sprites/dumbbell-biceps-curl.preview.json';
+import inclineBench from '@/src/sprites/incline-dumbbell-bench-press.preview.json';
 import facePull from '@/src/sprites/lying-face-pull.preview.json';
+import arnoldPress from '@/src/sprites/dumbbell-arnold-press-exercise-sprites.preview.json';
 import { REACTION_ARTWORK } from '@/src/sprites/reaction-artwork';
 import {
   bootLocalApp,
@@ -392,8 +396,38 @@ describe('ExercisePageScreen', () => {
     expect(miniIdle()).toBeTruthy();
   });
 
+  it('holds the restored incline press finish pose and places the set reaction beside its head', async () => {
+    jest.replaceProperty(AppState, 'currentState', 'active');
+    jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(false);
+    await seedMiniBench(false, 'incline-dumbbell-bench-press');
+    act(() => updatePreferences({ spritesEnabled: true, exerciseSpriteMode: 'mini' }));
+    mockPathname = loggerPath();
+    renderWithTheme(<><ExercisePageScreen sessionExerciseId={BENCH} sessionId={SESSION} /><WorkoutMiniHost /></>);
+    await screen.findByTestId('workout-mini');
+    await act(async () => {});
+    jest.useFakeTimers();
+
+    fireEvent.changeText(screen.getByTestId('exercise-set-logger-weight'), '120');
+    fireEvent.changeText(screen.getByTestId('exercise-set-logger-reps'), '2');
+    fireEvent.press(screen.getByTestId('exercise-set-logger-commit'));
+    const mini = () => within(screen.getByTestId('workout-mini'));
+    const rep = () => mini().UNSAFE_getByType(ExerciseRepSprite).props;
+    const repMs = inclineBench.frames.at(-1)!.atMs;
+    expect(rep()).toMatchObject({ repeat: 2, paused: false });
+    act(() => jest.advanceTimersByTime(repMs));
+    expect(rep().paused).toBe(false);
+    act(() => jest.advanceTimersByTime(repMs));
+    expect(rep().paused).toBe(true);
+    const marks = mini().UNSAFE_getAllByType(Svg).find(svg => svg.props.testID === 'workout-mini-set-reaction-up');
+    expect(marks?.props.viewBox).toBe(inclineBench.viewBox);
+    expect(marks?.props.children.props).toMatchObject({ x: -115, y: 85 });
+    act(() => jest.advanceTimersByTime(1000));
+    expect(miniIdle()).toBeTruthy();
+  });
+
   it.each([
     ['barbell-back-squat', backSquat], ['lying-face-pull', facePull],
+    ['dumbbell-biceps-curl', bicepsCurl], ['dumbbell-arnold-press-exercise-sprites', arnoldPress],
   ] as const)('plays the imported %s selected in the editor and returns to waiting', async (animation, preview) => {
     jest.replaceProperty(AppState, 'currentState', 'active');
     jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(false);
@@ -417,12 +451,14 @@ describe('ExercisePageScreen', () => {
       toggle(); // Undo the fixture's confirmed set.
       commit();
     };
-    const saveAnimation = async (option: string) => {
+    const saveAnimation = async (option: string, previous?: string) => {
       mockRouter.push.mockImplementationOnce((href: unknown) => exerciseEditorPage.push(href));
       mockRouter.back.mockImplementationOnce(() => exerciseEditorPage.back());
       fireEvent.press(screen.getByTestId('exercise-page-options'));
       fireEvent.press(await screen.findByTestId('exercise-options-edit'));
       fireEvent.press(await screen.findByTestId('exercise-editor-animation'));
+      if (previous) expect(screen.getByTestId(`exercise-editor-animation-${previous}`))
+        .toHaveProp('accessibilityState', expect.objectContaining({ checked: true }));
       fireEvent.press(screen.getByTestId(`exercise-editor-animation-${option}`));
       await act(async () => fireEvent.press(screen.getByLabelText('Save exercise definition')));
       await waitForGone(() => screen.queryByTestId('exercise-editor'));
@@ -444,7 +480,7 @@ describe('ExercisePageScreen', () => {
     act(() => jest.advanceTimersByTime(1000));
     expect(miniIdle()).toBeTruthy();
 
-    await saveAnimation('none');
+    await saveAnimation('none', animation);
     await waitForGone(() => screen.queryByTestId('workout-mini'));
   });
 

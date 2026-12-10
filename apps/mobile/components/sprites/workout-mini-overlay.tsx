@@ -14,7 +14,7 @@ import { cardClipId, clipById } from '@/src/sprites/clips';
 import { isImportedReaction } from '@/src/sprites/reaction-artwork';
 import type { UmarellStyle } from '@/src/sprites/umarell';
 
-import { ExerciseRepSprite, SetReactionMarks } from './exercise-rep-sprite';
+import { ExerciseRepSprite, SetReactionMarks, exerciseRepReactionPlacement } from './exercise-rep-sprite';
 import { KettlebellSwingSprite } from './kettlebell-swing-sprite';
 import { PickUpBarSprite, ReactionSprite, type SquatBar } from './reaction-sprite';
 import { SpriteView } from './sprite-view';
@@ -217,15 +217,7 @@ function WorkoutMiniRepSprite({ bar, character, cue, paused, size }: {
 }
 
 function WorkoutMiniSetMarks({ animation, size, tone }: { animation: SpriteAnimation; size: number; tone: 'up' | 'down' }) {
-  // The imported standing and lying artwork put the head in different parts of the frame.
-  let x = animation === LYING_FACE_PULL_ANIMATION ? -100 : -35;
-  let y = animation === LYING_FACE_PULL_ANIMATION ? 78 : 0;
-  if (isBoGaAnimation(animation)) {
-    const { keyframes } = clipById(cardClipId(animation, 'rep'));
-    const [headX, headY] = keyframes[keyframes.length - 1].pose.head;
-    x = Math.min(225, headX * 8 + 24) - 225;
-    y = Math.max(5, headY * 8 - 24) - 30;
-  }
+  const { x, y, viewBox } = workoutMiniSetMarkPlacement(animation);
   return (
     <Svg
       accessibilityElementsHidden
@@ -234,11 +226,23 @@ function WorkoutMiniSetMarks({ animation, size, tone }: { animation: SpriteAnima
       style={StyleSheet.absoluteFill}
       width={size}
       height={size}
-      viewBox="0 0 256 256"
+      viewBox={viewBox}
       testID={`workout-mini-set-reaction-${tone}`}>
       <G x={x} y={y}><SetReactionMarks tone={tone} /></G>
     </Svg>
   );
+}
+
+function workoutMiniSetMarkPlacement(animation: SpriteAnimation) {
+  const viewBox = '0 0 256 256';
+  if (isBoGaAnimation(animation)) {
+    const { keyframes } = clipById(cardClipId(animation, 'rep'));
+    const [headX, headY] = keyframes[keyframes.length - 1].pose.head;
+    return { x: Math.min(225, headX * 8 + 24) - 225, y: Math.max(5, headY * 8 - 24) - 30, viewBox };
+  }
+  if (animation === LYING_FACE_PULL_ANIMATION) return { x: -100, y: 78, viewBox };
+  if (animation === KETTLEBELL_SWING_ANIMATION || animation === BACK_SQUAT_ANIMATION) return { x: -35, y: 0, viewBox };
+  return exerciseRepReactionPlacement(animation);
 }
 
 const styles = StyleSheet.create({

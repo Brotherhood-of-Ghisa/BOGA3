@@ -10,7 +10,14 @@ export const SPRITE_LIBRARIES = [
       'seated-leg-curl-machine', 'seated-leg-extension-machine', 'dumbbell-arnold-press',
     ],
   },
-  { id: 'exercise-sprites', label: 'Exercise Sprites', animations: [BACK_SQUAT_ANIMATION, KETTLEBELL_SWING_ANIMATION, LYING_FACE_PULL_ANIMATION] },
+  {
+    id: 'exercise-sprites', label: 'Exercise Sprites', animations: [
+      BACK_SQUAT_ANIMATION, KETTLEBELL_SWING_ANIMATION, LYING_FACE_PULL_ANIMATION,
+      'dumbbell-biceps-curl', 'incline-dumbbell-bench-press',
+      'preacher-curl-exercise-sprites', 'seated-leg-curl-machine-exercise-sprites',
+      'seated-leg-extension-machine-exercise-sprites', 'dumbbell-arnold-press-exercise-sprites',
+    ],
+  },
 ] as const;
 export const SPRITE_ANIMATIONS = SPRITE_LIBRARIES.flatMap(({ animations }) => [...animations]);
 export type BoGaAnimation = (typeof SPRITE_LIBRARIES)[0]['animations'][number];
@@ -33,6 +40,12 @@ export const SPRITE_ANIMATION_LABELS: Readonly<Record<SpriteAnimation, string>> 
   'seated-leg-curl-machine': 'Seated Leg Curl Machine',
   'seated-leg-extension-machine': 'Seated Leg Extension Machine',
   'dumbbell-arnold-press': 'Dumbbell Arnold Press',
+  'dumbbell-biceps-curl': 'Dumbbell Biceps Curl',
+  'incline-dumbbell-bench-press': 'Incline Dumbbell Bench Press',
+  'preacher-curl-exercise-sprites': 'Preacher Curl',
+  'seated-leg-curl-machine-exercise-sprites': 'Seated Leg Curl Machine',
+  'seated-leg-extension-machine-exercise-sprites': 'Seated Leg Extension Machine',
+  'dumbbell-arnold-press-exercise-sprites': 'Dumbbell Arnold Press',
   pullup: 'Pull-up', curl: 'Bicep curl', pushdown: 'Tricep pushdown',
 };
 

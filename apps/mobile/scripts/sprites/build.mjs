@@ -3,14 +3,17 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { compileCatalog } from './src/compiler.ts';
+import { compileDumbbellPreviews } from './src/dumbbell-previews.ts';
 import { compileFacePullPreview } from './src/face-pull-preview.ts';
 import { compilePlatformCartwheel } from './src/platform-cartwheel.ts';
 import { parsePalette } from './src/palette.ts';
+import { compileSeatedPreview } from './src/seated-preview.ts';
 import { compileSquatPreview } from './src/squat-preview.ts';
 import { compileUmarell } from './src/umarell.ts';
 import { compileWorkoutArtwork } from './src/workout-artwork.ts';
 
 const clipsDir = new URL('./clips/', import.meta.url);
+const seatedDir = new URL('./seated/', import.meta.url);
 const args = process.argv.slice(2);
 const updateMobile = args[0] === '--update-mobile';
 const [target, ...extra] = updateMobile ? args.slice(1) : args;
@@ -35,9 +38,16 @@ const html = template
   .replace('<!-- SPRITE_DEFS -->', () => definitions)
   .replace('<!-- SPRITE_MANIFEST -->', () => JSON.stringify(manifest).replaceAll('<', '\\u003c'));
 const squat = compileSquatPreview(palette);
+const seatedFiles = (await readdir(seatedDir)).filter(file => file.endsWith('.json')).sort();
+const seated = await Promise.all(seatedFiles.map(async (file) => {
+  const source = JSON.parse(await readFile(new URL(encodeURIComponent(file), seatedDir), 'utf8'));
+  return compileSeatedPreview(file.replace(/\.json$/, '-exercise-sprites'), source, palette);
+}));
 const mobile = {
   'barbell-back-squat.preview.json': JSON.stringify(squat) + '\n',
   'lying-face-pull.preview.json': JSON.stringify(compileFacePullPreview(palette)) + '\n',
+  ...Object.fromEntries([...compileDumbbellPreviews(palette), ...seated].map(art =>
+    [art.id + '.preview.json', JSON.stringify(art) + '\n'])),
   ...compileWorkoutArtwork(palette, squat),
   'platform-cartwheel.artwork.json': compilePlatformCartwheel(palette),
   'umarell-artwork.json': compileUmarell(),

@@ -885,7 +885,7 @@ describe('the exercise editor\'s Animation', () => {
     renderWithTheme(<Editor initial={lift} />);
     fireEvent.press(screen.getByTestId('exercise-editor-animation'));
     const option = screen.getByTestId(`exercise-editor-animation-${lift}`);
-    expect(option).toHaveProp('accessibilityLabel', `Animation ${SPRITE_ANIMATION_LABELS[lift]}`);
+    expect(option).toHaveProp('accessibilityLabel', `Animation BoGa · ${SPRITE_ANIMATION_LABELS[lift]}`);
     expect(option).toHaveProp('accessibilityState', expect.objectContaining({ checked: true }));
     const preview = within(option).UNSAFE_getByType(SpriteView);
     expect(preview.props).toMatchObject({ character, clip: `${lift}/rep`, size: 64 });
@@ -893,6 +893,35 @@ describe('the exercise editor\'s Animation', () => {
     const { top, acc } = buildRamps(character);
     expect(top.some((shade) => fills.includes(shade))).toBe(true);
     expect(acc.some((shade) => fills.includes(shade))).toBe(true);
+  });
+
+  it.each([
+    ['dumbbell-biceps-curl', 'Dumbbell Biceps Curl'],
+    ['incline-dumbbell-bench-press', 'Incline Dumbbell Bench Press'],
+    ['preacher-curl-exercise-sprites', 'Exercise Sprites · Preacher Curl'],
+    ['seated-leg-curl-machine-exercise-sprites', 'Exercise Sprites · Seated Leg Curl Machine'],
+    ['seated-leg-extension-machine-exercise-sprites', 'Exercise Sprites · Seated Leg Extension Machine'],
+    ['dumbbell-arnold-press-exercise-sprites', 'Exercise Sprites · Dumbbell Arnold Press'],
+  ] as const)('previews, selects and reopens %s', (lift, choice) => {
+    jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
+    const character = { ...DEFAULT_SPRITE_CHARACTER, top: '#123456', acc: '#abc123', hairStyle: 'ponytail', accessory: 'cap' } as const;
+    updatePreferences({ spriteCharacter: character });
+    renderWithTheme(<Editor initial={null} />);
+    const open = () => fireEvent.press(screen.getByTestId('exercise-editor-animation'));
+    const option = () => screen.getByTestId(`exercise-editor-animation-${lift}`);
+    open();
+    expect(option()).toHaveProp('accessibilityLabel', `Animation ${choice}`);
+    expect(within(option()).UNSAFE_getByType(ExerciseRepSprite).props).toMatchObject({ animation: lift, character, loop: true });
+    const fills = within(option()).UNSAFE_getAllByType(Path).map(({ props }) => props.fill);
+    expect(fills).toEqual(expect.arrayContaining([character.top, character.acc]));
+    fireEvent.press(option());
+    expect(held()).toBe(lift);
+    const row = screen.getByTestId('exercise-editor-animation');
+    expect(row).toHaveProp('accessibilityLabel', `Animation: ${choice}`);
+    expect(within(row).getByText(SPRITE_ANIMATION_LABELS[lift])).toBeTruthy();
+    if (lift.endsWith('-exercise-sprites')) expect(within(row).getByText('Exercise Sprites')).toBeTruthy();
+    open();
+    expect(option()).toHaveProp('accessibilityState', expect.objectContaining({ checked: true }));
   });
 
   it('follows the authored frame times and holds the starting pose for reduced motion', () => {

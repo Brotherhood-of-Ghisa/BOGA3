@@ -4,6 +4,8 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
+import { KETTLEBELL_SWING_ANIMATION, SPRITE_LIBRARIES } from '@/src/sprites/animations';
+
 const mobile = resolve(__dirname, '..');
 const digest = (contents: Buffer) => createHash('sha256').update(contents).digest('hex');
 
@@ -27,9 +29,20 @@ it('regenerates the standalone catalog and shipped BoGa artwork byte for byte on
     };
     const hashes = build('first');
     expect(hashes).toMatchObject(reference);
-    expect(Object.keys(hashes).filter((file) => file.endsWith('.preview.json'))).toEqual([
-      'barbell-back-squat.preview.json', 'kettlebell-swing.preview.json', 'lying-face-pull.preview.json',
-    ]);
+    const selectable = SPRITE_LIBRARIES[1].animations;
+    expect(Object.keys(hashes).filter(file => file.endsWith('.preview.json')).sort()).toEqual(
+      selectable.map(id => `${id}.preview.json`).sort(),
+    );
+    for (const id of selectable.filter(id => id !== KETTLEBELL_SWING_ANIMATION)) {
+      const asset = JSON.parse(readFileSync(join(output, 'first', id + '.preview.json'), 'utf8'));
+      expect(asset.id).toBe(id);
+      const [{ atMs, ...start }] = asset.frames;
+      expect(atMs).toBe(0);
+      expect(asset.frames.at(-1)).toMatchObject(start);
+      expect(asset.frames.some((frame: typeof start) =>
+        JSON.stringify(frame.body) !== JSON.stringify(start.body) || JSON.stringify(frame.front) !== JSON.stringify(start.front),
+      )).toBe(true);
+    }
     const shipped = join(mobile, 'src/sprites');
     for (const asset of readdirSync(shipped).filter((file) => file.endsWith('.json'))) {
       expect({ [asset]: hashes[asset] }).toEqual({ [asset]: digest(readFileSync(join(shipped, asset))) });

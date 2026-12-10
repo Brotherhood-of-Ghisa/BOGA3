@@ -39,6 +39,7 @@ npm --prefix apps/mobile run sprites:build -- --update-mobile
 
 For existing specialised artwork, use the corresponding sources.
 
+- The four recovered seated reps use the editable pixel layers in [seated/](seated/). The build exports them for the shared mobile rep player at their original 12 fps.
 - The mobile Mirror check idle uses the poses in [mirror-idle.ts](src/mirror-idle.ts) and an in-app reflection.
 - Umarell's three rear-side tap loops share the drawing and timing logic in [umarell.ts](src/umarell.ts).
 

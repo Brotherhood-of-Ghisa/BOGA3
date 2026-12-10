@@ -467,7 +467,7 @@ function drawBench(project: ReturnType<typeof projectView>, angle: ViewAngle): S
   ];
 }
 
-export function inclinePressFrame(pressDeg: number, angle: ViewAngle) {
+export function inclinePressLayers(pressDeg: number, angle: ViewAngle) {
   const project = projectView(angle);
   const legs = (side: -1 | 1, shaded: boolean): Shape[] => {
     const foot = project(benchAnkle, 22 * side);
@@ -492,7 +492,7 @@ export function inclinePressFrame(pressDeg: number, angle: ViewAngle) {
   const shoulder = project(benchShoulder);
   const head = project(benchHead);
   const front = angle === 90;
-  const shapes = [
+  const back = [
     box(point(60, floorY - pixelSize), 190, pixelSize, 'ground'),
     ...drawBench(project, angle),
     ...legs(-1, !front),
@@ -504,11 +504,17 @@ export function inclinePressFrame(pressDeg: number, angle: ViewAngle) {
       line(hip, shoulder, 25, 'jerseyShadow'),
       line(shift(hip, 1, -4), shift(shoulder, 1, -4), 15, 'jerseyBase'),
     ] : drawJersey(shoulder, hip, front)),
-    ...face(head, angle === 0 ? headPixels : turnedHeads[angle]),
+  ];
+  const frontLayers = [
     ...(angle >= 60 ? arms(far, !front) : []),
     ...arms(near, false),
   ];
+  return { back, front: frontLayers, head, hip, far, near, wrists: [project(far.wrist, far.wrist.depth), project(near.wrist, near.wrist.depth)] };
+}
 
+export function inclinePressFrame(pressDeg: number, angle: ViewAngle) {
+  const { back, front, head, far, near } = inclinePressLayers(pressDeg, angle);
+  const shapes = [...back, ...face(head, angle === 0 ? headPixels : turnedHeads[angle]), ...front];
   return { shapes, issues: [...validateDrawing(shapes), ...validateArmLengths(far), ...validateArmLengths(near)] };
 }
 

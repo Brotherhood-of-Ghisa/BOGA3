@@ -14,7 +14,7 @@ export function SpriteAnimationOptions<T extends string>({
   label, options, onChange, previewClip, testID, value, defaultLabel = 'None',
 }: {
   label: string;
-  options: readonly { value: T; label: string; library: SpriteLibrary }[];
+  options: readonly { value: T; label: string; library: SpriteLibrary; choiceLabel?: string }[];
   defaultLabel?: string;
   onChange: (value: T | null) => void;
   previewClip: (value: T) => ClipId | ImportedReaction | ExerciseSpriteAnimation;
@@ -39,7 +39,7 @@ export function SpriteAnimationOptions<T extends string>({
           : clip && <SpriteView {...artwork} clip={clip} loop />;
     return (
       <RadioRow
-        accessibilityLabel={`${label} ${optionLabel}`}
+        accessibilityLabel={`${label} ${option?.choiceLabel ?? optionLabel}`}
         checked={selected === optionValue}
         divider={index > 0}
         key={rowID}
