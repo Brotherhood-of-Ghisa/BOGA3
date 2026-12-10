@@ -107,6 +107,12 @@ function reactionOffset(animation: ExerciseRepAnimation, { head }: ArtworkFrame)
   return [head[0] - 135, head[1] + 20];
 }
 
+export function exerciseRepReactionPlacement(animation: ExerciseRepAnimation) {
+  const { frames, viewBox } = artwork[animation];
+  const [x, y] = reactionOffset(animation, frames[frames.length - 1]);
+  return { x, y, viewBox };
+}
+
 // The lifter reacts in the final pose while holding the equipment.
 export function ExerciseRepReaction({ animation, character, onEnd, size, testID, tone }: {
   animation: ExerciseRepAnimation; character: SpriteCharacter; onEnd?: () => void; size: number; testID: string; tone: 'up' | 'down';
@@ -125,12 +131,17 @@ export function ExerciseRepReaction({ animation, character, onEnd, size, testID,
     <ImportedSpriteArtwork adornments={adornments} character={character} frame={frame} size={size} testID={testID} viewBox={viewBox}>
       {index > 0 && index < SET_REACTION_FRAMES - 1 && (
         <G x={x} y={y + offset}>
-          {rising ? <Path d="M225 30h5v5h5v5h-5v5h-5v-5h-5v-5h5z M245 50h5v5h-5z" fill={SPRITE_EFFECT_COLOURS.sparkle} />
-            : <Path d="M225 42h5v5h5v10h-10v-5h-5v-5h5z" fill={SPRITE_EFFECT_COLOURS.sweat} />}
+          <SetReactionMarks tone={tone} />
         </G>
       )}
     </ImportedSpriteArtwork>
   );
+}
+
+export function SetReactionMarks({ tone }: { tone: 'up' | 'down' }) {
+  return tone === 'up'
+    ? <Path d="M225 30h5v5h5v5h-5v5h-5v-5h-5v-5h5z M245 50h5v5h-5z" fill={SPRITE_EFFECT_COLOURS.sparkle} />
+    : <Path d="M225 42h5v5h5v10h-10v-5h-5v-5h5z" fill={SPRITE_EFFECT_COLOURS.sweat} />;
 }
 
 export function ImportedSpriteArtwork({ adornments = squat, character, children, frame, mirror, size, testID, viewBox }: {

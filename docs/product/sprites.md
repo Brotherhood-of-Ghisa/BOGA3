@@ -9,8 +9,8 @@
 | Exercise logger | Off, Default or Geezer. Defaults to Default. |
 | Timer | Independent switch. |
 | Assignment | With Sprites on, the editor assigns the animation for Cards and the logger. |
-| Animations | The picker groups lifts by library and names the style when both libraries offer the same lift. |
-| Geezer | Idles, plays one rep per confirmed set, and reacts on completion ([[sprites.workout-reactions]]). |
+| Animations | Picker groups lifts by library. Duplicate choices name their library. |
+| Geezer | Plays the logged reps of a confirmed set. Timed holds keep the idle pose. Reactions follow the set and exercise completion ([[sprites.workout-reactions]]). |
 | Umarell | Separate opt-in for every active logger. Customise saves one of three designs. |
 | Floating controls | Umarell starts left, Geezer right. Drag either and double-tap to cycle its saved size. |
 | Character | Colours, hair and accessory apply to both libraries. The preview library follows you across Sprites, Customise and custom colour. |
@@ -33,8 +33,9 @@ choice for each library, per account on this device. Default uses the
 library's own clip. An exercise-specific clip takes priority when the pose
 requires it. BoGa can wait standing or scroll its phone. Barbell Back Squat
 defaults to waiting loaded. In Geezer, Phone scroll and Mirror check wait
-with the bar racked. Geezer picks it up for the next rep and racks it again
-before the idle or a full reaction. After Complete exercise saves, Geezer
+with the bar racked. Geezer picks it up for the set and racks it before idle or
+a full reaction. After reps, Geezer holds its final pose and can react to
+its estimated 1RM against recent form. After Complete exercise saves, Geezer
 plays Tough Day if the best 1RM is Way below your usual ([[sprites.card-mood]])
 and Celebration otherwise, using choices from the exercise's library. Reduce
 Motion shows a still frame.
