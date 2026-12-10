@@ -92,7 +92,8 @@ Code: `apps/mobile/src/preferences/muscle-targets.ts`; `legacyMuscleTargets` in 
 Recovery family summaries show the full week's work over the sum of the
 reported muscles' weekly targets ([[muscle.weekly-targets]]).
 The numerator takes the gain colour only when every reported muscle is at
-or above its own weekly target.
+or above its own weekly target. Grouped Recovery ranks families by their
+muscles' shortfalls, so surplus on one muscle cannot cover another.
 
 Code: `apps/mobile/src/today-plan/calculations.ts` and `apps/mobile/components/today/plan-cards.tsx`.
 
