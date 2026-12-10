@@ -1,19 +1,20 @@
-import { useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { GestureDetector, useCompetingGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler';
 import Animated, { ReduceMotion, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { G } from 'react-native-svg';
 
 import { uiSpace } from '@/components/ui/tokens';
 import { updatePreferences } from '@/src/preferences/hooks';
 import { WORKOUT_MINI_SIZES, type WorkoutMiniSize } from '@/src/preferences/model';
-import { BACK_SQUAT_ANIMATION, KETTLEBELL_SWING_ANIMATION, isBoGaAnimation, type SpriteAnimation } from '@/src/sprites/animations';
+import { BACK_SQUAT_ANIMATION, KETTLEBELL_SWING_ANIMATION, LYING_FACE_PULL_ANIMATION, isBoGaAnimation, type SpriteAnimation } from '@/src/sprites/animations';
 import type { SpriteCharacter } from '@/src/sprites/character';
-import { cardClipId } from '@/src/sprites/clips';
+import { cardClipId, clipById } from '@/src/sprites/clips';
 import { isImportedReaction } from '@/src/sprites/reaction-artwork';
 import type { UmarellStyle } from '@/src/sprites/umarell';
 
-import { ExerciseRepSprite } from './exercise-rep-sprite';
+import { ExerciseRepSprite, SetReactionMarks } from './exercise-rep-sprite';
 import { KettlebellSwingSprite } from './kettlebell-swing-sprite';
 import { PickUpBarSprite, ReactionSprite, type SquatBar } from './reaction-sprite';
 import { SpriteView } from './sprite-view';
@@ -26,6 +27,7 @@ import { stopWorkoutMiniCue, type WorkoutMiniCue } from './workout-mini-selectio
 const HEADER_SPACE = 56;
 const FOOTER_SPACE = 104;
 const COMPLETION_FADE_MS = 120;
+const SET_FINISH_HOLD_MS = 1000;
 const MOVE_ACTIONS = [
   { name: 'moveTop', label: 'Move up' },
   { name: 'moveBottom', label: 'Move down' },
@@ -192,14 +194,51 @@ function WorkoutMiniRepSprite({ bar, character, cue, paused, size }: {
   bar?: SquatBar; character: SpriteCharacter; cue: Extract<WorkoutMiniCue, { kind: 'rep' }>; paused: boolean; size: WorkoutMiniSize;
 }) {
   const [loaded, setLoaded] = useState(!bar?.position);
+  const [finished, setFinished] = useState(false);
+  useEffect(() => {
+    if (!finished || paused) return;
+    const hold = setTimeout(() => stopWorkoutMiniCue(cue), SET_FINISH_HOLD_MS);
+    return () => clearTimeout(hold);
+  }, [cue, finished, paused]);
+
   if (bar && !loaded) return <PickUpBarSprite bar={bar} character={character} onEnd={() => setLoaded(true)} paused={paused} size={size} />;
-  const onEnd = () => stopWorkoutMiniCue(cue);
-  if (cue.animation === KETTLEBELL_SWING_ANIMATION) {
-    return <KettlebellSwingSprite character={character} onEnd={onEnd} paused={paused} repeat={1} size={size} />;
+
+  // Hold the current artwork's exact final frame for the set reaction.
+  const artwork = { character, onEnd: () => setFinished(true), paused: paused || finished, repeat: cue.reps, size };
+  const { animation, tone } = cue;
+  return (
+    <>
+      {animation === KETTLEBELL_SWING_ANIMATION ? <KettlebellSwingSprite {...artwork} />
+        : isBoGaAnimation(animation) ? <SpriteView {...artwork} clip={cardClipId(animation, 'rep')} />
+          : <ExerciseRepSprite {...artwork} animation={animation} />}
+      {finished && tone && <WorkoutMiniSetMarks animation={animation} size={size} tone={tone} />}
+    </>
+  );
+}
+
+function WorkoutMiniSetMarks({ animation, size, tone }: { animation: SpriteAnimation; size: number; tone: 'up' | 'down' }) {
+  // The imported standing and lying artwork put the head in different parts of the frame.
+  let x = animation === LYING_FACE_PULL_ANIMATION ? -100 : -35;
+  let y = animation === LYING_FACE_PULL_ANIMATION ? 78 : 0;
+  if (isBoGaAnimation(animation)) {
+    const { keyframes } = clipById(cardClipId(animation, 'rep'));
+    const [headX, headY] = keyframes[keyframes.length - 1].pose.head;
+    x = Math.min(225, headX * 8 + 24) - 225;
+    y = Math.max(5, headY * 8 - 24) - 30;
   }
-  return isBoGaAnimation(cue.animation)
-    ? <SpriteView character={character} clip={cardClipId(cue.animation, 'rep')} onEnd={onEnd} paused={paused} size={size} />
-    : <ExerciseRepSprite animation={cue.animation} character={character} onEnd={onEnd} paused={paused} size={size} />;
+  return (
+    <Svg
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      pointerEvents="none"
+      style={StyleSheet.absoluteFill}
+      width={size}
+      height={size}
+      viewBox="0 0 256 256"
+      testID={`workout-mini-set-reaction-${tone}`}>
+      <G x={x} y={y}><SetReactionMarks tone={tone} /></G>
+    </Svg>
+  );
 }
 
 const styles = StyleSheet.create({

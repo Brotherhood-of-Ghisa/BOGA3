@@ -484,8 +484,10 @@ export function ExercisePageScreen({
 
   const onSetConfirmed = (set: ExercisePageSet) => {
     restTimer.onSetConfirmed();
-    if (spriteLift) spritePlayback.confirm(confirmedSetSpriteMetrics(set, loadContext));
-    if (!completionAttempt.current) miniExercise.play();
+    if (!spriteLift && !miniExercise.trackRecentForm) return;
+    const metrics = confirmedSetSpriteMetrics(set, loadContext);
+    if (spriteLift) spritePlayback.confirm(metrics);
+    else if (!completionAttempt.current) miniExercise.playSet(metrics, spritePlayback.recentBestsKg);
   };
 
   const onCommit = () => {
@@ -576,7 +578,7 @@ export function ExercisePageScreen({
     const recent = spritePlayback.recentBestsKg;
     const toughDay = miniExercise.trackRecentForm && recent?.length
       && oneRmMood(exercisePageBestOneRepMax(nextSets, loadContext, recordSession), recent) === 'way-below';
-    const cue = outcome === 'saved' ? miniExercise.play({
+    const cue = outcome === 'saved' ? miniExercise.playCompletion({
       outcome: toughDay ? 'toughDay' : 'celebration', onEnd,
     }) : null;
     if (cue) {
