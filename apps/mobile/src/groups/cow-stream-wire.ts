@@ -30,7 +30,7 @@ function finalResult(v: CoWStreamItemWire): boolean {
     result.state === (v.event === 'results' ? 'ready' : 'unavailable') &&
     result.cow.state === (v.event === 'results' ? 'final' : 'unavailable') &&
     result.rankings.length === cow.metrics.length && cow.metrics.every(metric => result.rankings.some(r => r.metric === metric)) &&
-    result.rankings.every(r => r.entries.length <= 1 && r.entries.every(row => row.rank === 1));
+    result.rankings.every(r => r.entries.every(row => row.rank === 1));
 }
 
 /** Closed event snapshots and currently disclosed finals; no private intake survives decoding. */

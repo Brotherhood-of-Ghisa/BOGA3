@@ -212,6 +212,57 @@ run_cow_worker_cases() {
   pass 'CoW expired claims, immutable retries, pagination, delayed roster, context cutoffs, uncertainty and legacy priorities'
 }
 
+assert_cow_shared_places() {
+  local group="$1" id="$2" legacy_week="$3" expected args first cursor
+  expected='[1,1]'
+  [[ "${legacy_week}" != 1 ]] || expected='[1,2]'
+  args="$(jq -nc --arg g "${group}" --arg c "${id}" '{p_group_id:$g,p_cow_id:$c,p_metric:"e1rm"}')"
+  GROUP_SHARED_PLACES=1 rpc "${OWNER_TOKEN}" group_cow_results "${args}"
+  expect_ok 'tie-aware final CoW'
+  check 'a CoW uses the places of its rule at start' '[.rankings[0].entries[].rank]==$places' --argjson places "${expected}"
+  rpc "${OWNER_TOKEN}" group_cow_results "${args}"
+  check 'older app still reads distinct places' '[.rankings[0].entries[].rank]==[1,2]'
+  if [[ "${legacy_week}" != 0 ]]; then return; fi
+  GROUP_SHARED_PLACES=1 rpc "${OWNER_TOKEN}" group_cow_results "$(jq '.p_limit=1' <<<"${args}")"
+  first="$(jq -r '.rankings[0].entries[0].member.user_id' <<<"${BODY}")"
+  cursor="$(jq -r '.rankings[0].next_cursor' <<<"${BODY}")"
+  args="$(jq --arg c "${cursor}" '.p_before=$c | .p_limit=1' <<<"${args}")"
+  GROUP_SHARED_PLACES=1 rpc "${OWNER_TOKEN}" group_cow_results "${args}"
+  expect_ok 'tie-aware second page'
+  check 'the other joint winner is still first' \
+    '.rankings[0].entries[0].rank==1 and .rankings[0].entries[0].member.user_id!=$u and .rankings[0].next_cursor==null' --arg u "${first}"
+  rpc "${OWNER_TOKEN}" group_cow_results "${args}"
+  expect_error VALIDATION 'older app cannot page a tie-aware cursor'
+  args="$(jq -nc --arg g "${group}" '{p_group_id:$g,p_limit:50}')"
+  GROUP_SHARED_PLACES=1 rpc "${OWNER_TOKEN}" group_competition_stream_v5 "${args}"
+  expect_ok 'joint winners in the CoW stream'
+  check 'stream lists both first places' \
+    '[.items[] | select(.kind=="cow" and .event=="results" and .definition.cow_id==$c) |
+      .result.rankings[] | select(.metric=="e1rm") | .entries[].rank]==[1,1]' --arg c "${id}"
+  rpc "${OWNER_TOKEN}" group_competition_stream_v5 "${args}"
+  check 'older app stream still gets one winner' \
+    '[.items[] | select(.kind=="cow" and .event=="results" and .definition.cow_id==$c) |
+      .result.rankings[] | select(.metric=="e1rm") | .entries[].rank]==[1]' --arg c "${id}"
+  [[ "$(run_psql "begin;
+    update app_public.group_exercises set bodyweight_contribution=0
+      where id=(select group_exercise_id from app_public.group_cows where id='${id}');
+    set local request.jwt.claims='{\"sub\":\"${MEMBER_UID}\",\"role\":\"authenticated\"}';
+    update app_public.exercise_group_links set deleted_at=client_updated_at_ms
+      where group_id='${group}' and owner_user_id='${MEMBER_UID}';
+    update app_public.exercise_definitions set bodyweight_contribution=1
+      where id='cow-pub-member-${RUN_TAG}' and owner_user_id='${MEMBER_UID}';
+    set local request.headers='{\"x-boga-group-shared-places\":\"1\"}';
+    select not app_public.group_competition_redacts_exercise(array['${group}'::uuid],'${OWNER_UID}','cow-pub-owner-${RUN_TAG}')
+      and app_public.group_competition_redacts_exercise(array['${group}'::uuid],'${MEMBER_UID}','cow-pub-member-${RUN_TAG}')
+      and count(*)=2 and bool_and(r.ordinal=1 and r.row_json->>'state'='unavailable' and r.row_json->>'value' is null)
+      from app_public.group_cows c
+      cross join lateral app_public.group_cow_result_rows(
+        jsonb_populate_record(c,jsonb_build_object('start_context',jsonb_set(c.start_context,'{normalized}','false'))),'e1rm') r
+      where c.id='${id}';
+    rollback;")" == t ]] || fail 'joint place disclosed a suppressed peer score'
+
+}
+
 run_cow_priority_privacy_cases() {
   local group="$1" template="$2" secret="$3" id index saved minimum cursor ordinary
   for index in 0 1 2; do
@@ -240,7 +291,11 @@ run_cow_priority_privacy_cases() {
           where cow_id=s.cow_id and received_at<c.ends_at)
         from app_public.group_cows c where c.id=s.cow_id and s.cow_id='${id}' and s.received_at>=c.starts_at and s.received_at<c.ends_at;" >/dev/null
     fi
+    if [[ ${index} == 1 ]]; then
+      run_psql "update app_public.group_cows set shared_places=false where id='${id}';" >/dev/null
+    fi
     cow_run "${id}" "${secret}"
+    assert_cow_shared_places "${group}" "${id}" "${index}"
     saved="${OWNER_UID}"; [[ ${index} != 1 ]] || saved="${MEMBER_UID}"
     if [[ ${index} == 2 ]]; then saved="$(run_psql "select least('${OWNER_UID}'::text collate \"C\",'${MEMBER_UID}'::text collate \"C\");")"; fi
     [[ "$(run_psql "select bool_and(r->'entries'->0->>'memberId'='${saved}') from app_public.group_cows,

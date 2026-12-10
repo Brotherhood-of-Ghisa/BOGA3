@@ -15,8 +15,8 @@ projections. It imports only the competition representation; raw parsing,
 load conversion, effort and 1RM stay in the existing scorer/kernel
 ([[set.performed]], [[set.eligibility]], [[1rm.formula]]).
 If changing those, load [group-competition-contract.md](group-competition-contract.md).
-Existing lifetime boards retain their single-set aggregation and achieved-time
-tie ordering. The existing group worker also runs `cow-evaluation.ts`;
+Lifetime boards aggregate single sets under [[groups.medals]]. The existing
+group worker also runs `cow-evaluation.ts`;
 private Sync v2 payloads remain unchanged.
 
 If changing lifecycle or endpoints, load [groups-contract.md](groups-contract.md)
@@ -180,7 +180,11 @@ versions and priority. Metadata enrichment alone never revises a receipt.
 `api.ts` remains the sole group RPC caller. Full metric pages stay online, with
 opaque cursors bound to group, CoW/revision, metric and publication. Disclosure
 keeps original places and supplies unavailable rows without unsafe values.
-The bounded summary supplies all enabled metric podiums, displayed identity,
+Apply tie disclosure under [[groups.cow-finality]].
+`x-boga-group-shared-places: 1` opts into repeated places, all places 1–3 in
+summaries and all winners in Stream. CoW cursors bind the projection mode.
+Older clients read ordinal places and their original row limits.
+The summary supplies all enabled metric podiums, displayed identity,
 dates, units and finality. `group_cow_summary` selects the current UTC window,
 including empty or unavailable; otherwise exactly the previous group week's
 stored ready final, including valid empty, else explicit absence. Upcoming,
@@ -245,9 +249,11 @@ baseline state remains frozen even when its source changes during the week.
 
 The reducer selects best 1RM, sums Volume and computes
 `(weekly / baseline - 1) × 100` under [[groups.cow-baseline]]. It never rounds.
-Winning-set receipt resolves 1RM/improvement ties; a counting Volume addition,
-revision or removal advances aggregate receipt even when the final total is
-equal. Zero/nonpositive attained scores are omitted; invalid per-set metrics,
+Winning-set receipt orders equal 1RM/improvement scores in the worker output.
+A counting Volume addition, revision or removal advances its aggregate receipt.
+The publisher assigns shared places under [[groups.cow-submissions]] after
+validating that output. The migration opts in weeks whose start is still ahead;
+each CoW stores its ranking rule independently of its pinned scorer. Zero/nonpositive attained scores are omitted; invalid per-set metrics,
 overflowing sums or percentages mark only that member/metric unavailable.
 Its output is service-only: the public encoder must separately apply current
 disclosure, units and allowlists. Do not expose receipt, dependency or private

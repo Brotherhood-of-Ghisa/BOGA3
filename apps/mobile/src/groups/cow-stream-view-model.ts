@@ -10,11 +10,11 @@ const LABELS: Record<CoWStreamEvent, string> = {
 };
 
 function details(item: CoWStreamItemWire, userId: string | null): string[] {
-  if (item.result) return item.result.state === 'unavailable' ? ['Group comparisons unavailable'] : item.result.rankings.map(ranking => {
-    const winner=ranking.entries[0];
-    const outcome=!winner ? 'No qualifying results' : `${formatBoardMemberLabel(winner.member,winner.former,userId)} · ${
-      coWRowFigure(winner,ranking)}`;
-    return `${coWMetricHeading(ranking)} · ${outcome}`;
+  if (item.result) return item.result.state === 'unavailable' ? ['Group comparisons unavailable'] : item.result.rankings.flatMap(ranking => {
+    const heading = coWMetricHeading(ranking);
+    if (ranking.entries.length === 0) return [`${heading} · No qualifying results`];
+    return ranking.entries.map(winner => `${heading} · ${formatBoardMemberLabel(winner.member, winner.former, userId)} · ${
+      coWRowFigure(winner, ranking)}`);
   });
   const before=item.previous, after=item.definition;
   if (!before) return [after.metrics.map(metric => COW_METRIC_LABELS[metric]).join(' · ')];

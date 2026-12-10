@@ -22,6 +22,18 @@ it('counts server places across mixed default metrics and short boards, without 
   ]);
 });
 
+it('gives two golds and a bronze for shared first and counts every shared bronze', () => {
+  expect(tuples(payload(podium([row(1, 'a'), row(1, 'b'), row(3, 'c')])))).toEqual([
+    ['a', 1, 1, 0, 0], ['b', 1, 1, 0, 0], ['c', 3, 0, 0, 1],
+  ]);
+  expect(tuples(payload(podium([row(1, 'a'), row(2, 'b'), row(2, 'c'), row(4, 'd')])))).toEqual([
+    ['a', 1, 1, 0, 0], ['b', 2, 0, 1, 0], ['c', 2, 0, 1, 0],
+  ]);
+  expect(tuples(payload(podium([row(1, 'a'), row(2, 'b'), row(3, 'c'), row(3, 'd'), row(5, 'e')])))).toEqual([
+    ['a', 1, 1, 0, 0], ['b', 2, 0, 1, 0], ['c', 3, 0, 0, 1], ['d', 3, 0, 0, 1],
+  ]);
+});
+
 it('sorts gold, silver, bronze with shared competition ranks; name then stable ID orders identical tuples', () => {
   const data = payload(podium([row(1, 'z', 'Same'), row(2, 'silver'), row(3, 'bronze')]),
     podium([row(1, 'a', 'Same'), row(2, 'silver'), row(3, 'bronze')], 'second'),

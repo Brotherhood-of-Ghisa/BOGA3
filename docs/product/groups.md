@@ -3,14 +3,16 @@
 ### groups.medals · calculation · accepted
 
 Medals count current podium ownership across unarchived exercises' default-metric
-All boards, preserving server places and former holders. Rank stable identities
-by gold, silver, bronze; equal tuples share competition rank, ordered by name
-then ID. Zero-medal members remain unranked. Search never narrows the tally;
-rebuilding withholds it entirely. Corrections, overtakes, archival and metric
-changes can redistribute medals. CoWs confer none; there is no award ledger.
+All boards, including former holders. Equal full-precision scores on an exercise
+board share a place. The next place skips past everyone in the tie (1, 1, 3).
+Everyone in places 1–3 gets that place's medal. Rank members by gold, silver,
+bronze; equal tuples share a place, ordered by name then ID. Zero-medal members
+remain unranked. Search never narrows the tally; rebuilding withholds it.
+Corrections, overtakes, archival and metric changes can redistribute medals.
+CoWs confer none; there is no award ledger.
 
 Why: compare podium breadth.
-Code: `apps/mobile/src/groups/medal-view-model.ts`.
+Code: `apps/mobile/src/groups/medal-view-model.ts` and `supabase/migrations/20261210173813_group_competition_shared_places.sql`.
 
 ### groups.certification · definition · accepted
 
@@ -100,29 +102,26 @@ Code: admission barrier in `supabase/migrations/20261030062725_group_cow_publica
 Completed sessions belong wholly to their start week. Completion and every
 required contribution dependency must be accepted in the weekly window,
 before membership ends. No late-sync grace applies. Latest accepted states,
-including removals, govern corrections until that cutoff. Equal full-precision
-scores prefer earlier authoritative submission, then member UUID; ranks are
-unique ordinals. For 1RM/improvement use the earliest currently qualifying
-winning-set receipt; for Volume use the latest counting contribution addition,
-revision or removal. Scoring-input edits revise priority even at equal values;
-identical retries and unrelated writes do not. Client and worker clocks never
-decide ties.
+including removals, govern corrections until that cutoff. CoWs starting under
+the shared-place rule give equal full-precision scores the same place.
+The next place skips past everyone in the tie, as in [[groups.medals]].
+Earlier weeks use the authoritative submission order to resolve tied scores.
 
-Why: sync latency cannot decide ties.
+Why: matching performances earn the same place.
 Code: `apps/mobile/src/groups/cow-scoring.ts`; receipt intake in `supabase/migrations/20261029205006_group_cow_intake.sql`.
-Code: publication in `supabase/functions/group-eval/`.
+Code: publication in `supabase/migrations/20261210173813_group_competition_shared_places.sql`.
 
 ### groups.cow-finality · definition · accepted
 
-Ended CoWs store final rankings, units and scoring context automatically,
-without an app read. Later source or policy changes cannot rerank them.
+Ended CoWs automatically store final rankings, units and scoring context.
+Later source or policy changes cannot rerank them.
 Bind one comparison revision, scorer version and unit context at start for
 baseline and weekly scoring. A missing eligible comparison at start, or an
 in-week context change/archive, makes the outcome unavailable; never migrate
 it to new rules. Post-cutoff changes cannot invalidate delayed finalization.
-Current disclosure can suppress unsafe stored figures without promoting a
-different winner. Finalizing, unavailable final, and valid empty final are
-distinct outcomes.
+Disclosure preserves places and suppresses unsafe figures, including tied
+scores that reveal them. Finalizing, unavailable final, and valid empty final
+are distinct outcomes.
 
 Why: preserve outcomes and privacy.
 Code: `apps/mobile/src/groups/cow-scoring.ts` classifies context availability.
@@ -142,8 +141,8 @@ it, per group:
 | No exercise definition | kg shows |
 | Tombstoned links, past scores, events, CoW source references, a set's former exercise | Never count |
 
-A member who re-points a link or moves a set chooses what that shows; hidden
-kg reveals only that the exercise counts bodyweight.
+Re-pointing a link or moving a set can change disclosure.
+CoW ties follow [[groups.cow-finality]].
 
 Why: disclose by current setup.
 Code: `group_competition_redacts_exercise` in `supabase/migrations/20261115160000_group_kg_disclosure_current_rule.sql`.

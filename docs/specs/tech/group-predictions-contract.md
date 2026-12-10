@@ -115,7 +115,7 @@ current member when posting is refused.
 | `e1rm_line` | member, group exercise, line 80–120% of baseline in 2.5 steps | the member's best counting e1RM in the week ≥ line × baseline | no counting set in the week, or no baseline |
 | `sets_line` | member, line 5–200 in steps of 5 | the member's working sets in sessions shared in the week ≥ line | never |
 | `records_line` | line 1–50 | group records set in the week ≥ line | never |
-| `cow_top` | member, metric | the member is rank 1 of that metric in the week's final CoW | no CoW that week, CoW cancelled or unavailable, metric not selected, or nobody ranked |
+| `cow_top` | member, metric | the member is rank 1 (including joint first under [[groups.cow-submissions]]) of that metric in the week's final CoW | no CoW that week, CoW cancelled or unavailable, metric not selected, or nobody ranked |
 | `lead_change` | group exercise, metric | the All board has a lead change in the week | never |
 
 - **Baseline** for `e1rm_line`: the member's best counting group e1RM on that

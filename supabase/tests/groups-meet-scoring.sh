@@ -373,6 +373,31 @@ check "group records set in the counting sessions" \
   --arg a "${A_MAIN}" --arg b "${B_MAIN}" --arg c "${C_MAIN}" --arg d "${D_MAIN}"
 pass "live: every metric, entry modes, effort, ties, window, sharing and tombstones"
 
+# Give all four already-published board entries one exact score inside a
+# rolled-back transaction to probe the full podium payload.
+expect_sql "all joint winners are sent to the medal tally" "begin;
+  set local request.jwt.claims = '{\"sub\":\"${A_UID}\",\"role\":\"authenticated\"}';
+  set local request.headers = '{\"x-boga-group-contract\":\"4\",\"x-boga-group-seconds\":\"1\",\"x-boga-group-shared-places\":\"1\"}';
+  update app_public.group_metric_board_entries set value=100
+    where group_exercise_id='${BENCH}' and metric='e1rm' and not certified;
+  set local role authenticated;
+  with first_page as materialized (
+    select app_public.group_competition_board('${GID}','${BENCH}','e1rm',false,1) as board
+  ), second_page as (
+    select app_public.group_competition_board('${GID}','${BENCH}','e1rm',false,4,board->>'next_cursor') as board
+      from first_page
+  ), podium as (
+    select r->'board'->'entries' as entries
+      from jsonb_array_elements(app_public.group_competition_podiums('${GID}',false)->'podiums') r
+      where r->'exercise'->>'group_exercise_id'='${BENCH}'
+  )
+  select jsonb_array_length(podium.entries)=4 and
+    (select bool_and(e->>'rank'='1') from jsonb_array_elements(podium.entries) e) and
+    f.board->>'next_cursor' is not null and s.board->>'next_cursor' is null and
+    ((f.board->'entries') || (s.board->'entries')) = podium.entries
+    from first_page f, second_page s, podium;
+  rollback;" t
+
 # ✓ certified: the owner certifies B's 1RM set, B's board entry.
 TOKEN="$(run_psql "select write_token from app_public.group_metric_set_scores
   where group_exercise_id = '${BENCH}' and set_id = '${B_MAIN}-bench-1' and metric = 'e1rm';")"
@@ -557,6 +582,15 @@ check "the snapshot keeps the ✓ it saw" \
   '[.challenges[] | .standings[] | select(.member.user_id == $u) | .certified] == [true, true, true, true, false, false, false]' \
   --arg u "${B_UID}"
 check "final sessions come from the snapshot" '[.sessions[].session_id] | length == 4'
+for medallist in "${A_UID}:1" "${B_UID}:1" "${C_UID}:3" "${D_UID}:4"; do
+  rpc "${A_TOKEN}" group_meet_trophies "$(jq -nc --arg g "${GID}" --arg u "${medallist%:*}" \
+    '{p_group_id:$g,p_member_user_id:$u,p_limit:50}')"
+  expect_ok "final meet trophies"
+  check "each joint first earns gold, third earns bronze, fourth earns none" \
+    '([.trophies[] | select(.challenge_id == $c) | .place]) == (if $p <= 3 then [$p] else [] end)' \
+    --arg c "${CH_E1RM}" --argjson p "${medallist#*:}"
+done
+
 pass "snapshot: once at the cutoff (retry, concurrent advance, failure, evaluator fence), every set, same standings"
 
 # --- after the cutoff: edits, Refresh, rescoring ------------------------------------

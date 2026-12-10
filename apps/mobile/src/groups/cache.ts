@@ -9,7 +9,7 @@ import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core';
 import * as schema from '@/src/data/schema';
 import { isCompetitionCachePayload } from './competition-cache-guards';
 import { isGroupSharedLibraryWire } from './competition-reader-guards';
-import { coWSummaryCacheKey, coWSummaryExpiresAt, isCoWSummaryWire } from './cow-wire';
+import { coWSummaryCacheKey, coWSummaryCachePrefix, coWSummaryExpiresAt, isCoWSummaryWire } from './cow-wire';
 import { isTechniqueVideoSettings, type GroupTechniqueLibrary, type TechniqueVideoTarget } from './technique-video-wire';
 import { applyCompetitionPolicy, bootstrapCompetitionPolicy, competitionPolicyObservations, emptyCompetitionPolicy, isObservedCompetitionPolicy,
   type ObservedCompetitionPolicy } from './competition-cache-policy';
@@ -30,7 +30,7 @@ export const groupCacheKeys = {
   predictionRanking: (groupId: string) => `prediction-ranking:v10:${groupId}:v1`,
   predictionThread: (groupId: string, marketId: string) => `prediction-thread:v10:${groupId}:${marketId}:v2`,
   group: (groupId: string) => `group:v10:${groupId}`,
-  stream: (groupId: string) => `stream:v10:${groupId}:watch-v1`,
+  stream: (groupId: string) => `stream:v10:${groupId}:places-v1`,
   session: (groupId: string, memberUserId: string, sessionId: string) => `session:v10:${groupId}:watch-v1:${memberUserId}:${sessionId}`,
   /** Versioned comparison catalogue; v1 cache entries are not reused. */
   groupExercises: (groupId: string) => `group-exercises:v10:${groupId}`,
@@ -41,13 +41,13 @@ export const groupCacheKeys = {
   sharedLibrary: (groupId: string) => `shared-library:v10:${groupId}`,
   sharedExercises: (groupId: string) => `shared-exercises:v10:${groupId}`,
   /** Versioned podium payload, All scope. Full boards and history are never cached. */
-  boards: (groupId: string) => `boards:v10:${groupId}:all`,
+  boards: (groupId: string) => `boards:v10:${groupId}:all:places-v1`,
   /** Today's group card: the latest week read, stamped with its window (one entry per group). */
   weekSummary: (groupId: string) => `week:v10:${groupId}`,
   /** At a glance: one period-totals read per period and stepper offset (0 the current period, -1 the one before). */
   glance: (groupId: string, period: 'week', offset: number) => `glance:v10:${groupId}:${period}:${offset}`,
   /** Read alias; stored summaries also pin server week, CoW/revision and publication. */
-  cowSummary: (groupId: string, previous = false) => `${previous ? 'cow-previous-summary' : 'cow-summary'}:v10:${groupId}`,
+  cowSummary: (groupId: string, previous = false) => coWSummaryCachePrefix(groupId, previous),
 } as const;
 
 const SESSION_KEY_PATTERN = 'session:%';
@@ -267,10 +267,10 @@ export function refreshRemovedTechniqueClip(database: GroupCacheDatabase, userId
  * touched here.
  */
 export const evictGroup = (database: GroupCacheDatabase, groupId: string): void => {
-  const scope = or(inArray(groupCache.cacheKey,[groupCacheKeys.group(groupId),groupCacheKeys.stream(groupId),
+  const scope = or(inArray(groupCache.cacheKey,[groupCacheKeys.group(groupId),
     groupCacheKeys.techniqueSettings(groupId), groupCacheKeys.sharedLibrary(groupId),
-    groupCacheKeys.sharedExercises(groupId), groupCacheKeys.exerciseVotes(groupId, true), groupCacheKeys.groupExercises(groupId),groupCacheKeys.exerciseVotes(groupId),groupCacheKeys.boards(groupId),`boards:v10:${groupId}`,groupCacheKeys.weekSummary(groupId),`group-policy:v10:${groupId}`]),
-    eq(groupCache.cacheKey, groupCacheKeys.meets(groupId)),eq(groupCache.cacheKey, groupCacheKeys.meetLeaderboard(groupId)),like(groupCache.cacheKey, `meet:v10:${groupId}:%`),like(groupCache.cacheKey, `prediction-%:v10:${groupId}:%`),like(groupCache.cacheKey, `technique-videos:v10:${groupId}:%`),like(groupCache.cacheKey,glanceKeyPattern(groupId)),like(groupCache.cacheKey,`${groupCacheKeys.cowSummary(groupId)}:%`),like(groupCache.cacheKey,`${groupCacheKeys.cowSummary(groupId, true)}:%`),like(groupCache.cacheKey,SESSION_KEY_PATTERN));
+    groupCacheKeys.sharedExercises(groupId), groupCacheKeys.exerciseVotes(groupId, true), groupCacheKeys.groupExercises(groupId),groupCacheKeys.exerciseVotes(groupId),`boards:v10:${groupId}`,groupCacheKeys.weekSummary(groupId),`group-policy:v10:${groupId}`]),
+    eq(groupCache.cacheKey, groupCacheKeys.meets(groupId)),eq(groupCache.cacheKey, groupCacheKeys.meetLeaderboard(groupId)),like(groupCache.cacheKey, `meet:v10:${groupId}:%`),like(groupCache.cacheKey, `prediction-%:v10:${groupId}:%`),like(groupCache.cacheKey, `technique-videos:v10:${groupId}:%`),like(groupCache.cacheKey,glanceKeyPattern(groupId)),like(groupCache.cacheKey,`boards:v10:${groupId}:%`),like(groupCache.cacheKey,`stream:v10:${groupId}:%`),like(groupCache.cacheKey,`cow-%summary:v10:${groupId}:%`),like(groupCache.cacheKey,SESSION_KEY_PATTERN));
   const accounts = new Set(database.select({ userId: groupCache.userId }).from(groupCache).where(scope).all().map(row => row.userId));
   database.delete(groupCache).where(scope).run();
   accounts.forEach(invalidateCompetitionMemory);
@@ -308,7 +308,11 @@ export const subscribeCompetitionCache = (listener: () => void): (() => void) =>
 export const evictObsoleteGroupCache = (database: GroupCacheDatabase,userId: string): void => {
   database.delete(groupCache).where(and(eq(groupCache.userId,userId),notLike(groupCache.cacheKey,'%:v10:%'))).run();
   database.delete(groupCache).where(and(eq(groupCache.userId,userId),like(groupCache.cacheKey,'stream:v10:%'),
-    notLike(groupCache.cacheKey,'%:watch-v1'))).run();
+    notLike(groupCache.cacheKey,'%:places-v1'))).run();
+  database.delete(groupCache).where(and(eq(groupCache.userId,userId),like(groupCache.cacheKey,'boards:v10:%'),
+    notLike(groupCache.cacheKey,'%:places-v1'))).run();
+  database.delete(groupCache).where(and(eq(groupCache.userId,userId),like(groupCache.cacheKey,'cow-%summary:v10:%'),
+    notLike(groupCache.cacheKey,'cow-%summary:v10:%:places-v1:%'))).run();
   database.delete(groupCache).where(and(eq(groupCache.userId,userId),like(groupCache.cacheKey,'session:v10:%'),
     notLike(groupCache.cacheKey,'session:v10:%:watch-v1:%'))).run();
 };

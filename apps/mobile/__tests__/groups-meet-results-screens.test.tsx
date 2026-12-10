@@ -109,6 +109,16 @@ describe('meet page results', () => {
     expect(within(screen.getByTestId('meet-standings-c1-rest')).getByText('Dana (former)')).toBeTruthy();
     expect(screen.getByText('Added by Alex')).toBeTruthy();
   });
+  it('shows both athletes tied for third on the podium', async () => {
+    const result = meetResultsFixture();
+    result.challenges[0].standings = [1, 2, 3, 3, 5].map((place, index) =>
+      standingFixture({ id: `u${index + 1}`, place }));
+    api.getMeetResults.mockResolvedValue(result);
+    renderWithTheme(<MeetRoute />);
+    const podium = await screen.findByTestId('meet-standings-c1-podium');
+    expect(within(podium).getAllByTestId(/^group-board-row-\d+$/)).toHaveLength(4);
+    expect(within(podium).getAllByTestId('group-board-row-3')).toHaveLength(2);
+  });
   it.each([['live', /^Live · You're going$/], ['so_far', /^Standings so far · final at/], ['final', /^Final · You're going$/], ['refreshed', /^Results refreshed/]] as const)('captions the %s state from the server', async (state, caption) => {
     api.getMeetResults.mockResolvedValue(meetResultsFixture({ state, refreshed_at_ms: state === 'refreshed' ? Date.now() : null }));
     renderWithTheme(<MeetRoute />); await screen.findByTestId('meet-standings-c1');
