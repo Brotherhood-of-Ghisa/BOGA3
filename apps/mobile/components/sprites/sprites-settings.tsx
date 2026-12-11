@@ -60,6 +60,7 @@ export function SpritesSettingsScreen() {
           disabled={!current.spritesEnabled}
           divider
           label="Session overview"
+          layout="fit"
           onChange={(sessionSpriteMode) => updatePreferences({ sessionSpriteMode })}
           options={SESSION_OPTIONS}
           testIDPrefix="settings-sprites-session"
