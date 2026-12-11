@@ -34,7 +34,7 @@ export type WorkoutMiniSize = (typeof WORKOUT_MINI_SIZES)[number];
 // which exercises play which animation.
 export const SPRITE_SESSION_SIZES = [32, 48, 64] as const;
 export type SpriteSessionSize = (typeof SPRITE_SESSION_SIZES)[number];
-export type SessionSpriteMode = 'off' | 'cards' | 'platform';
+export type SessionSpriteMode = 'off' | 'cards' | 'platform' | 'bottom';
 export type ExerciseSpriteMode = 'off' | 'default' | 'mini';
 export const MAX_HISTORY_LOOKBACK_WEEKS = 520;
 export const DEFAULT_REST_TIMER_SECONDS = 90;
@@ -178,7 +178,7 @@ export const preferenceValidationMessages: Record<keyof AccountLocalPreferences,
   timerInTitleBar: 'Choose whether the timer runs in the title bar.',
   developerMode: 'Choose whether to show developer tools.',
   spritesEnabled: 'Choose whether to show sprites.',
-  sessionSpriteMode: 'Choose Off, Cards or Platform for the session overview.',
+  sessionSpriteMode: 'Choose Off, Cards, Platform or Bottom for the session overview.',
   exerciseSpriteMode: 'Choose Off, Default or Geezer for the exercise logger.',
   spritesInTimer: 'Choose whether sprites show in the timer.',
   spriteSessionSize: 'Choose Small, Medium or Large sprites in the session.',
@@ -207,7 +207,7 @@ export function isPreferenceValue<K extends keyof AccountLocalPreferences>(
     case 'spritesInTimer':
     case 'spritesInUmarell':
     case 'developerMode': return typeof value === 'boolean';
-    case 'sessionSpriteMode': return value === 'off' || value === 'cards' || value === 'platform';
+    case 'sessionSpriteMode': return value === 'off' || value === 'cards' || value === 'platform' || value === 'bottom';
     case 'exerciseSpriteMode': return value === 'off' || value === 'default' || value === 'mini';
     case 'workoutMiniSize':
     case 'umarellSize': return (WORKOUT_MINI_SIZES as readonly unknown[]).includes(value);
