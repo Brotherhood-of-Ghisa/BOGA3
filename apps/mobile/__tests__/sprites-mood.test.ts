@@ -66,7 +66,7 @@ describe('cardMood', () => {
   });
 });
 
-// [[sprites.placement]]: when a sprite falls asleep.
+// [[sprites.sleep]]: when a sprite falls asleep.
 describe('sleepAtMs', () => {
   const T = 1_000_000;
   const done = (durationSec: number) => ({ status: 'completed', completedAtMs: T, durationSec }) as const;

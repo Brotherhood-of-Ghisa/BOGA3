@@ -73,8 +73,9 @@ The timer's and the Default logger's sprites fall asleep:
 | Rest countdown finished | One rest length after it ended |
 | No countdown | 5 minutes after the last logged set or wake |
 
-Logging a set or tapping the logger sprite wakes it, holds off the finished
-rest's sleep and restarts the 5 minutes. The timer's sprite plays Over until
+Logging a set or touching the logger wakes it, holds off the finished
+rest's sleep and restarts the 5 minutes. Only sets logged since the app last
+opened count. The timer's sprite plays Over until
 then. Repeating timers never sleep.
 
 Why: waiting as long again as you rested means you have drifted off.

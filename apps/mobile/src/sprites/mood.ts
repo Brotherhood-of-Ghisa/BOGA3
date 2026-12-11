@@ -76,10 +76,8 @@ export type RestSleepState =
   | null;
 
 /**
- * When a sprite falls asleep ([[sprites.placement]]), or null while it never
- * does. A running countdown never sleeps; a completed one sleeps one rest
- * duration after it ended, unless a wake came after it ended, and with no
- * countdown the sprite sleeps `IDLE_SLEEP_SEC` after the last logged set or wake.
+ * When a sprite falls asleep, or null while it never does
+ * ([[sprites.sleep]]). A wake counts only if it came after the rest ended.
  */
 export const sleepAtMs = (rest: RestSleepState, lastActivityMs: number | null): number | null => {
   if (rest?.status === 'running') return null;

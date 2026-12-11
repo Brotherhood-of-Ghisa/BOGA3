@@ -568,7 +568,10 @@ export const __resetRestTimerForTests = (): void => {
 
 const systemNowMs = () => Date.now();
 
-/** The rest countdown for the sprite sleep rule: repeating timers and other sessions' timers count as none. */
+/**
+ * The rest countdown for the sprite sleep rule: repeating timers and other
+ * sessions' timers count as none, and an adjusted rest keeps its set length.
+ */
 export const restSleepState = (view: RestTimerView, entry: WorkoutTimerEntry | null): RestSleepState => {
   if (view.status === 'idle' || view.mode !== 'rest' || entry?.mode !== 'rest') return null;
   if (view.status === 'running') return { status: 'running' };

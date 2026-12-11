@@ -333,6 +333,19 @@ describe('the exercise page sprite', () => {
       expect(view.UNSAFE_getByType(SpriteView).props.clip).toBe('squat/rep');
     });
 
+    it('ignores touches within a few seconds of the last wake, so touching never re-renders the page needlessly', async () => {
+      jest.useFakeTimers({ now: T });
+      const { result } = renderHook(() => useExercisePageSpritePlayback('squat', 'def-squat', NO_SLEEP));
+      await act(async () => {});
+      act(() => result.current.wake());
+      advance(3_000);
+      act(() => result.current.wake());
+      advance(296_999);
+      expect(result.current.asleep).toBe(false);
+      advance(1);
+      expect(result.current.asleep).toBe(true);
+    });
+
     it('holds off the finished rest\'s sleep after a wake, rather than sleeping again at once', async () => {
       const { view, clip } = await renderAt(T + 1_000, afterRest());
       fireEvent.press(screen.getByLabelText('Play a demo rep'));

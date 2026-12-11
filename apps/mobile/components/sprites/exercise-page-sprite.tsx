@@ -20,6 +20,7 @@ import { useSpriteSettings } from './use-sprite-settings';
 export const PAGE_SPRITE_SIZE = 64;
 const NO_IDS: readonly string[] = [];
 const SPRITE_ID = 'exercise-page-sprite';
+const WAKE_REFRESH_MS = 5000;
 
 type Cue = { id: number; reps: number; result: number | null | 'demo' };
 
@@ -38,7 +39,7 @@ export function usePageSpriteLift(exerciseDefinitionId: string | null, activeSes
 export type SpriteSleepInput = { rest: RestSleepState; lastSetMs: number | null };
 
 /**
- * Whether the sprite is asleep at `asleepAtMs` ([[sprites.placement]]). One
+ * Whether the sprite is asleep at `asleepAtMs` ([[sprites.sleep]]). One
  * timeout, re-armed when the time changes, re-renders at that moment: no
  * per-second tick, and nothing runs while the screen is away. The answer comes
  * from the timestamp, so a return shows the right state at once.
@@ -74,8 +75,15 @@ export function useExercisePageSpritePlayback(
     : Math.max(sleep.lastSetMs, wokeAtMs);
   const asleep = useAsleepAt(sleepAtMs(sleep.rest, lastActivityMs), lift !== null);
 
+  // Every touch on the page wakes the sprite. Touches within WAKE_REFRESH_MS of the last
+  // wake skip the state update (and the screen's re-render) unless this wake is the first
+  // after a finished rest, which holds off that rest's sleep.
   const wake = () => {
-    if (lift) setWokeAtMs(Date.now());
+    if (!lift) return;
+    const now = Date.now();
+    const holdsOffRest = sleep.rest?.status === 'completed' && (wokeAtMs === null || wokeAtMs <= sleep.rest.completedAtMs);
+    if (wokeAtMs !== null && now - wokeAtMs < WAKE_REFRESH_MS && !holdsOffRest) return;
+    setWokeAtMs(now);
   };
   const enqueue = (reps: number, result: Cue['result']) => {
     wake();
