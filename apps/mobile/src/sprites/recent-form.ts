@@ -2,7 +2,7 @@ import { loadExerciseSessionFacts } from '@/src/data/exercise-session-facts';
 
 import { RECENT_FORM_SESSIONS } from './mood';
 
-/** Each exercise's recent form for [[sprites.card-mood]], newest first, from the device-only session facts. */
+/** Each exercise's recent form for [[mood.card-mood]], newest first, from the device-only session facts. */
 export const loadRecentBestE1rms = async (
   exerciseDefinitionIds: readonly string[],
 ): Promise<Map<string, number[]>> => {

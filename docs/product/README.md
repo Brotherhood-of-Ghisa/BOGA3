@@ -21,6 +21,7 @@ facts as needed. Authoring: load `docs/procedures/product-facts-authoring.md`.
 | `notifications.md` | which notifications are sent, to whom, with what counts; live workout watches |
 | `timer.md` | rest and standalone timers |
 | `sprites.md` | the animated sprites: their settings, where and how big they show, which exercises play one |
+| `mood.md` | a card's mood after its last set: the recent-form comparison and the Celebration, Tough Day or rep it picks |
 | `agents.md` | what a coaching agent (MCP) may read or change, including acting in groups with predictions on |
 | `planner.md` | session plans, programmes, block completion or consumption |
 | `notes.md` | training notes, in the app or through a coaching agent |
