@@ -936,8 +936,8 @@ describe('ExercisePageScreen', () => {
     });
     await screen.findByTestId('rest-timer-countdown');
     expect(screen.UNSAFE_getByType(SpriteView).props).toMatchObject({ clip: 'bench/rep', repeat: 6 });
-    // The overview's Bottom sprite replays this set: its id and estimated 1RM.
-    expect(lastLoggedSet(SESSION)).toMatchObject({ setId: expect.any(String), oneRepMaxKg: expect.any(Number) });
+    // The overview's Bottom sprite replays this set: the open set's row id and its estimated 1RM.
+    expect(lastLoggedSet(SESSION)).toMatchObject({ setId: `${BENCH}_set_3`, oneRepMaxKg: expect.any(Number) });
     expect(screen.getByTestId('exercise-page-sprite-replay')).toBeTruthy();
     expect(screen.queryByTestId('rest-timer-sprite', hidden)).toBeNull();
 

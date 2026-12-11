@@ -183,6 +183,41 @@ function SessionExerciseCards({ cards, active, challengeExerciseIds, onOpen, mea
   });
 }
 
+// + Add exercise at the end of the cards, with the Bottom sprite standing on it
+// in an active session ([[sprites.bottom-replay]]).
+function SessionAddExercise({ active, cards, incognitoEnabled, restSleep, router, sessionId }: {
+  active: boolean;
+  cards: SessionViewExerciseCard[];
+  incognitoEnabled: boolean;
+  restSleep: RestSleepState;
+  router: ReturnType<typeof useRouter>;
+  sessionId: string;
+}) {
+  const sprites = useSpriteSettings();
+  return (
+    <>
+      {active && sprites.sessionMode === 'bottom' ? (
+        <SessionBottomSprite cards={cards} key={`${sprites.accountRevision}:${sessionId}`} rest={restSleep} sessionId={sessionId} />
+      ) : null}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: uiSpace.sm }}>
+        <View style={{ flex: 1 }}>
+          <ActionButton
+            label="+ Add exercise"
+            onPress={() => router.push(sessionAddExerciseHref(sessionId))}
+            testID="session-view-add-exercise"
+            variant="outline"
+          />
+        </View>
+        {incognitoEnabled ? (
+          <IconButton accessibilityLabel="Add incognito exercise" framed name="incognito"
+            onPress={() => router.push(sessionAddExerciseHref(sessionId, true))}
+            testID="session-view-add-incognito" />
+        ) : null}
+      </View>
+    </>
+  );
+}
+
 function SessionViewBody({ incognitoEnabled, state, sessionId, model, times, control, reload, endWorkout, openGymPicker, router, notice, challengeExerciseIds, restSleep }: {
   incognitoEnabled: boolean;
   // The rest countdown as the Bottom sprite's sleep rule sees it.
@@ -259,25 +294,8 @@ function SessionViewBody({ incognitoEnabled, state, sessionId, model, times, con
         measure={platform ? measure : undefined}
         onOpen={control.blocked ? undefined : (cardId) => router.push(sessionExerciseHref(data.sessionId, cardId))}
       />
-      {!control.blocked && active && sprites.sessionMode === 'bottom' ? (
-        <SessionBottomSprite cards={model.cards} key={`${sprites.accountRevision}:${data.sessionId}`} rest={restSleep} sessionId={data.sessionId} />
-      ) : null}
       {!control.blocked ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: uiSpace.sm }}>
-          <View style={{ flex: 1 }}>
-            <ActionButton
-              label="+ Add exercise"
-              onPress={() => router.push(sessionAddExerciseHref(data.sessionId))}
-              testID="session-view-add-exercise"
-              variant="outline"
-            />
-          </View>
-          {incognitoEnabled ? (
-            <IconButton accessibilityLabel="Add incognito exercise" framed name="incognito"
-              onPress={() => router.push(sessionAddExerciseHref(data.sessionId, true))}
-              testID="session-view-add-incognito" />
-          ) : null}
-        </View>
+        <SessionAddExercise active={active} cards={model.cards} incognitoEnabled={incognitoEnabled} restSleep={restSleep} router={router} sessionId={data.sessionId} />
       ) : null}
       {notice ? (
         <FormError message={notice} testID="session-view-notice" textRole="bodyStrong" />
