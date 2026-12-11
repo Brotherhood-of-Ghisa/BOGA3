@@ -51,10 +51,10 @@ Code: `apps/mobile/components/sprites/character-settings.tsx`;
 
 | Place | Rule |
 | --- | --- |
-| Timer | Its bar and fullscreen, never Tools' timers |
+| Timer | Its bar and fullscreen, never Tools' timers. Rest timers sleep per [[sprites.sleep]]. |
 | Session cards | Right after the exercise's name, Small, Medium or Large (32, 48 or 64 pt), Medium by default |
 | Platform | Starts at the gym summary. Between cards, three cartwheels on the departure edge precede an aerial to the next edge. Landings play the assigned lift from either library. Only missing or unknown assignments get a generic move. |
-| Default exercise logger | 64 pt above Complete exercise. Tapping demos one rep or five kettlebell swings. After rest expiry, BoGa sleeps until logger interaction. A confirmed rep set plays the logged reps and can use a selected reaction based on recent form ([[sprites.workout-reactions]]). |
+| Default exercise logger | 64 pt above Complete exercise. Tapping demos one rep or five kettlebell swings. Sleep: [[sprites.sleep]]. A confirmed rep set plays the logged reps and can use a selected reaction based on recent form ([[sprites.workout-reactions]]). |
 | Reduce Motion | Sprites display still frames. |
 | Never | The set logger's rows, or a finished session's cards and exercise page |
 
@@ -62,6 +62,27 @@ Why: decorative movement keeps workout controls and figures readable.
 Code: `apps/mobile/components/session-view/session-platform.tsx`;
 `apps/mobile/components/sprites/exercise-page-sprite.tsx`;
 `apps/mobile/src/sprites/idle.ts`.
+
+### sprites.sleep · calculation · accepted
+
+The timer's and the Default logger's sprites fall asleep:
+
+| State | Asleep |
+| --- | --- |
+| Rest countdown running | Never |
+| Rest countdown finished | One rest length after it ended: the rest's set length, however you adjusted the countdown |
+| No countdown | 5 minutes after the last logged set or wake |
+
+Logging a set or touching the logger wakes its sprite, holds off the finished
+rest's sleep and restarts the 5 minutes. Only sets and wakes since the app last
+opened count; with none and no countdown it stays awake. The timer's sprite
+plays Over until one rest length has passed, then sleeps. Repeating timers
+never sleep.
+
+Why: waiting as long again as you rested means you have drifted off.
+Code: `apps/mobile/src/sprites/mood.ts`;
+`apps/mobile/src/sprites/last-activity.ts`;
+`apps/mobile/components/sprites/exercise-page-sprite.tsx`.
 
 ### sprites.card-mood · calculation · accepted
 

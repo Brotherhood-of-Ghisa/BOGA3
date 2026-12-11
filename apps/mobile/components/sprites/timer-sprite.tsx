@@ -29,7 +29,7 @@ export function useRestOverSec(view: ActiveTimerView): number {
 
 export const timerSpriteInput = (view: ActiveTimerView, overSec: number): TimerSpriteInput =>
   view.mode === 'rest'
-    ? { mode: 'rest', status: view.status, remainingSec: view.remainingSec, overSec }
+    ? { mode: 'rest', status: view.status, remainingSec: view.remainingSec, overSec, durationSec: view.durationSec }
     : { mode: 'repeating', status: view.status, round: view.round };
 
 /** The workout timer's sprite (`timerClip`); nothing while sprites are off in the timer. */
