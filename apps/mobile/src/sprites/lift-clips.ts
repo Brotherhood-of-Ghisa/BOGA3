@@ -1,7 +1,7 @@
 import type { Effects, Keyframe } from './rig';
 
 /**
- * The moods a card plays ([[sprites.card-mood]]); every lift tells each one
+ * The moods a card plays ([[mood.card-mood]]); every lift tells each one
  * its own way, so a lift is a full set of these timelines.
  */
 

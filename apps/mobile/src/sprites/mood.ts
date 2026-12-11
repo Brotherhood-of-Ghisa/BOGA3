@@ -3,7 +3,7 @@ import type { CardMood } from './lift-clips';
 import type { CompletionOutcome } from './reactions';
 
 /**
- * Which clip a sprite plays: a card's mood is [[sprites.card-mood]], pinned by
+ * Which clip a sprite plays: a card's mood is [[mood.card-mood]], pinned by
  * `sprites-mood.test.ts`. Pure: the card and timer components pass in what
  * they already know.
  */
