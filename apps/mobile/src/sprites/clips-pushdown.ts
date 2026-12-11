@@ -1,5 +1,5 @@
 import { DL_FLAT, DL_SAT } from './clips-deadlift';
-import { flattenedFx, grinding, shake, type LiftClips } from './lift-clips';
+import { flattenedFx, grinding, shake, CARD_MOODS, type LiftClips } from './lift-clips';
 import { easeOut, mixPose, READING, SELFIE, STAND, Timeline, withoutPlate, type Point, type Pose } from './rig';
 
 /**
@@ -83,3 +83,12 @@ const waiting = () => cable()
   .hold(PD_LOOK, 6, { eyes: 'flat' }).hold(PD_TOP, 4, { eyes: 'flat' }).frames;
 
 export const PUSHDOWN_CLIPS: LiftClips = { waiting, first, rep, pr, above, usual, below, 'way-below': wayBelow };
+
+export const V_BAR_PUSHDOWN_CLIPS = {
+  ...PUSHDOWN_CLIPS,
+};
+for (const mood of CARD_MOODS) {
+  V_BAR_PUSHDOWN_CLIPS[mood] = () => PUSHDOWN_CLIPS[mood]().map(({ pose, fx }) => ({
+    pose, fx: { ...fx, scene: 'v-bar-cable' },
+  }));
+}

@@ -939,13 +939,38 @@ describe('the exercise editor\'s Animation', () => {
     expect(screen.getByRole('header', { name: 'Exercise Sprites' })).toBeTruthy();
     const options = ['none', 'squat', 'barbell-back-squat', 'deadlift', 'bench', 'pullup', 'curl', 'pushdown'];
     for (const option of options) expect(screen.getByTestId(`exercise-editor-animation-${option}`)).toBeTruthy();
-    expect(screen.getByTestId('exercise-editor-animation-deadlift')).toHaveProp('accessibilityLabel', 'Animation Deadlift');
-    expect(screen.getByTestId('exercise-editor-animation-pullup')).toHaveProp('accessibilityLabel', 'Animation Pull-up');
+    expect(screen.getByTestId('exercise-editor-animation-deadlift')).toHaveProp('accessibilityLabel', 'Animation BoGa · Barbell Deadlift');
+    expect(screen.getByTestId('exercise-editor-animation-pullup')).toHaveProp('accessibilityLabel', 'Animation BoGa · Pull-up');
     expect(screen.getByTestId('exercise-editor-animation-curl')).toHaveProp('accessibilityLabel', 'Animation Bicep curl');
     expect(screen.getByTestId('exercise-editor-animation-pushdown')).toHaveProp('accessibilityLabel', 'Animation Tricep pushdown');
     fireEvent.press(screen.getByTestId('exercise-editor-animation-bench'));
     expect(screen.getByTestId('exercise-editor-animation')).toHaveProp('accessibilityLabel', 'Animation: Bench press');
     expect(held()).toBe('bench');
+  });
+
+  it('shows each of the six lifts in both libraries and keeps the Smith incline angle readable', () => {
+    jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
+    renderWithTheme(<Editor initial={null} />);
+    fireEvent.press(screen.getByTestId('exercise-editor-animation'));
+    const pairs = [
+      ['deadlift', 'barbell-deadlift', 'Barbell Deadlift'],
+      ['dumbbell-bench-press', 'dumbbell-bench-press-exercise-sprites', 'Dumbbell Bench Press'],
+      ['dumbbell-preacher-curl', 'dumbbell-preacher-curl-exercise-sprites', 'Dumbbell Preacher Curl'],
+      ['smith-incline-bench-press-60', 'smith-incline-bench-press-60-exercise-sprites', 'Smith Machine Incline Bench Press (60°)'],
+      ['pullup', 'pull-up', 'Pull-up'],
+      ['triceps-pushdown-v-bar', 'triceps-pushdown-v-bar-exercise-sprites', 'Triceps Pushdown (V-Bar)'],
+    ] as const;
+    for (const [boga, imported, label] of pairs) {
+      const bogaRow = screen.getByTestId(`exercise-editor-animation-${boga}`);
+      const importedRow = screen.getByTestId(`exercise-editor-animation-${imported}`);
+      expect(bogaRow).toHaveProp('accessibilityLabel', `Animation BoGa · ${label}`);
+      expect(importedRow).toHaveProp('accessibilityLabel', `Animation Exercise Sprites · ${label}`);
+      expect(within(bogaRow).UNSAFE_getByType(SpriteView).props.clip).toBe(`${boga}/rep`);
+      expect(within(importedRow).UNSAFE_getByType(ExerciseRepSprite).props.animation).toBe(imported);
+      expect(within(importedRow).getByText(label)).toHaveProp('numberOfLines', 2);
+    }
+    fireEvent.press(screen.getByTestId('exercise-editor-animation-smith-incline-bench-press-60-exercise-sprites'));
+    expect(held()).toBe('smith-incline-bench-press-60-exercise-sprites');
   });
 
   it('paints the imported squat with the saved colours, ponytail and cap', () => {

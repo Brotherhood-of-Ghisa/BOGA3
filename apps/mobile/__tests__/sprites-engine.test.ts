@@ -1,4 +1,4 @@
-import { isBoGaAnimation, isSpriteAnimation } from '@/src/sprites/animations';
+import { isBoGaAnimation, isSpriteAnimation, SPRITE_LIBRARIES } from '@/src/sprites/animations';
 import {
   ACCESSORIES, CHARACTER_SWATCHES, DEFAULT_SPRITE_CHARACTER, HAIR_STYLES, isSpriteCharacter, swatchName,
 } from '@/src/sprites/character';
@@ -21,7 +21,7 @@ import { BOTTOM, mixPose, PINNED, STAND, Timeline, withoutPlate } from '@/src/sp
 const LOOK: SpriteLook = { hairStyle: 'short', accessory: 'headband', floor: true };
 const ALL_CLIPS: ClipId[] = [...CARD_CLIP_IDS, 'resting', 'ready', 'over', 'asleep', 'round'];
 const SEATED_LIFTS = ['preacher-curl', 'seated-leg-curl-machine', 'seated-leg-extension-machine', 'dumbbell-arnold-press'] as const;
-const LIFTS = ['squat', 'deadlift', 'bench', 'pullup', 'curl', 'pushdown', ...SEATED_LIFTS] as const;
+const LIFTS = SPRITE_LIBRARIES[0].animations;
 
 const materials = (frame: ReturnType<typeof drawPose>) => new Set(frame.pixels.map((run) => run.m));
 
@@ -266,7 +266,7 @@ describe('sprite clips', () => {
   });
 
   it('plays card clips once, then loops a tail so they never freeze; waiting loops; timer clips loop', () => {
-    expect(CARD_CLIP_IDS).toEqual(LIFTS.flatMap((lift) => CARD_MOODS.map((mood) => `${lift}/${mood}`)));
+    expect([...CARD_CLIP_IDS].sort()).toEqual(LIFTS.flatMap((lift) => CARD_MOODS.map((mood) => `${lift}/${mood}`)).sort());
     for (const id of CARD_CLIP_IDS) {
       const clip = clipById(id);
       const mood = id.split('/')[1];
@@ -458,7 +458,9 @@ describe('sprite clips', () => {
 
   it('draws the equipment pads under bench press and the seated lifts throughout their clips', () => {
     const benchMaterial = (id: ClipId) => clipFrames(id, LOOK).map((frame) => materials(frame).has('bench'));
-    const paddedLifts = new Set<string>(['bench', ...SEATED_LIFTS]);
+    const paddedLifts = new Set<string>([
+      'bench', 'dumbbell-bench-press', 'dumbbell-preacher-curl', 'smith-incline-bench-press-60', ...SEATED_LIFTS,
+    ]);
     for (const mood of CARD_MOODS) {
       for (const lift of LIFTS) {
         expect(benchMaterial(cardClipId(lift, mood)).every((hasPad) => hasPad === paddedLifts.has(lift))).toBe(true);
@@ -533,4 +535,30 @@ describe('the idle loop', () => {
     expect(knockedOut.every((frame) => frame.fx.eyes === 'x')).toBe(true);
     expect(new Set(knockedOut.map((frame) => frame.fx.ghost?.dy)).size).toBeGreaterThan(1);
   });
+});
+
+it.each([
+  ['dumbbell-bench-press', 'dumbbell-bench'],
+  ['dumbbell-preacher-curl', 'dumbbell-preacher'],
+  ['smith-incline-bench-press-60', 'smith-incline'],
+  ['triceps-pushdown-v-bar', 'v-bar-cable'],
+] as const)('plays a full BoGa %s rep with all eight moods in the exercise scene', (lift, scene) => {
+  for (const mood of CARD_MOODS) {
+    const { keyframes } = clipById(cardClipId(lift, mood));
+    expect(keyframes.every(({ fx }) => fx.scene === scene)).toBe(true);
+  }
+  const { keyframes } = clipById(cardClipId(lift, 'rep'));
+  const start = keyframes[0].pose;
+  expect(keyframes.at(-1)?.pose).toEqual(start);
+  expect(keyframes.some(({ pose }) => pose.hand[1] !== start.hand[1])).toBe(true);
+  const frames = clipFrames(cardClipId(lift, 'rep'), LOOK);
+  expect(frames.some(frame => JSON.stringify(frame.pixels) !== JSON.stringify(frames[0].pixels))).toBe(true);
+  if (scene === 'smith-incline') expect(keyframes.every(({ pose }) => pose.plate?.[0] === pose.hand[0])).toBe(true);
+});
+
+it('keeps the Smith bar on its guide during a strained rep', () => {
+  const frame = clipById('smith-incline-bench-press-60/below').keyframes.find(({ fx }) => fx.shake)!;
+  expect(drawPose(frame.pose, frame.fx, LOOK).pixels).toEqual(
+    drawPose(frame.pose, { ...frame.fx, shake: 0 }, LOOK).pixels,
+  );
 });

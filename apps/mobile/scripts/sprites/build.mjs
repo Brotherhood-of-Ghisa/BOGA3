@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import { compileCatalog } from './src/compiler.ts';
 import { compileDumbbellPreviews } from './src/dumbbell-previews.ts';
+import { compileEquipmentPreviews } from './src/equipment-previews.ts';
 import { compileFacePullPreview } from './src/face-pull-preview.ts';
 import { compilePlatformCartwheel } from './src/platform-cartwheel.ts';
 import { parsePalette } from './src/palette.ts';
@@ -46,7 +47,7 @@ const seated = await Promise.all(seatedFiles.map(async (file) => {
 const mobile = {
   'barbell-back-squat.preview.json': JSON.stringify(squat) + '\n',
   'lying-face-pull.preview.json': JSON.stringify(compileFacePullPreview(palette)) + '\n',
-  ...Object.fromEntries([...compileDumbbellPreviews(palette), ...seated].map(art =>
+  ...Object.fromEntries([...compileDumbbellPreviews(palette), ...compileEquipmentPreviews(palette), ...seated].map(art =>
     [art.id + '.preview.json', JSON.stringify(art) + '\n'])),
   ...compileWorkoutArtwork(palette, squat),
   'platform-cartwheel.artwork.json': compilePlatformCartwheel(palette),
