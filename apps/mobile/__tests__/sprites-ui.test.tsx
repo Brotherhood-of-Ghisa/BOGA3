@@ -47,7 +47,7 @@ import {
 } from '@/src/session-recorder/rest-timer';
 import type { SessionViewExerciseCard } from '@/src/session-recorder/session-view-model';
 import { clipById, clipFrames, SPRITE_FPS } from '@/src/sprites/clips';
-import { SPRITE_ANIMATION_LABELS } from '@/src/sprites/animations';
+import { KETTLEBELL_SWING_ANIMATION, SPRITE_ANIMATION_LABELS, SPRITE_LIBRARIES } from '@/src/sprites/animations';
 import backSquat from '@/src/sprites/barbell-back-squat.preview.json';
 import facePull from '@/src/sprites/lying-face-pull.preview.json';
 import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
@@ -329,35 +329,50 @@ describe('the workout platform', () => {
     expect(screen.getByTestId('session-platform-character', hidden)).toBeTruthy();
   });
 
-  it.each([
-    ['barbell-back-squat', 'round'],
-    ['lying-face-pull', 'round'],
-    ['preacher-curl', 'preacher-curl/rep'],
-    ['seated-leg-curl-machine', 'seated-leg-curl-machine/rep'],
-    ['seated-leg-extension-machine', 'seated-leg-extension-machine/rep'],
-    ['dumbbell-arnold-press', 'dumbbell-arnold-press/rep'],
-  ])('plays the BoGa clip for %s on its ledge', (animation, clip) => {
+  function landOnCard(spriteAnimation: string | null) {
     jest.useFakeTimers();
     jest.replaceProperty(AppState, 'currentState', 'active');
-    mockCatalogExercises = [{ id: 'def-squat', spriteAnimation: animation }];
+    mockCatalogExercises = [{ id: 'def-squat', spriteAnimation }];
     const view = renderWithTheme(<SessionPlatform anchors={anchors} cards={[card()]} character={DEFAULT_SPRITE_CHARACTER} />);
     act(() => { jest.advanceTimersByTime(1000); });
     act(() => { jest.advanceTimersByTime(100); });
-    expect(view.UNSAFE_getByType(SpriteView).props).toMatchObject({ clip, repeat: 2 });
-    expect(view.UNSAFE_queryByType(ExerciseRepSprite)).toBeNull();
+    return view;
+  }
+
+  it.each(SPRITE_LIBRARIES[0].animations)('plays two BoGa reps of %s on landing', animation => {
+    const view = landOnCard(animation);
+    expect(view.UNSAFE_getByType(SpriteView).props).toMatchObject({ clip: `${animation}/rep`, repeat: 2 });
   });
 
-  it('uses the cartwheel art between cards and plays an assigned swing on arrival', () => {
+  it.each(SPRITE_LIBRARIES[1].animations.filter(id => id !== KETTLEBELL_SWING_ANIMATION))(
+    'plays two Exercise Sprites reps of %s on landing', animation => {
+      const view = landOnCard(animation);
+      expect(view.UNSAFE_getByType(ExerciseRepSprite).props).toMatchObject({ animation, repeat: 2, paused: false, size: 32 });
+    },
+  );
+
+  it.each([null, 'unknown-lift'])('uses the generic move for an unavailable assignment (%s)', animation => {
+    const view = landOnCard(animation);
+    expect(view.UNSAFE_getByType(SpriteView).props).toMatchObject({ clip: 'round', repeat: 2 });
+  });
+
+  it('finishes two face pulls, cartwheels to the next card and plays its assigned swing', () => {
     jest.useFakeTimers();
     jest.replaceProperty(AppState, 'currentState', 'active');
     const second = card({ id: 'se-2', exerciseDefinitionId: 'def-swing' });
-    mockCatalogExercises = [{ id: 'def-swing', spriteAnimation: 'kettlebell-swing' }];
+    mockCatalogExercises = [
+      { id: 'def-squat', spriteAnimation: 'lying-face-pull' },
+      { id: 'def-swing', spriteAnimation: 'kettlebell-swing' },
+    ];
     const layout = new Map([...anchors, ['se-2', { ...exercise, y: exercise.y + exercise.height + 12 }]]);
     const view = renderWithTheme(<SessionPlatform anchors={layout} cards={[card(), second]} character={DEFAULT_SPRITE_CHARACTER} />);
     act(() => { jest.advanceTimersByTime(1000); });
     act(() => { jest.advanceTimersByTime(100); });
-    act(() => { jest.advanceTimersByTime(8000); });
-    expect(view.UNSAFE_queryByType(SpriteView)).toBeNull();
+    const repMs = facePull.frames.at(-1)!.atMs;
+    act(() => { jest.advanceTimersByTime(repMs); });
+    expect(view.UNSAFE_getByType(ExerciseRepSprite).props.animation).toBe('lying-face-pull');
+    act(() => { jest.advanceTimersByTime(repMs); });
+    expect(view.UNSAFE_queryByType(ExerciseRepSprite)).toBeNull();
     expect(StyleSheet.flatten(screen.getByTestId('session-platform-position', hidden).props.style).transform)
       .toEqual([{ scaleX: 1 }]);
     act(() => { jest.advanceTimersByTime(8000); });

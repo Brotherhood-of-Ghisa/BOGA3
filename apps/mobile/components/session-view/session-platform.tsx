@@ -2,14 +2,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent, type LayoutRectangle } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
-import { ImportedSpriteArtwork } from '@/components/sprites/exercise-rep-sprite';
+import { ExerciseRepSprite, ImportedSpriteArtwork } from '@/components/sprites/exercise-rep-sprite';
 import { KettlebellSwingSprite } from '@/components/sprites/kettlebell-swing-sprite';
 import { useDefinitionLifts } from '@/components/sprites/card-sprite';
 import { SpriteArtwork, SpriteView, useSpriteFrame } from '@/components/sprites/sprite-view';
 import { useSpriteActive } from '@/components/sprites/use-sprite-active';
 import { useTechniqueVideo } from '@/components/technique-video/playback-context';
 import type { SessionViewExerciseCard } from '@/src/session-recorder/session-view-model';
-import { KETTLEBELL_SWING_ANIMATION, isBoGaAnimation } from '@/src/sprites/animations';
+import { KETTLEBELL_SWING_ANIMATION, isExerciseSpriteAnimation } from '@/src/sprites/animations';
 import type { SpriteCharacter } from '@/src/sprites/character';
 import { cardClipId, SPRITE_FPS } from '@/src/sprites/clips';
 import { FLOOR_JUMP_LAST_FRAME, FLOOR_SPRITE_SIZE, floorJumpFrame } from '@/src/sprites/floor-jump';
@@ -84,13 +84,16 @@ export function SessionPlatform({ cards, character, anchors }: {
   const still = performing || reduced ? to ?? from : from;
   const aerial = cartwheel ? platformCartwheelFrame(cartwheel, frame) : null;
   const figure = jump && !cartwheel ? floorJumpFrame(jump, frame) : still && { at: still, pose: REST_STAND };
-  const card = cards[motion.to - 1];
-  const animation = card && lifts.get(card.exerciseDefinitionId);
-  const repClip = animation && isBoGaAnimation(animation) ? cardClipId(animation, 'rep') : 'round';
   const artwork = { character, size: FLOOR_SPRITE_SIZE, testID: 'session-platform-character' };
-  const reps = animation === KETTLEBELL_SWING_ANIMATION
-    ? <KettlebellSwingSprite {...artwork} onEnd={next} paused={!active} />
-    : <SpriteView {...artwork} clip={repClip} onEnd={next} paused={!active} repeat={2} />;
+
+  function renderReps() {
+    const card = cards[motion.to - 1];
+    const animation = card && lifts.get(card.exerciseDefinitionId);
+    const playback = { ...artwork, onEnd: next, paused: !active };
+    if (animation === KETTLEBELL_SWING_ANIMATION) return <KettlebellSwingSprite {...playback} />;
+    if (isExerciseSpriteAnimation(animation)) return <ExerciseRepSprite {...playback} animation={animation} repeat={2} />;
+    return <SpriteView {...playback} clip={animation ? cardClipId(animation, 'rep') : 'round'} repeat={2} />;
+  }
 
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none"
@@ -98,7 +101,7 @@ export function SessionPlatform({ cards, character, anchors }: {
       {aerial ? <CartwheelFigure {...aerial} character={character} /> : figure ? (
         <View style={[styles.character, { left: figure.at.x - FLOOR_SPRITE_SIZE / 2, top: figure.at.y - 30 }]}
           testID="session-platform-position">
-          {performing ? reps : (
+          {performing ? renderReps() : (
             <SpriteArtwork {...artwork} frame={drawPose(figure.pose, { tick: frame }, { ...character, floor: false })} />
           )}
         </View>
