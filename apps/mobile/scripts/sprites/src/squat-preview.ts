@@ -1,7 +1,7 @@
 import squat from '../clips/barbell-back-squat.ts';
 import { compileClip, samplePose } from './compiler.ts';
-import { face, faceOrigin, resolvePose, sidePoseLayers } from './geometry.ts';
-import type { Point, Shape } from './geometry.ts';
+import { face, faceOrigin, resolvePose, sidePoseLayers, turnedHeads } from './geometry.ts';
+import type { Point, Shape, ViewAngle } from './geometry.ts';
 import type { Palette, PaletteRole } from './palette.ts';
 import { toPixelPaths } from './pixels.ts';
 
@@ -34,8 +34,8 @@ export function characterInk(palette: Palette, { role, garment }: Shape): string
   return garmentColours[role] ?? palette[role];
 }
 
-export function compileSquatPreview(palette: Palette) {
-  const ink = (shape: Shape) => shape.garment === 'shoe' ? palette[shape.role] : characterInk(palette, shape);
+export function compileAdornments(palette: Palette, angle: ViewAngle = 0) {
+  const ink = (shape: Shape) => characterInk(palette, shape);
   const accessoryInk = ({ role }: Shape) => {
     if (role === 'goldAccent') return 'accessoryBase';
     if (role === 'headbandShadow') return 'accessoryShadow';
@@ -45,19 +45,28 @@ export function compileSquatPreview(palette: Palette) {
     const tail = style === 'ponytail'
       ? face({ x: template.x - 15, y: template.y + 10 }, ['..###', '.#Hh#', '#Hhh#', '#hh#.', '.##..'])
       : [];
-    const pixels = ['..#####..', ...rows, '.#sSSSLL#', '..#SSSS#.', '...####..'];
+    const turned = angle === 0 ? undefined : turnedHeads[angle];
+    const sideburn = style === 'buzz' || style === 'bald' ? 's' : 'h';
+    const pixels = turned
+      ? [turned[0], ...rows.slice(0, 3), ...turned.slice(4).map(row => row.replaceAll('h', sideburn))]
+      : ['..#####..', ...rows, '.#sSSSLL#', '..#SSSS#.', '...####..'];
     return [style, toPixelPaths([...tail, ...face(template, pixels)], ink)];
   }));
   const hats = Object.fromEntries(Object.entries(headwear).map(([style, rows]) =>
     [style, toPixelPaths(face(template, rows), accessoryInk)]));
 
+  return { heads, hats };
+}
+
+export function compileSquatPreview(palette: Palette) {
+  const ink = (shape: Shape) => shape.garment === 'shoe' ? palette[shape.role] : characterInk(palette, shape);
+  const accessoryInk = () => 'accessoryBase';
   const { frames } = compileClip(squat, 'clips/barbell-back-squat.ts');
   return {
     version: 1,
     id: squat.id,
     viewBox: '40 5 240 240',
-    heads,
-    hats,
+    ...compileAdornments(palette),
     frames: frames.map(({ atMs }) => {
       const pose = resolvePose(samplePose(squat.poses, atMs), squat.equipment);
       const { back, front } = sidePoseLayers(pose, squat.equipment);

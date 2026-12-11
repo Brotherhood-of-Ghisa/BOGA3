@@ -6,6 +6,12 @@ import { join, resolve } from 'node:path';
 
 import { KETTLEBELL_SWING_ANIMATION, SPRITE_LIBRARIES } from '@/src/sprites/animations';
 
+import paletteFile from '../scripts/sprites/palette.json';
+import { equipmentLayers } from '../scripts/sprites/src/exercise-lifts.ts';
+import { parsePalette } from '../scripts/sprites/src/palette.ts';
+import { toPixelPaths } from '../scripts/sprites/src/pixels.ts';
+import { characterInk } from '../scripts/sprites/src/squat-preview.ts';
+
 const mobile = resolve(__dirname, '..');
 const digest = (contents: Buffer) => createHash('sha256').update(contents).digest('hex');
 
@@ -17,6 +23,15 @@ const reference = {
   'sprites.svg': '853785b827b3252d5dd177077b2c6239686851e3825533e9edca37339f6bbc51',
   'scrolling-phone.reaction.json': 'db099e95fa073f85138e014d2ddc78f1d7eaac5da5fdf35e982262ce7de844d0',
 };
+
+const mobileViews = {
+  'barbell-deadlift': ['deadlift-barbell', 30],
+  'dumbbell-bench-press-exercise-sprites': ['flat-dumbbell-bench', 0],
+  'dumbbell-preacher-curl-exercise-sprites': ['preacher-dumbbell', 30],
+  'smith-incline-bench-press-60-exercise-sprites': ['smith-incline-bench', 30],
+  'pull-up': ['pull-up-bar', 90],
+  'triceps-pushdown-v-bar-exercise-sprites': ['v-bar-cable', 0],
+} as const;
 
 it('regenerates the standalone catalog and shipped BoGa artwork byte for byte on two clean builds', () => {
   const output = mkdtempSync(join(tmpdir(), 'boga-sprite-build-'));
@@ -42,6 +57,17 @@ it('regenerates the standalone catalog and shipped BoGa artwork byte for byte on
       expect(asset.frames.some((frame: typeof start) =>
         JSON.stringify(frame.body) !== JSON.stringify(start.body) || JSON.stringify(frame.front) !== JSON.stringify(start.front),
       )).toBe(true);
+    }
+    const palette = parsePalette(paletteFile);
+    const preview = (id: string) => JSON.parse(readFileSync(join(output, 'first', id + '.preview.json'), 'utf8'));
+    const sideHead = preview('barbell-back-squat').heads.short;
+    for (const [id, [equipment, angle]] of Object.entries(mobileViews)) {
+      const asset = preview(id);
+      const layers = equipmentLayers(equipment, 0, angle);
+      expect(asset.viewAngle).toBe(angle);
+      expect(asset.frames[0].body).toEqual(toPixelPaths(layers.back, shape =>
+        shape.garment === 'shoe' ? palette[shape.role] : characterInk(palette, shape)));
+      if (angle > 0) expect(asset.adornments.heads.short).not.toEqual(sideHead);
     }
     const shipped = join(mobile, 'src/sprites');
     for (const asset of readdirSync(shipped).filter((file) => file.endsWith('.json'))) {

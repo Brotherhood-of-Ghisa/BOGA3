@@ -6,10 +6,22 @@ import smithPress from '../clips/smith-incline-bench-press-60-exercise-sprites.t
 import pushdown from '../clips/triceps-pushdown-v-bar-exercise-sprites.ts';
 import { compilePreview } from './dumbbell-previews.ts';
 import { equipmentLayers } from './exercise-lifts.ts';
+import { compileAdornments } from './squat-preview.ts';
 import type { Palette } from './palette.ts';
 
+const mobileViews = [
+  [deadlift, 30],
+  [flatBench, 0],
+  [dumbbellPreacher, 30],
+  [pullUp, 90],
+  [smithPress, 30],
+  [pushdown, 0],
+] as const;
+
 export function compileEquipmentPreviews(palette: Palette) {
-  return [deadlift, flatBench, dumbbellPreacher, smithPress, pullUp, pushdown].map(clip =>
-    compilePreview(clip, palette, '36 0 248 248', ({ lift }) => equipmentLayers(clip.equipment, lift, 0)),
-  );
+  return mobileViews.map(([clip, viewAngle]) => ({
+    ...compilePreview(clip, palette, '36 0 248 248', ({ lift }) => equipmentLayers(clip.equipment, lift, viewAngle)),
+    viewAngle,
+    ...(viewAngle === 0 ? {} : { adornments: compileAdornments(palette, viewAngle) }),
+  }));
 }
