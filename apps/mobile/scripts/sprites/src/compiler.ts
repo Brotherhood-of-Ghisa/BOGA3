@@ -1,8 +1,9 @@
 import { drawPose, drawReactionPose, height, inclinePressFrame, lyingFacePullFrame, resolvePose, validateFrame, viewAngles, width } from './geometry.ts';
+import { equipmentFrame } from './exercise-lifts.ts';
 import type { Shape, ViewAngle } from './geometry.ts';
 import type { Palette } from './palette.ts';
 import { toPixelSvg } from './pixels.ts';
-import { angleLimits, isReactionEquipment, lintClip, motionLimits } from './source.ts';
+import { angleLimits, isExerciseEquipment, isReactionEquipment, lintClip, motionLimits } from './source.ts';
 import type { ClipSource, Joint, Motion } from './source.ts';
 
 const frameRate = 24;
@@ -54,6 +55,7 @@ export const sampleMotion = (poses: ClipSource['poses'], atMs: number) => sample
 function renderPose({ angles, motion }: ReturnType<typeof sampleFramePose>, equipment: ClipSource['equipment'], mirrorLook: boolean) {
   if (equipment === 'incline-bench') return (angle: ViewAngle) => inclinePressFrame(angles.press, angle);
   if (equipment === 'bench-rope-cable') return (angle: ViewAngle) => lyingFacePullFrame(angles.pull, angle);
+  if (isExerciseEquipment(equipment)) return (angle: ViewAngle) => equipmentFrame(equipment, angles.lift, angle);
   if (isReactionEquipment(equipment)) {
     const { farUpperArm, farElbow, liftPx } = motion;
     const pose = resolvePose(angles, 'none', liftPx);

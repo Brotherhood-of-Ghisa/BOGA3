@@ -14,13 +14,14 @@ type Layers = {
   head: Point;
   hip: Point;
   wrists: Point[];
+  lying?: boolean;
 };
 
 const headOrigin = faceOrigin({ x: 60, y: 62 });
 const band = ({ x, y }: Point, width: number) =>
   line({ x: x - 5, y: y - 3 }, { x: x + 2, y: y + 2 }, width, 'goldAccent');
 
-function compilePreview(source: ClipSource, palette: Palette, viewBox: string,
+export function compilePreview(source: ClipSource, palette: Palette, viewBox: string,
   draw: (angles: ReturnType<typeof samplePose>) => Layers) {
   const ink = (shape: Shape) => shape.garment === 'shoe' ? palette[shape.role] : characterInk(palette, shape);
   const accessory = () => 'accessoryBase';
@@ -35,7 +36,10 @@ function compilePreview(source: ClipSource, palette: Palette, viewBox: string,
       return {
         atMs,
         body: toPixelPaths(layers.back, ink),
-        head: [head.x - headOrigin.x, head.y - headOrigin.y],
+        // The shared head anchor lands at (39, 71) after rotating about (54, 77).
+        ...(layers.lying
+          ? { head: [layers.head.x - 39, layers.head.y - 71], headTilt: -90 }
+          : { head: [head.x - headOrigin.x, head.y - headOrigin.y] }),
         front: toPixelPaths(layers.front, ink),
         belt: toPixelPaths([band(layers.hip, 7)], accessory),
         wraps: toPixelPaths(layers.wrists.map(wrist => band(wrist, 5)), accessory),

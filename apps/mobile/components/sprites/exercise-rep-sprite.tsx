@@ -4,14 +4,20 @@ import { useReducedMotion } from 'react-native-reanimated';
 import Svg, { G, Path } from 'react-native-svg';
 
 import { BACK_SQUAT_ANIMATION, KETTLEBELL_SWING_ANIMATION, LYING_FACE_PULL_ANIMATION, type ExerciseSpriteAnimation } from '@/src/sprites/animations';
+import deadlift from '@/src/sprites/barbell-deadlift.preview.json';
 import squat from '@/src/sprites/barbell-back-squat.preview.json';
 import type { SpriteCharacter } from '@/src/sprites/character';
 import arnoldPress from '@/src/sprites/dumbbell-arnold-press-exercise-sprites.preview.json';
+import flatBench from '@/src/sprites/dumbbell-bench-press-exercise-sprites.preview.json';
+import dumbbellPreacher from '@/src/sprites/dumbbell-preacher-curl-exercise-sprites.preview.json';
 import bicepsCurl from '@/src/sprites/dumbbell-biceps-curl.preview.json';
 import inclineBench from '@/src/sprites/incline-dumbbell-bench-press.preview.json';
 import facePull from '@/src/sprites/lying-face-pull.preview.json';
 import { buildRamps } from '@/src/sprites/palette';
 import preacherCurl from '@/src/sprites/preacher-curl-exercise-sprites.preview.json';
+import pullUp from '@/src/sprites/pull-up.preview.json';
+import smithPress from '@/src/sprites/smith-incline-bench-press-60-exercise-sprites.preview.json';
+import pushdown from '@/src/sprites/triceps-pushdown-v-bar-exercise-sprites.preview.json';
 import legCurl from '@/src/sprites/seated-leg-curl-machine-exercise-sprites.preview.json';
 import legExtension from '@/src/sprites/seated-leg-extension-machine-exercise-sprites.preview.json';
 
@@ -27,6 +33,12 @@ type RepArtwork = { frames: readonly RepFrame[]; viewBox: string; adornments?: A
 const artwork: Readonly<Record<ExerciseRepAnimation, RepArtwork>> = {
   [BACK_SQUAT_ANIMATION]: squat,
   [LYING_FACE_PULL_ANIMATION]: facePull,
+  'barbell-deadlift': deadlift,
+  'dumbbell-bench-press-exercise-sprites': flatBench,
+  'dumbbell-preacher-curl-exercise-sprites': dumbbellPreacher,
+  'smith-incline-bench-press-60-exercise-sprites': smithPress,
+  'pull-up': pullUp,
+  'triceps-pushdown-v-bar-exercise-sprites': pushdown,
   'dumbbell-biceps-curl': bicepsCurl,
   'incline-dumbbell-bench-press': inclineBench,
   'preacher-curl-exercise-sprites': preacherCurl,

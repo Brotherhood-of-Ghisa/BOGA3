@@ -9,12 +9,12 @@ import { KETTLEBELL_SWING_ANIMATION, SPRITE_LIBRARIES } from '@/src/sprites/anim
 const mobile = resolve(__dirname, '..');
 const digest = (contents: Buffer) => createHash('sha256').update(contents).digest('hex');
 
-// Standalone catalog with both imported lifts and unchanged squat and phone exports.
+// Standalone catalog and the unchanged squat and phone exports.
 const reference = {
   'barbell-back-squat.preview.json': '9681209b614468c27de616fb5485a868de2122d0477fc49e879074a558da402c',
-  'index.html': '28e30d70019bf464d96c06330bb52219586b10a137258c29b365d48c2274bc09',
-  'manifest.json': 'd436a2592a739d2c290735726f1da93dd0a0d9420cc3c8506ff2260dc96b87a7',
-  'sprites.svg': '79326cf02fde189b730831720a1feef92a1a2713806c76ecb2329103ac50f3f4',
+  'index.html': '539b8997595b27c961709a1afd23975f41900973c444b57135e244b763ed0fb2',
+  'manifest.json': '10951d6ccd5490b44f77b380db64d0287a4720f1df52e1fed9ec1d790fbc3766',
+  'sprites.svg': '853785b827b3252d5dd177077b2c6239686851e3825533e9edca37339f6bbc51',
   'scrolling-phone.reaction.json': 'db099e95fa073f85138e014d2ddc78f1d7eaac5da5fdf35e982262ce7de844d0',
 };
 

@@ -1,6 +1,6 @@
 import type { Accessory, HairStyle } from './character';
 import { SPRITE_EFFECT_COLOURS, type Material, type RampStep } from './palette';
-import { ARNOLD_DUMBBELL_REST, lerp, type Effects, type LegMachineScene, type Point, type Pose } from './rig';
+import { ARNOLD_DUMBBELL_REST, FLOOR_DUMBBELL_REST, lerp, type Effects, type LegMachineScene, type Point, type Pose } from './rig';
 
 /**
  * Rasterises a pose to a 32×32 pixel frame. Body parts are drawn as material
@@ -100,16 +100,18 @@ const shaken = (pose: Pose, dx: number): Pose => {
 };
 
 // The flat bench (x 3 to 21) and its rack's upright at x 2.
-const drawBench = (canvas: Canvas) => {
+const drawBench = (canvas: Canvas, rack: boolean) => {
   for (let x = 3; x <= 21; x += 1) {
     canvas.set(x, 23, paint('bench', 0, true));
     canvas.set(x, 24, paint('bench', 2, true));
   }
   for (const x of [5, 19]) canvas.limb([x, 25], [x, 29], 1, paint('bar', 2, true));
-  // The rack's upright past the head, its hook under a racked bar.
-  canvas.limb([2, 11], [2, 29], 1, paint('bar', 2, true));
-  canvas.limb([1, 29], [3, 29], 1, paint('bar', 2, true));
-  canvas.set(3, 11, paint('bar', 2, true));
+  if (rack) {
+    // The rack's upright past the head, its hook under a racked bar.
+    canvas.limb([2, 11], [2, 29], 1, paint('bar', 2, true));
+    canvas.limb([1, 29], [3, 29], 1, paint('bar', 2, true));
+    canvas.set(3, 11, paint('bar', 2, true));
+  }
   canvas.limb([4, 29], [6, 29], 1, paint('bar', 2, true));
   canvas.limb([18, 29], [20, 29], 1, paint('bar', 2, true));
 };
@@ -143,7 +145,7 @@ const drawCableStack = (canvas: Canvas, pose: Pose) => {
 
 // The seated lifter braces the upper arm against the sloping pad. The hook
 // supports the bar at [25, 22] when it is put away.
-const drawPreacherBench = (canvas: Canvas) => {
+const drawPreacherBench = (canvas: Canvas, rack: boolean) => {
   const frame = paint('bar', 2, true);
   const pad = paint('bench');
   canvas.limb([8, 23], [8, 29], 1, frame);
@@ -152,8 +154,23 @@ const drawPreacherBench = (canvas: Canvas) => {
   canvas.limb([17, 21], [20, 29], 1, frame);
   canvas.limb([18, 29], [27, 29], 1, frame);
   canvas.limb([13, 16], [19, 21], 2, pad);
-  canvas.limb([27, 24], [27, 29], 1, frame);
-  canvas.limb([24, 24], [27, 24], 1, frame);
+  if (rack) {
+    canvas.limb([27, 24], [27, 29], 1, frame);
+    canvas.limb([24, 24], [27, 24], 1, frame);
+  }
+};
+
+const drawSmithIncline = (canvas: Canvas) => {
+  const frame = paint('bar', 2, true);
+  const pad = paint('bench');
+  canvas.limb([4, 2], [4, 29], 2, frame);
+  canvas.limb([4, 2], [13, 2], 1, frame);
+  canvas.limb([13, 3], [13, 29], 1, paint('bar', 0, true));
+  canvas.limb([3, 29], [25, 29], 1, frame);
+  canvas.limb([8, 16], [9, 29], 1, frame);
+  canvas.limb([16, 24], [16, 29], 1, frame);
+  canvas.limb([6, 11], [14, 24], 2, pad);
+  canvas.limb([14, 24], [20, 24], 2, pad);
 };
 
 const drawUprightSeat = (canvas: Canvas) => {
@@ -198,10 +215,14 @@ const drawLegMachinePads = (canvas: Canvas, pose: Pose, fx: Effects, scene: LegM
 
 const drawScene = (canvas: Canvas, pose: Pose, fx: Effects) => {
   switch (fx.scene) {
-    case 'bench': return drawBench(canvas);
+    case 'bench': return drawBench(canvas, true);
+    case 'dumbbell-bench': return drawBench(canvas, false);
+    case 'smith-incline': return drawSmithIncline(canvas);
     case 'pullup': return drawPullupBar(canvas, fx);
-    case 'cable': return drawCableStack(canvas, pose);
-    case 'preacher': return drawPreacherBench(canvas);
+    case 'cable':
+    case 'v-bar-cable': return drawCableStack(canvas, pose);
+    case 'preacher': return drawPreacherBench(canvas, true);
+    case 'dumbbell-preacher': return drawPreacherBench(canvas, false);
     case 'leg-curl':
     case 'leg-extension': return drawLegMachine(canvas, pose, fx.scene);
     case 'arnold-press': return drawUprightSeat(canvas);
@@ -213,10 +234,16 @@ const CABLE = '#9aa0ae';
 const drawHandle = (canvas: Canvas, pose: Pose, fx: Effects) => {
   if (!pose.handle) return;
   const [hx, hy] = pose.handle;
-  const steps = Math.ceil(Math.hypot(hx - CABLE_PULLEY[0], hy - CABLE_PULLEY[1]));
-  for (let index = 1; index < steps; index += 1) canvas.fx(...along(CABLE_PULLEY, pose.handle, index / steps), CABLE);
+  const vBar = fx.scene === 'v-bar-cable';
+  const anchor: Point = vBar ? [hx, hy - 2] : pose.handle;
+  const steps = Math.ceil(Math.hypot(anchor[0] - CABLE_PULLEY[0], anchor[1] - CABLE_PULLEY[1]));
+  for (let index = 1; index < steps; index += 1) canvas.fx(...along(CABLE_PULLEY, anchor, index / steps), CABLE);
   const material = fx.gold ? 'gold' : 'bar';
-  canvas.limb([pose.handle[0] - 1, pose.handle[1]], [pose.handle[0] + 1, pose.handle[1]], 1, paint(material, 0, true));
+  const handle = paint(material, 0, true);
+  if (vBar) {
+    canvas.limb([hx - 2, hy], anchor, 1, handle);
+    canvas.limb(anchor, [hx + 2, hy], 1, handle);
+  } else canvas.limb([hx - 1, hy], [hx + 1, hy], 1, handle);
 };
 
 const drawBody = (canvas: Canvas, pose: Pose, look: SpriteLook) => {
@@ -262,22 +289,26 @@ const drawDumbbell = (canvas: Canvas, [x, y]: Point, material: Material, vertica
   canvas.disc(...last, 0.85, paint(material, 2, true));
 };
 
+const pressRest = (scene: Effects['scene']): Point => scene === 'dumbbell-bench' ? FLOOR_DUMBBELL_REST : ARNOLD_DUMBBELL_REST;
 const drawFarPressArm = (canvas: Canvas, pose: Pose, fx: Effects) => {
   if (fx.dumbbellsDown) {
-    drawDumbbell(canvas, farWrist(ARNOLD_DUMBBELL_REST), 'plate', false);
+    drawDumbbell(canvas, farWrist(pressRest(fx.scene)), 'plate', false);
     return;
   }
   const elbow = shifted(pose.elb, -5);
   const wrist = farWrist(pose.hand);
   canvas.limb(shifted(pose.neck, -2), elbow, 2, paint('skin', 2, true));
   canvas.limb(elbow, wrist, 2, paint('skin', 2, true));
-  drawDumbbell(canvas, wrist, fx.gold ? 'gold' : 'plate', turnedIn(pose));
+  drawDumbbell(canvas, wrist, fx.gold ? 'gold' : 'plate', fx.scene === 'arnold-press' && turnedIn(pose));
 };
 
 const drawHeldEquipment = (canvas: Canvas, pose: Pose, fx: Effects) => {
-  if (fx.scene === 'arnold-press') {
-    if (fx.dumbbellsDown) drawDumbbell(canvas, ARNOLD_DUMBBELL_REST, 'plate', false);
-    else drawDumbbell(canvas, pose.hand, fx.gold ? 'gold' : 'plate', turnedIn(pose));
+  if (fx.scene === 'dumbbell-preacher') {
+    drawDumbbell(canvas, fx.dumbbellsDown ? FLOOR_DUMBBELL_REST : pose.hand, fx.gold ? 'gold' : 'plate', false);
+  }
+  if (fx.scene === 'arnold-press' || fx.scene === 'dumbbell-bench') {
+    if (fx.dumbbellsDown) drawDumbbell(canvas, pressRest(fx.scene), 'plate', false);
+    else drawDumbbell(canvas, pose.hand, fx.gold ? 'gold' : 'plate', fx.scene === 'arnold-press' && turnedIn(pose));
   }
   if (fx.scene === 'leg-curl' || fx.scene === 'leg-extension') drawLegMachinePads(canvas, pose, fx, fx.scene);
   drawPlate(canvas, pose, fx);
@@ -503,10 +534,11 @@ const drawSceneEffects = (canvas: Canvas, pose: Pose, fx: Effects & { tick: numb
 const inside = (pixel: OverlayPixel) => pixel.x >= 0 && pixel.y >= 0 && pixel.x < N && pixel.y < N && pixel.alpha > 0;
 
 export const drawPose = (source: Pose, fx: Effects & { tick: number }, look: SpriteLook): SpriteFrame => {
-  const pose = shaken(source, fx.shake ?? 0);
+  // The Smith bar and the lifter's grip stay on the vertical guide under load.
+  const pose = shaken(source, fx.scene === 'smith-incline' ? 0 : fx.shake ?? 0);
   const canvas = new Canvas();
   drawScene(canvas, pose, fx);
-  if (fx.scene === 'arnold-press') drawFarPressArm(canvas, pose, fx);
+  if (fx.scene === 'arnold-press' || fx.scene === 'dumbbell-bench') drawFarPressArm(canvas, pose, fx);
   drawBody(canvas, pose, look);
   drawHeldEquipment(canvas, pose, fx);
   const hx = Math.round(pose.head[0]);

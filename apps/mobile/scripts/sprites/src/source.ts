@@ -6,6 +6,7 @@ export const angleLimits = {
   elbow: [0, 155],
   press: [-10, 82],
   pull: [0, 110],
+  lift: [0, 100],
 } as const;
 
 export type Joint = keyof typeof angleLimits;
@@ -23,13 +24,22 @@ export const motionLimits = {
 } as const;
 
 export type Motion = keyof typeof motionLimits;
-export type ReactionEquipment = 'none' | 'phone' | 'medal' | 'kettlebell';
+const reactionEquipment = ['none', 'phone', 'medal', 'kettlebell'] as const;
+export type ReactionEquipment = typeof reactionEquipment[number];
+
+const exerciseEquipment = ['deadlift-barbell', 'flat-dumbbell-bench', 'preacher-dumbbell', 'smith-incline-bench', 'pull-up-bar', 'v-bar-cable'] as const;
+export type ExerciseEquipment = typeof exerciseEquipment[number];
+const equipmentKinds = ['barbell', 'dumbbells', 'incline-bench', 'bench-rope-cable', ...reactionEquipment, ...exerciseEquipment] as const;
+
+export function isExerciseEquipment(equipment: unknown): equipment is ExerciseEquipment {
+  return (exerciseEquipment as readonly unknown[]).includes(equipment);
+}
 
 export type ClipSource = {
   id: string;
   title: string;
   description: string;
-  equipment: 'barbell' | 'dumbbells' | 'incline-bench' | 'bench-rope-cable' | ReactionEquipment;
+  equipment: typeof equipmentKinds[number];
   loop?: boolean;
   poses: readonly {
     atMs: number;
@@ -44,7 +54,7 @@ const poseKeys = ['atMs', 'label', 'angles', 'motion'];
 const motionEquipment: Partial<Record<Motion, ReactionEquipment>> = { swipe: 'phone', medalLift: 'medal', bellPitch: 'kettlebell' };
 
 export function isReactionEquipment(equipment: unknown): equipment is ReactionEquipment {
-  return equipment === 'none' || equipment === 'phone' || equipment === 'medal' || equipment === 'kettlebell';
+  return (reactionEquipment as readonly unknown[]).includes(equipment);
 }
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -70,6 +80,10 @@ function lintAngles(value: unknown, equipment: unknown, path: string): string[] 
   for (const [joint, angle] of Object.entries(value)) {
     if (!Object.hasOwn(angleLimits, joint)) {
       issues.push(path + '.' + joint + ' is an unknown joint');
+      continue;
+    }
+    if (isExerciseEquipment(equipment) !== (joint === 'lift')) {
+      issues.push(path + '.' + joint + (joint === 'lift' ? ' requires an exercise rig' : ' is fixed by the exercise rig'));
       continue;
     }
     if (equipment === 'incline-bench' && joint !== 'press') {
@@ -151,9 +165,8 @@ export function lintClip(value: unknown): string[] {
   }
   if (!text(title, 80)) issues.push('title must be 1–80 characters');
   if (!text(description, 300)) issues.push('description must be 1–300 characters');
-  if (equipment !== 'barbell' && equipment !== 'dumbbells' && equipment !== 'incline-bench' &&
-      equipment !== 'bench-rope-cable' && !isReactionEquipment(equipment)) {
-    issues.push('equipment must be barbell, dumbbells, incline-bench, bench-rope-cable, none, phone, medal, or kettlebell');
+  if (!(equipmentKinds as readonly unknown[]).includes(equipment)) {
+    issues.push('equipment must be one of: ' + equipmentKinds.join(', '));
   }
   if (loop !== undefined && typeof loop !== 'boolean') issues.push('loop must be a boolean');
   return issues.concat(lintPoses(poses, equipment));

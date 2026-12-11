@@ -59,6 +59,7 @@ type ChoiceFlagProps = {
 };
 
 export type RadioRowProps = ChoiceFlagProps & {
+  labelLines?: number;
   // A second line under the label (a combined muscle's members).
   description?: string;
   // Detail at the row's end (a theme's swatch).
@@ -66,7 +67,7 @@ export type RadioRowProps = ChoiceFlagProps & {
 };
 
 /** The one chosen option among several, inline in its own section: a radio glyph, the label, optional detail. */
-export function RadioRow({ label, description, checked, meta, onPress, divider = false, disabled, accessibilityLabel, testID }: RadioRowProps) {
+export function RadioRow({ label, labelLines, description, checked, meta, onPress, divider = false, disabled, accessibilityLabel, testID }: RadioRowProps) {
   return (
     <ListRow
       accessibilityLabel={accessibilityLabel ?? (description ? `${label}, ${description}` : label)}
@@ -76,6 +77,7 @@ export function RadioRow({ label, description, checked, meta, onPress, divider =
       disabled={disabled}
       divider={divider}
       label={label}
+      labelLines={labelLines}
       leading={<Icon colorRole={disabled ? 'inkFaint' : 'ink'} name={checked ? 'radio-on' : 'radio-off'} />}
       meta={meta}
       onPress={onPress}
