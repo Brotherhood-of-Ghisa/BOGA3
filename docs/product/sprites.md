@@ -67,7 +67,7 @@ Code: `apps/mobile/components/session-view/session-platform.tsx`;
 
 ### sprites.bottom-replay · definition · accepted
 
-The Bottom sprite (64 pt, centred) replays the last logged set, sleeping per
+The Bottom sprite (64 pt) replays the last logged set, sleeping per
 [[sprites.sleep]]:
 
 | When | It plays |
@@ -75,7 +75,7 @@ The Bottom sprite (64 pt, centred) replays the last logged set, sleeping per
 | The overview shows a newer logged set | 3 reps of its lift, whatever was logged, then the logger's reaction ([[sprites.workout-reactions]]), then idles |
 | Several sets logged while away | Once |
 | Returning to the overview | Nothing |
-| Tap | The last logged exercise's 3 reps; it wakes |
+| Tap | That play again, reaction included; it wakes |
 | Tap before any set | Only a wake |
 | No assigned lift | Idle only |
 

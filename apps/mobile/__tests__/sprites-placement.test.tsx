@@ -664,6 +664,19 @@ describe('the Bottom session sprite', () => {
     expect(clip(view)).toBe('asleep');
   });
 
+  it('replays the logged set\'s whole play on a tap, reaction included', async () => {
+    celebrate();
+    recordLoggedSet('s', { setId: 'set-1', oneRepMaxKg: 120 });
+    const view = await renderBottom([squatCard()]);
+    for (let rep = 0; rep < 3; rep += 1) advanceSpriteClip('squat/rep');
+    advanceSpriteClip('sunglasses');
+    expect(clip(view)).toBe('squat/waiting');
+    replay();
+    expect(view.UNSAFE_getByType(SpriteView).props).toMatchObject({ clip: 'squat/rep', repeat: 3 });
+    for (let rep = 0; rep < 3; rep += 1) advanceSpriteClip('squat/rep');
+    expect(clip(view)).toBe('sunglasses');
+  });
+
   it('only wakes on a tap before any set is logged, standing without a lift', async () => {
     jest.useFakeTimers({ now: T });
     recordActivity('s', T - 300_000);
