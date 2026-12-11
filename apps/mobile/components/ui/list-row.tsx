@@ -21,8 +21,9 @@ type ListRowBaseProps = {
   // The row's text. Pass `children` instead for composed content (a set row's
   // weight × reps).
   label?: string;
+  labelLines?: number;
   // A second line under the label in `ink-muted` body text (what a More or
-  // Settings destination is for). It wraps; the label stays one line.
+  // Settings destination is for). It wraps even when the label stays on one line.
   description?: string;
   children?: ReactNode;
   // Before the content: an icon, or a fixed-width column (a set row's type).
@@ -80,6 +81,7 @@ export type ListRowProps = ListRowBaseProps & (
 // A design-language row: `[leading][content, flex][meta][trailing control]`.
 export function ListRow({
   label,
+  labelLines,
   description,
   children,
   contentAction,
@@ -119,7 +121,7 @@ export function ListRow({
   if (!onPress) {
     return (
       <View accessibilityLabel={accessibilityLabel} accessible={accessible} ref={ref} style={rowStyle} testID={testID}>
-        <ListRowContent label={label} description={description} leading={leading} meta={meta} trailing={trailing} contentAction={contentAction}
+        <ListRowContent label={label} labelLines={labelLines} description={description} leading={leading} meta={meta} trailing={trailing} contentAction={contentAction}
           density={density} tone={tone} selected={selected} own={own} disabled={disabled}>{children}</ListRowContent>
       </View>
     );
@@ -148,13 +150,13 @@ export function ListRow({
       ref={ref}
       style={({ pressed }) => [rowStyle, pressed && !disabled ? styles.pressed : null]}
       testID={testID}>
-      <ListRowContent label={label} description={description} leading={leading} meta={meta} trailing={trailing} contentAction={contentAction}
+      <ListRowContent label={label} labelLines={labelLines} description={description} leading={leading} meta={meta} trailing={trailing} contentAction={contentAction}
           density={density} tone={tone} selected={selected} own={own} disabled={disabled}>{children}</ListRowContent>
     </Pressable>
   );
 }
 
-function ListRowContent({ label, description, children, contentAction, leading, meta, trailing, density = 'sheet', tone = 'default',
+function ListRowContent({ label, labelLines = 1, description, children, contentAction, leading, meta, trailing, density = 'sheet', tone = 'default',
   selected = false, own = false, disabled = false }: ListRowBaseProps & { contentAction?: ListRowContentAction }) {
   const styles = useStyles();
   const textRoles = useUiText();
@@ -165,7 +167,7 @@ function ListRowContent({ label, description, children, contentAction, leading, 
         {label !== undefined ? (
           <Text
             allowFontScaling={false}
-            numberOfLines={1}
+            numberOfLines={labelLines}
             style={[
               labelRole,
               tone === 'danger' ? styles.labelDanger : null,

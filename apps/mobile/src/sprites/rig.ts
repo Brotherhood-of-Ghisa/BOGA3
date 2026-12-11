@@ -47,9 +47,10 @@ export type Effects = {
 };
 
 export type LegMachineScene = 'leg-curl' | 'leg-extension';
-export type SeatedScene = 'preacher' | LegMachineScene | 'arnold-press';
-export type Scene = 'bench' | 'pullup' | 'cable' | SeatedScene;
+export type SeatedScene = 'preacher' | LegMachineScene | 'arnold-press' | 'dumbbell-preacher' | 'dumbbell-bench' | 'smith-incline';
+export type Scene = 'bench' | 'pullup' | 'cable' | 'v-bar-cable' | SeatedScene;
 
+export const FLOOR_DUMBBELL_REST: Point = [25, 28];
 export const ARNOLD_DUMBBELL_REST: Point = [23, 27];
 
 export type Keyframe = { pose: Pose; fx: Effects & { tick: number } };

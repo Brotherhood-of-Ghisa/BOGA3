@@ -1,14 +1,15 @@
 import type { BoGaAnimation } from './animations';
 import { ARNOLD_PRESS_CLIPS } from './clips-arnold-press';
 import { BENCH_CLIPS } from './clips-bench';
+import { DUMBBELL_BENCH_CLIPS, SMITH_INCLINE_CLIPS } from './clips-press-variants';
 import { COMPLETION_CLIPS, type CompletionClipId } from './completion-clips';
 import { idleLoop } from './idle';
 import { CURL_CLIPS } from './clips-curl';
 import { DEADLIFT_CLIPS } from './clips-deadlift';
 import { LEG_CURL_CLIPS, LEG_EXTENSION_CLIPS } from './clips-leg-machines';
 import { PULLUP_CLIPS } from './clips-pullup';
-import { PREACHER_CURL_CLIPS } from './clips-preacher-curl';
-import { PUSHDOWN_CLIPS } from './clips-pushdown';
+import { DUMBBELL_PREACHER_CLIPS, PREACHER_CURL_CLIPS } from './clips-preacher-curl';
+import { PUSHDOWN_CLIPS, V_BAR_PUSHDOWN_CLIPS } from './clips-pushdown';
 import { SQUAT_CLIPS } from './clips-squat';
 import { CARD_MOODS, type CardMood, type LiftClips } from './lift-clips';
 import { drawPose, type SpriteFrame, type SpriteLook } from './raster';
@@ -39,6 +40,10 @@ const LIFTS: Readonly<Record<BoGaAnimation, LiftClips>> = {
   squat: SQUAT_CLIPS, deadlift: DEADLIFT_CLIPS, bench: BENCH_CLIPS,
   pullup: PULLUP_CLIPS, curl: CURL_CLIPS, pushdown: PUSHDOWN_CLIPS,
   'preacher-curl': PREACHER_CURL_CLIPS,
+  'dumbbell-bench-press': DUMBBELL_BENCH_CLIPS,
+  'dumbbell-preacher-curl': DUMBBELL_PREACHER_CLIPS,
+  'smith-incline-bench-press-60': SMITH_INCLINE_CLIPS,
+  'triceps-pushdown-v-bar': V_BAR_PUSHDOWN_CLIPS,
   'seated-leg-curl-machine': LEG_CURL_CLIPS,
   'seated-leg-extension-machine': LEG_EXTENSION_CLIPS,
   'dumbbell-arnold-press': ARNOLD_PRESS_CLIPS,

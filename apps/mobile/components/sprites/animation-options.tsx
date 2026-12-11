@@ -43,6 +43,7 @@ export function SpriteAnimationOptions<T extends string>({
         divider={index > 0}
         key={rowID}
         label={optionLabel}
+        labelLines={2}
         meta={preview}
         onPress={() => onChange(optionValue)}
         testID={rowID}

@@ -1,18 +1,25 @@
 import assert from 'node:assert/strict';
 
+import deadlift from '../scripts/sprites/clips/barbell-deadlift.ts';
 import squat from '../scripts/sprites/clips/barbell-back-squat.ts';
 import celebration from '../scripts/sprites/clips/celebration.ts';
 import defeat from '../scripts/sprites/clips/defeat.ts';
 import curl from '../scripts/sprites/clips/dumbbell-biceps-curl.ts';
+import flatPress from '../scripts/sprites/clips/dumbbell-bench-press-exercise-sprites.ts';
+import preacher from '../scripts/sprites/clips/dumbbell-preacher-curl-exercise-sprites.ts';
 import press from '../scripts/sprites/clips/incline-dumbbell-bench-press.ts';
 import jumping from '../scripts/sprites/clips/jumping.ts';
 import landing from '../scripts/sprites/clips/landing.ts';
 import facePull from '../scripts/sprites/clips/lying-face-pull.ts';
 import medal from '../scripts/sprites/clips/medal.ts';
 import phone from '../scripts/sprites/clips/scrolling-phone.ts';
+import pullUp from '../scripts/sprites/clips/pull-up.ts';
+import smithPress from '../scripts/sprites/clips/smith-incline-bench-press-60-exercise-sprites.ts';
+import pushdown from '../scripts/sprites/clips/triceps-pushdown-v-bar-exercise-sprites.ts';
 import waiting from '../scripts/sprites/clips/waiting-standing.ts';
 import paletteFile from '../scripts/sprites/palette.json';
-import { compileCatalog, compileClip } from '../scripts/sprites/src/compiler.ts';
+import { compileCatalog, compileClip, samplePose } from '../scripts/sprites/src/compiler.ts';
+import { equipmentLayers } from '../scripts/sprites/src/exercise-lifts.ts';
 import { compileFacePullPreview } from '../scripts/sprites/src/face-pull-preview.ts';
 import { drawPose, resolvePose, shapeBounds, validateFrame } from '../scripts/sprites/src/geometry.ts';
 import { parsePalette } from '../scripts/sprites/src/palette.ts';
@@ -84,7 +91,8 @@ test('paints later layers over earlier ones as grid-aligned SVG runs', () => {
 });
 
 test('keeps authored poses at exact times and samples actual motion between them', () => {
-  for (const { file, source } of entries) {
+  const lifts = [deadlift, flatPress, preacher, smithPress, pullUp, pushdown];
+  for (const { file, source } of [...entries, ...lifts.map(source => ({ source, file: source.id + '.ts' }))]) {
     const { frames } = compileClip(source, file);
     assert.deepEqual(frames.filter(frame => frame.label).map(({ atMs, label }) => ({ atMs, label })),
       source.poses.map(({ atMs, label }) => ({ atMs, label })));
@@ -336,4 +344,31 @@ test('geometry detects a stretched limb, detached equipment, stroke clipping and
   assert.ok(errors.includes('equipment detached from the grip'));
   assert.ok(errors.some(issue => issue.includes('including stroke exceeds the SVG viewport')));
   assert.ok(errors.some(issue => issue.includes('penetrates the floor')));
+});
+
+test('keeps the Smith bar on its rails and both pull-up grips on the fixed bar through the tween', () => {
+  for (const source of [smithPress, pullUp]) {
+    const { frames } = compileClip(source, source.id + '.ts');
+    for (const angle of [0, 30, 60, 90] as const) {
+      const at = (time: number) => equipmentLayers(source.equipment, samplePose(source.poses, time).lift, angle);
+      const still = at(0).wrists;
+      for (const { atMs } of frames) {
+        const { wrists } = at(atMs);
+        expect(wrists.map(wrist => wrist.x)).toEqual(still.map(wrist => wrist.x));
+        expect(wrists[0].y).toBe(wrists[1].y);
+        if (source === pullUp) expect(wrists).toEqual(still);
+      }
+      if (source === smithPress) expect(at(source.poses[1].atMs).wrists[0].y).toBeLessThan(still[0].y - 35);
+    }
+  }
+});
+
+test('extends both press rigs at lockout and pulls the elbows down to clear the pull-up bar', () => {
+  for (const source of [flatPress, smithPress]) {
+    const { near: { shoulder, wrist } } = equipmentLayers(source.equipment, 100, 0);
+    expect(Math.hypot(wrist.x - shoulder.x, wrist.y - shoulder.y, wrist.depth - shoulder.depth)).toBeGreaterThan(60);
+  }
+  const { near: { shoulder, elbow, wrist }, head } = equipmentLayers(pullUp.equipment, 100, 0);
+  expect(elbow.y - shoulder.y).toBeGreaterThan(15);
+  expect(head.y + 22).toBeLessThan(wrist.y);
 });

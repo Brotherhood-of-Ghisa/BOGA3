@@ -6,9 +6,9 @@ export const height = 260;
 export const pixelSize = 5;
 export const viewAngles = [0, 30, 60, 90] as const;
 export type ViewAngle = typeof viewAngles[number];
-const floorY = 230;
+export const floorY = 230;
 const ankle = { x: 160, y: 218 };
-const lengths = { shin: 49, thigh: 53, torso: 58, upperArm: 31, forearm: 30, head: 26 };
+export const lengths = { shin: 49, thigh: 53, torso: 58, upperArm: 31, forearm: 30, head: 26 };
 const tolerance = 0.01;
 
 export type Point = { x: number; y: number };
@@ -17,21 +17,21 @@ type Circle = { kind: 'circle'; center: Point; radius: number; role: PaletteRole
 type Polygon = { kind: 'polygon'; points: Point[]; role: PaletteRole };
 export type Shape = (Line | Circle | Polygon) & { garment?: 'bottoms' | 'shoe' };
 
-type Angles = Record<Exclude<Joint, 'press' | 'pull'>, number>;
+type Angles = Record<Exclude<Joint, 'press' | 'pull' | 'lift'>, number>;
 type Equipment = Extract<ClipSource['equipment'], 'barbell' | 'dumbbells'>;
 type Pose = {
   ankle: Point; knee: Point; hip: Point; shoulder: Point; elbow: Point; wrist: Point; head: Point;
   prop: Point; backSupport: Point; torsoAngle: number;
 };
 
-const point = (x: number, y: number): Point => ({
+export const point = (x: number, y: number): Point => ({
   x: Math.round(x * 1000) / 1000,
   y: Math.round(y * 1000) / 1000,
 });
 
-const shift = (p: Point, x: number, y = 0): Point => point(p.x + x, p.y + y);
+export const shift = (p: Point, x: number, y = 0): Point => point(p.x + x, p.y + y);
 
-function bone(start: Point, length: number, angle: number): Point {
+export function bone(start: Point, length: number, angle: number): Point {
   const radians = angle * Math.PI / 180;
   return shift(start, length * Math.sin(radians), -length * Math.cos(radians));
 }
@@ -56,7 +56,7 @@ export const line = (a: Point, b: Point, width: number, role: PaletteRole): Line
 export const circle = (center: Point, radius: number, role: PaletteRole): Circle => ({ kind: 'circle', center, radius, role });
 export const polygon = (points: Point[], role: PaletteRole): Polygon => ({ kind: 'polygon', points, role });
 
-function box(topLeft: Point, w: number, h: number, role: PaletteRole): Polygon {
+export function box(topLeft: Point, w: number, h: number, role: PaletteRole): Polygon {
   return polygon([topLeft, shift(topLeft, w), shift(topLeft, w, h), shift(topLeft, 0, h)], role);
 }
 
@@ -88,7 +88,7 @@ const headPixels = [
   '...####..',
 ];
 
-const turnedHeads = {
+export const turnedHeads = {
   30: [
     '..#####..',
     '.#hHHhh#.',
@@ -144,7 +144,7 @@ export function leg(hip: Point, knee: Point, ankle: Point, far: boolean): Shape[
   ];
 }
 
-function shortsLeg(hip: Point, knee: Point, ankle: Point, far: boolean): Shape[] {
+export function shortsLeg(hip: Point, knee: Point, ankle: Point, far: boolean): Shape[] {
   const hem = blendPoint(hip, knee, 0.52);
   const sock = blendPoint(knee, ankle, 0.79);
   const skin = far ? 'skinShadow' : 'skinBase';
@@ -160,7 +160,7 @@ function shortsLeg(hip: Point, knee: Point, ankle: Point, far: boolean): Shape[]
   ];
 }
 
-function weightPlate(center: Point, radius: number, far: boolean): Shape[] {
+export function weightPlate(center: Point, radius: number, far: boolean): Shape[] {
   return [
     circle(center, radius, 'outline'),
     circle(center, radius - 4, far ? 'slateShadow' : 'plateShadow'),
@@ -169,7 +169,7 @@ function weightPlate(center: Point, radius: number, far: boolean): Shape[] {
   ];
 }
 
-function dumbbell(grip: Point, far: boolean, frontView = false): Shape[] {
+export function dumbbell(grip: Point, far: boolean, frontView = false): Shape[] {
   const drop = frontView ? 0 : 4;
   const rear = shift(grip, -11, drop);
   const front = shift(grip, 11, -drop);
@@ -227,7 +227,7 @@ export function sidePoseLayers(pose: Pose, equipment: Equipment) {
   return { back, front };
 }
 
-function frontShoe(at: Point, shaded: boolean): Shape[] {
+export function frontShoe(at: Point, shaded: boolean): Shape[] {
   return [
     polygon([shift(at, -9, -8), shift(at, 9, -8), shift(at, 14, 2),
       shift(at, 14, 12), shift(at, -14, 12), shift(at, -14, 2)], 'outline'),
@@ -253,7 +253,7 @@ export function drawArm({ shoulder, elbow, wrist }: Arm, shaded: boolean, showBi
   ];
 }
 
-function drawJersey(shoulder: Point, hip: Point, front: boolean): Shape[] {
+export function drawJersey(shoulder: Point, hip: Point, front: boolean): Shape[] {
   const chest = front ? 23 : 22;
   const waist = 15;
   return [
@@ -267,7 +267,7 @@ function drawJersey(shoulder: Point, hip: Point, front: boolean): Shape[] {
   ];
 }
 
-function projectView(angle: ViewAngle) {
+export function projectView(angle: ViewAngle) {
   // The side view offsets overlapping limbs slightly so the rear equipment reads at pixel scale.
   const factors = { 0: [1, -0.22], 30: [Math.sqrt(3) / 2, -0.5], 60: [0.5, -Math.sqrt(3) / 2], 90: [0, 1] };
   const [forward, across] = factors[angle];
@@ -419,8 +419,8 @@ function turnedPoseLayers(pose: Pose, equipment: Equipment | 'none', angle: View
   return { back, front: foreground, head: project(head) };
 }
 
-type SpacePoint = Point & { depth: number };
-type SpatialArm = Record<keyof Arm, SpacePoint>;
+export type SpacePoint = Point & { depth: number };
+export type SpatialArm = Record<keyof Arm, SpacePoint>;
 
 const benchTilt = -60;
 const benchAnkle = point(208, 218);
@@ -542,7 +542,7 @@ function facePullArm(side: -1 | 1, pullDeg: number): SpatialArm {
   return { shoulder, elbow, wrist };
 }
 
-function flatBench(project: ReturnType<typeof projectView>): Shape[] {
+export function flatBench(project: ReturnType<typeof projectView>): Shape[] {
   const pad = (depth: number) => [project(point(58, 177), depth), project(point(253, 177), depth)] as const;
   const [farHead, farFoot] = pad(-23);
   const [nearHead, nearFoot] = pad(23);
@@ -580,7 +580,7 @@ function rotateArtwork(shapes: Shape[], around: Point, degrees: number): Shape[]
   });
 }
 
-function lyingHead(head: Point, angle: ViewAngle): Shape[] {
+export function lyingHead(head: Point, angle: ViewAngle): Shape[] {
   if (angle === 90) return face(head, turnedHeads[90]);
   return rotateArtwork(face(head, angle === 0 ? headPixels : turnedHeads[angle]), head, -90);
 }
@@ -650,7 +650,7 @@ export function lyingFacePullFrame(pullDeg: number, angle: ViewAngle) {
   return { shapes, issues: [...validateDrawing(shapes), ...validateArmLengths(far), ...validateArmLengths(near)] };
 }
 
-function validateArmLengths({ shoulder, elbow, wrist }: SpatialArm): string[] {
+export function validateArmLengths({ shoulder, elbow, wrist }: SpatialArm): string[] {
   const upper = Math.hypot(distance(shoulder, elbow), shoulder.depth - elbow.depth);
   const lower = Math.hypot(distance(elbow, wrist), elbow.depth - wrist.depth);
   const issues: string[] = [];
@@ -701,7 +701,7 @@ export function validateFrame(pose: Pose, shapes: Shape[], equipment: Equipment 
   return issues.concat(validateDrawing(shapes));
 }
 
-function validateDrawing(shapes: Shape[]): string[] {
+export function validateDrawing(shapes: Shape[]): string[] {
   const issues: string[] = [];
   shapes.forEach((shape, index) => {
     const [left, top, right, bottom] = shapeBounds(shape);

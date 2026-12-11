@@ -1,5 +1,5 @@
 import { seatedLiftClips } from './clips-seated-lift';
-import type { Point, Pose } from './rig';
+import { FLOOR_DUMBBELL_REST, withoutPlate, type Point, type Pose } from './rig';
 
 // Feet stay planted and the elbow stays on the pad. A midpoint lets the
 // forearm swing around the elbow with the end of the bar in the grip.
@@ -18,4 +18,9 @@ const REST = { ...SEATED, elb: [12, 18], hand: [14, 20], plate: RACKED_BAR } sat
 
 export const PREACHER_CURL_CLIPS = seatedLiftClips({
   scene: 'preacher', start: LOWERED, midpoint: MID, peak: RAISED, rack: RACK, rest: REST,
+});
+
+export const DUMBBELL_PREACHER_CLIPS = seatedLiftClips({
+  scene: 'dumbbell-preacher', start: withoutPlate(LOWERED), midpoint: withoutPlate(MID), peak: withoutPlate(RAISED),
+  rack: { ...withoutPlate(RACK), elb: [21, 23], hand: FLOOR_DUMBBELL_REST }, rest: withoutPlate(REST), unloaded: { dumbbellsDown: true },
 });
