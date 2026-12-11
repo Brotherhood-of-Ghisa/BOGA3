@@ -79,7 +79,8 @@ The Bottom sprite (64 pt) replays the last logged set, sleeping per
 | Tap before any set | Only a wake |
 | No assigned lift | Idle only |
 
-After an app restart, a tap replays the last done set in card order.
+After an app restart, a tap replays the last done set in card order, without a
+reaction.
 
 Why: one character recaps the set you just logged without replaying on every
 visit.
@@ -96,8 +97,8 @@ The timer's, the Default logger's and the Bottom sprites fall asleep:
 | Rest countdown finished | One rest length after it ended: the rest's set length, however you adjusted the countdown |
 | No countdown | 5 minutes after the last logged set or wake |
 
-Logging a set, touching the logger or tapping the Bottom sprite wakes it, holds off the finished
-rest's sleep and restarts the 5 minutes. Only sets and wakes since the app last
+Logging a set, touching the logger or tapping the Bottom sprite wakes the logger
+and Bottom sprites, holds off the finished rest's sleep and restarts the 5 minutes. Only sets and wakes since the app last
 opened count; with none and no countdown it stays awake. The timer's sprite
 plays Over until one rest length has passed, then sleeps. Repeating timers
 never sleep.
