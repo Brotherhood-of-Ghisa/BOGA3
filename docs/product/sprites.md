@@ -8,9 +8,9 @@
 | Session overview | Off, Cards, Platform or Bottom. Defaults to Cards. |
 | Exercise logger | Off, Default or Geezer. Defaults to Default. |
 | Timer | Independent switch. |
-| Assignment | With Sprites on, the editor assigns each placement's animation. |
+| Assignment | With Sprites on, the editor assigns the animation every placement plays. |
 | Animations | Picker groups lifts by library; duplicates name theirs. |
-| Geezer | Plays a confirmed set's logged reps. Timed holds keep the idle pose. |
+| Geezer | Plays a confirmed set's logged reps. Timed holds keep the idle pose. Reactions follow the set and exercise completion ([[sprites.workout-reactions]]). |
 | Umarell | Separate opt-in for every active logger. Customise saves one of three designs. |
 | Floating controls | Umarell starts left, Geezer right. Drag either; double-tap cycles its saved size. |
 | Character | Colours, hair and accessory apply to both libraries; the preview follows you across Sprites, Customise and custom colour. |
