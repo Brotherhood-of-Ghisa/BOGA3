@@ -40,6 +40,7 @@ function editedRows(input: WorkoutEditInput): MergeWireEntity[] {
     const id = block.id ?? newId('exercise');
     const previous = rows.get('session_exercises:' + id);
     put('session_exercises', id, { session_id: input.sessionId!, exercise_definition_id: block.exerciseDefinitionId,
+      exclude_from_groups: previous?.fields.exclude_from_groups ?? block.excludeFromGroups ?? false,
       name: block.name, machine_name: block.machineName ?? null, order_index: index,
       source_plan_exercise_id: block.sourcePlanExerciseId === undefined ? previous?.fields.source_plan_exercise_id ?? null : block.sourcePlanExerciseId,
       source_plan_use_id: block.sourcePlanUseId === undefined ? previous?.fields.source_plan_use_id ?? null : block.sourcePlanUseId,
@@ -77,6 +78,7 @@ function exercisesFromRows(rows: MergeWireEntity[]): SessionDraftExerciseInput[]
     .sort((a, b) => Number(a.fields.order_index) - Number(b.fields.order_index));
   return ordered('session_exercises').map(block => ({
     id: block.id, exerciseDefinitionId: String(block.fields.exercise_definition_id), name: String(block.fields.name),
+    excludeFromGroups: block.fields.exclude_from_groups === true,
     machineName: block.fields.machine_name as string | null, mergeRevision: Number(block.fields.merge_revision),
     sourcePlanExerciseId: block.fields.source_plan_exercise_id as string | null,
     sourcePlanUseId: block.fields.source_plan_use_id as string | null,

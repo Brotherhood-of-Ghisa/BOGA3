@@ -177,16 +177,17 @@ export const setSessionGym = async (sessionId: string, gym: { id: string; name: 
  */
 export const addExerciseToSession = async (
   sessionId: string,
-  exercise: { id: string; name: string; recordingMode?: 'reps' | 'hold' }
+  exercise: { id: string; name: string; excludeFromGroups?: boolean; recordingMode?: 'reps' | 'hold' }
 ): Promise<string> => {
   const graph = await requireEditableSessionGraph(sessionId);
   const added = createExercise(exercise.id, exercise.name, exercise.recordingMode);
+  if (exercise.excludeFromGroups) added.excludeFromGroups = true;
   await persistSessionGraph(graph, {
     ...graph.session,
     exercises: [...graph.session.exercises, added],
   });
 
-  void logEvent({
+  if (!exercise.excludeFromGroups) void logEvent({
     level: 'info',
     source: 'app',
     event: 'session.exercise_added',
@@ -200,14 +201,14 @@ export const addExerciseToSession = async (
 /** The recorder's "Append plan", written straight to the persisted session. */
 export const appendPlanToSession = async (
   sessionId: string,
-  exercise: { id: string; name: string },
+  exercise: { id: string; name: string; excludeFromGroups?: boolean },
   suggestion: ExerciseBlockHistorySuggestedPlan
 ): Promise<{ createdCardId: string | null }> => {
   const graph = await requireEditableSessionGraph(sessionId);
   const { session, targetExerciseId } = appendSuggestedPlan(graph.session, exercise, suggestion.sets);
   await persistSessionGraph(graph, session);
 
-  void logEvent({
+  if (!exercise.excludeFromGroups) void logEvent({
     level: 'info',
     source: 'app',
     event: 'session.exercise_plan_appended',

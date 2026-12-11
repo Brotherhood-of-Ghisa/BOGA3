@@ -2,8 +2,8 @@
 
 ### agents.write-access · definition · accepted
 
-Coaches read training data. Write switches bind to each client’s grant
-and default off (existing plan grants retain access):
+[[exercise.incognito]] is read-only for coaches. Grant-specific write switches
+default off. Existing plan grants retain access.
 
 | Switch | Authority |
 | --- | --- |
@@ -11,8 +11,8 @@ and default off (existing plan grants retain access):
 | Edit plans | Mutate/delete pending plans/programmes |
 | Log workouts | Read/start/create/log/edit/finish controlled ad-hoc workouts |
 
-Logging needs neither plan switch. One writer controls each workout: human or
-grant-bound MCP client. MCP creation retains control; app creation is human.
+Logging needs neither plan switch. Each workout’s creator (human or grant-bound
+MCP client) controls it.
 Handoff preserves IDs; takeover revokes MCP editing. MCP control locks app edits,
 leaving the timer usable. Dated creation takes start/end, stays completed and
 permits incremental history without occupying live training. Figures update per

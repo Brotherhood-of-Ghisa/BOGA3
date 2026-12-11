@@ -113,6 +113,10 @@ function sessionSet(v: unknown, normalized: boolean): boolean {
     (!timed || (['reps','hold'].includes(String(v.recording_mode)) && nullableInteger(v.duration_sec) && typeof v.performed === 'boolean'));
 }
 function sessionExercise(v: unknown): boolean {
+  if (exact(v, ['visibility', 'size', 'variant'])) {
+    return v.visibility === 'incognito' && (v.size === 'short' || v.size === 'medium' || v.size === 'tall') &&
+      integer(v.variant) && v.variant >= 0 && v.variant <= 255;
+  }
   return exact(v,['session_exercise_id','exercise_definition_id','load_input_mode','name','machine_name','order_index','visibility','sets']) &&
     id(v.session_exercise_id) && (v.exercise_definition_id === null || id(v.exercise_definition_id)) &&
     (v.load_input_mode === null || mode(v.load_input_mode)) && id(v.name) && nullableText(v.machine_name) &&

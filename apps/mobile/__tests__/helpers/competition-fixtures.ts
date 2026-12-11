@@ -19,11 +19,11 @@ export const competitionRow: CompetitionBoardRowWire = { metric: 'e1rm',value: 1
     exercise_order_index: 0,set_order_index: 0 } };
 export const competitionBoard: CompetitionBoardWire = { contract_version: 4,group_exercise_id: 'ge1',rules: competitionExercise.rules,
   metric: 'e1rm',certified: false,state: 'ready',entries: [competitionRow],entry_count: 1,me: null,next_cursor: null };
-export const competitionSession: CompetitionSessionDetailWire = { contract_version: 4,group_id: 'g1',session: {
+export const competitionSession = { contract_version: 4,group_id: 'g1',session: {
   member: competitionRow.member,session_id: 's1',gym_name: 'Gym',status: 'completed',started_at_ms: 2_000,
   completed_at_ms: 2_602_000,duration_sec: 2_600,exercises: [{ session_exercise_id: 'se1',exercise_definition_id: 'ed1',
     load_input_mode: 'total_load',name: 'Pull-up',machine_name: null,order_index: 0,visibility: 'normalized',
-    sets: [{ set_id: 'set1',order_index: 0,reps_value: '5',set_type: null,performance_status: null }] }] } };
+    sets: [{ set_id: 'set1',order_index: 0,reps_value: '5',set_type: null,performance_status: null }] }] } } satisfies CompetitionSessionDetailWire;
 export const competitionStream: CompetitionStreamWire = { contract_version: 4,items: [{ kind: 'session',key: 'other:s1',sort_at_ms: 2_000,
   groups: [{ group_id: 'g1',name: 'Crew' }],session: competitionSession.session }],next_cursor: null,has_more: false };
 export const competitionWeek: CompetitionWeekSummaryWire = { contract_version: 4,group_id: 'g1',members: [],training_now: [],latest_completed: null };

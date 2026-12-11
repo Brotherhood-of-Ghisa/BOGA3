@@ -13,6 +13,7 @@ const coerceParam = (value: string | string[] | undefined): string | null =>
   (Array.isArray(value) ? value[0] : value) ?? null;
 
 export type AddExerciseScreenProps = {
+  incognito?: boolean;
   sessionId: string | null;
 };
 
@@ -35,8 +36,9 @@ const BLOCK_NOTICE: Record<string, string> = {
  * could take it, the choice sheet asks which one — nothing is written until
  * it confirms.
  */
-export function AddExerciseScreen({ sessionId }: AddExerciseScreenProps) {
+export function AddExerciseScreen({ sessionId, incognito = false }: AddExerciseScreenProps) {
   const router = useRouter();
+  const privacy = incognito ? { excludeFromGroups: true } : {};
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;
@@ -134,17 +136,18 @@ export function AddExerciseScreen({ sessionId }: AddExerciseScreenProps) {
       <ExercisePicker
         notice={notice}
         sessionId={sessionId}
-        plannerEnabled={plannerEnabled}
+        incognito={incognito}
+        plannerEnabled={!incognito && plannerEnabled}
         onAddPlanBlock={(planExerciseId) => {
           void addPlanBlock(planExerciseId);
         }}
         onAppendPlan={(exercise, suggestion) => {
-          void runWrite((id) => appendPlanToSession(id, exercise, suggestion));
+          void runWrite((id) => appendPlanToSession(id, { ...exercise, ...privacy }, suggestion));
         }}
         onClose={() => router.back()}
         onOpenManage={() => router.push(EXERCISE_CATALOG_MANAGE_ROUTE)}
         onSelectExercise={(exerciseDefinitionId, exerciseName, recordingMode) => {
-          void runWrite((id) => addExerciseToSession(id, { id: exerciseDefinitionId, name: exerciseName, recordingMode }));
+          void runWrite((id) => addExerciseToSession(id, { id: exerciseDefinitionId, name: exerciseName, recordingMode, ...privacy }));
         }}
       />
       <PlanCardChoiceSheet
@@ -167,6 +170,6 @@ export function AddExerciseScreen({ sessionId }: AddExerciseScreenProps) {
 }
 
 export default function AddExerciseRoute() {
-  const params = useLocalSearchParams<{ sessionId?: string | string[] }>();
-  return <AddExerciseScreen sessionId={coerceParam(params.sessionId)} />;
+  const params = useLocalSearchParams<{ incognito?: string; sessionId?: string | string[] }>();
+  return <AddExerciseScreen incognito={coerceParam(params.incognito) === '1'} sessionId={coerceParam(params.sessionId)} />;
 }

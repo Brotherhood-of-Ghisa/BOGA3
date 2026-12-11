@@ -316,6 +316,37 @@ describe('sync cycle round-trip against a live endpoint', () => {
     mockClientState.client = null;
   });
 
+  it('requires the privacy-aware endpoint, keeps a failed parent dirty and restores the flag on another device', async () => {
+    seedDirtyChain();
+    database.update(sessionExercises).set({ excludeFromGroups: true }).where(eq(sessionExercises.id, ids.sessionExercise)).run();
+    const client = wrapClientWithPushHook(authed.client) as typeof authed.client;
+    const requests: string[] = [];
+    mockClientState.client = {
+      ...client, schema: (name: string) => {
+        const scoped = client.schema(name);
+        return { rpc: (fn: string, args: Record<string, unknown>) => {
+          requests.push(fn);
+          if (fn === 'sync_push_incognito') return {
+            setHeader: () => ({ data: null, error: { code: 'PGRST202', message: 'Unsupported endpoint' } }),
+          };
+          return scoped.rpc(fn, args);
+        } };
+      },
+    };
+    await runSyncCycle().catch(() => undefined);
+    expect(requests).toContain('sync_push_incognito');
+    expect(database.select().from(sessionExercises).where(eq(sessionExercises.id, ids.sessionExercise)).get())
+      .toMatchObject({ localDirty: true, excludeFromGroups: true });
+    mockClientState.client = client;
+    await expect(runSyncCycle()).resolves.toBe('converged');
+    wipeLocalStore();
+    await expect(runSyncCycle()).resolves.toBe('converged');
+    expect(database.select().from(sessionExercises).where(eq(sessionExercises.id, ids.sessionExercise)).get())
+      .toMatchObject({ localDirty: false, excludeFromGroups: true });
+    expect(database.select().from(exerciseSets).where(eq(exerciseSets.id, ids.exerciseSet)).get())
+      .toMatchObject({ sessionExerciseId: ids.sessionExercise });
+  });
+
   it('restores hold definitions, nullable-rep targets and corrected seconds after a real sync and reinstall', async () => {
     seedDirtyChain();
     const stamp = Date.now() + 10;

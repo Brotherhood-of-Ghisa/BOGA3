@@ -222,7 +222,7 @@ Appends one planned block to an active session, or starts one if none exists.
 1. **Session resolution.** With no active session, create one using
    `plan.gym_id`; otherwise use the active session (its `source_plan_id` stays
    null if it was started manually).
-2. **Card matching.** A *compatible* card is an unsourced card
+2. **Card matching.** A *compatible* card is an ordinary unsourced card ([[exercise.incognito]])
    (`source_plan_exercise_id IS NULL`) referencing the same non-null
    `exercise_definition_id`.
    - **A — explicit target:** a valid `targetSessionExerciseId` attaches there.

@@ -40,6 +40,12 @@ const DASHED_RING = [
 ];
 
 export const ICON_GLYPHS = {
+  // Lucide hat-glasses. Incognito exercise blocks.
+  incognito: [
+    path('M14 18a2 2 0 0 0-4 0'),
+    path('m19 11-2.11-6.657a2 2 0 0 0-2.752-1.148l-1.276.61A2 2 0 0 1 12 4H8.5a2 2 0 0 0-1.925 1.456L5 11'),
+    path('M2 11h20'), circle(17, 18, 3), circle(7, 18, 3),
+  ],
   // Lucide `bot`: the active workout's AI-controlled logging state, and a note an agent wrote.
   'ai-logging': [path('M12 8V4H8'), path('M6 8h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z'), path('M2 14h2'), path('M20 14h2'), path('M15 13v2'), path('M9 13v2')],
   // Lucide `lock`: a retained schedule is read-only while Routine is on.

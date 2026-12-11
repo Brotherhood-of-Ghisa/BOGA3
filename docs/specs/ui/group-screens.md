@@ -35,6 +35,17 @@
 
 ## Screen rules
 
+- Watch and completed group detail use `IncognitoExerciseCard` for
+  [[exercise.incognito]]. Clip the same synthetic artwork from the top at
+  each height. Centre the crisp hat and glasses above Incognito, with one
+  accessible label stating the size. No real text behind the blur or tap
+  action. Keep gym and time without empty totals when all cards are private.
+- Settings → Everything else → Experiments offers Incognito exercises,
+  off by default per account on this device. It adds a one-shot shortcut
+  beside Add exercise. The picker omits planner and group-link actions.
+  Saved cards, the logger and personal detail retain the Incognito tag
+  when the shortcut is off. It replaces Challenge for that occurrence.
+
 - A friend's session is read-only, with group #1 bands ([[set.row-figures]])
   and normalized `%BW` rows; ordinary cards
   retain permitted load.

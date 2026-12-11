@@ -68,6 +68,7 @@ export type AccountLocalPreferences = {
   restTimerAutoStart: boolean;
   restTimerDurationSec: number;
   repeatingTimerIntervalSec: number;
+  incognitoExercises: boolean;
   timerInTitleBar: boolean;
   developerMode: boolean;
   spritesEnabled: boolean;
@@ -115,6 +116,7 @@ export const DEFAULT_ACCOUNT_LOCAL_PREFERENCES: AccountLocalPreferences = {
   restTimerAutoStart: true,
   restTimerDurationSec: DEFAULT_REST_TIMER_SECONDS,
   repeatingTimerIntervalSec: DEFAULT_REPEATING_TIMER_INTERVAL_SECONDS,
+  incognitoExercises: false,
   timerInTitleBar: false,
   developerMode: false,
   spritesEnabled: false,
@@ -140,7 +142,7 @@ export const textPreferenceFields: (keyof AccountLocalPreferences)[] = [
 // Stored as `true` / `false`.
 export const booleanPreferenceFields: (keyof AccountLocalPreferences)[] = [
   'showNeverDone', 'restTimerAutoStart', 'developerMode', 'progressGrouped', 'progressCountSecondary', 'muscleVolumePrimaryOnly',
-  'timerInTitleBar', 'spritesEnabled', 'spritesInTimer', 'spritesInUmarell',
+  'incognitoExercises', 'timerInTitleBar', 'spritesEnabled', 'spritesInTimer', 'spritesInUmarell',
 ];
 export const preferenceFields = Object.keys(DEFAULT_ACCOUNT_LOCAL_PREFERENCES) as (keyof AccountLocalPreferences)[];
 export const isNonNegativeSafeInteger = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
@@ -172,6 +174,7 @@ export const preferenceValidationMessages: Record<keyof AccountLocalPreferences,
   progressExerciseMetric: 'Choose Sets, Volume or 1RM for Progress.',
   restTimerAutoStart: 'Choose whether to start the rest timer automatically.',
   restTimerDurationSec: REST_TIMER_RANGE_MESSAGE,
+  incognitoExercises: 'Show the shortcut for adding Incognito exercises.',
   timerInTitleBar: 'Choose whether the timer runs in the title bar.',
   developerMode: 'Choose whether to show developer tools.',
   spritesEnabled: 'Choose whether to show sprites.',
@@ -198,6 +201,7 @@ export function isPreferenceValue<K extends keyof AccountLocalPreferences>(
     case 'progressGrouped':
     case 'progressCountSecondary':
     case 'muscleVolumePrimaryOnly':
+    case 'incognitoExercises':
     case 'timerInTitleBar':
     case 'spritesEnabled':
     case 'spritesInTimer':

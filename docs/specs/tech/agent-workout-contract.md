@@ -81,7 +81,11 @@ before mutation. A deleted or released completed session is `409 WORKOUT_NOT_ACT
 foreign/missing IDs are indistinguishable (`404 NOT_FOUND`, or
 `400 FOREIGN_RESOURCE_REFERENCE` for catalogue references).
 
-Logging an exercise reuses its sole live block; several matching blocks require
+Coaching reads retain Incognito performances. Connected writers can only
+target ordinary blocks, including by explicit ID, for logging, corrections
+and deletion ([[agents.write-access]]).
+
+Logging an exercise reuses its sole live ordinary block. Several matches require
 an explicit block ID (`409 AMBIGUOUS_EXERCISE_BLOCK`). No match creates an
 ordinary block, without authored-plan execution or consumption. A deleted
 definition cannot receive new logs. App-authored provenance is preserved.

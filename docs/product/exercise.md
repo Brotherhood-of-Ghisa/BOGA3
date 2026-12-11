@@ -61,7 +61,9 @@ Code: `apps/mobile/src/data/set-types.ts`; `apps/mobile/src/exercise-core/record
 ### exercise.quick-entry · definition · accepted
 
 Starting from an exercise adds to the current workout, or starts one now when
-none is active. It continues the most recent matching exercise card. Opening
+none is active. It continues the most recent matching ordinary card.
+Ordinary Repeat last skips Incognito blocks before choosing a workout. The
+Incognito picker can repeat full personal history. Opening
 or dismissing the choice creates nothing. Empty and repeated rows need explicit
 performance confirmation; repeating history never edits the source workout or
 copies its planner attribution. A history view's filters do not set a workout's
@@ -69,3 +71,18 @@ gym; [[gym.split]] governs the repeated targets.
 
 Why: a quick log should continue training without creating competing workouts or claiming sets were performed.
 Code: `apps/mobile/src/session-entry/exercise-entry.ts`.
+
+### exercise.incognito · definition · accepted
+
+An Incognito exercise belongs to one session occurrence. It counts normally
+for the lifter, including personal records, coaching reads and deliberate exports.
+It earns no group credit in any group, even after relinking. Only ordinary
+performances affect group figures, comparisons, challenges and notifications.
+Session presence, time, gym and activity alerts remain visible as usual.
+
+Joined watchers and completed-session viewers see a frosted card in place.
+Confirmed reps and holds of any effort determine its size. Zero shows nothing,
+1–2 is short, 3–5 medium and 6+ tall. The random pattern stays with the block.
+
+Why: friends can guess how much happened while the lifter keeps the details private.
+Code: `apps/mobile/src/groups/incognito.ts` and `supabase/migrations/20261211095447_group_competition_incognito.sql`.

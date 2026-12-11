@@ -196,7 +196,7 @@ const openGymSheet = async () => {
 // Plays the root stack for the Add exercise page sheet: a push of its route
 // shows the real route over the session view, and back closes it, after which
 // the session view comes back into focus.
-const addExerciseRoute = { sessionId: null as string | null, listeners: new Set<() => void>() };
+const addExerciseRoute = { incognito: false, sessionId: null as string | null, listeners: new Set<() => void>() };
 const setAddExerciseRoute = (sessionId: string | null) => {
   addExerciseRoute.sessionId = sessionId;
   addExerciseRoute.listeners.forEach((listener) => listener());
@@ -212,7 +212,7 @@ const WithAddExerciseRoute = ({ children }: { children: mockReact.ReactNode }) =
   return (
     <>
       {children}
-      {sessionId ? <AddExerciseScreen sessionId={sessionId} /> : null}
+      {sessionId ? <AddExerciseScreen sessionId={sessionId} incognito={addExerciseRoute.incognito} /> : null}
     </>
   );
 };
@@ -248,7 +248,8 @@ beforeEach(() => {
   mockFocusCallbacks.clear();
   setAddExerciseRoute(null);
   mockPush.mockImplementation((href: string) => {
-    const match = /^\/session\/([^/]+)\/add-exercise$/.exec(href);
+    const match = /^\/session\/([^/]+)\/add-exercise(\?incognito=1)?$/.exec(href);
+    addExerciseRoute.incognito = !!match?.[2];
     if (match) setAddExerciseRoute(decodeURIComponent(match[1]));
   });
   mockBack.mockImplementation(() => {
@@ -668,6 +669,28 @@ describe('Session view', () => {
 
     act(() => updatePreferences({ sessionSpriteMode: 'off' }));
     expect(screen.queryByTestId('session-platform', hidden)).toBeNull();
+  });
+
+  it('keeps a private repeat through a failed save, then defaults to ordinary on the next add', async () => {
+    await openSession();
+    expect(screen.queryByLabelText('Add incognito exercise')).toBeNull();
+    act(() => updatePreferences({ incognitoExercises: true }));
+    const name = EXERCISE_BLOCK_HISTORY_FIXTURE.primaryExerciseName;
+    fireEvent.press(screen.getByLabelText('Add incognito exercise'));
+    expect(await screen.findByText('Add incognito exercise')).toBeTruthy();
+    fireEvent.changeText(await screen.findByLabelText('Exercise filter input'), name);
+    fireEvent.press(await screen.findByLabelText(`Select exercise ${name}`));
+    const repeat = await screen.findByLabelText(`Repeat last workout for ${name}`);
+    jest.spyOn(sessionLifecycle, 'appendPlanToSession').mockRejectedValueOnce(new Error('disk full'));
+    fireEvent.press(repeat);
+    expect(await screen.findByTestId('exercise-picker-notice')).toBeTruthy();
+    fireEvent.press(await screen.findByLabelText(`Repeat last workout for ${name}`));
+    await waitForGone(() => screen.queryByTestId('exercise-picker'));
+    expect((await readSession(SESSION))!.exercises.at(-1)).toMatchObject({ excludeFromGroups: true, name });
+    act(() => updatePreferences({ incognitoExercises: false }));
+    expect(screen.queryByLabelText('Add incognito exercise')).toBeNull();
+    fireEvent.press(screen.getByTestId('session-view-add-exercise'));
+    expect(mockPush).toHaveBeenLastCalledWith(`/session/${SESSION}/add-exercise`);
   });
 
   it('Add exercise opens the picker route; closing it adds nothing', async () => {

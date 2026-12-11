@@ -19,6 +19,7 @@ import {
   type GroupSetFact,
 } from '../../../apps/mobile/src/groups/set-facts.ts';
 
+import { incognitoBands, type IncognitoSet } from '../../../apps/mobile/src/groups/incognito.ts';
 import { evaluateCompetitionGraph, type CompetitionEvaluationGraph } from '../../../apps/mobile/src/groups/competition-evaluation.ts';
 import { CoWEvaluationError, evaluateCoWGraph, type CoWEvaluationGraph } from '../../../apps/mobile/src/groups/cow-evaluation.ts';
 
@@ -93,17 +94,21 @@ const processJob = async (db: SupabaseClient, job: Job): Promise<JobResult> => {
   };
   try {
     let facts: GroupSetFact[] | null = null;
+    let bands = {};
     if (job.kind === 'session') {
-      const rows = await rpc<GroupEvalSessionRows>(db, 'group_eval_session_rows', {
+      const rows = await rpc<GroupEvalSessionRows & { incognito_sets: IncognitoSet[] }>(db, 'group_eval_session_rows', {
         p_member_user_id: job.member_user_id,
         p_session_id: job.session_id,
       });
-      facts = normalizeGroupSetFacts(rows);
+      const { incognito_sets, ...ordinary } = rows;
+      facts = normalizeGroupSetFacts(ordinary);
+      bands = incognitoBands(incognito_sets);
     }
     const done = await rpc<{ completed: boolean; targets: Target[] }>(db, 'group_eval_complete', {
       p_job_id: job.job_id,
       p_generation: job.generation,
       p_facts: facts,
+      p_bands: bands,
     });
     return { ...base, outcome: done.completed ? 'completed' : 'requeued', sqlstate: null, targets: done.targets };
   } catch (error) {

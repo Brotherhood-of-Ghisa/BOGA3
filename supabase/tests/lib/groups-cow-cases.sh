@@ -165,7 +165,13 @@ run_cow_contract_cases() {
     "$(e_session "${sid}" "${started}" completed "${completed}" 1 null "${CUAM}")" \
     "$(e_se "${se}" "${sid}" "${def}" 0 Cow "${CUAM}" null)" \
     "$(e_set "${set}" "${se}" 0 100 5 "" "${CUAM}" null)" \
+    "$(e_se "${se}-hidden" "${sid}" "${def}" 1 Private "${CUAM}" | jq -c '.fields.exclude_from_groups=true')" \
+    "$(e_set "${set}-hidden" "${se}-hidden" 0 345 12 "" "${CUAM}" null rir_0)" \
     "$(e_link "${def}" "${cg}" "${ce}" "${CUAM}")"
+  [[ "$(run_psql "select count(*) from app_public.group_cow_sources where cow_id='${ci}' and set_id='${set}-hidden';")" == 0 ]] ||
+    fail "Incognito winner entered CoW baseline receipts"
+  [[ "$(run_psql "select count(*) from jsonb_array_elements(app_public.group_metric_eval_source_graph('${cg}','${ce}')->'sets') r
+    where r->>'set_id'='${set}-hidden';")" == 0 ]] || fail "Incognito winner entered comparison graph"
   [[ "$(run_psql "select count(*) from app_public.group_cow_sources where cow_id='${ci}' and set_id='${set}';")" == 1 ]] || fail "coherent sync must capture exactly one source version"
   [[ "$(run_psql "select input->>'weight_value'||':'||(input->>'completed')||':'||(input->>'eligible') from app_public.group_cow_sources where cow_id='${ci}' and set_id='${set}';")" == '100:true:true' ]] || fail "sealed source is incomplete"
   before_count="$(run_psql "select count(*) from app_public.group_cow_sources where cow_id='${ci}';")"

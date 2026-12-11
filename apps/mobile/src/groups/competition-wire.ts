@@ -2,6 +2,7 @@ import type { MeetStreamItemWire } from './meet-wire.ts';
 import type { CoWMetric } from './cow-scoring.ts';
 import type { LoadInputMode } from '../exercise-core/index.ts';
 import type { CompetitionMetric, CompetitionValue } from './competition-contract.ts';
+import type { IncognitoBlock } from './incognito.ts';
 import type { GroupMemberRef } from './types.ts';
 import type { AddedOneRepMaxDisplay, NormalizedSetMetrics } from './competition-set-display.ts';
 
@@ -121,7 +122,7 @@ export type CompetitionSessionExerciseWire = {
 export type CompetitionSessionWire = {
   member: GroupMemberRef; session_id: string; gym_name: string | null; status: 'draft' | 'active' | 'completed';
   started_at_ms: number; completed_at_ms: number | null; duration_sec: number | null;
-  exercises: CompetitionSessionExerciseWire[];
+  exercises: (CompetitionSessionExerciseWire | IncognitoBlock)[];
 };
 export type CompetitionSessionDetailWire = { contract_version: 4; group_id: string; session: CompetitionSessionWire };
 /** One #1 board a session's record took, and that All board's current leader (null when the record's revision or metric has no current board). */

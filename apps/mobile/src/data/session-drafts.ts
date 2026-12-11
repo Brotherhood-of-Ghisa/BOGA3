@@ -92,6 +92,7 @@ export type SessionDraftExerciseSnapshot = {
   mergeRevision?: number;
   name: string;
   machineName: string | null;
+  excludeFromGroups?: boolean;
   sourcePlanExerciseId?: string | null;
   sourcePlanUseId?: string | null;
   sets: SessionDraftSetSnapshot[];
@@ -223,6 +224,7 @@ type StoredDraftExerciseRecord = {
   orderIndex: number;
   name: string;
   machineName: string | null;
+  excludeFromGroups?: boolean;
   sourcePlanExerciseId?: string | null;
   sourcePlanUseId?: string | null;
 };
@@ -388,6 +390,7 @@ const mapDraftSnapshot = (graph: StoredDraftGraph): SessionDraftSnapshot => ({
     exerciseDefinitionId: exercise.exerciseDefinitionId,
     mergeRevision: exercise.mergeRevision ?? 0,
     name: exercise.name,
+    ...(exercise.excludeFromGroups ? { excludeFromGroups: true } : {}),
     machineName: exercise.machineName,
     loadContext: exercise.loadContext,
     recordingMode: exercise.recordingMode,
@@ -438,6 +441,7 @@ const mapSessionGraphSnapshot = (graph: StoredDraftGraph): SessionGraphSnapshot 
     exerciseDefinitionId: exercise.exerciseDefinitionId,
     mergeRevision: exercise.mergeRevision ?? 0,
     name: exercise.name,
+    ...(exercise.excludeFromGroups ? { excludeFromGroups: true } : {}),
     machineName: exercise.machineName,
     loadContext: exercise.loadContext,
     recordingMode: exercise.recordingMode,
@@ -553,6 +557,7 @@ const loadDraftGraphBySessionId = (database: LocalDatabase, sessionId: string): 
         mergeRevision: exercise.mergeRevision ?? 0,
         orderIndex: exercise.orderIndex,
         name: exercise.name,
+        ...(exercise.excludeFromGroups ? { excludeFromGroups: true } : {}),
         machineName: exercise.machineName,
         sourcePlanExerciseId: exercise.sourcePlanExerciseId,
         sourcePlanUseId: exercise.sourcePlanUseId,
@@ -603,6 +608,14 @@ const discardLostRoutineClaims = (tx: SessionGraphWriteTx, exercises: SessionDra
   }));
 };
 
+function assertSetVisibility(source: { sessionExerciseId: string } | undefined,
+  blocks: ReadonlyMap<string, { excludeFromGroups: boolean }>, destination: string, requested = false) {
+  if (!source || source.sessionExerciseId === destination) return;
+  if (blocks.get(source.sessionExerciseId)?.excludeFromGroups !== (blocks.get(destination)?.excludeFromGroups ?? requested)) {
+    throw new Error('Cannot move a set between ordinary and Incognito exercises.');
+  }
+}
+
 const replaceSessionExerciseGraph = (
   tx: SessionGraphWriteTx,
   input: {
@@ -626,6 +639,7 @@ const replaceSessionExerciseGraph = (
       sessionId: sessionExercises.sessionId,
       exerciseDefinitionId: sessionExercises.exerciseDefinitionId,
       orderIndex: sessionExercises.orderIndex,
+      excludeFromGroups: sessionExercises.excludeFromGroups,
       sourcePlanExerciseId: sessionExercises.sourcePlanExerciseId,
       sourcePlanUseId: sessionExercises.sourcePlanUseId,
     })
@@ -762,6 +776,7 @@ const replaceSessionExerciseGraph = (
         .values({
           id: sessionExerciseId,
           sessionId: input.sessionId,
+          excludeFromGroups: exercise.excludeFromGroups ?? false,
           exerciseDefinitionId,
           mergeRevision: exercise.mergeRevision ?? 0,
           orderIndex: exerciseIndex,
@@ -806,6 +821,7 @@ const replaceSessionExerciseGraph = (
       const set = sourceSet;
       const requestedSetId = set.id?.trim();
       const existingSet = requestedSetId ? existingSetsById.get(requestedSetId) : undefined;
+      assertSetVisibility(existingSet, existingExercisesById, sessionExerciseId, exercise.excludeFromGroups);
       // Only reuse a set row that already belongs to THIS exercise; otherwise a
       // moved-between-exercises id would steal another exercise's set.
       const reuseSet = existingSet !== undefined && existingSet.sessionExerciseId === sessionExerciseId;

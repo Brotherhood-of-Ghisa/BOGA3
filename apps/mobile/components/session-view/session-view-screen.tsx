@@ -20,6 +20,7 @@ import { SessionOptionsSheet } from '@/components/session-view/session-options-s
 import { SessionPlatform, usePlatformAnchors, type MeasurePlatformAnchor } from '@/components/session-view/session-platform';
 import { SessionSummaryCard } from '@/components/session-view/session-summary-card';
 import { SessionTopBar } from '@/components/session-view/session-top-bar';
+import { IconButton } from '@/components/ui/icon-button';
 import { ActionButton } from '@/components/ui/action-button';
 import { FormError } from '@/components/ui/form-section';
 import { Screen, ScreenScroll } from '@/components/ui/screen';
@@ -180,7 +181,8 @@ function SessionExerciseCards({ cards, active, challengeExerciseIds, onOpen, mea
   });
 }
 
-function SessionViewBody({ state, sessionId, model, times, control, reload, endWorkout, openGymPicker, router, notice, challengeExerciseIds }: {
+function SessionViewBody({ incognitoEnabled, state, sessionId, model, times, control, reload, endWorkout, openGymPicker, router, notice, challengeExerciseIds }: {
+  incognitoEnabled: boolean;
   state: ReturnType<typeof useSessionView>['state']; sessionId: string | null;
   model: ReturnType<typeof buildSessionViewModel> | null;
   times: ReturnType<typeof useCompletedSessionTimes>;
@@ -253,12 +255,23 @@ function SessionViewBody({ state, sessionId, model, times, control, reload, endW
         measure={platform ? measure : undefined}
         onOpen={control.blocked ? undefined : (cardId) => router.push(sessionExerciseHref(data.sessionId, cardId))}
       />
-      {!control.blocked ? <ActionButton
-        label="+ Add exercise"
-        onPress={() => router.push(sessionAddExerciseHref(data.sessionId))}
-        testID="session-view-add-exercise"
-        variant="outline"
-      /> : null}
+      {!control.blocked ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: uiSpace.sm }}>
+          <View style={{ flex: 1 }}>
+            <ActionButton
+              label="+ Add exercise"
+              onPress={() => router.push(sessionAddExerciseHref(data.sessionId))}
+              testID="session-view-add-exercise"
+              variant="outline"
+            />
+          </View>
+          {incognitoEnabled ? (
+            <IconButton accessibilityLabel="Add incognito exercise" framed name="incognito"
+              onPress={() => router.push(sessionAddExerciseHref(data.sessionId, true))}
+              testID="session-view-add-incognito" />
+          ) : null}
+        </View>
+      ) : null}
       {notice ? (
         <FormError message={notice} testID="session-view-notice" textRole="bodyStrong" />
       ) : null}
@@ -626,7 +639,7 @@ export function SessionViewScreen(props: SessionViewScreenProps) {
           view={restTimer.view}
         />
       ) : null}
-      <SessionViewBody challengeExerciseIds={challengeExerciseIds} control={control} endWorkout={endWorkout} model={model} notice={notice}
+      <SessionViewBody incognitoEnabled={trainingPreferences.incognitoExercises} challengeExerciseIds={challengeExerciseIds} control={control} endWorkout={endWorkout} model={model} notice={notice}
         openGymPicker={openGymPicker} reload={reload} router={router} sessionId={sessionId} state={state} times={times} />
       {/* On the tab, the tab layout draws the bar. A completed session is
           history, which lives under Progress. */}

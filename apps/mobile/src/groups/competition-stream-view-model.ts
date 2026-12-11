@@ -17,7 +17,7 @@ export type CompetitionSessionRecordLine = {
 };
 export type CompetitionSessionCard = {
   kind: 'session'; key: string; groupId: string; memberUserId: string; sessionId: string;
-  memberName: string; isTrainingNow: boolean; hasExerciseDetail?: boolean; statusLabel: string; startedAtLabel: string;
+  memberName: string; isTrainingNow: boolean; hasExerciseDetail?: boolean; incognitoOnly?: boolean; statusLabel: string; startedAtLabel: string;
   gymName: string | null; groupNames: string[]; setsLabel: string; exercisesLabel: string;
   /** The session's own group records (GR), one line per set; a card with none shows no record block. */
   records: CompetitionSessionRecordLine[];
@@ -51,6 +51,7 @@ export function buildCompetitionStreamItem(item: CompetitionStreamItemWire, date
   const counts = buildCompetitionSession(session);
   return { kind: 'session',records: [],groupRecordCount: 0,personalRecordCount: 0,key: item.key,groupId: item.groups[0].group_id,
     memberUserId: session.member.user_id,sessionId: session.session_id,
+    ...(counts.blocks.length && !counts.cards.length ? { incognitoOnly: true } : {}),
     memberName: formatMemberName(session.member.username),isTrainingNow: session.status === 'active', hasExerciseDetail: session.exercises.length > 0,
     statusLabel: session.status === 'draft' ? 'Draft' : formatSessionStatusLabel({ ...session,status: session.status }),
     startedAtLabel: formatStreamStartedAt(session.started_at_ms, dateFormat),gymName: session.gym_name,

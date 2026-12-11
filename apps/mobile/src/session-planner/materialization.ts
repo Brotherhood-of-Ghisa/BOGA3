@@ -141,6 +141,7 @@ const toDraftExerciseInput = (exercise: SessionDraftExerciseSnapshot): SessionDr
   exerciseDefinitionId: exercise.exerciseDefinitionId,
   mergeRevision: exercise.mergeRevision ?? 0,
   name: exercise.name,
+  ...(exercise.excludeFromGroups ? { excludeFromGroups: true } : {}),
   machineName: exercise.machineName,
   sourcePlanExerciseId: exercise.sourcePlanExerciseId ?? null,
   sourcePlanUseId: exercise.sourcePlanUseId ?? null,
@@ -184,7 +185,7 @@ const isCompatibleUnsourcedCard = (
   card: SessionDraftExerciseSnapshot,
   exerciseDefinitionId: string,
 ): boolean =>
-  card.exerciseDefinitionId === exerciseDefinitionId &&
+  !card.excludeFromGroups && card.exerciseDefinitionId === exerciseDefinitionId &&
   (card.sourcePlanExerciseId ?? null) === null;
 
 /** The active use remains scoped even after its template becomes ordinary again. */
@@ -256,11 +257,7 @@ export const addPlanBlockToSession = async (
     let targetCard: SessionDraftExerciseSnapshot;
     if (targetSessionExerciseId !== undefined) {
       const target = graph.exercises.find((exercise) => exercise.id === targetSessionExerciseId);
-      const compatible =
-        target !== undefined &&
-        target.exerciseDefinitionId === exerciseDefinitionId &&
-        (target.sourcePlanExerciseId ?? null) === null;
-      if (!compatible || !target) {
+      if (!target || !isCompatibleUnsourcedCard(target, exerciseDefinitionId)) {
         return { status: 'target-invalid' };
       }
       targetCard = target;

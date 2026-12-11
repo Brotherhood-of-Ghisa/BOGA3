@@ -24,7 +24,8 @@ export const isObservedCompetitionPolicy = (v: unknown): v is ObservedCompetitio
 export const emptyCompetitionPolicy = (): ObservedCompetitionPolicy => ({ contract_version: 4,enabled: null,exercises: [],sessions: [],absolute_projection_seen: false });
 const publicExercise = (exercise: CompetitionExerciseWire): ExercisePolicy => ({ id: exercise.group_exercise_id,
   rules: exercise.rules,archived: exercise.archived_at_ms !== null });
-const publicSession = (session: CompetitionSessionWire): SessionDisclosure[] => session.exercises.map(exercise => ({
+const publicSession = (session: CompetitionSessionWire): SessionDisclosure[] => session.exercises
+  .filter(exercise => exercise.visibility !== 'incognito').map(exercise => ({
   member_id: session.member.user_id,session_id: session.session_id,exercise_id: exercise.session_exercise_id,visibility: exercise.visibility }));
 
 function catalogueObservation(groupId: string,exercises: CompetitionExerciseWire[]): CompetitionPolicyObservation {

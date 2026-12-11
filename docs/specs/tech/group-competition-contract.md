@@ -93,6 +93,21 @@ scope, state and cursor. Rebuilding is empty, without old/new mixed rows.
 `competition-wire.ts` and its exact allowlist guards own the concrete board,
 performed-set and certification shapes. Unknown nested fields fail decoding.
 
+**Incognito blocks.** Both session builders exclude private sources before
+joining sets. With `x-boga-group-incognito: 1`, the current builder merges
+published cards by block order for Watch, detail and stream. Each card has
+exactly `visibility` (incognito), `size` (short, medium or tall) and `variant`
+(integer 0–255). Membership and the active Watch lease still govern reads.
+Older clients omit these blocks. Session and stream cache keys use
+`incognito-v1`. Skip cards in disclosure tracking and never cache live Watch.
+
+Only the evaluator receives separate private sizing rows. Use the confirmed
+performance rule from [[exercise.incognito]]. Publish bands atomically with
+the matching job generation into `group_incognito_blocks`, inaccessible to
+clients. Draw a variant only for first publication. Retain it at zero with
+a null size and suppress deleted blocks immediately. Keep the last published
+band while work is pending. Never derive a fallback from raw rows.
+
 Normalized performed-set context contains source/session/set identity, reps,
 performed state, source distribution, achieved instant and ordering. Opt-in
 `x-boga-group-set-metrics: 1` responses add an exact nullable

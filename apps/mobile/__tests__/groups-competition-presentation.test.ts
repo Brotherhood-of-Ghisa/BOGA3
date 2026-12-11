@@ -85,7 +85,7 @@ test.each(['bad', '-1', '1e3'])('ordinary full-session invalid Weight %s is not 
   const exercise=competitionSession.session.exercises[0];
   const session={ ...competitionSession.session,exercises: [{ ...exercise,visibility: 'ordinary' as const,
     sets: [{ ...exercise.sets[0],weight_value: weight }] }] };
-  expect(buildCompetitionSession(session)).toEqual({ cards: [],setCount: 0,exerciseCount: 0,volume: '—' });
+  expect(buildCompetitionSession(session)).toEqual({ blocks: [],cards: [],setCount: 0,exerciseCount: 0,volume: '—' });
 });
 test.each(['', '0'])('ordinary full-session Weight %s remains a valid zero-load performed set', weight => {
   const exercise=competitionSession.session.exercises[0];

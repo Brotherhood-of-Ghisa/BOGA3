@@ -24,7 +24,7 @@ type SessionExerciseCardProps = {
 export function SessionExerciseCard({ card, challenge = false, onPress, sprite = null, platform = false }: SessionExerciseCardProps) {
   const label = [
     card.name,
-    challenge ? 'Challenge' : null,
+    card.excludeFromGroups ? 'Incognito' : challenge ? 'Challenge' : null,
     card.injuryWarning ? `Injury warning ${card.injuryWarning}` : null,
     `${card.doneCount} of ${card.totalCount} sets done`,
     ...card.record.map((line) => line.spoken),
@@ -34,7 +34,7 @@ export function SessionExerciseCard({ card, challenge = false, onPress, sprite =
 
   const accessory = (
     <View style={styles.accessory}>
-      {challenge ? <Tag label="Challenge" testID={`session-view-exercise-${card.id}-challenge`} /> : null}
+      {card.excludeFromGroups ? <Tag label="Incognito" /> : challenge ? <Tag label="Challenge" testID={`session-view-exercise-${card.id}-challenge`} /> : null}
       {card.injuryWarning ? (
         <InjuryBadge
           severity={card.injuryWarning}

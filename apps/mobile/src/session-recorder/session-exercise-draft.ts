@@ -90,6 +90,7 @@ export const toSessionExerciseInput = (exercise: SessionDraftExerciseSnapshot): 
   exerciseDefinitionId: exercise.exerciseDefinitionId,
   mergeRevision: exercise.mergeRevision ?? 0,
   name: exercise.name,
+  ...(exercise.excludeFromGroups ? { excludeFromGroups: true } : {}),
   machineName: exercise.machineName,
   sourcePlanExerciseId: exercise.sourcePlanExerciseId ?? null,
       ...(exercise.sourcePlanUseId ? { sourcePlanUseId: exercise.sourcePlanUseId } : {}),

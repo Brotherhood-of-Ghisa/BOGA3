@@ -552,7 +552,7 @@ describe('useGroupResource', () => {
     await flush();
 
     expect(result.current.lostAccess).toBe(true);
-    expect(cachedKeys()).toEqual(['session:v10:g2:watch-v1:u3:s2']);
+    expect(cachedKeys()).toEqual(['session:v10:g2:incognito-v1:u3:s2']);
   });
 
   it('never throws into render: unexpected failures and a corrupt cache become INTERNAL error states', async () => {

@@ -301,14 +301,15 @@ it('accepts an app exercise and sets after explicit takeover of chat logging', a
   expect(await row('exercise_sets', set.id)).toMatchObject({ merge_revision: 3, weight_value: '10.125', deleted_at: null });
 });
 
-it('preserves an unseen offline exercise and more than 200 child rows across arbitrary-order split batches', async () => {
+it.each([false, true])('preserves an unseen offline exercise and 205 children across split batches (Incognito %s)', async incognito => {
   const c = await activeWorkout();
   const state = await workoutState(c.session);
   await workoutWrite('log_sets', { session_id: c.session, expected_revision: state.workout.revision,
     session_exercise_id: c.block, sets: [{ weight_kg: '80', reps: 8, set_type: null }] });
   const before = await rpc<{ merge_conflict_count: number }>('exercise_merge_sync_state', {});
   const block: Entity = { ...c.entities[3], id: c.id + '-offline-block', client_updated_at_ms: Date.now() + 10000,
-    fields: { ...c.entities[3].fields, order_index: 1, merge_revision: 0 } };
+    fields: { ...c.entities[3].fields, order_index: 1, merge_revision: 0,
+      ...(incognito ? { exclude_from_groups: true } : {}) } };
   const sets = Array.from({ length: 205 }, (_, index): Entity => ({ ...c.sets[0], id: c.id + '-offline-' + index,
     client_updated_at_ms: Date.now() + 10000, fields: { ...c.sets[0].fields,
       session_exercise_id: block.id, order_index: index, merge_revision: 0 } }));
@@ -325,6 +326,7 @@ it('preserves an unseen offline exercise and more than 200 child rows across arb
   await control(c.session, false);
   const parent = (await reviews()).find(item => item.id === saved[0].id)!;
   await rpc('exercise_merge_resolve', { p_id: parent.id, p_keep: false, p_token: parent.token });
+  expect(await row('session_exercises', block.id)).toMatchObject({ exclude_from_groups: incognito });
   const child = (await reviews()).find(item => item.entityId === sets[204].id)!;
   expect(child).toMatchObject({ invalid: false });
   await rpc('exercise_merge_resolve', { p_id: child.id, p_keep: false, p_token: child.token });

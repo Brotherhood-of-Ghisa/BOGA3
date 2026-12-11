@@ -860,6 +860,56 @@ check "the legacy client's cheer appears in the new snapshot" \
 WATCH_ID="$(jq -r '.watch_id' <<<"${BODY}")"
 WATCH_ACTION="$(jq -c --arg id "${WATCH_ID}" '. + {p_watch_id:$id}' <<<"${WATCH_SCOPE}")"
 WATCH_REFRESH="$(jq -c '. + {p_action:"refresh"}' <<<"${WATCH_ACTION}")"
+# A separately synced Incognito block on the same definition must stay
+# private across retries, both groups, Watch and the completed stream.
+HIDDEN="${S1}-secret"
+EVAL_SECRET="$(run_psql "select app_public.group_eval_config('group_eval_secret');")"
+next_cuam
+PRIVATE_PARENT="$(e_se "${HIDDEN}" "${S1}" "${DEF_A}" 6 "Secret 98341" "${CUAM}" | jq -c '.fields.exclude_from_groups=true')"
+rpc "${ATHLETE_TOKEN}" sync_push_incognito "$(jq -nc --argjson row "${PRIVATE_PARENT}" '{entities:[$row]}')"
+expect_ok "a capable server accepts a private block before its sets"
+check "private parent acknowledged" '.ok'
+rpc "${ATHLETE_TOKEN}" sync_pull '{"layer":4,"limit":100,"cursor":null}'
+expect_error UPDATE_REQUIRED "older personal readers must not install a private block as ordinary"
+rpc "${ATHLETE_TOKEN}" exercise_merge_snapshot '{}'
+expect_error UPDATE_REQUIRED "older merge snapshots must not drop the flag"
+next_cuam
+push "${ATHLETE_TOKEN}" "a legacy writer cannot remove privacy" \
+  "$(e_se "${HIDDEN}" "${S1}" "${DEF_A}" 6 "Secret 98341" "${CUAM}")" \
+  "$(e_set "${HIDDEN}-1" "${HIDDEN}" 0 321 8 "" "${CUAM}")" \
+  "$(e_set "${HIDDEN}-2" "${HIDDEN}" 1 321 8 "" "${CUAM}")"
+eval_drain
+expect_ok "evaluate two hidden sets"
+GROUP_INCOGNITO=1 rpc "${VIEWER_TOKEN}" group_workout_watch_v2 "${WATCH_REFRESH}"
+check "two sets publish a short card" '.session.exercises[-1].size=="short"'
+SHORT_PATTERN="$(jq -c '.session.exercises[-1]' <<<"${BODY}")"
+next_cuam
+push "${ATHLETE_TOKEN}" "cross the threshold with a warmup" \
+  "$(e_set "${HIDDEN}-3" "${HIDDEN}" 2 321 8 "" "${CUAM}" null warm_up)"
+eval_drain
+expect_ok "evaluate private size"
+[[ "$(run_psql "select count(*) from app_public.group_set_facts where member_user_id='${ATHLETE_UID}' and session_exercise_id='${HIDDEN}';")" == 0 ]] ||
+  fail "private rows reached group facts"
+rpc "${VIEWER_TOKEN}" group_workout_watch_v2 "${WATCH_REFRESH}"
+check "legacy readers omit the private block" '.session.exercises | length==5'
+GROUP_INCOGNITO=1 rpc "${VIEWER_TOKEN}" group_workout_watch_v2 "${WATCH_REFRESH}"
+check "Watch exposes exactly a medium pattern, including the warmup" \
+  '.session.exercises | length==6 and (last | keys==["size","variant","visibility"] and .visibility=="incognito" and .size=="medium" and (.variant|floor==. and .>=0 and .<=255))'
+PATTERN="$(jq -c '.session.exercises[-1]' <<<"${BODY}")"
+check "growth does not reshuffle the pattern" '.session.exercises[-1]==($short + {size:"medium"})' --argjson short "${SHORT_PATTERN}"
+next_cuam
+push "${ATHLETE_TOKEN}" "undo all private sets" \
+  "$(e_se "${HIDDEN}" "${S1}" "${DEF_A}" 6 "Secret 98341" "${CUAM}" "${CUAM}" | jq -c '.fields.exclude_from_groups=false')"
+GROUP_INCOGNITO=1 rpc "${VIEWER_TOKEN}" group_workout_watch_v2 "${WATCH_REFRESH}"
+check "deleted block vanishes even before evaluation" '.session.exercises | length==5'
+eval_drain
+expect_ok "clear obsolete band"
+next_cuam
+push "${ATHLETE_TOKEN}" "restore private sets" "$(e_se "${HIDDEN}" "${S1}" "${DEF_A}" 6 "Secret 98341" "${CUAM}")"
+eval_drain
+expect_ok "re-evaluate restored private block"
+GROUP_INCOGNITO=1 rpc "${VIEWER_TOKEN}" group_workout_watch_v2 "${WATCH_REFRESH}"
+check "restoring the block preserves its pattern" '.session.exercises[-1]==$pattern' --argjson pattern "${PATTERN}"
 rpc "${OWNER_TOKEN}" group_workout_watch_v2 "${WATCH_REFRESH}"
 [[ "${STATUS}" == 204 || ( "${STATUS}" == 200 && "${BODY}" == null ) ]] || fail "another viewer's lease exposed the cheer feed"
 
@@ -889,13 +939,21 @@ check "a sixth cheer evicts the oldest and repeat emoji remain separate" \
 [[ "$(run_psql "select jsonb_array_length(entries) from app_public.group_workout_cheers
   where group_id='${GA}' and member_user_id='${ATHLETE_UID}' and session_id='${S1}';")" == 5 ]] ||
   fail "the group feed did not retain exactly five cheers"
-rpc "${VIEWER_TOKEN}" group_workout_watch_v2 "$(jq -c --arg g "${GB}" '.p_group_id=$g' <<<"${WATCH_JOIN}")"
+GROUP_INCOGNITO=1 rpc "${VIEWER_TOKEN}" group_workout_watch_v2 "$(jq -c --arg g "${GB}" '.p_group_id=$g' <<<"${WATCH_JOIN}")"
 expect_ok "the same workout can be watched in another sharing group"
+check "the second group sees the same safe pattern" '.session.exercises[-1]==$pattern' --argjson pattern "${PATTERN}"
 check "cheers do not cross sharing groups" '.cheers==[]'
 
 next_cuam
 push "${ATHLETE_TOKEN}" "S1 completed" \
   "$(e_session "${S1}" "${S1_START}" completed "$((S1_START + HOUR))" 3600 null "${CUAM}" "${GYM}")"
+GROUP_INCOGNITO=1 rpc "${VIEWER_TOKEN}" group_competition_session_detail_v2 "${WATCH_SCOPE}"
+check "completed detail keeps the Watch pattern" '.session.exercises[-1]==$pattern' --argjson pattern "${PATTERN}"
+GROUP_INCOGNITO=1 rpc "${VIEWER_TOKEN}" group_competition_stream_v7 '{"p_limit":50}'
+check "stream keeps the Watch projection" \
+  '[.items[]|select(.key==$k)|.session.exercises[-1]]==[$pattern]' --argjson pattern "${PATTERN}" --arg k "${S1_KEY}"
+GROUP_INCOGNITO=1 rpc "${OUTSIDER_TOKEN}" group_competition_session_detail_v2 "${WATCH_SCOPE}"
+expect_error NOT_FOUND "the capability never grants access"
 card "completed card" \
   '.status == "completed" and .completed_at_ms == $done and .duration_sec == 3600
    and (.exercises | length) == 5' \

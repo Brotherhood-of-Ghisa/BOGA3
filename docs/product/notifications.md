@@ -40,8 +40,9 @@ Code: `supabase/migrations/20261014133141_notification_workout_events.sql`.
 ### notifications.workout-watch · definition · accepted
 
 Current members of a group sharing an active workout can choose to watch it.
-Joining makes synced sets and provisional group PRs and GRs available for the
-live watch. Other members see the workout summary. The lifter can see who is
+Joining shows ordinary synced sets, provisional group PRs and GRs, and
+the same [[exercise.incognito]] cards as completed detail. An entirely
+Incognito workout can still trigger start and completion alerts. Other members see the workout summary. The lifter can see who is
 watching and receive emoji cheers in the app. Navigation pauses viewer presence
 and returning during the same app run resumes a chosen watch. Explicit Leave
 ends that choice, and finishing ends the live watch. Watchers see a rolling

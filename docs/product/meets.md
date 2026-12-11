@@ -21,7 +21,7 @@ Code: `apps/mobile/src/data/session-meet-links.ts`;
 
 ### meets.challenge-exercise · definition · accepted
 
-An exercise in a session is a challenge exercise of a meet when the session is
+An ordinary exercise ([[exercise.incognito]]) is a challenge exercise when its session is
 joined to that meet and the exercise's live group link names a live challenge's
 group exercise in the meet's group. Session cards show it with a `Challenge` tag.
 
@@ -33,8 +33,8 @@ Code: `apps/mobile/src/groups/session-meets.ts`.
 
 Meet results stay live until `ends_at` + 24 hours. The server's first run
 after that cutoff, once its evaluation has caught up (usually within an hour),
-snapshots every set of every counting link; until then results stay live and
-are not final. Results then come only from that snapshot. Any challenge added,
+snapshots ordinary sets from every counting link ([[exercise.incognito]]).
+Results stay live until then. Results then come only from that snapshot. Any challenge added,
 edited or removed rescores the snapshot. From the cutoff, an owner's or
 admin's Refresh results re-snapshots the linked sessions as they stand now.
 Deleting an account deletes that user's snapshot rows and trophies, and the

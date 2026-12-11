@@ -40,7 +40,7 @@ export async function enterSessionFromExercise(
   const added = createExercise(exercise.id, exercise.name, exercise.recordingMode);
   if (suggestion) added.sets = suggestion.sets.map(createPlannedSetFromSuggestedSet);
   // The target card follows [[exercise.quick-entry]].
-  const target = [...session.exercises].reverse().find(card => card.exerciseDefinitionId === exercise.id);
+  const target = [...session.exercises].reverse().find(card => !card.excludeFromGroups && card.exerciseDefinitionId === exercise.id);
   const next = {
     ...session,
     exercises: target

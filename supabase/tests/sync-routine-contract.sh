@@ -30,7 +30,7 @@ routine_action_body() {
         started_at:$ts,completed_at:($ts+100),duration_sec:0,created_at:$ts,updated_at:$ts,deleted_at:null}},
       {type:"session_exercises",id:($a+"-card"),client_updated_at_ms:$ts,fields:{
         session_id:($a+"-session"),source_plan_exercise_id:($p+"-block"),source_plan_use_id:($a+"-use"),
-        exercise_definition_id:null,order_index:0,name:"Squat",machine_name:null,merge_revision:0,
+        exercise_definition_id:null,order_index:0,name:"Squat",machine_name:null,merge_revision:0,exclude_from_groups:false,
         created_at:$ts,updated_at:$ts,deleted_at:null}},
       {type:"exercise_sets",id:($a+"-set"),client_updated_at_ms:$ts,fields:{
         session_exercise_id:($a+"-card"),source_plan_set_id:($p+"-target"),source_plan_use_id:($a+"-use"),

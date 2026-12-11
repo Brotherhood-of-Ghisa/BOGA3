@@ -38,6 +38,7 @@ export type SessionExercise = {
   exerciseDefinitionId: string;
   name: string;
   machineName: string;
+  excludeFromGroups?: boolean;
   /** Block provenance; unsourced cards are null. */
   sourcePlanExerciseId?: string | null;
   sourcePlanUseId?: string | null;

@@ -1,3 +1,4 @@
+import { Tag } from '@/components/ui/tag';
 import { personalCalculationContext } from '@/src/config/personal-effort';
 import { useFocusEffect, useNavigation, useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -257,6 +258,10 @@ type CompletionAttempt = { cue?: WorkoutMiniCue; timer?: ReturnType<typeof setTi
  */
 const consumablePlanSourceId = (exercise: { sourcePlanUseId?: string | null; sourcePlanExerciseId?: string | null } | null | undefined) =>
   exercise?.sourcePlanUseId ? null : exercise?.sourcePlanExerciseId ?? null;
+
+function IncognitoTag({ visible }: { visible?: boolean }) {
+  return visible ? <View style={{ alignSelf: 'flex-start' }}><Tag label="Incognito" /></View> : null;
+}
 
 export function ExercisePageScreen({
   initialSetId,
@@ -736,6 +741,7 @@ export function ExercisePageScreen({
         {/* Page gutter: the target's 14 snaps to `md` 12, the same inset as a
             card's content, so page and card share one rhythm. */}
         <ScreenScroll gutter="md" keyboardShouldPersistTaps="handled" onTouchStart={spritePlayback.wake} testID="exercise-page-scroll">
+          <IncognitoTag visible={exercise.excludeFromGroups} />
           {!isCompletedSession ? <WorkoutWatchAudience key={sessionId} sessionId={sessionId} /> : null}
           {!(sets.length > 0 ? sets.every(set => set.recordingMode === 'hold') :
             (editingExercise?.recordingMode ?? exercise.recordingMode) === 'hold') ? <RecordsPanel
@@ -831,7 +837,7 @@ export function ExercisePageScreen({
         onDismissed={techniqueVideos.onOptionsDismissed}
         onEdit={() => { void draft.flush().then(saved => { if (saved) openEditor(); }); }}
         onLink={
-          groupLinkingUserId && exercise.exerciseDefinitionId
+          !exercise.excludeFromGroups && groupLinkingUserId && exercise.exerciseDefinitionId
             ? () => {
                 setOpenSheet('none');
                 // Pending edits are written before the Link screen opens, so

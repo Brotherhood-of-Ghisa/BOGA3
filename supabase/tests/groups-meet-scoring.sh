@@ -287,6 +287,8 @@ workout A "${A_MAIN}" "$((S + HOUR))" \
   "$(se "${A_MAIN}" plank A 2)" "$(e_hold "${A_MAIN}-plank-1" "${A_MAIN}-plank" 0 60 "${CUAM}")" \
   "$(se "${A_MAIN}" pull A 3)" "$(e_set "${A_MAIN}-pull-1" "${A_MAIN}-pull" 0 0 12 '' "${CUAM}" null rir_0)" \
   "$(e_set "${A_MAIN}-pull-2" "${A_MAIN}-pull" 1 10 8 '' "${CUAM}" null rir_0)" \
+  "$(e_se "${A_MAIN}-hidden" "${A_MAIN}" "${T}-A-bench" 5 Private "${CUAM}" | jq -c '.fields.exclude_from_groups=true')" \
+  "$(e_set "${A_MAIN}-hidden-set" "${A_MAIN}-hidden" 0 345 12 '' "${CUAM}" null rir_0)" \
   "$(se "${A_MAIN}" curl A 4)" "$(e_set "${A_MAIN}-curl-1" "${A_MAIN}-curl" 0 15 10 '' "${CUAM}" null rir_0)"
 B_MAIN="${T}-b-main"
 workout B "${B_MAIN}" "$((S + HOUR))" \
@@ -566,7 +568,9 @@ expect_sql "the meet events log their own messages" \
 expect_sql "the snapshot is written once: a retry never rewrites it" \
   "select (taken_at = '${TAKEN}'::timestamptz) || '|' || refresh_count from app_public.group_meet_snapshots where meet_id = '${MEET}';" \
   "true|0"
-expect_sql "every set of every counting link, unlinked exercises included, nothing else" \
+expect_sql "Incognito winner never reaches retained meet scores" \
+  "select count(*) from app_public.group_meet_snapshot_sets where meet_id='${MEET}' and set_id='${A_MAIN}-hidden-set';" "0"
+expect_sql "every ordinary set of every counting link, unlinked exercises included, nothing else" \
   "select string_agg(member || ':' || n || ':' || unlinked, ',' order by member) from (
      select case s.member_user_id when '${A_UID}' then 'A' when '${B_UID}' then 'B' when '${C_UID}' then 'C' else 'D' end as member,
        count(*) as n, count(*) filter (where s.group_exercise_id is null) as unlinked

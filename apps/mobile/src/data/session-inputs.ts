@@ -13,7 +13,7 @@ export type SessionDraftSetInput = {
   sourcePlanSetId?: string | null; sourcePlanUseId?: string | null;
 };
 export type SessionDraftExerciseInput = {
-  id?: string; exerciseDefinitionId: string; mergeRevision?: number; name: string; machineName?: string | null;
+  id?: string; exerciseDefinitionId: string; mergeRevision?: number; name: string; machineName?: string | null; excludeFromGroups?: boolean;
   sets: SessionDraftSetInput[]; sourcePlanExerciseId?: string | null; sourcePlanUseId?: string | null;
 };
 export type WorkoutEditInput = {

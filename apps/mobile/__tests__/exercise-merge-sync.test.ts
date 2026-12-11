@@ -69,7 +69,7 @@ function canonical(): MergeWireEntity[] {
 function rpcPages(rows = canonical()) {
   mockRpc.mockImplementation(async (name: string, args: { p_offset?: number } = {}) => {
     if (name === 'exercise_merge_snapshot') return { data: { sequence: 1, token: 'token', rows: rows.slice(args.p_offset ?? 0), nextOffset: rows.length, hasMore: false }, error: null };
-    if (name === 'exercise_merge_save_conflict') return { data: 'preserved', error: null };
+    if (name === 'exercise_merge_save_conflict' || name === 'exercise_merge_save_incognito_conflict') return { data: 'preserved', error: null };
     if (name === 'exercise_merge_review') return { data: { items: [], hasMore: false }, error: null };
     throw new Error('Unexpected RPC ' + name);
   });
@@ -287,6 +287,24 @@ it('holds a dirty active session through ordinary pull, then preserves it before
   expect(database.select().from(sessions).get()).toMatchObject({ status: 'completed', mergeRevision: 1, localDirty: false });
   expect(mockRpc).toHaveBeenCalledWith('exercise_merge_save_conflict', expect.objectContaining({
     p_type: 'sessions', p_row: expect.objectContaining({ status: 'active', merge_revision: 0, client_updated_at_ms: 9999 }),
+  }));
+});
+
+it('keeps an offline private block pending if the server cannot save it for review', async () => {
+  const completed = database.select().from(sessions).get()!;
+  database.insert(sessionExercises).values({ id: 'offline-private', sessionId: 'session', exerciseDefinitionId: 'a',
+    name: 'A', orderIndex: 1, excludeFromGroups: true, localDirty: true, localUpdatedAtMs: 9999 }).run();
+  rpcPages([wire({ ...completed, mergeRevision: 1, localUpdatedAtMs: 2000 }, 'sessions'), ...canonical()]);
+  const pages = mockRpc.getMockImplementation()!;
+  mockRpc.mockImplementation(async (name: string, args) => name === 'exercise_merge_save_incognito_conflict'
+    ? { data: null, error: { code: 'PGRST202', message: 'Missing private endpoint' } } : pages(name, args));
+  await expect(sync()).rejects.toThrow('Missing private endpoint');
+  expect(mockRpc).not.toHaveBeenCalledWith('exercise_merge_save_conflict', expect.anything());
+  mockRpc.mockImplementation(pages);
+  await sync();
+  expect(mockRpc.mock.calls.filter(([name]) => name === 'exercise_merge_save_incognito_conflict')).toHaveLength(2);
+  expect(mockRpc).toHaveBeenCalledWith('exercise_merge_save_incognito_conflict', expect.objectContaining({
+    p_type: 'session_exercises', p_row: expect.objectContaining({ id: 'offline-private', exclude_from_groups: true }),
   }));
 });
 

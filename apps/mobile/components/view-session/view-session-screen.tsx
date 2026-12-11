@@ -147,12 +147,12 @@ export function ViewSessionScreen({
         ) : (
           model.cards.map((card) => (
             <ExerciseSetsCard
-              accessory={challenged.has(card.exerciseDefinitionId ?? '') ? (
+              accessory={card.excludeFromGroups ? <Tag label="Incognito" /> : challenged.has(card.exerciseDefinitionId ?? '') ? (
                 <Tag label="Challenge" testID={`completed-session-detail-exercise-${card.id}-challenge`} />
               ) : undefined}
               accessibilityLabel={[
                 card.name,
-                challenged.has(card.exerciseDefinitionId ?? '') ? 'Challenge' : null,
+                card.excludeFromGroups ? 'Incognito' : challenged.has(card.exerciseDefinitionId ?? '') ? 'Challenge' : null,
                 formatSetCount(card.setCount),
                 ...card.record.map((line) => line.spoken),
               ]
