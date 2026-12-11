@@ -840,7 +840,8 @@ describe('one sleep rule across the timer, logger and Bottom sprites', () => {
     jest.useFakeTimers({ now: T });
     const cards = [
       card({ id: 'se-row', exerciseDefinitionId: 'def-row', rows: [row('set-0')] }),
-      squatCard([row('set-1'), row('set-2', false)]),
+      // A session best above the recent 100 kg: a replay that used it would celebrate.
+      card({ ...squatCard([row('set-1'), row('set-2', false)]), sessionBestE1rmKg: 120 }),
       card({ id: 'se-swing', exerciseDefinitionId: 'def-swing', rows: [row('set-3', false)] }),
     ];
     const view = renderWithTheme(<Overview cards={cards} />);

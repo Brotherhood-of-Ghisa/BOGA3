@@ -454,6 +454,7 @@ describe('Session view', () => {
     await seed();
     // The last done set in card order is the incline press's; no log on this run, so nothing plays.
     await setSpriteAnimation(INCLINE_DEFINITION, 'squat');
+    // Before the rest ends, so the finished rest's sleep applies; alone it would sleep only 100 s from now.
     recordActivity(SESSION, Date.now() - 200_000);
     updatePreferences({ spritesEnabled: true, sessionSpriteMode: 'bottom', spritesInTimer: false });
     const clip = () => screen.UNSAFE_queryAllByType(SpriteView).find(sprite => sprite.props.testID === 'session-bottom-sprite')?.props.clip;
@@ -468,6 +469,7 @@ describe('Session view', () => {
       expect(clip()).toBe('asleep');
     } finally {
       dismissRestTimer(SESSION, { suppressAutoStart: false });
+      __resetLastActivityForTests();
       updatePreferences({ spritesEnabled: false, sessionSpriteMode: 'cards', spritesInTimer: true });
       await setSpriteAnimation(INCLINE_DEFINITION, null);
     }
