@@ -4,7 +4,7 @@ import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-na
 import { FigureText } from '@/components/ui/figure-text';
 import { Icon, type IconName } from '@/components/ui/icon';
 import { ListRow } from '@/components/ui/list-row';
-import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/segmented-control';
+import { SegmentedControl, type SegmentedControlLayout, type SegmentedControlOption } from '@/components/ui/segmented-control';
 import { uiHairline } from '@/components/ui/edge';
 import { useUiText, useUiTextTone } from '@/components/ui/text-roles';
 import { useUiRoles } from '@/components/ui/theme-context';
@@ -20,6 +20,8 @@ export type SegmentRowProps<TValue extends string | number> = {
   value: TValue;
   onChange: (next: TValue) => void;
   controlStyle?: StyleProp<ViewStyle>;
+  // `fit` when a fourth option would truncate an equal share (Settings → Sprites' session overview).
+  layout?: SegmentedControlLayout;
   // `<prefix>-row` on the control, `<prefix>-<value>` on each segment.
   testIDPrefix: string;
   divider?: boolean;
@@ -27,9 +29,9 @@ export type SegmentRowProps<TValue extends string | number> = {
   testID?: string;
 };
 
-/** One of up to three short options: the label, with its segmented control under it in the row. */
+/** One of up to three short options (four with `layout="fit"`): the label, with its segmented control under it in the row. */
 export function SegmentRow<TValue extends string | number>({
-  label, options, value, onChange, controlStyle, testIDPrefix, divider = false, disabled = false, testID,
+  label, options, value, onChange, controlStyle, layout, testIDPrefix, divider = false, disabled = false, testID,
 }: SegmentRowProps<TValue>) {
   return (
     <ListRow density="list" disabled={disabled} divider={divider} label={label} testID={testID}>
@@ -37,6 +39,7 @@ export function SegmentRow<TValue extends string | number>({
         <SegmentedControl
           accessibilityLabel={label}
           disabled={disabled}
+          layout={layout}
           onChange={onChange}
           options={options}
           style={controlStyle}

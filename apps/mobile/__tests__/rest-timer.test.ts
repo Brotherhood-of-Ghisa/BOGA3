@@ -703,6 +703,25 @@ describe('rest-timer store and pure rules', () => {
     expect(Vibration.vibrate).toHaveBeenCalledWith(400);
   });
 
+  it('reports the countdown for the sprite sleep rule: none, running, then completed with its end', () => {
+    const { result } = renderHook(() => useSessionRestTimer('session-1', { defaultDurationSec: 60 }));
+    expect(result.current.restSleep).toBeNull();
+    act(() => result.current.start());
+    expect(result.current.restSleep).toEqual({ status: 'running' });
+    act(() => { jest.advanceTimersByTime(60_000); });
+    expect(result.current.restSleep).toEqual({ status: 'completed', completedAtMs: 60_000, durationSec: 60 });
+    act(() => result.current.dismiss());
+    expect(result.current.restSleep).toBeNull();
+    act(() => result.current.startRepeating());
+    expect(result.current.restSleep).toBeNull();
+  });
+
+  it('reports no countdown for another session\'s timer', () => {
+    startRestTimer('other', 60, 0);
+    const { result } = renderHook(() => useSessionRestTimer('session-1'));
+    expect(result.current.restSleep).toBeNull();
+  });
+
   it('title-bar tap: starts the last-used mode, stops rest without suppressing auto-start, pauses and resumes repeating', () => {
     const { result } = renderHook(() =>
       useSessionRestTimer('session-1', { defaultDurationSec: 60, defaultRepeatingIntervalSec: 45 }),

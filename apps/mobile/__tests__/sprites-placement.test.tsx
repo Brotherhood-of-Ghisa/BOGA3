@@ -6,6 +6,7 @@ jest.mock('@/src/exercise-catalog/cache', () => ({ useExerciseCatalog: () => ({ 
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }) }));
 
 import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react-native';
+import * as Reanimated from 'react-native-reanimated';
 import type { ReactNode } from 'react';
 import { AppState, PixelRatio, Pressable, StyleSheet, type AppStateStatus } from 'react-native';
 import { Rect } from 'react-native-svg';
@@ -15,8 +16,10 @@ import { RestTimerBar } from '@/components/session-recorder/rest-timer-bar';
 import { ExerciseRepSprite } from '@/components/sprites/exercise-rep-sprite';
 import { KettlebellSwingSprite } from '@/components/sprites/kettlebell-swing-sprite';
 import { CardSprite } from '@/components/sprites/card-sprite';
-import { ExercisePageSprite, PAGE_SPRITE_SIZE, useExercisePageSpritePlayback, usePageSpriteLift } from '@/components/sprites/exercise-page-sprite';
+import { ExercisePageSprite, PAGE_SPRITE_SIZE, useExercisePageSpritePlayback, usePageSpriteLift, type SpriteSleepInput } from '@/components/sprites/exercise-page-sprite';
 import { PickUpBarSprite, ReactionSprite } from '@/components/sprites/reaction-sprite';
+import { __resetBottomSpriteForTests, bottomSpriteSet, BOTTOM_SPRITE_REPS, SessionBottomSprite } from '@/components/sprites/session-bottom-sprite';
+import { StandingIdle } from '@/components/sprites/workout-mini-idle';
 import { SpriteView, useSpriteFrame } from '@/components/sprites/sprite-view';
 import { SpritesSettingsScreen } from '@/components/sprites/sprites-settings';
 import { useSpriteActive } from '@/components/sprites/use-sprite-active';
@@ -33,6 +36,8 @@ import type { SpriteAnimation } from '@/src/sprites/animations';
 import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
 import { clipById, SPRITE_FPS, type ClipId } from '@/src/sprites/clips';
 import { REACTION_ARTWORK } from '@/src/sprites/reaction-artwork';
+import { __resetLastActivityForTests, recordActivity, recordLoggedSet } from '@/src/sprites/last-activity';
+import type { RestSleepState } from '@/src/sprites/mood';
 import { DEFAULT_SPRITE_REACTIONS } from '@/src/sprites/reactions';
 import inclineBench from '@/src/sprites/incline-dumbbell-bench-press.preview.json';
 import swing from '@/src/sprites/kettlebell-swing.preview.json';
@@ -51,12 +56,18 @@ const card = (overrides: Partial<SessionViewExerciseCard> = {}): SessionViewExer
 });
 const running: RestTimerView = { mode: 'rest', status: 'running', sessionId: 's', remainingSec: 40, formatted: '0:40', durationSec: 90 };
 
-function ExerciseSpriteFixture({ lift = 'squat', restKey = null, confirmed }: {
+const NO_SLEEP: SpriteSleepInput = { rest: null, sessionId: null };
+// A session whose last set was logged at `lastSetMs`, with the given rest.
+const sleepInput = (rest: SpriteSleepInput['rest'], lastSetMs: number | null): SpriteSleepInput => {
+  if (lastSetMs !== null) recordActivity('s', lastSetMs);
+  return { rest, sessionId: 's' };
+};
+function ExerciseSpriteFixture({ lift = 'squat', sleep = NO_SLEEP, confirmed }: {
   lift?: SpriteAnimation | null;
-  restKey?: string | null;
+  sleep?: SpriteSleepInput;
   confirmed?: { reps: number; oneRepMax: number };
 }) {
-  const playback = useExercisePageSpritePlayback(lift, 'def-squat', restKey);
+  const playback = useExercisePageSpritePlayback(lift, 'def-squat', sleep);
   return (
     <>
       <ExercisePageSprite lift={lift} playback={playback} />
@@ -67,12 +78,17 @@ function ExerciseSpriteFixture({ lift = 'squat', restKey = null, confirmed }: {
 
 beforeEach(async () => {
   jest.useRealTimers();
+  __resetLastActivityForTests();
+  __resetBottomSpriteForTests();
   __resetAccountLocalPreferencesForTests();
   __resetRestTimerForTests();
   setAccountLocalPreferenceAccount('A', true);
   await ensureAccountLocalPreferencesLoaded();
   updatePreferences({ spritesEnabled: true, sessionSpriteMode: 'cards', spritesInTimer: true, spriteSessionSize: 48 });
-  mockCatalogExercises = [{ id: 'def-squat', spriteAnimation: 'squat' }, { id: 'def-row', spriteAnimation: null }];
+  mockCatalogExercises = [
+    { id: 'def-squat', spriteAnimation: 'squat' }, { id: 'def-row', spriteAnimation: null },
+    { id: 'def-swing', spriteAnimation: 'kettlebell-swing' },
+  ];
   mockLoadRecent.mockReset();
   mockLoadRecent.mockResolvedValue(new Map([['def-squat', [100]]]));
 });
@@ -269,18 +285,116 @@ describe('the exercise page sprite', () => {
     expect(slot).toMatchObject({ alignSelf: 'flex-end', marginBottom: -16 });
   });
 
-  it('wakes from a rest timeout on tap, plays one demo rep, then idles until a new timeout', async () => {
-    const view = renderWithTheme(<ExerciseSpriteFixture restKey="rest-1" />);
-    const clip = () => view.UNSAFE_getByType(SpriteView).props.clip;
-    await act(async () => {});
-    jest.useFakeTimers();
-    expect(clip()).toBe('asleep');
-    fireEvent.press(screen.getByLabelText('Play a demo rep'));
-    expect(view.UNSAFE_getByType(SpriteView).props).toMatchObject({ clip: 'squat/rep', repeat: 1 });
-    advanceSpriteClip('squat/rep');
-    expect(clip()).toBe('squat/waiting');
-    view.rerender(<ExerciseSpriteFixture restKey="rest-2" />);
-    expect(clip()).toBe('asleep');
+  describe('sleep', () => {
+    const T = 1_000_000;
+    const D = 90;
+    const afterRest = (completedAtMs = T): SpriteSleepInput => sleepInput({ status: 'completed', completedAtMs, durationSec: D }, completedAtMs - D * 1000);
+    const renderAt = async (now: number, sleep: SpriteSleepInput) => {
+      jest.useFakeTimers({ now });
+      const view = renderWithTheme(<ExerciseSpriteFixture sleep={sleep} />);
+      await act(async () => {});
+      return { view, clip: () => view.UNSAFE_getByType(SpriteView).props.clip };
+    };
+    const advance = (ms: number) => act(() => { jest.advanceTimersByTime(ms); });
+
+    it('stays awake when rest completes and sleeps one rest duration later', async () => {
+      const { clip } = await renderAt(T + 1_000, afterRest());
+      expect(clip()).toBe('squat/waiting');
+      advance(88_000);
+      expect(clip()).toBe('squat/waiting');
+      advance(1_000);
+      expect(clip()).toBe('asleep');
+    });
+
+    it('shows a long-finished rest asleep at once', async () => {
+      const { clip } = await renderAt(T + D * 1000, afterRest());
+      expect(clip()).toBe('asleep');
+    });
+
+    it('never sleeps while a countdown runs', async () => {
+      const { clip } = await renderAt(T, sleepInput({ status: 'running' }, T - 3_600_000));
+      expect(clip()).toBe('squat/waiting');
+      advance(3_600_000);
+      expect(clip()).toBe('squat/waiting');
+    });
+
+    it('sleeps 300 s after the last set with no countdown', async () => {
+      const { clip } = await renderAt(T + 1_000, sleepInput(null, T));
+      advance(298_000);
+      expect(clip()).toBe('squat/waiting');
+      advance(1_000);
+      expect(clip()).toBe('asleep');
+    });
+
+    it('wakes on tap, plays one demo rep, then sleeps 300 s after the tap', async () => {
+      const { view, clip } = await renderAt(T + D * 1000, afterRest());
+      expect(clip()).toBe('asleep');
+      fireEvent.press(screen.getByLabelText('Play a demo rep'));
+      expect(view.UNSAFE_getByType(SpriteView).props).toMatchObject({ clip: 'squat/rep', repeat: 1 });
+      advanceSpriteClip('squat/rep');
+      expect(clip()).toBe('squat/waiting');
+      advance(298_000);
+      expect(clip()).toBe('squat/waiting');
+      advance(2_000);
+      expect(clip()).toBe('asleep');
+    });
+
+    it('wakes when a set is logged and restarts the clock', async () => {
+      jest.useFakeTimers({ now: T + D * 1000 });
+      const view = renderWithTheme(<ExerciseSpriteFixture confirmed={{ reps: 1, oneRepMax: 100 }} sleep={afterRest()} />);
+      await act(async () => {});
+      expect(view.UNSAFE_getByType(SpriteView).props.clip).toBe('asleep');
+      fireEvent.press(screen.getByTestId('confirm-fixture-set'));
+      expect(view.UNSAFE_getByType(SpriteView).props.clip).toBe('squat/rep');
+    });
+
+    it('ignores touches within a few seconds of the last wake, so touching never re-renders the page needlessly', async () => {
+      jest.useFakeTimers({ now: T });
+      const { result } = renderHook(() => useExercisePageSpritePlayback('squat', 'def-squat', NO_SLEEP));
+      await act(async () => {});
+      act(() => result.current.wake());
+      advance(3_000);
+      act(() => result.current.wake());
+      advance(296_999);
+      expect(result.current.asleep).toBe(false);
+      advance(1);
+      expect(result.current.asleep).toBe(true);
+    });
+
+    it('holds off a finished rest\'s sleep even when the touch follows another within seconds', async () => {
+      jest.useFakeTimers({ now: T - 2_000 });
+      const sleep = sleepInput({ status: 'completed', completedAtMs: T, durationSec: D }, null);
+      const { result } = renderHook(() => useExercisePageSpritePlayback('squat', 'def-squat', sleep));
+      await act(async () => {});
+      act(() => result.current.wake());
+      advance(4_000);
+      act(() => result.current.wake());
+      advance(D * 1000);
+      expect(result.current.asleep).toBe(false);
+      advance(300_000);
+      expect(result.current.asleep).toBe(true);
+    });
+
+    it('remembers a wake after the page remounts, so a visit away does not put it to sleep', async () => {
+      jest.useFakeTimers({ now: T + 1_000 });
+      const sleep = sleepInput({ status: 'completed', completedAtMs: T, durationSec: D }, T - D * 1000);
+      const first = renderHook(() => useExercisePageSpritePlayback('squat', 'def-squat', sleep));
+      await act(async () => {});
+      act(() => first.result.current.wake());
+      first.unmount();
+      advance(D * 1000);
+      const second = renderHook(() => useExercisePageSpritePlayback('squat', 'def-squat', sleep));
+      expect(second.result.current.asleep).toBe(false);
+    });
+
+    it('holds off the finished rest\'s sleep after a wake, rather than sleeping again at once', async () => {
+      const { view, clip } = await renderAt(T + 1_000, afterRest());
+      fireEvent.press(screen.getByLabelText('Play a demo rep'));
+      advanceSpriteClip('squat/rep');
+      advance(D * 1000);
+      expect(view.UNSAFE_getByType(SpriteView).props.clip).toBe('squat/waiting');
+      expect(clip()).not.toBe('asleep');
+    });
   });
 
   it('demos five kettlebell swings and uses the rep count of a confirmed set', async () => {
@@ -308,7 +422,7 @@ describe('the exercise page sprite', () => {
   });
 
   it('queues each confirmed set with its own reps and estimated 1RM', async () => {
-    const { result } = renderHook(() => useExercisePageSpritePlayback('squat', 'def-squat', null));
+    const { result } = renderHook(() => useExercisePageSpritePlayback('squat', 'def-squat', NO_SLEEP));
     await act(async () => {});
     act(() => {
       result.current.confirm({ reps: 8, oneRepMax: 107 });
@@ -439,6 +553,155 @@ describe('the exercise page sprite', () => {
     expect(screen.getByTestId('rest-timer-sprite', hidden)).toBeTruthy();
     view.rerender(bar(false));
     expect(screen.queryByTestId('rest-timer-sprite', hidden)).toBeNull();
+  });
+});
+
+// [[sprites.bottom-replay]]: the overview's Bottom sprite.
+describe('the Bottom session sprite', () => {
+  const T = 1_000_000;
+  const row = (id: string, done = true) => ({
+    id, typeLabel: '—', weightReps: '100 × 5', oneRepMax: '—', volume: '—', done, oneRepMaxRecord: false, weightRecord: false,
+  });
+  const squatCard = (rows = [row('set-1')]) => card({ id: 'se-squat', exerciseDefinitionId: 'def-squat', rows });
+  const bottom = (cards: SessionViewExerciseCard[], rest: RestSleepState = null) => (
+    <SessionBottomSprite cards={cards} rest={rest} sessionId="s" />
+  );
+  // Fake timers before the render: a logged set starts playing as the sprite mounts.
+  const renderBottom = async (cards: SessionViewExerciseCard[], rest: RestSleepState = null) => {
+    jest.useFakeTimers();
+    const view = renderWithTheme(bottom(cards, rest));
+    await act(async () => {});
+    return view;
+  };
+  const clip = (view: ReturnType<typeof renderWithTheme>) => view.UNSAFE_getByType(SpriteView).props.clip;
+  const replay = () => fireEvent.press(screen.getByLabelText('Replay last exercise'));
+  const celebrate = () => updatePreferences({ spriteReactions: {
+    ...DEFAULT_SPRITE_REACTIONS, boga: { celebration: 'sunglasses', toughDay: null, idle: null },
+  } });
+
+  it('picks the last logged set once the overview shows it done, else the last done set, which only a tap plays', () => {
+    const cards = [squatCard([row('set-1'), row('set-2', false)]), card({ id: 'se-row', exerciseDefinitionId: 'def-row', rows: [row('set-3', false)] })];
+    expect(bottomSpriteSet(cards, null)).toEqual({ exerciseDefinitionId: 'def-squat', oneRepMaxKg: null, logKey: null });
+    expect(bottomSpriteSet(cards, { setId: 'set-2', oneRepMaxKg: 110, atMs: T })).toMatchObject({ logKey: null });
+    expect(bottomSpriteSet([cards[0], card({ ...cards[1], rows: [row('set-3')] })], { setId: 'set-1', oneRepMaxKg: 110, atMs: T }))
+      .toEqual({ exerciseDefinitionId: 'def-squat', oneRepMaxKg: 110, logKey: `set-1@${T}` });
+    expect(bottomSpriteSet([squatCard([row('set-1', false)])], null)).toBeNull();
+  });
+
+  it('stands 64 pt on + Add exercise, centred, with its feet on the button', async () => {
+    await renderBottom([squatCard()]);
+    expect(screen.getByTestId('session-bottom-sprite', hidden).props.width).toBe(64);
+    const slot = StyleSheet.flatten(screen.getByTestId('session-bottom-sprite-replay', hidden).props.style);
+    expect(slot).toMatchObject({ alignSelf: 'center', marginBottom: -16 });
+  });
+
+  it('plays 3 reps of a newer logged set, whatever its reps, then the recent-form reaction, then idles', async () => {
+    celebrate();
+    recordLoggedSet('s', { setId: 'set-1', oneRepMaxKg: 120 });
+    const view = await renderBottom([squatCard()]);
+    expect(BOTTOM_SPRITE_REPS).toBe(3);
+    expect(view.UNSAFE_getByType(SpriteView).props).toMatchObject({ clip: 'squat/rep', repeat: 3 });
+    advanceSpriteClip('squat/rep');
+    advanceSpriteClip('squat/rep');
+    expect(clip(view)).toBe('squat/rep');
+    advanceSpriteClip('squat/rep');
+    expect(clip(view)).toBe('sunglasses');
+    advanceSpriteClip('sunglasses');
+    expect(clip(view)).toBe('squat/waiting');
+  });
+
+  it('skips the reaction when the set has no estimated 1RM, as the logger does', async () => {
+    celebrate();
+    recordLoggedSet('s', { setId: 'set-1', oneRepMaxKg: null });
+    const view = await renderBottom([squatCard()]);
+    for (let rep = 0; rep < 3; rep += 1) advanceSpriteClip('squat/rep');
+    expect(clip(view)).toBe('squat/waiting');
+  });
+
+  it('plays 3 kettlebell swings too', async () => {
+    recordLoggedSet('s', { setId: 'set-1', oneRepMaxKg: null });
+    const view = await renderBottom([card({ id: 'se-swing', exerciseDefinitionId: 'def-swing', rows: [row('set-1')] })]);
+    expect(view.UNSAFE_getByType(KettlebellSwingSprite).props.repeat).toBe(3);
+  });
+
+  it('plays several sets logged while away once, and never again on a remount', async () => {
+    recordLoggedSet('s', { setId: 'set-1', oneRepMaxKg: 100 });
+    recordLoggedSet('s', { setId: 'set-2', oneRepMaxKg: 100 });
+    const first = await renderBottom([squatCard([row('set-1'), row('set-2')])]);
+    expect(clip(first)).toBe('squat/rep');
+    for (let rep = 0; rep < 3; rep += 1) advanceSpriteClip('squat/rep');
+    expect(clip(first)).toBe('squat/waiting');
+    advanceSpriteClip('squat/rep');
+    expect(clip(first)).toBe('squat/waiting');
+    first.unmount();
+    const second = renderWithTheme(bottom([squatCard([row('set-1'), row('set-2')])]));
+    expect(clip(second)).toBe('squat/waiting');
+  });
+
+  it('waits for the overview to show the logged set done, then plays it', async () => {
+    recordLoggedSet('s', { setId: 'set-2', oneRepMaxKg: 100 });
+    const view = await renderBottom([squatCard([row('set-1'), row('set-2', false)])]);
+    expect(clip(view)).toBe('squat/waiting');
+    view.rerender(bottom([squatCard([row('set-1'), row('set-2')])]));
+    expect(view.UNSAFE_getByType(SpriteView).props).toMatchObject({ clip: 'squat/rep', repeat: 3 });
+  });
+
+  it('sleeps one rest duration after a finished rest, and 300 s after a tap that replays and wakes it', async () => {
+    jest.useFakeTimers({ now: T + 1_000 });
+    recordActivity('s', T - 90_000);
+    const view = renderWithTheme(bottom([squatCard()], { status: 'completed', completedAtMs: T, durationSec: 90 }));
+    expect(clip(view)).toBe('squat/waiting');
+    act(() => { jest.advanceTimersByTime(89_000); });
+    expect(clip(view)).toBe('asleep');
+    const tappedAt = Date.now();
+    replay();
+    expect(view.UNSAFE_getByType(SpriteView).props).toMatchObject({ clip: 'squat/rep', repeat: 3 });
+    for (let rep = 0; rep < 3; rep += 1) advanceSpriteClip('squat/rep');
+    expect(clip(view)).toBe('squat/waiting');
+    act(() => { jest.advanceTimersByTime(tappedAt + 299_999 - Date.now()); });
+    expect(clip(view)).toBe('squat/waiting');
+    act(() => { jest.advanceTimersByTime(1); });
+    expect(clip(view)).toBe('asleep');
+  });
+
+  it('replays the logged set\'s whole play on a tap, reaction included', async () => {
+    celebrate();
+    recordLoggedSet('s', { setId: 'set-1', oneRepMaxKg: 120 });
+    const view = await renderBottom([squatCard()]);
+    for (let rep = 0; rep < 3; rep += 1) advanceSpriteClip('squat/rep');
+    advanceSpriteClip('sunglasses');
+    expect(clip(view)).toBe('squat/waiting');
+    replay();
+    expect(view.UNSAFE_getByType(SpriteView).props).toMatchObject({ clip: 'squat/rep', repeat: 3 });
+    for (let rep = 0; rep < 3; rep += 1) advanceSpriteClip('squat/rep');
+    expect(clip(view)).toBe('sunglasses');
+  });
+
+  it('only wakes on a tap before any set is logged, standing without a lift', async () => {
+    jest.useFakeTimers({ now: T });
+    recordActivity('s', T - 300_000);
+    const view = renderWithTheme(bottom([squatCard([row('set-1', false)])]));
+    expect(clip(view)).toBe('asleep');
+    replay();
+    expect(view.UNSAFE_queryByType(SpriteView)).toBeNull();
+    expect(view.UNSAFE_getByType(StandingIdle)).toBeTruthy();
+  });
+
+  it('idles without playing when the logged exercise has no animation', async () => {
+    recordLoggedSet('s', { setId: 'set-1', oneRepMaxKg: 100 });
+    const view = await renderBottom([card({ id: 'se-row', exerciseDefinitionId: 'def-row', rows: [row('set-1')] })]);
+    expect(view.UNSAFE_getByType(StandingIdle)).toBeTruthy();
+    replay();
+    expect(view.UNSAFE_queryByType(SpriteView)).toBeNull();
+  });
+
+  it('shows a still frame with Reduce Motion, playing nothing', async () => {
+    jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
+    recordLoggedSet('s', { setId: 'set-1', oneRepMaxKg: 100 });
+    const view = await renderBottom([squatCard()]);
+    expect(clip(view)).toBe('squat/waiting');
+    replay();
+    expect(clip(view)).toBe('squat/waiting');
   });
 });
 

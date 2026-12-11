@@ -33,7 +33,8 @@ export function WorkoutMiniIdle({ animation, bar, character, clip, paused, size 
     : <ExerciseRepSprite animation={animation} character={character} size={size} still testID="workout-mini-idle" />;
 }
 
-function StandingIdle({ character, size }: IdleProps) {
+/** BoGa standing and breathing, with no lift in hand. */
+export function StandingIdle({ character, size, testID = 'workout-mini-idle' }: IdleProps & { testID?: string }) {
   const { hairStyle, accessory } = character;
   const frames = useMemo(
     () => waiting.map(({ pose, fx }) => drawPose(pose, fx, { hairStyle, accessory, floor: false })),
@@ -42,7 +43,7 @@ function StandingIdle({ character, size }: IdleProps) {
   const index = useSpriteFrame(IDLE_FRAMES, 0, 0, 'waiting');
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none">
-      <SpriteArtwork frame={frames[index]} character={character} size={size} testID="workout-mini-idle" />
+      <SpriteArtwork frame={frames[index]} character={character} size={size} testID={testID} />
     </View>
   );
 }

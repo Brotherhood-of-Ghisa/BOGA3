@@ -14,6 +14,7 @@ import type { Session } from '@/components/session-recorder/types';
 import { AttachedNoteSheet } from '@/components/notes/attached-note-sheet';
 import { SessionExerciseCard } from '@/components/session-view/session-exercise-card';
 import { CardSprite, useCardSpriteForm } from '@/components/sprites/card-sprite';
+import { SessionBottomSprite } from '@/components/sprites/session-bottom-sprite';
 import { useSpriteSettings } from '@/components/sprites/use-sprite-settings';
 import { SessionGymSheet } from '@/components/session-view/session-gym-sheet';
 import { SessionOptionsSheet } from '@/components/session-view/session-options-sheet';
@@ -43,6 +44,7 @@ import {
 import { useAccountLocalPreferenceState } from '@/src/preferences/hooks';
 import { activeGymOptions, listGymDirectory, type SessionGymOption } from '@/src/session-recorder/gym-options';
 import { useSessionRestTimer } from '@/src/session-recorder/rest-timer';
+import type { RestSleepState } from '@/src/sprites/mood';
 import {
   abandonActiveSession,
   completeActiveSession,
@@ -181,8 +183,45 @@ function SessionExerciseCards({ cards, active, challengeExerciseIds, onOpen, mea
   });
 }
 
-function SessionViewBody({ incognitoEnabled, state, sessionId, model, times, control, reload, endWorkout, openGymPicker, router, notice, challengeExerciseIds }: {
+// + Add exercise at the end of the cards, with the Bottom sprite standing on it
+// in an active session ([[sprites.bottom-replay]]).
+function SessionAddExercise({ active, cards, incognitoEnabled, restSleep, router, sessionId }: {
+  active: boolean;
+  cards: SessionViewExerciseCard[];
   incognitoEnabled: boolean;
+  restSleep: RestSleepState;
+  router: ReturnType<typeof useRouter>;
+  sessionId: string;
+}) {
+  const sprites = useSpriteSettings();
+  return (
+    <>
+      {active && sprites.sessionMode === 'bottom' ? (
+        <SessionBottomSprite cards={cards} key={`${sprites.accountRevision}:${sessionId}`} rest={restSleep} sessionId={sessionId} />
+      ) : null}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: uiSpace.sm }}>
+        <View style={{ flex: 1 }}>
+          <ActionButton
+            label="+ Add exercise"
+            onPress={() => router.push(sessionAddExerciseHref(sessionId))}
+            testID="session-view-add-exercise"
+            variant="outline"
+          />
+        </View>
+        {incognitoEnabled ? (
+          <IconButton accessibilityLabel="Add incognito exercise" framed name="incognito"
+            onPress={() => router.push(sessionAddExerciseHref(sessionId, true))}
+            testID="session-view-add-incognito" />
+        ) : null}
+      </View>
+    </>
+  );
+}
+
+function SessionViewBody({ incognitoEnabled, state, sessionId, model, times, control, reload, endWorkout, openGymPicker, router, notice, challengeExerciseIds, restSleep }: {
+  incognitoEnabled: boolean;
+  // The rest countdown as the Bottom sprite's sleep rule sees it.
+  restSleep: RestSleepState;
   state: ReturnType<typeof useSessionView>['state']; sessionId: string | null;
   model: ReturnType<typeof buildSessionViewModel> | null;
   times: ReturnType<typeof useCompletedSessionTimes>;
@@ -256,21 +295,7 @@ function SessionViewBody({ incognitoEnabled, state, sessionId, model, times, con
         onOpen={control.blocked ? undefined : (cardId) => router.push(sessionExerciseHref(data.sessionId, cardId))}
       />
       {!control.blocked ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: uiSpace.sm }}>
-          <View style={{ flex: 1 }}>
-            <ActionButton
-              label="+ Add exercise"
-              onPress={() => router.push(sessionAddExerciseHref(data.sessionId))}
-              testID="session-view-add-exercise"
-              variant="outline"
-            />
-          </View>
-          {incognitoEnabled ? (
-            <IconButton accessibilityLabel="Add incognito exercise" framed name="incognito"
-              onPress={() => router.push(sessionAddExerciseHref(data.sessionId, true))}
-              testID="session-view-add-incognito" />
-          ) : null}
-        </View>
+        <SessionAddExercise active={active} cards={model.cards} incognitoEnabled={incognitoEnabled} restSleep={restSleep} router={router} sessionId={data.sessionId} />
       ) : null}
       {notice ? (
         <FormError message={notice} testID="session-view-notice" textRole="bodyStrong" />
@@ -640,7 +665,7 @@ export function SessionViewScreen(props: SessionViewScreenProps) {
         />
       ) : null}
       <SessionViewBody incognitoEnabled={trainingPreferences.incognitoExercises} challengeExerciseIds={challengeExerciseIds} control={control} endWorkout={endWorkout} model={model} notice={notice}
-        openGymPicker={openGymPicker} reload={reload} router={router} sessionId={sessionId} state={state} times={times} />
+        openGymPicker={openGymPicker} reload={reload} restSleep={restTimer.restSleep} router={router} sessionId={sessionId} state={state} times={times} />
       {/* On the tab, the tab layout draws the bar. A completed session is
           history, which lives under Progress. */}
       {props.placement === 'page' ? (

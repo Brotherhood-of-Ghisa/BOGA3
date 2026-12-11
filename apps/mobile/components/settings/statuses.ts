@@ -12,11 +12,15 @@ import type { SyncStatusSnapshot } from '@/src/sync/sync-status';
 export const restTimerStatus = (values: AccountLocalPreferences): string =>
   `${values.restTimerDurationSec} s · Auto-start ${values.restTimerAutoStart ? 'on' : 'off'}`;
 
+const SESSION_SPRITE_STATUS: Readonly<Record<AccountLocalPreferences['sessionSpriteMode'], string | null>> = {
+  off: null, cards: 'Cards', platform: 'Platform', bottom: 'Bottom',
+};
+
 /** Off, or where sprites show ([[sprites.settings]]). */
 export const spritesStatus = (values: AccountLocalPreferences): string => {
   if (!values.spritesEnabled) return 'Off';
   const places = [
-    values.sessionSpriteMode === 'platform' ? 'Platform' : values.sessionSpriteMode === 'cards' ? 'Cards' : null,
+    SESSION_SPRITE_STATUS[values.sessionSpriteMode],
     values.exerciseSpriteMode === 'mini' ? 'Geezer' : values.exerciseSpriteMode === 'default' ? 'Logger' : null,
     values.spritesInTimer ? 'Timer' : null,
     values.spritesInUmarell ? 'Umarell' : null,

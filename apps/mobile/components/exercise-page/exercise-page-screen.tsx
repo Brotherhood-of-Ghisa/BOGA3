@@ -63,6 +63,7 @@ import {
 import { recordBaselineOf } from '@/src/session-recorder/exercise-records';
 import { buildExerciseSwitcherRows } from '@/src/session-recorder/exercise-switcher';
 import { useSessionRestTimer } from '@/src/session-recorder/rest-timer';
+import { recordLoggedSet } from '@/src/sprites/last-activity';
 import { ExercisePageSprite, useExercisePageSpritePlayback, usePageSpriteLift } from '@/components/sprites/exercise-page-sprite';
 import type { SessionDraftExerciseSnapshot } from '@/src/data/session-drafts';
 import type { SessionExerciseDraftClient } from '@/src/session-recorder/session-exercise-draft';
@@ -326,7 +327,8 @@ export function ExercisePageScreen({
   const timerHost = useTitleBarTimer(restTimer, trainingPreferences.timerInTitleBar);
   const spriteLift = usePageSpriteLift(exercise?.exerciseDefinitionId ?? null, !isCompletedSession);
   const spritePlayback = useExercisePageSpritePlayback(
-    spriteLift, exercise?.exerciseDefinitionId ?? null, restTimer.completedRestKey, miniExercise.trackRecentForm,
+    spriteLift, exercise?.exerciseDefinitionId ?? null,
+    { rest: restTimer.restSleep, sessionId }, miniExercise.trackRecentForm,
   );
   const isFilteredByGym = isGymFiltered(listPreferences.pastRecordsGymScope, currentGymId);
   const records = useExerciseRecords(
@@ -489,8 +491,9 @@ export function ExercisePageScreen({
 
   const onSetConfirmed = (set: ExercisePageSet) => {
     restTimer.onSetConfirmed();
-    if (!spriteLift && !miniExercise.trackRecentForm) return;
     const metrics = confirmedSetSpriteMetrics(set, loadContext);
+    recordLoggedSet(sessionId, { setId: set.id, oneRepMaxKg: metrics.oneRepMax });
+    if (!spriteLift && !miniExercise.trackRecentForm) return;
     if (spriteLift) spritePlayback.confirm(metrics);
     else if (!completionAttempt.current) miniExercise.playSet(metrics, spritePlayback.recentBestsKg);
   };

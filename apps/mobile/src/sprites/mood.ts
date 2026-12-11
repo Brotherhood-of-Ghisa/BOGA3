@@ -14,7 +14,8 @@ export const ABOVE_RATIO = 1.025;
 export const USUAL_RATIO = 0.975;
 export const BELOW_RATIO = 0.9;
 export const READY_SEC = 10;
-export const ASLEEP_AFTER_SEC = 60;
+/** With no rest countdown, a sprite sleeps this long after the last logged set or wake. */
+export const IDLE_SLEEP_SEC = 300;
 
 export type OneRmMood = Extract<CardMood, 'first' | 'above' | 'usual' | 'below' | 'way-below'>;
 
@@ -68,15 +69,33 @@ export function reactionOutcome(mood: CardMood): CompletionOutcome | null {
   return null;
 }
 
+/** The rest countdown as the sleep rule sees it: none (idle, dismissed or repeating), running, or completed. */
+export type RestSleepState =
+  | { status: 'running' }
+  | { status: 'completed'; completedAtMs: number; durationSec: number }
+  | null;
+
+/**
+ * When a sprite falls asleep, or null while it never does
+ * ([[sprites.sleep]]). A wake counts only if it came after the rest ended.
+ */
+export const sleepAtMs = (rest: RestSleepState, lastActivityMs: number | null): number | null => {
+  if (rest?.status === 'running') return null;
+  const idleAt = lastActivityMs === null ? null : lastActivityMs + IDLE_SLEEP_SEC * 1000;
+  if (rest === null) return idleAt;
+  const wokenAfterRest = lastActivityMs !== null && lastActivityMs > rest.completedAtMs;
+  return wokenAfterRest ? idleAt : rest.completedAtMs + rest.durationSec * 1000;
+};
+
 export type TimerSpriteInput =
-  | { mode: 'rest'; status: 'running' | 'completed'; remainingSec: number; overSec: number }
+  | { mode: 'rest'; status: 'running' | 'completed'; remainingSec: number; overSec: number; durationSec: number }
   | { mode: 'repeating'; status: 'preparing' | 'running' | 'paused'; round: number };
 
 export type TimerSpriteChoice = { clip: TimerClipId; key: string };
 
 const restChoice = (input: Extract<TimerSpriteInput, { mode: 'rest' }>): TimerClipId => {
   if (input.status === 'running') return input.remainingSec > READY_SEC ? 'resting' : 'ready';
-  return input.overSec < ASLEEP_AFTER_SEC ? 'over' : 'asleep';
+  return input.overSec < input.durationSec ? 'over' : 'asleep';
 };
 
 const repeatingChoice = (status: Extract<TimerSpriteInput, { mode: 'repeating' }>['status']): TimerClipId => {

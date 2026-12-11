@@ -92,6 +92,7 @@ import { EXERCISE_PAGE_FIXTURE } from '@/src/maestro/exercise-page-fixture';
 import { updatePreferences } from '@/src/preferences/hooks';
 import { setAccountLocalPreferenceAccount, ensureAccountLocalPreferencesLoaded } from '@/src/preferences/account-local';
 import { __resetRestTimerForTests, startRestTimer } from '@/src/session-recorder/rest-timer';
+import { __resetLastActivityForTests, lastLoggedSet } from '@/src/sprites/last-activity';
 import type { SpriteAnimation } from '@/src/sprites/animations';
 import { clipById, SPRITE_FPS } from '@/src/sprites/clips';
 import rack from '@/src/sprites/back-squat-rack.reaction.json';
@@ -228,6 +229,7 @@ describe('ExercisePageScreen', () => {
 
   afterEach(() => {
     __resetRestTimerForTests();
+    __resetLastActivityForTests();
     jest.useRealTimers();
     jest.restoreAllMocks();
     closeLocalData();
@@ -934,6 +936,8 @@ describe('ExercisePageScreen', () => {
     });
     await screen.findByTestId('rest-timer-countdown');
     expect(screen.UNSAFE_getByType(SpriteView).props).toMatchObject({ clip: 'bench/rep', repeat: 6 });
+    // The overview's Bottom sprite replays this set: the open set's row id and its estimated 1RM.
+    expect(lastLoggedSet(SESSION)).toMatchObject({ setId: `${BENCH}_set_3`, oneRepMaxKg: expect.any(Number) });
     expect(screen.getByTestId('exercise-page-sprite-replay')).toBeTruthy();
     expect(screen.queryByTestId('rest-timer-sprite', hidden)).toBeNull();
 
@@ -948,7 +952,7 @@ describe('ExercisePageScreen', () => {
     expect(screen.getByTestId('rest-timer-sprite', hidden)).toBeTruthy();
   });
 
-  it('sleeps after the title-bar rest timer expires and wakes when the logger is touched', async () => {
+  it('sleeps one rest length after the title-bar rest timer expires and wakes when the logger is touched', async () => {
     await seedMiniBench();
     act(() => updatePreferences({ spritesEnabled: true, exerciseSpriteMode: 'default', spritesInTimer: false, timerInTitleBar: true }));
     await renderPage();
@@ -957,6 +961,8 @@ describe('ExercisePageScreen', () => {
     expect(screen.UNSAFE_getByType(SpriteView).props.clip).toBe('bench/waiting');
     expect(screen.queryByTestId('rest-timer-countdown')).toBeNull();
     act(() => startRestTimer(SESSION, 90, Date.now() - 91_000));
+    expect(screen.UNSAFE_getByType(SpriteView).props.clip).toBe('bench/waiting');
+    act(() => startRestTimer(SESSION, 90, Date.now() - 181_000));
     expect(screen.UNSAFE_getByType(SpriteView).props.clip).toBe('asleep');
     fireEvent(screen.getByTestId('exercise-page-scroll'), 'touchStart');
     expect(screen.UNSAFE_getByType(SpriteView).props.clip).toBe('bench/waiting');

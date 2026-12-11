@@ -57,6 +57,7 @@ import umarellArtwork from '@/src/sprites/umarell-artwork.json';
 import { renderWithTheme } from './helpers/theme';
 import { useState } from 'react';
 import { AppState, StyleSheet, Text } from 'react-native';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import { SliderRow } from '@/components/ui/slider-row';
 import { SWATCH_HIT_SLOP } from '@/components/ui/swatch-row';
 import { uiGeometry } from '@/components/ui/tokens';
@@ -135,6 +136,33 @@ describe('sprite preferences', () => {
     writeScopedPreference(profile, 'sessionSpriteMode', 'platform');
     writeScopedPreference(profile, 'exerciseSpriteMode', 'default');
     expect(readScopedPreferences(profile).values).toMatchObject({ sessionSpriteMode: 'platform', exerciseSpriteMode: 'default' });
+  });
+
+  it('store Bottom for the session overview beside Off, Cards and Platform, and fall back from an unknown value', () => {
+    for (const mode of ['off', 'cards', 'platform', 'bottom'] as const) {
+      expect(isPreferenceValue('sessionSpriteMode', mode)).toBe(true);
+      const profile = `account:session-${mode}` as const;
+      writeScopedPreference(profile, 'sessionSpriteMode', mode);
+      expect(readScopedPreferences(profile).values.sessionSpriteMode).toBe(mode);
+    }
+    expect(isPreferenceValue('sessionSpriteMode', 'Bottom')).toBe(false);
+    Storage.setItemSync(preferenceKey('account:session-unknown', 'sessionSpriteMode'), 'floor');
+    expect(readScopedPreferences('account:session-unknown').values.sessionSpriteMode).toBe(DEFAULT_ACCOUNT_LOCAL_PREFERENCES.sessionSpriteMode);
+    expect(spritesStatus({ ...DEFAULT_ACCOUNT_LOCAL_PREFERENCES, spritesEnabled: true, sessionSpriteMode: 'bottom' })).toBe('Bottom · Logger · Timer');
+  });
+
+  it('offer Off, Cards, Platform and Bottom for the overview, with the card size only for Cards', () => {
+    spritesOn();
+    renderWithTheme(<SpritesSettingsScreen />);
+    for (const mode of ['off', 'cards', 'platform', 'bottom']) expect(screen.getByTestId(`settings-sprites-session-${mode}`)).toBeTruthy();
+    expect(screen.getByText('Bottom')).toBeTruthy();
+    // Four labels outgrow equal shares, so each segment takes its label's width.
+    expect(screen.UNSAFE_getAllByType(SegmentedControl).find(control => control.props.testIDPrefix === 'settings-sprites-session')?.props.layout).toBe('fit');
+    const sizeDisabled = () => screen.getByTestId('settings-sprites-size-32').props.accessibilityState?.disabled ?? false;
+    expect(sizeDisabled()).toBe(false);
+    fireEvent.press(screen.getByTestId('settings-sprites-session-bottom'));
+    expect(values().sessionSpriteMode).toBe('bottom');
+    expect(sizeDisabled()).toBe(true);
   });
 
   it('validates the library and kind of each named reaction', () => {
@@ -411,10 +439,30 @@ describe('TimerSprite', () => {
   });
 
   it('maps the timer view to its clip input', () => {
-    expect(timerSpriteInput(running, 0)).toEqual({ mode: 'rest', status: 'running', remainingSec: 40, overSec: 0 });
+    expect(timerSpriteInput(running, 0)).toEqual({ mode: 'rest', status: 'running', remainingSec: 40, overSec: 0, durationSec: 90 });
     expect(timerSpriteInput({
       mode: 'repeating', status: 'running', sessionId: 's', round: 2, remainingSec: 10, formatted: '0:10', intervalSec: 60, isPaused: false,
     }, 0)).toEqual({ mode: 'repeating', status: 'running', round: 2 });
+  });
+
+  it('plays Over until one extra rest duration has passed, then Asleep', () => {
+    jest.useFakeTimers({ now: 100_000 });
+    act(() => spritesOn());
+    const sleepsAfter = (durationSec: number) => {
+      startRestTimer('s', durationSec, 100_000);
+      act(() => { jest.setSystemTime(100_000 + durationSec * 1000); });
+      const completed: RestTimerView = { mode: 'rest', status: 'completed', sessionId: 's', remainingSec: 0, formatted: '0:00', durationSec };
+      const view = renderWithTheme(<TimerSprite size={32} testID="timer-sprite" view={completed} />);
+      const clip = () => view.UNSAFE_getByType(SpriteView).props.clip;
+      expect(clip()).toBe('over');
+      act(() => { jest.advanceTimersByTime((durationSec - 1) * 1000); });
+      expect(clip()).toBe('over');
+      act(() => { jest.advanceTimersByTime(1000); });
+      expect(clip()).toBe('asleep');
+      view.unmount();
+    };
+    sleepsAfter(30);
+    sleepsAfter(150);
   });
 
   it('counts the seconds since the rest ran out, ticking while it stays complete', () => {
