@@ -20,6 +20,7 @@ import { ExercisePageSprite, PAGE_SPRITE_SIZE, useExercisePageSpritePlayback, us
 import { PickUpBarSprite, ReactionSprite } from '@/components/sprites/reaction-sprite';
 import { __resetBottomSpriteForTests, bottomSpriteSet, BOTTOM_SPRITE_REPS, SessionBottomSprite } from '@/components/sprites/session-bottom-sprite';
 import { StandingIdle } from '@/components/sprites/workout-mini-idle';
+import { RoutineFrame } from '@/components/sprites/boga-routine-player';
 import { SpriteView, useSpriteFrame } from '@/components/sprites/sprite-view';
 import { SpritesSettingsScreen } from '@/components/sprites/sprites-settings';
 import { TimerSprite } from '@/components/sprites/timer-sprite';
@@ -38,6 +39,9 @@ import type { SessionViewExerciseCard } from '@/src/session-recorder/session-vie
 import type { SpriteAnimation } from '@/src/sprites/animations';
 import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
 import { clipById, SPRITE_FPS, type ClipId } from '@/src/sprites/clips';
+import { drawPose } from '@/src/sprites/raster';
+import type { Keyframe } from '@/src/sprites/rig';
+import { bridge } from '@/src/sprites/routine';
 import { REACTION_ARTWORK } from '@/src/sprites/reaction-artwork';
 import { __resetLastActivityForTests, recordActivity, recordLoggedSet } from '@/src/sprites/last-activity';
 import type { RestSleepState } from '@/src/sprites/mood';
@@ -282,7 +286,7 @@ describe('the exercise page sprite', () => {
   it('idles at 64 pt above Complete exercise', async () => {
     const view = renderWithTheme(<ExerciseSpriteFixture />);
     expect(screen.getByTestId('exercise-page-sprite', hidden).props.width).toBe(PAGE_SPRITE_SIZE);
-    expect(view.UNSAFE_getByType(SpriteView).props.clip).toBe('squat/waiting');
+    expect(view.UNSAFE_getByType(RoutineFrame).props.clip).toBe('squat/waiting');
     await waitFor(() => expect(mockLoadRecent).toHaveBeenCalledWith(['def-squat']));
     const slot = StyleSheet.flatten(screen.getByTestId('exercise-page-sprite-replay', hidden).props.style);
     expect(slot).toMatchObject({ alignSelf: 'flex-end', marginBottom: -16 });
@@ -296,7 +300,7 @@ describe('the exercise page sprite', () => {
       jest.useFakeTimers({ now });
       const view = renderWithTheme(<ExerciseSpriteFixture sleep={sleep} />);
       await act(async () => {});
-      return { view, clip: () => view.UNSAFE_getByType(SpriteView).props.clip };
+      return { view, clip: () => view.UNSAFE_getByType(RoutineFrame).props.clip };
     };
     const advance = (ms: number) => act(() => { jest.advanceTimersByTime(ms); });
 
@@ -332,13 +336,15 @@ describe('the exercise page sprite', () => {
     it('wakes on tap, plays one demo rep, then sleeps 300 s after the tap', async () => {
       const { view, clip } = await renderAt(T + D * 1000, afterRest());
       expect(clip()).toBe('asleep');
+      const tappedAt = Date.now();
       fireEvent.press(screen.getByLabelText('Play a demo rep'));
-      expect(view.UNSAFE_getByType(SpriteView).props).toMatchObject({ clip: 'squat/rep', repeat: 1 });
+      expect(view.UNSAFE_getByType(RoutineFrame).props).toMatchObject({ clip: 'squat/rep', repeat: 1, bridge: true });
+      advanceBridge('asleep', 'squat/rep');
       advanceSpriteClip('squat/rep');
       expect(clip()).toBe('squat/waiting');
-      advance(298_000);
+      advance(tappedAt + 299_999 - Date.now());
       expect(clip()).toBe('squat/waiting');
-      advance(2_000);
+      advance(1);
       expect(clip()).toBe('asleep');
     });
 
@@ -346,9 +352,9 @@ describe('the exercise page sprite', () => {
       jest.useFakeTimers({ now: T + D * 1000 });
       const view = renderWithTheme(<ExerciseSpriteFixture confirmed={{ reps: 1, oneRepMax: 100 }} sleep={afterRest()} />);
       await act(async () => {});
-      expect(view.UNSAFE_getByType(SpriteView).props.clip).toBe('asleep');
+      expect(view.UNSAFE_getByType(RoutineFrame).props.clip).toBe('asleep');
       fireEvent.press(screen.getByTestId('confirm-fixture-set'));
-      expect(view.UNSAFE_getByType(SpriteView).props.clip).toBe('squat/rep');
+      expect(view.UNSAFE_getByType(RoutineFrame).props.clip).toBe('squat/rep');
     });
 
     it('ignores touches within a few seconds of the last wake, so touching never re-renders the page needlessly', async () => {
@@ -395,7 +401,7 @@ describe('the exercise page sprite', () => {
       fireEvent.press(screen.getByLabelText('Play a demo rep'));
       advanceSpriteClip('squat/rep');
       advance(D * 1000);
-      expect(view.UNSAFE_getByType(SpriteView).props.clip).toBe('squat/waiting');
+      expect(view.UNSAFE_getByType(RoutineFrame).props.clip).toBe('squat/waiting');
       expect(clip()).not.toBe('asleep');
     });
   });
@@ -446,10 +452,10 @@ describe('the exercise page sprite', () => {
     jest.useFakeTimers();
     fireEvent.press(screen.getByTestId('confirm-fixture-set'));
     advanceSpriteClip('squat/rep');
-    expect(view.UNSAFE_getByType(SpriteView).props.clip).toBe('squat/rep');
+    expect(view.UNSAFE_getByType(RoutineFrame).props.clip).toBe('squat/rep');
     await act(async () => { loadForm(new Map([['def-squat', [100]]])); });
     advanceSpriteClip('squat/rep');
-    expect(view.UNSAFE_getByType(SpriteView).props.clip).toBe('victory-selfie');
+    expect(view.UNSAFE_getByType(RoutineFrame).props.clip).toBe('victory-selfie');
   });
 
   it('uses None for an imported squat set even when BoGa has a Celebration', async () => {
@@ -504,7 +510,7 @@ describe('the exercise page sprite', () => {
     const view = renderWithTheme(<ExerciseSpriteFixture lift="dumbbell-arnold-press" confirmed={{ reps: 2, oneRepMax: 75 }} />);
     await act(async () => {});
     jest.useFakeTimers();
-    const sprite = () => view.UNSAFE_getByType(SpriteView).props;
+    const sprite = () => view.UNSAFE_getByType(RoutineFrame).props;
     const rep = 'dumbbell-arnold-press/rep';
     const reaction = 'slump';
     expect(sprite().clip).toBe('dumbbell-arnold-press/waiting');
@@ -559,6 +565,106 @@ describe('the exercise page sprite', () => {
   });
 });
 
+// The logger plays BoGa through one routine player: every state change is a
+// bridge from the frame on screen, never a cut.
+describe('the logger\'s BoGa routine', () => {
+  const LOOK = { hairStyle: DEFAULT_SPRITE_CHARACTER.hairStyle, accessory: DEFAULT_SPRITE_CHARACTER.accessory, floor: false };
+  const T = 1_000_000;
+  const frameOf = (view: ReturnType<typeof renderWithTheme>) => view.UNSAFE_getByType(RoutineFrame).props;
+  const tick = () => act(() => { jest.advanceTimersByTime(1000 / SPRITE_FPS); });
+  const drawn = (keyframe: Keyframe) => drawPose(keyframe.pose, keyframe.fx, LOOK);
+  /** Steps a frame at a time until `done` holds for the frame shown; fails after `limit` frames. */
+  const tickUntil = (view: ReturnType<typeof renderWithTheme>, done: (frame: ReturnType<typeof frameOf>) => boolean, limit = 400) => {
+    for (let frame = 0; frame < limit; frame += 1) {
+      if (done(frameOf(view))) return frame;
+      tick();
+    }
+    throw new Error(`still ${JSON.stringify(frameOf(view).clip)} after ${limit} frames`);
+  };
+  /** What plays as runs of [clip, bridge], until `until` plays its own frames. */
+  const playRuns = (view: ReturnType<typeof renderWithTheme>, until: ClipId) => {
+    const runs: [ClipId, boolean][] = [];
+    tickUntil(view, ({ clip, bridge: bridging }) => {
+      const previous = runs.at(-1);
+      if (!previous || previous[0] !== clip || previous[1] !== bridging) runs.push([clip, bridging]);
+      return runs.length > 1 && clip === until && !bridging;
+    });
+    return runs;
+  };
+  const choose = (boga: { celebration: 'fist-pump' | null; idle: 'resting' | null }) =>
+    updatePreferences({ spriteReactions: { ...DEFAULT_SPRITE_REACTIONS, boga: { ...boga, toughDay: null } } });
+
+  it('plays a confirmed set as bridge, reps, bridge, reaction, bridge, waiting', async () => {
+    choose({ celebration: 'fist-pump', idle: 'resting' });
+    const view = renderWithTheme(<ExerciseSpriteFixture lift="curl" confirmed={{ reps: 2, oneRepMax: 107 }} />);
+    await act(async () => {});
+    jest.useFakeTimers();
+    expect(frameOf(view)).toMatchObject({ clip: 'resting', bridge: false });
+    fireEvent.press(screen.getByTestId('confirm-fixture-set'));
+    expect(frameOf(view)).toMatchObject({ clip: 'curl/rep', repeat: 2 });
+    expect(playRuns(view, 'resting')).toEqual([
+      ['curl/rep', true], ['curl/rep', false], ['fist-pump', true], ['fist-pump', false], ['resting', true], ['resting', false],
+    ]);
+  });
+
+  it.each([
+    ['a demo tap mid-rep', (): void => { fireEvent.press(screen.getByLabelText('Play a demo rep')); }, 'curl/rep' as const],
+    ['a set confirmed mid-reaction', (): void => { fireEvent.press(screen.getByTestId('confirm-fixture-set')); }, 'fist-pump' as const],
+  ])('plays %s next, its bridge starting from the frame on screen', async (_, press, during) => {
+    choose({ celebration: 'fist-pump', idle: null });
+    const view = renderWithTheme(<ExerciseSpriteFixture lift="curl" confirmed={{ reps: 1, oneRepMax: 107 }} />);
+    await act(async () => {});
+    jest.useFakeTimers();
+    fireEvent.press(screen.getByTestId('confirm-fixture-set'));
+    tickUntil(view, ({ clip, bridge: bridging }) => clip === during && !bridging);
+    tick();
+    tick();
+    press();
+    // The queued cue waits for the set's reaction, then starts from its last frame.
+    tickUntil(view, ({ clip, bridge: bridging }) => clip === 'fist-pump' && !bridging);
+    tickUntil(view, ({ clip }) => clip !== 'fist-pump');
+    const reaction = clipById('fist-pump').keyframes;
+    expect(frameOf(view)).toMatchObject({ clip: 'curl/rep', bridge: true, repeat: 1 });
+    expect(frameOf(view).frame).toEqual(drawn(bridge(reaction.at(-1)!, clipById('curl/rep').keyframes[0])[0]));
+  });
+
+  it('falls asleep and wakes on a tap through bridges', async () => {
+    jest.useFakeTimers({ now: T });
+    const view = renderWithTheme(<ExerciseSpriteFixture sleep={sleepInput(null, T)} />);
+    await act(async () => {});
+    act(() => { jest.advanceTimersByTime(300_000); });
+    expect(frameOf(view)).toMatchObject({ clip: 'asleep', bridge: true });
+    // Crouch, sit, lie back: longer than the 6-frame guide, 3 px a frame at most.
+    expect(tickUntil(view, ({ bridge: bridging }) => !bridging)).toBeGreaterThan(6);
+    expect(frameOf(view).clip).toBe('asleep');
+    fireEvent.press(screen.getByLabelText('Play a demo rep'));
+    expect(frameOf(view)).toMatchObject({ clip: 'squat/rep', bridge: true });
+    expect(frameOf(view).frame).toEqual(drawn(bridge(clipById('asleep').keyframes[0], clipById('squat/rep').keyframes[0])[0]));
+    tickUntil(view, ({ clip, bridge: bridging }) => clip === 'squat/waiting' && !bridging);
+  });
+
+  it('shows one still frame with Reduce Motion, and a tap plays nothing', async () => {
+    jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
+    const view = renderWithTheme(<ExerciseSpriteFixture />);
+    await act(async () => {});
+    jest.useFakeTimers();
+    const waiting = clipById('squat/waiting');
+    const still = drawn(waiting.keyframes[waiting.still]);
+    expect(frameOf(view).frame).toEqual(still);
+    act(() => { jest.advanceTimersByTime(5_000); });
+    fireEvent.press(screen.getByLabelText('Play a demo rep'));
+    act(() => { jest.advanceTimersByTime(5_000); });
+    expect(frameOf(view)).toMatchObject({ clip: 'squat/waiting', frame: still });
+  });
+
+  it('leaves the Exercise Sprites lifts on their own players', async () => {
+    const view = renderWithTheme(<ExerciseSpriteFixture lift="barbell-back-squat" />);
+    await act(async () => {});
+    expect(view.UNSAFE_queryByType(RoutineFrame)).toBeNull();
+    expect(view.UNSAFE_getByType(ExerciseRepSprite).props).toMatchObject({ animation: 'barbell-back-squat', still: true });
+  });
+});
+
 // [[sprites.bottom-replay]]: the overview's Bottom sprite.
 describe('the Bottom session sprite', () => {
   const T = 1_000_000;
@@ -576,7 +682,7 @@ describe('the Bottom session sprite', () => {
     await act(async () => {});
     return view;
   };
-  const clip = (view: ReturnType<typeof renderWithTheme>) => view.UNSAFE_getByType(SpriteView).props.clip;
+  const clip = (view: ReturnType<typeof renderWithTheme>) => view.UNSAFE_getByType(RoutineFrame).props.clip;
   const replay = () => fireEvent.press(screen.getByLabelText('Replay last exercise'));
   const celebrate = () => updatePreferences({ spriteReactions: {
     ...DEFAULT_SPRITE_REACTIONS, boga: { celebration: 'sunglasses', toughDay: null, idle: null },
@@ -603,7 +709,7 @@ describe('the Bottom session sprite', () => {
     recordLoggedSet('s', { setId: 'set-1', oneRepMaxKg: 120 });
     const view = await renderBottom([squatCard()]);
     expect(BOTTOM_SPRITE_REPS).toBe(3);
-    expect(view.UNSAFE_getByType(SpriteView).props).toMatchObject({ clip: 'squat/rep', repeat: 3 });
+    expect(view.UNSAFE_getByType(RoutineFrame).props).toMatchObject({ clip: 'squat/rep', repeat: 3 });
     advanceSpriteClip('squat/rep');
     advanceSpriteClip('squat/rep');
     expect(clip(view)).toBe('squat/rep');
@@ -646,7 +752,7 @@ describe('the Bottom session sprite', () => {
     const view = await renderBottom([squatCard([row('set-1'), row('set-2', false)])]);
     expect(clip(view)).toBe('squat/waiting');
     view.rerender(bottom([squatCard([row('set-1'), row('set-2')])]));
-    expect(view.UNSAFE_getByType(SpriteView).props).toMatchObject({ clip: 'squat/rep', repeat: 3 });
+    expect(view.UNSAFE_getByType(RoutineFrame).props).toMatchObject({ clip: 'squat/rep', repeat: 3 });
   });
 
   it('sleeps one rest duration after a finished rest, and 300 s after a tap that replays and wakes it', async () => {
@@ -658,7 +764,8 @@ describe('the Bottom session sprite', () => {
     expect(clip(view)).toBe('asleep');
     const tappedAt = Date.now();
     replay();
-    expect(view.UNSAFE_getByType(SpriteView).props).toMatchObject({ clip: 'squat/rep', repeat: 3 });
+    expect(view.UNSAFE_getByType(RoutineFrame).props).toMatchObject({ clip: 'squat/rep', repeat: 3, bridge: true });
+    advanceBridge('asleep', 'squat/rep');
     for (let rep = 0; rep < 3; rep += 1) advanceSpriteClip('squat/rep');
     expect(clip(view)).toBe('squat/waiting');
     act(() => { jest.advanceTimersByTime(tappedAt + 299_999 - Date.now()); });
@@ -675,7 +782,7 @@ describe('the Bottom session sprite', () => {
     advanceSpriteClip('sunglasses');
     expect(clip(view)).toBe('squat/waiting');
     replay();
-    expect(view.UNSAFE_getByType(SpriteView).props).toMatchObject({ clip: 'squat/rep', repeat: 3 });
+    expect(view.UNSAFE_getByType(RoutineFrame).props).toMatchObject({ clip: 'squat/rep', repeat: 3 });
     for (let rep = 0; rep < 3; rep += 1) advanceSpriteClip('squat/rep');
     expect(clip(view)).toBe('sunglasses');
   });
@@ -684,7 +791,7 @@ describe('the Bottom session sprite', () => {
     jest.useFakeTimers({ now: T });
     recordActivity('s', T - 300_000);
     const view = renderWithTheme(bottom([squatCard([row('set-1', false)])]));
-    expect(clip(view)).toBe('asleep');
+    expect(view.UNSAFE_getByType(SpriteView).props.clip).toBe('asleep');
     replay();
     expect(view.UNSAFE_queryByType(SpriteView)).toBeNull();
     expect(view.UNSAFE_getByType(StandingIdle)).toBeTruthy();
@@ -742,7 +849,8 @@ describe('one sleep rule across the timer, logger and Bottom sprites', () => {
     return <SessionBottomSprite cards={cards} rest={restTimer.restSleep} sessionId="s" />;
   }
   const clipOf = (view: ReturnType<typeof renderWithTheme>, testID: string) =>
-    view.UNSAFE_getAllByType(SpriteView).find(sprite => sprite.props.testID === testID)?.props.clip;
+    [...view.UNSAFE_queryAllByType(SpriteView), ...view.UNSAFE_queryAllByType(RoutineFrame)]
+      .find(sprite => sprite.props.testID === testID)?.props.clip;
   const clips = (view: ReturnType<typeof renderWithTheme>) =>
     ['timer-sprite', 'exercise-page-sprite', 'session-bottom-sprite'].map(testID => clipOf(view, testID));
   const advanceTo = (atMs: number) => act(() => { jest.advanceTimersByTime(atMs - Date.now()); });
@@ -787,7 +895,7 @@ describe('one sleep rule across the timer, logger and Bottom sprites', () => {
     expect(clipOf(view, 'exercise-page-sprite')).toBe('squat/rep');
     // Back on the overview, which now shows the set done: it plays its 3 reps.
     view.rerender(<>{page}<Overview cards={[squatCard([row('set-1'), row('set-2')])]} /></>);
-    expect(view.UNSAFE_getAllByType(SpriteView).find(sprite => sprite.props.testID === 'session-bottom-sprite')?.props)
+    expect(view.UNSAFE_getAllByType(RoutineFrame).find(sprite => sprite.props.testID === 'session-bottom-sprite')?.props)
       .toMatchObject({ clip: 'squat/rep', repeat: BOTTOM_SPRITE_REPS });
     advanceTo(loggedAtMs + 299_999);
     expect(clips(view)).toEqual([undefined, 'squat/waiting', 'squat/waiting']);
@@ -848,7 +956,7 @@ describe('one sleep rule across the timer, logger and Bottom sprites', () => {
     await act(async () => {});
     expect(clipOf(view, 'session-bottom-sprite')).toBe('squat/waiting');
     fireEvent.press(screen.getByLabelText('Replay last exercise'));
-    expect(view.UNSAFE_getByType(SpriteView).props).toMatchObject({ clip: 'squat/rep', repeat: BOTTOM_SPRITE_REPS });
+    expect(view.UNSAFE_getByType(RoutineFrame).props).toMatchObject({ clip: 'squat/rep', repeat: BOTTOM_SPRITE_REPS });
     for (let rep = 0; rep < BOTTOM_SPRITE_REPS; rep += 1) advanceSpriteClip('squat/rep');
     expect(clipOf(view, 'session-bottom-sprite')).toBe('squat/waiting');
   });
@@ -856,4 +964,9 @@ describe('one sleep rule across the timer, logger and Bottom sprites', () => {
 
 function advanceSpriteClip(clip: ClipId) {
   act(() => jest.advanceTimersByTime(clipById(clip).keyframes.length * 1000 / SPRITE_FPS));
+}
+
+// The routine player's bridge from one clip's pose into the next.
+function advanceBridge(from: ClipId, to: ClipId) {
+  act(() => jest.advanceTimersByTime(bridge(clipById(from).keyframes[0], clipById(to).keyframes[0]).length * 1000 / SPRITE_FPS));
 }

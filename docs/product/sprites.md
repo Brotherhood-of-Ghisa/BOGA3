@@ -36,7 +36,9 @@ the logger racks the bar to wait and picks it up before a set. After reps, Geeze
 holds the final pose before its set reaction. After Complete exercise saves,
 Geezer plays Tough Day if the best estimated 1RM is Way below your usual
 ([[sprites.card-mood]]) and Celebration otherwise. With None, it returns as soon
-as the save finishes. Reduce Motion shows a still frame.
+as the save finishes. On the Default logger and Bottom sprite, BoGa lifts
+change state without cuts, except between scenes.
+Reduce Motion shows a still frame.
 
 Why: lifters can choose how their character waits and reacts.
 Code: `apps/mobile/components/sprites/character-settings.tsx`;
@@ -45,7 +47,8 @@ Code: `apps/mobile/components/sprites/character-settings.tsx`;
 `apps/mobile/components/sprites/workout-mini-selection.ts`;
 `apps/mobile/components/sprites/workout-mini-overlay.tsx`;
 `apps/mobile/components/sprites/card-sprite.tsx`;
-`apps/mobile/components/sprites/exercise-page-sprite.tsx`.
+`apps/mobile/components/sprites/exercise-page-sprite.tsx`;
+`apps/mobile/components/sprites/boga-routine-player.tsx`.
 
 ### sprites.placement · presentation · accepted
 

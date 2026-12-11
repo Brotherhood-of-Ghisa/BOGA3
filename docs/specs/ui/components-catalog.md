@@ -171,7 +171,7 @@ Reuse rows, cards and sheets from their owning area.
 | `injuries/` | `InjuriesScreen` (`/injuries`), `InjuryRow`, `InjuryEditorSheet` (editor/check-in sheet) and `InjuriesSettingsRow` (Settings row) |
 | `connectivity/` | Shared connection status and diagnostics |
 | `sync-status/` | `SyncStatusPanel` (Settings → Data & sync), with `ExerciseMergeReviewScreen` (its Review changes page) for current/saved changes and uncertain operation recovery and the snapshot hook behind its Settings row's status |
-| `sprites/` | `SpriteView`, `SpriteAnimationOptions`, sprite settings ([[sprites.settings]]) |
+| `sprites/` | `SpriteView`, `SpriteAnimationOptions`, `BoGaRoutinePlayer`, sprite settings ([[sprites.settings]]) |
 | `settings/` | The home rows' status strings, the sub page screens (`SubPage`), Everything else, Data & sync's `BackupPanel` |
 | `more/` | More's connected-agent read for `Connect an AI` |
 | `notes/` | `NotesScreen` (`/notes`), form, rows; `AttachedNoteSheet` (recorder ⋮) |

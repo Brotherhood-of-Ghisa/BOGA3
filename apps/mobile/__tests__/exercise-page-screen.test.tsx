@@ -68,6 +68,7 @@ import { ExercisePageScreen } from '@/components/exercise-page/exercise-page-scr
 import { ExerciseRepSprite, ImportedSpriteArtwork } from '@/components/sprites/exercise-rep-sprite';
 import { KettlebellSwingSprite } from '@/components/sprites/kettlebell-swing-sprite';
 import { ReactionSprite } from '@/components/sprites/reaction-sprite';
+import { RoutineFrame } from '@/components/sprites/boga-routine-player';
 import { SpriteView } from '@/components/sprites/sprite-view';
 import { UmarellSprite } from '@/components/sprites/umarell-sprite';
 import { WorkoutMiniHost } from '@/components/sprites/workout-mini-host';
@@ -95,6 +96,7 @@ import { __resetRestTimerForTests, startRestTimer } from '@/src/session-recorder
 import { __resetLastActivityForTests, lastLoggedSet } from '@/src/sprites/last-activity';
 import type { SpriteAnimation } from '@/src/sprites/animations';
 import { clipById, SPRITE_FPS } from '@/src/sprites/clips';
+import { bridge } from '@/src/sprites/routine';
 import rack from '@/src/sprites/back-squat-rack.reaction.json';
 import backSquat from '@/src/sprites/barbell-back-squat.preview.json';
 import bicepsCurl from '@/src/sprites/dumbbell-biceps-curl.preview.json';
@@ -935,17 +937,19 @@ describe('ExercisePageScreen', () => {
       nativeEvent: { actionName: 'confirm' },
     });
     await screen.findByTestId('rest-timer-countdown');
-    expect(screen.UNSAFE_getByType(SpriteView).props).toMatchObject({ clip: 'bench/rep', repeat: 6 });
+    expect(screen.UNSAFE_getByType(RoutineFrame).props).toMatchObject({ clip: 'bench/rep', repeat: 6 });
     // The overview's Bottom sprite replays this set: the open set's row id and its estimated 1RM.
     expect(lastLoggedSet(SESSION)).toMatchObject({ setId: `${BENCH}_set_3`, oneRepMaxKg: expect.any(Number) });
     expect(screen.getByTestId('exercise-page-sprite-replay')).toBeTruthy();
     expect(screen.queryByTestId('rest-timer-sprite', hidden)).toBeNull();
 
     const repMs = clipById('bench/rep').keyframes.length * 1000 / SPRITE_FPS;
+    // The routine player bridges from the waiting bench pose into the first rep.
+    const bridgeMs = bridge(clipById('bench/waiting').keyframes[0], clipById('bench/rep').keyframes[0]).length * 1000 / SPRITE_FPS;
     act(() => { jest.advanceTimersByTime(repMs * 5); });
-    expect(screen.UNSAFE_getByType(SpriteView).props.clip).toBe('bench/rep');
-    act(() => { jest.advanceTimersByTime(repMs); });
-    expect(screen.UNSAFE_getByType(SpriteView).props.clip).toBe('bench/waiting');
+    expect(screen.UNSAFE_getByType(RoutineFrame).props.clip).toBe('bench/rep');
+    act(() => { jest.advanceTimersByTime(repMs + bridgeMs); });
+    expect(screen.UNSAFE_getByType(RoutineFrame).props.clip).toBe('bench/waiting');
 
     act(() => updatePreferences({ exerciseSpriteMode: 'off' }));
     expect(screen.queryByTestId('exercise-page-sprite', hidden)).toBeNull();
@@ -958,14 +962,14 @@ describe('ExercisePageScreen', () => {
     await renderPage();
 
     act(() => startRestTimer(SESSION, 90));
-    expect(screen.UNSAFE_getByType(SpriteView).props.clip).toBe('bench/waiting');
+    expect(screen.UNSAFE_getByType(RoutineFrame).props.clip).toBe('bench/waiting');
     expect(screen.queryByTestId('rest-timer-countdown')).toBeNull();
     act(() => startRestTimer(SESSION, 90, Date.now() - 91_000));
-    expect(screen.UNSAFE_getByType(SpriteView).props.clip).toBe('bench/waiting');
+    expect(screen.UNSAFE_getByType(RoutineFrame).props.clip).toBe('bench/waiting');
     act(() => startRestTimer(SESSION, 90, Date.now() - 181_000));
-    expect(screen.UNSAFE_getByType(SpriteView).props.clip).toBe('asleep');
+    expect(screen.UNSAFE_getByType(RoutineFrame).props.clip).toBe('asleep');
     fireEvent(screen.getByTestId('exercise-page-scroll'), 'touchStart');
-    expect(screen.UNSAFE_getByType(SpriteView).props.clip).toBe('bench/waiting');
+    expect(screen.UNSAFE_getByType(RoutineFrame).props.clip).toBe('bench/waiting');
   });
 
   it('highlights only records: today\'s top set stays plain, a record weight and 1RM take `record`', async () => {

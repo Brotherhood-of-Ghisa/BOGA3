@@ -164,3 +164,30 @@ export const REST_CHALK_LOW: Pose = { ...REST_STAND, elb: [16, 16], hand: [18, 1
 export const REST_WATCH: Pose = { ...REST_STAND, elb: [18, 12], hand: [17, 9] };
 export const REST_TAP: Pose = { ...REST_STAND, toe: [17, 27] };
 export const REST_ASLEEP: Pose = withoutPlate({ ...PINNED, elb: [23, 26], hand: [19, 27] });
+
+// Waypoints a bridge passes through between standing and lying on the floor
+// (`routine.ts`): a crouch, hands on the knees, then sitting on the floor
+// with the knees up, leaning back on one hand.
+export const CROUCH: Pose = {
+  head: [18, 13], neck: [16, 17], hip: [12, 22], knee: [17, 23], ankle: [14, 29], toe: [17, 29],
+  elb: [15, 19], hand: [17, 22],
+};
+export const FLOOR_SIT: Pose = {
+  head: [17, 18], neck: [16, 22], hip: [13, 28], knee: [9, 24], ankle: [6, 29], toe: [4, 29],
+  elb: [18, 25], hand: [19, 28],
+};
+
+const distance = (from: readonly number[], to: readonly number[]) => Math.hypot(to[0] - from[0], to[1] - from[1]);
+
+/**
+ * The step check: the farthest any joint, the plate or the cable handle moves
+ * from one keyframe's pose to the next, in sprite pixels. A plate or handle
+ * only one pose has is picked up or set down, not moved, so it is not measured.
+ */
+export const poseStep = (from: Pose, to: Pose): number => {
+  let step = 0;
+  for (const joint of JOINTS) step = Math.max(step, distance(from[joint], to[joint]));
+  if (from.plate && to.plate) step = Math.max(step, distance(from.plate, to.plate));
+  if (from.handle && to.handle) step = Math.max(step, distance(from.handle, to.handle));
+  return step;
+};
