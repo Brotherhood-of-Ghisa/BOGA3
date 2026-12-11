@@ -86,7 +86,7 @@ import { AddExerciseScreen } from '../app/session/[sessionId]/add-exercise';
 import { SessionCompareScreen } from '../app/session/[sessionId]/compare';
 import { SessionViewScreen } from '@/components/session-view/session-view-screen';
 import { SpriteView } from '@/components/sprites/sprite-view';
-import { __resetLastActivityForTests, recordLoggedSet } from '@/src/sprites/last-activity';
+import { __resetLastActivityForTests, recordActivity, recordLoggedSet } from '@/src/sprites/last-activity';
 import { ExercisePageScreen } from '@/components/exercise-page/exercise-page-screen';
 import { uiFonts, uiTypography } from '@/components/ui/tokens';
 import { upsertLocalGym, setLocalGymArchived } from '@/src/data/local-gyms';
@@ -105,7 +105,7 @@ import { EXERCISE_BLOCK_HISTORY_FIXTURE } from '@/src/maestro/exercise-block-his
 import { SESSION_VIEW_FIXTURE } from '@/src/maestro/session-view-fixture';
 import { updatePreferences } from '@/src/preferences/hooks';
 import * as insightsRepository from '@/src/session-insights/repository';
-import { getRestTimerEntry } from '@/src/session-recorder/rest-timer';
+import { dismissRestTimer, getRestTimerEntry, startRestTimer } from '@/src/session-recorder/rest-timer';
 import * as sessionLifecycle from '@/src/session-recorder/session-lifecycle';
 import { setAccountLocalPreferences } from '@/src/preferences/account-local';
 import { resetSessionPositions, SESSION_POSITION_RETRY_DELAY_MS } from '@/src/location/session-position';
@@ -444,6 +444,34 @@ describe('Session view', () => {
     } finally {
       updatePreferences({ spritesEnabled: false, sessionSpriteMode: 'cards' });
       await setSpriteAnimation(EXERCISE_BLOCK_HISTORY_FIXTURE.secondaryExerciseId, null);
+    }
+  });
+
+  // [[sprites.sleep]]: the overview hands the session's rest to the Bottom sprite.
+  it('puts the Bottom sprite to sleep one rest length after the session\'s rest ends, not before', async () => {
+    const INCLINE_DEFINITION = 'seed_incline_dumbbell_press';
+    __resetLastActivityForTests();
+    await seed();
+    // The last done set in card order is the incline press's; no log on this run, so nothing plays.
+    await setSpriteAnimation(INCLINE_DEFINITION, 'squat');
+    // Before the rest ends, so the finished rest's sleep applies; alone it would sleep only 100 s from now.
+    recordActivity(SESSION, Date.now() - 200_000);
+    updatePreferences({ spritesEnabled: true, sessionSpriteMode: 'bottom', spritesInTimer: false });
+    const clip = () => screen.UNSAFE_queryAllByType(SpriteView).find(sprite => sprite.props.testID === 'session-bottom-sprite')?.props.clip;
+    try {
+      await renderReady();
+      act(() => startRestTimer(SESSION, 90));
+      // The sprite stands with the exercise's lift once the catalog has loaded.
+      await waitFor(() => expect(clip()).toBe('squat/waiting'));
+      act(() => startRestTimer(SESSION, 90, Date.now() - 91_000));
+      expect(clip()).toBe('squat/waiting');
+      act(() => startRestTimer(SESSION, 90, Date.now() - 181_000));
+      expect(clip()).toBe('asleep');
+    } finally {
+      dismissRestTimer(SESSION, { suppressAutoStart: false });
+      __resetLastActivityForTests();
+      updatePreferences({ spritesEnabled: false, sessionSpriteMode: 'cards', spritesInTimer: true });
+      await setSpriteAnimation(INCLINE_DEFINITION, null);
     }
   });
 
