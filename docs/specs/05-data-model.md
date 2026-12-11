@@ -71,6 +71,14 @@ and RPCs, and
 competition scoring. `exercise_group_links` and `session_meet_links` are the
 exceptions above (Sync v2 rule 8). Notification installation/delivery metadata never enters private sync.
 
+### Incognito exercise blocks
+
+`session_exercises.exclude_from_groups` is a synced, non-null boolean,
+false for existing exercises. Choose it on insertion. Preserve it through
+swaps, reordering, tombstones, restoration and conflict recovery. A set
+cannot change privacy by moving to another parent. Personal graphs and
+analytics include both kinds of block ([[exercise.incognito]]).
+
 ## Device-local preferences
 
 `apps/mobile/src/preferences/` owns the typed account-local browsing and

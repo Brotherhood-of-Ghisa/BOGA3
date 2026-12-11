@@ -478,6 +478,18 @@ describe('addPlanBlockToSession', () => {
     expect(sessionRows().find((row) => row.id === sessionId)?.sourcePlanId).toBeNull();
   });
 
+  it('keeps an Incognito card separate from both explicit and automatic plan attachment', async () => {
+    const { sessionId, cardId } = await seedActiveSession('def-squat', 'Back Squat', []);
+    db().update(sessionExercises).set({ excludeFromGroups: true }).where(eq(sessionExercises.id, cardId)).run();
+    const { blockId } = await createdPlanWithBlock();
+    expect(await addPlanBlockToSession(blockId, cardId, T1)).toEqual({ status: 'target-invalid' });
+    expect(await addPlanBlockToSession(blockId, undefined, T1)).toMatchObject({ status: 'attached', createdCard: true });
+    const graph = await loadSessionSnapshotById(sessionId);
+    expect(graph!.exercises).toHaveLength(2);
+    expect(graph!.exercises[0]).toMatchObject({ id: cardId, excludeFromGroups: true, sets: [] });
+    expect(graph!.exercises[1].excludeFromGroups).toBeFalsy();
+  });
+
   it('attaches to the single compatible unsourced card and keeps manual warm-ups above', async () => {
     const { sessionId, cardId } = await seedActiveSession('def-squat', 'Back Squat', [
       { repsValue: '', weightValue: '', setType: 'warm_up', performanceStatus: 'unperformed' },

@@ -9,7 +9,7 @@ current gym; a session with no gym counts only in the whole exercise.
 | Figure | Split exercise |
 | --- | --- |
 | A session's records and PRs: recorder, completion, share image, Today | its gym's; no gym: the whole exercise's |
-| Repeat last and plan prefill | newest session at the same gym, else the whole exercise's newest |
+| Repeat last and plan prefill | newest eligible here, else newest across gyms ([[exercise.quick-entry]]) |
 | Progress tables, history, catalog stats, exercise heatmaps | the whole exercise; with a gym chosen, that gym's sessions and PRs |
 | Session/period totals; muscle 3D; groups | the whole exercise |
 | Share image name | plain, never a gym |

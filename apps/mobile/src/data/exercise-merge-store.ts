@@ -52,6 +52,7 @@ function blockEnvelope(row: typeof sessionExercises.$inferSelect, input: SavedBl
   const now = Date.now();
   return { type: 'session_exercises', id: row.id, client_updated_at_ms: now, fields: {
     session_id: row.sessionId, exercise_definition_id: input?.exerciseDefinitionId ?? row.exerciseDefinitionId,
+    exclude_from_groups: row.excludeFromGroups,
     name: input?.name ?? row.name, machine_name: input?.machineName === undefined ? row.machineName : input.machineName,
     source_plan_exercise_id: input?.sourcePlanExerciseId ?? row.sourcePlanExerciseId,
     merge_revision: revision, order_index: input ? index : row.orderIndex, created_at: row.createdAt.getTime(),

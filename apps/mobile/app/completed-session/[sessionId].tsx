@@ -69,6 +69,7 @@ export type CompletedSessionDetailSet = {
 };
 
 export type CompletedSessionDetailExercise = {
+  excludeFromGroups?: boolean;
   id: string;
   exerciseDefinitionId?: string | null;
   name: string;

@@ -26,6 +26,7 @@ export type ExerciseBlockHistorySessionRow = {
 };
 
 export type ExerciseBlockHistorySessionExerciseRow = {
+  excludeFromGroups?: boolean;
   sessionExerciseId: string;
   sessionId: string;
   orderIndex: number;
@@ -122,7 +123,7 @@ export type LoadRecentExerciseBlocksOptions = {
  * id, never its gym (`src/utils/gym-scope-route.ts`); a plan, which is not a
  * session, by its gym. Neither, or no gym, reads the whole exercise.
  */
-export type LoadSuggestedExercisePlanOptions = { exerciseDefinitionId: string } & (
+export type LoadSuggestedExercisePlanOptions = { exerciseDefinitionId: string; includeIncognito?: boolean } & (
   | { inSessionId?: string; gymId?: never }
   | { gymId?: string | null; inSessionId?: never }
 );
@@ -380,6 +381,7 @@ export const createDrizzleExerciseBlockHistoryStore = (): ExerciseBlockHistorySt
     const rows = database
       .select({
         sessionExerciseId: sessionExercises.id,
+        excludeFromGroups: sessionExercises.excludeFromGroups,
         sessionId: sessionExercises.sessionId,
         orderIndex: sessionExercises.orderIndex,
       })
@@ -395,11 +397,7 @@ export const createDrizzleExerciseBlockHistoryStore = (): ExerciseBlockHistorySt
       .orderBy(asc(sessionExercises.orderIndex), asc(sessionExercises.id))
       .all();
 
-    return rows.map((row) => ({
-      sessionExerciseId: row.sessionExerciseId,
-      sessionId: row.sessionId,
-      orderIndex: row.orderIndex,
-    }));
+    return rows;
   },
   loadGymBookSessionIds({ exerciseDefinitionId, at }) {
     return loadGymBookSessionIds(exerciseDefinitionId, at);
@@ -500,10 +498,10 @@ export const createExerciseBlockHistoryRepository = (
     // newest. Each read pages newest first and stops at the first plan, so a
     // long history is never read whole.
     if (book && book.size > 0) {
-      const inBook = await findNewestSuggestedPlan(store, exerciseDefinitionId, [...book]);
+      const inBook = await findNewestSuggestedPlan(store, options, [...book]);
       if (inBook) return inBook;
     }
-    return findNewestSuggestedPlan(store, exerciseDefinitionId);
+    return findNewestSuggestedPlan(store, options);
   },
 });
 
@@ -511,7 +509,7 @@ const SUGGESTED_PLAN_PAGE_SIZE = 10;
 
 const findNewestSuggestedPlan = async (
   store: ExerciseBlockHistoryStore,
-  exerciseDefinitionId: string,
+  { exerciseDefinitionId, includeIncognito }: LoadSuggestedExercisePlanOptions,
   sessionIds?: string[],
 ): Promise<ExerciseBlockHistorySuggestedPlan | null> => {
   for (let offset = 0; ; offset += SUGGESTED_PLAN_PAGE_SIZE) {
@@ -522,10 +520,10 @@ const findNewestSuggestedPlan = async (
       ...(sessionIds ? { sessionIds } : {}),
     });
     if (sessions.length === 0) return null;
-    const sessionExercises = await store.loadSessionExercisesForSessions({
+    const sessionExercises = (await store.loadSessionExercisesForSessions({
       exerciseDefinitionId,
       sessionIds: sessions.map((session) => session.sessionId),
-    });
+    })).filter(row => includeIncognito || !row.excludeFromGroups);
     const setRows = await store.loadSetsForSessionExercises({
       sessionExerciseIds: sessionExercises.map((row) => row.sessionExerciseId),
     });

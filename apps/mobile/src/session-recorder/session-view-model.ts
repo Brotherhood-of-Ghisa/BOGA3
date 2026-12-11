@@ -43,6 +43,7 @@ export type SessionViewSetRow = {
 };
 
 export type SessionViewExerciseCard = {
+  excludeFromGroups?: boolean;
   id: string;
   name: string;
   doneCount: number;
@@ -210,6 +211,7 @@ export const buildSessionViewModel = (
     return {
       id: exercise.id,
       name: exercise.name,
+      ...(exercise.excludeFromGroups ? { excludeFromGroups: true } : {}),
       doneCount: figures.filter((row) => row.done).length,
       totalCount: figures.length,
       rows,

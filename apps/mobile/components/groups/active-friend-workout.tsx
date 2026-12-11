@@ -14,6 +14,8 @@ import { WORKOUT_CHEERS, type WorkoutWatchCheer } from '@/src/groups/workout-wat
 import { formatElapsed } from '@/src/session-recorder/session-view-model';
 import { formatClockTime } from '@/src/utils/local-time';
 
+import { IncognitoExerciseCard } from './incognito-exercise-card';
+
 type ActiveFriendWorkoutProps = {
   groupId: string;
   session: CompetitionSessionWire;
@@ -86,7 +88,7 @@ export function ActiveFriendWorkout({ groupId, session, online, reloadSummary, r
   const { member, session_id: sessionId } = session;
   const scope = useMemo(() => ({ groupId, memberId: member.user_id, sessionId }), [groupId, member.user_id, sessionId]);
   const { watch, joining, sending, error, join, leave, cheer } = useWorkoutWatch(scope, online, reloadSummary);
-  const cards = useMemo(() => watch ? buildCompetitionSession(watch.session).cards : [], [watch]);
+  const cards = useMemo(() => watch ? buildCompetitionSession(watch.session).blocks : [], [watch]);
 
   if (!watch) return (
     <ScreenScroll refreshControl={refreshControl} testID="group-session-screen">
@@ -106,7 +108,9 @@ export function ActiveFriendWorkout({ groupId, session, online, reloadSummary, r
           <Text allowFontScaling={false} style={[text.option, tone.page]}>Watching live</Text>
         </ListRow>
         {cards.length === 0 ? <Notice message="No performed sets yet." /> : null}
-        {cards.map(card => (
+        {cards.map((card, index) => 'visibility' in card ? (
+          <IncognitoExerciseCard block={card} key={`incognito-${index}`} />
+        ) : (
           <ExerciseSetsCard key={card.id} name={card.name} count={formatSetCount(card.rows.length)} rows={card.rows}
             hideDerivedMetrics={card.hideDerivedMetrics} percentageMetrics={card.percentageMetrics}
             record={workoutWatchRecordLines(watch.records, new Set(card.rows.map(row => row.id)))}

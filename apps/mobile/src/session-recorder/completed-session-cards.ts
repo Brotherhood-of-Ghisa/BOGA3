@@ -17,6 +17,7 @@ export const toCompletedSessionDetailExercises = (exercises: SessionDraftExercis
     id: exercise.id,
     exerciseDefinitionId: exercise.exerciseDefinitionId,
     name: exercise.name,
+    ...(exercise.excludeFromGroups ? { excludeFromGroups: true } : {}),
     loadContext: exercise.loadContext,
     sets: exercise.sets.map((set) => ({
       id: set.id,

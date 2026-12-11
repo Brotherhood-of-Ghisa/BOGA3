@@ -65,11 +65,13 @@ it('keeps a failed older page retryable without deleting the first page',async()
 it('appends distinct normalized second and third pages without discarding earlier pages',async()=>{
   const item=competitionStream.items[0];
   if(item.kind!=='session') throw new Error('Expected session fixture');
+  const exercise = item.session.exercises[0];
+  if (exercise.visibility === 'incognito') throw new Error('Expected normalized exercise');
   const normalized=(sessionId: string,time: number,more: boolean): CompetitionStreamWire=>({
     ...competitionStream,has_more: more,next_cursor: more?`cursor-${sessionId}`:null,
     items: [{ ...item,key: `other:${sessionId}`,sort_at_ms: time,
       groups: [{ group_id: 'group-a',name: 'Crew' }],session: { ...item.session,session_id: sessionId,
-        exercises: [{ ...item.session.exercises[0],session_exercise_id: `se-${sessionId}` }] } }],
+        exercises: [{ ...exercise,session_exercise_id: `se-${sessionId}` }] } }],
   });
   mockFirstPage=normalized('one',3000,true);
   writeGroupCache(mockFixture.database,{ cacheKey: groupCacheKeys.stream('group-a'),userId: 'user-1',fetchedAtMs: 1,payload: mockFirstPage });

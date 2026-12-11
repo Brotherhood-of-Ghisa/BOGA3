@@ -247,6 +247,12 @@ export const generatedMigrationBundle = {
     tag: "0039_exercise_sprite_animation",
     breakpoints: true,
   },
+  {
+    idx: 40,
+    when: 1796982944546,
+    tag: "0040_incognito_exercises",
+    breakpoints: true,
+  },
     ],
   },
   migrations: {
@@ -1171,6 +1177,7 @@ CREATE INDEX \`session_meet_links_session_id_idx\` ON \`session_meet_links\` (\`
 CREATE INDEX \`session_meet_links_meet_id_idx\` ON \`session_meet_links\` (\`meet_id\`);--> statement-breakpoint
 CREATE INDEX \`session_meet_links_deleted_at_idx\` ON \`session_meet_links\` (\`deleted_at\`);`,
   m0039: `ALTER TABLE \`exercise_definitions\` ADD \`sprite_animation\` text;`,
+  m0040: `ALTER TABLE \`session_exercises\` ADD \`exclude_from_groups\` integer DEFAULT false NOT NULL;`,
   },
 } as const;
 

@@ -265,6 +265,20 @@ not yet reached, in which case the row is not batched either.
 with no per-row outcomes (every row was applied or an LWW no-op).
 `server_received_at` is one `now()` per transaction, for observability only.
 
+**Incognito capability.** A batch containing an Incognito block uses
+`sync_push_incognito(entities)`. This invoker wrapper delegates to the same
+owner-checked push. An unavailable endpoint fails the batch and retains local
+edits. Never retry through a legacy endpoint. Parent-first ordering protects
+split uploads. Pending private parents use the guarded
+`exercise_merge_save_incognito_conflict` endpoint as well. An account with
+private blocks requires `x-boga-incognito-sync: 1` on pull and merge snapshots.
+An older device gets UPDATE_REQUIRED before it can discard a flag and reuse
+that history in ordinary Repeat last. Only the initial insert chooses `exclude_from_groups`. Pull,
+merge snapshots and owner completion proofs include the choice. For
+compatibility an ordinary block's proof omits false before hashing. A private
+block requires explicit true. Deploy the migration and compatible worker
+before enabling creation on clients.
+
 ## `sync_pull`
 
 **Request:** `{"layer": 0..4, "cursor": null | {server_received_at,

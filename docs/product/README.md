@@ -7,7 +7,7 @@ facts as needed. Authoring: load `docs/procedures/product-facts-authoring.md`.
 | File | Load when your task touches |
 | --- | --- |
 | `appearance.md` | seasonal icons and human figures; which presets take a mode; which marks Solid bars recolours |
-| `exercise.md` | browser history, quick workout entry, merging definitions, history conversion, stale-edit recovery |
+| `exercise.md` | browser history, quick workout entry, Incognito exercise blocks and group exclusions, merging definitions, history conversion, stale-edit recovery |
 | `set.md` | any set, set count, record, Volume or 1RM figure; set rows |
 | `connectivity.md` | shared connection status and diagnostics |
 | `copy.md` | any words on screen (every UI change); dates; blank history cells |
@@ -15,7 +15,7 @@ facts as needed. Authoring: load `docs/procedures/product-facts-authoring.md`.
 | `1rm.md` | the 1RM estimate or its display |
 | `muscle.md` | attributing sets or work to muscles; muscle setup, tracking, lists |
 | `gym.md` | gyms, gym pickers, or per-gym exercise figures |
-| `groups.md` | medals, certification, CoW and kg disclosure rules |
+| `groups.md` | medals, certification, CoW and kg disclosure rules. For Incognito blocks load `exercise.md` |
 | `library.md` | Exercise library voting and technique videos |
 | `meets.md` | group meets: joining a session to a meet, roster, results cutoff and snapshot, challenges, meet leaderboard |
 | `notifications.md` | which notifications are sent, to whom, with what counts; live workout watches |

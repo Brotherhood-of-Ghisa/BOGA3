@@ -20,6 +20,12 @@ import { getPredictionBoard, getPredictionRanking, getPredictionSetting, getPred
   getCompetitionPeriodTotals,getCompetitionRevisions,getCompetitionSession,getCompetitionSessionRecords,getCompetitionStream,getCompetitionWeek,getGroup,getGroupInviteCode,
   getWorkoutAudience,updateWorkoutWatch,joinGroup,listCompetitionExercises,listGroupExerciseVotes,setGroupExerciseVote,listMyGroups,updateCompetitionExercise,updateGroup,createCoW,getCoWCalendar,getCoWResults,getCoWSummary,getPreviousCoWSummary } from '@/src/groups/api';
 
+function firstSet(session: import('@/src/groups/competition-wire').CompetitionSessionWire) {
+  const exercise = session.exercises[0];
+  if (exercise?.visibility === 'incognito') throw new Error('Expected a visible exercise');
+  return exercise?.sets[0];
+}
+
 const env=readGroupsLiveEnv();
 let owner: LiveClient;let member: LiveClient;
 const as=async <T>(user: LiveClient,call: () => Promise<T>) => {
@@ -56,7 +62,7 @@ it('reuses capture graphs without accepting stale sources or exposing private he
 },60000);
 
 async function pushPerformance(groupId: string,exerciseId: string,startedAt: number, hold = false,
-  options: { suffix?: string; lifter?: LiveClient; seconds?: number; weight?: string; noReading?: boolean; active?: boolean } = {}) {
+  options: { suffix?: string; lifter?: LiveClient; seconds?: number; weight?: string; noReading?: boolean; active?: boolean; incognito?: boolean } = {}) {
   const stamp=Date.now();const sessionId=`competition-live-${env.runTag}${options.suffix ?? (hold ? '-hold' : '')}`;
   const definitionId=`${sessionId}-def`;const sessionExerciseId=`${sessionId}-ex`;const setId=`${sessionId}-set`;
   const entity=(type: string,id: string,fields: Record<string,unknown>) => ({ type,id,client_updated_at_ms: stamp,
@@ -73,7 +79,15 @@ async function pushPerformance(groupId: string,exerciseId: string,startedAt: num
     entity('exercise_sets',setId,{ session_exercise_id: sessionExerciseId,order_index: 0,weight_value: options.weight ?? (hold ? '5' : '20'),reps_value: hold ? '' : '5',
       recording_mode: hold ? 'hold' : 'reps',duration_sec: hold ? options.seconds ?? 38 : null,set_type: 'rir_0',performance_status: null,planned_weight_value: null,planned_reps_value: null,planned_set_type: null }),
   ];
-  const pushed=await (options.lifter ?? member).client.schema('app_public').rpc('sync_push',{ entities });
+  if (options.incognito) {
+    const privateId = sessionExerciseId + '-hidden';
+    entities.push(entity('session_exercises', privateId, { session_id: sessionId, exercise_definition_id: definitionId,
+      order_index: 1, name: 'Hidden 98341', machine_name: null, exclude_from_groups: true }),
+    entity('exercise_sets', setId + '-hidden', { session_exercise_id: privateId, order_index: 0, weight_value: '311',
+      reps_value: '8', set_type: 'rir_0', performance_status: null }));
+  }
+  const rpc = options.incognito ? 'sync_push_incognito' : 'sync_push';
+  const pushed=await (options.lifter ?? member).client.schema('app_public').rpc(rpc,{ entities });
   expect(pushed.error).toBeNull();expect(pushed.data).toMatchObject({ ok: true });
   return { sessionId,setId };
 }
@@ -87,20 +101,24 @@ it('watches an active workout through the client and sends the clown cheer to it
     item => item.kind === 'membership' && item.member.user_id === member.userId);
   if (!joined) throw new Error('Member join missing');
   const { sessionId, setId } = await pushPerformance(groupId, exercise.group_exercise_id, joined.sort_at_ms + 1, false,
-    { suffix: '-watch', active: true, noReading: true });
+    { suffix: '-watch', active: true, noReading: true, incognito: true });
   const scope = { groupId, memberId: member.userId, sessionId };
   const detail = await as(owner, () => getCompetitionSession(groupId, member.userId, sessionId));
   expect(detail.session.exercises).toEqual([]);
   const watch = await as(owner, () => updateWorkoutWatch(scope, 'join'));
   if (!watch) throw new Error('Expected a watch lease');
-  expect(watch.session.exercises[0].sets[0]).toMatchObject({ set_id: setId });
+  expect(firstSet(watch.session)).toMatchObject({ set_id: setId });
 
   const observed = await poll(
     () => as(owner, () => updateWorkoutWatch(scope, 'refresh', watch.watch_id)),
     result => result?.records.some(({ event }) => event.set_id === setId) === true);
   expect(observed?.records[0].event.provisional).toBe(true);
+  const pattern = observed?.session.exercises[1];
+  expect(pattern).toEqual({ visibility: 'incognito', size: 'short', variant: expect.any(Number) });
+  expect(observed?.records.every(row => row.event.set_id === setId)).toBe(true);
   expect(watch.cheers).toEqual([]);
   const cheered = await as(owner, () => updateWorkoutWatch(scope, 'cheer', watch.watch_id, '🤡'));
+  expect(cheered?.session.exercises[1]).toEqual(pattern);
   expect(cheered?.cheers).toEqual([{ id: expect.any(String), name: expect.any(String), mine: true, emoji: '🤡',
     sent_at_ms: expect.any(Number) }]);
   const audience = await as(member, () => getWorkoutAudience(sessionId));
@@ -111,6 +129,7 @@ it('watches an active workout through the client and sends the clown cheer to it
   expect(await as(owner, () => updateWorkoutWatch(scope, 'refresh', watch.watch_id))).toBeNull();
   expect((await as(member, () => getWorkoutAudience(sessionId))).viewers).toEqual([]);
   const resumed = await as(owner, () => updateWorkoutWatch(scope, 'join'));
+  expect(resumed?.session.exercises[1]).toEqual(pattern);
   expect(resumed?.cheers).toEqual(cheered?.cheers);
   expect(resumed?.watch_id).not.toBe(watch.watch_id);
 }, 365000);
@@ -151,8 +170,8 @@ it('matches every safe competition endpoint, normalized disclosure, and certific
   expect(rm.entries[0].unit).toBe('percent_bw');
   const detail=await as(owner,() => getCompetitionSession(groupId,member.userId,sessionId));
   expect(detail.session.exercises[0].visibility).toBe('normalized');
-  expect(detail.session.exercises[0].sets[0]).not.toHaveProperty('weight_value');
-  expect(detail.session.exercises[0].sets[0]).toMatchObject({ normalized_metrics: {
+  expect(firstSet(detail.session)).not.toHaveProperty('weight_value');
+  expect(firstSet(detail.session)).toMatchObject({ normalized_metrics: {
     added_load_percent_bw: 25, volume_percent_bw_reps: 625, e1rm_percent_bw: rm.entries[0].value,
   } });
   expect(board.entries[0].performance).toMatchObject({ normalized_metrics: {
@@ -255,8 +274,8 @@ it('shares timed activity and counts while keeping normalized kg and strength bo
   const started = Date.now();
   const { sessionId, setId } = await pushPerformance(groupId, exercise.group_exercise_id, started, true);
   const detail = await poll(() => as(owner, () => getCompetitionSession(groupId, member.userId, sessionId)),
-    value => value.session.exercises[0]?.sets[0]?.performed === true);
-  const set = detail.session.exercises[0].sets[0];
+    value => firstSet(value.session)?.performed === true);
+  const set = firstSet(detail.session);
   expect(set).toMatchObject({ recording_mode: 'hold', duration_sec: 38, reps_value: '', performed: true });
   expect(set).not.toHaveProperty('weight_value');
   expect(set).not.toHaveProperty('normalized_metrics');
@@ -271,10 +290,10 @@ it('shares timed activity and counts while keeping normalized kg and strength bo
   expect(totals.periods[0].members.find(row => row.member.user_id === member.userId)).toMatchObject({ working_sets: 1, group_records: 0 });
   const stream = await as(owner, () => getCompetitionStream(groupId));
   const item = stream.items.find(item => item.kind === 'session' && item.session.session_id === sessionId);
-  expect(item?.kind === 'session' && item.session.exercises[0].sets[0]).toMatchObject({ set_id: setId, duration_sec: 38 });
+  expect(item?.kind === 'session' && firstSet(item.session)).toMatchObject({ set_id: setId, duration_sec: 38 });
   await as(owner, () => updateGroup(groupId, { name: 'Hold activity', description: null, bodyweightCalculationsEnabled: false }));
   const ordinary = await as(owner, () => getCompetitionSession(groupId, member.userId, sessionId));
-  expect(ordinary.session.exercises[0].sets[0]).toMatchObject({ recording_mode: 'hold', duration_sec: 38, weight_value: '5' });
+  expect(firstSet(ordinary.session)).toMatchObject({ recording_mode: 'hold', duration_sec: 38, weight_value: '5' });
   expect(buildCompetitionSession(ordinary.session)).toMatchObject({ setCount: 1, volume: '—', cards: [{ rows: [{ weightReps: '5.0 × 38 s' }] }] });
 }, 840000);
 

@@ -5,6 +5,8 @@ jest.mock('@/src/data/bootstrap', () =>
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- native open only.
   require('./helpers/local-data').localDataBootstrapModule());
 
+import { buildCompletedSessionDetailModel } from '@/src/session-recorder/completed-session-detail-model';
+import { toCompletedSessionDetailExercises } from '@/src/session-recorder/completed-session-cards';
 import { enterSessionFromExercise } from '@/src/session-entry/exercise-entry';
 import * as drafts from '@/src/data/session-drafts';
 import { loadSessionSnapshotById, persistSessionDraftSnapshot } from '@/src/data/session-drafts';
@@ -21,6 +23,50 @@ const activeRows = () => localDatabase().select().from(sessions).all().filter(ro
 
 beforeEach(async () => { resetLocalData(); await loadMaestroFixture('exercise-block-history'); });
 afterEach(() => { jest.restoreAllMocks(); closeLocalData(); });
+
+it('counts every personal effort but skips private rows before choosing ordinary Repeat last history', async () => {
+  const record = async (name: string, time: number, weights: string[]) => {
+    const exercises = weights.map((weightValue, index) => ({
+      id: name + index, name: 'Pulldown', exerciseDefinitionId: PULLDOWN, excludeFromGroups: index === 0,
+      sets: [{ id: name + '-set-' + index, weightValue, repsValue: '5', performanceStatus: null, setType: 'rir_0' as const }],
+    }));
+    const input = { gymId: null, startedAt: new Date(time), exercises };
+    const { sessionId } = await persistSessionDraftSnapshot(input);
+    await drafts.completeSessionDraft(sessionId, { completedAt: new Date(time + 5000) });
+    return (await loadSessionSnapshotById(sessionId))!;
+  };
+  const earlier = await record('mixed', Date.now() - 40000, ['210', '40']);
+  const later = await record('hidden', Date.now() - 20000, ['250']);
+  const exercises = toCompletedSessionDetailExercises(earlier.exercises);
+  const personal = buildCompletedSessionDetailModel(exercises, new Map());
+  expect(personal.workingSetCount).toBe(2);
+  expect(personal.volume).toEqual(buildCompletedSessionDetailModel(
+    exercises.map(row => ({ ...row, excludeFromGroups: false })), new Map()).volume);
+  expect(personal.cards[0].excludeFromGroups).toBe(true);
+  const ordinary = await loadSuggestedExercisePlan({ exerciseDefinitionId: PULLDOWN });
+  expect(ordinary).toMatchObject({ sessionId: earlier.sessionId, sets: [{ weightValue: '40' }] });
+  expect(await loadSuggestedExercisePlan({ exerciseDefinitionId: PULLDOWN, includeIncognito: true }))
+    .toMatchObject({ sessionId: later.sessionId, sets: [{ weightValue: '250' }] });
+});
+
+it('keeps same-lift occurrences separate, including after a reload and a stale ordinary edit', async () => {
+  const block = { exerciseDefinitionId: SQUAT, name: 'Squat', sets: [
+    { id: 'secret-set', weightValue: '300', repsValue: '5', performanceStatus: null },
+  ] };
+  const input = { gymId: null, startedAt: new Date(), exercises: [
+    { ...block, id: 'secret', excludeFromGroups: true },
+  ] };
+  const { sessionId } = await persistSessionDraftSnapshot(input);
+  const result = await enterSessionFromExercise({ exerciseDefinitionId: SQUAT, mode: 'empty' }, sessionId);
+  expect(result.sessionExerciseId).not.toBe('secret');
+  const saved = (await loadSessionSnapshotById(sessionId))!;
+  expect(saved.exercises).toHaveLength(2);
+  expect(saved.exercises[0]).toMatchObject({ excludeFromGroups: true, sets: [{ weightValue: '300' }] });
+  await persistSessionDraftSnapshot({ ...input, sessionId, exercises: [{ ...block, id: 'secret' }] });
+  expect((await loadSessionSnapshotById(sessionId))!.exercises[0].excludeFromGroups).toBe(true);
+  await expect(persistSessionDraftSnapshot({ ...input, sessionId, exercises: [{ ...block, id: 'new' }] }))
+    .rejects.toThrow('Cannot move a set');
+});
 
 it('starts a workout with one blank unconfirmed set in one graph save', async () => {
   const before = Date.now();

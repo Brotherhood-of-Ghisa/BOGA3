@@ -498,10 +498,17 @@ it('updates a mounted picker while keeping its hidden selected effort intact', a
   await act(async () => { await ensureAccountLocalPreferencesLoaded(); });
 });
 
-it('turns the title-bar timer on and off on Everything else, off by default and saved per account', async () => {
+it('keeps experimental shortcuts off by default and saves each choice per account', async () => {
   setAccountLocalPreferenceAccount('A', true);
   await ensureAccountLocalPreferencesLoaded();
   renderWithTheme(<EverythingElseSettingsScreen />);
+  const shortcut = screen.getByTestId('settings-incognito-exercises');
+  expect(shortcut).toHaveProp('accessibilityState', { checked: false });
+  expect(shortcut.props.accessibilityLabel).toContain('Groups see a blurred block');
+  fireEvent.press(shortcut);
+  expect(Storage.getItemSync('boga3.accountPreferences.v1.account%3AA.incognitoExercises')).toBe('true');
+  fireEvent.press(shortcut);
+  expect(values().incognitoExercises).toBe(false);
   const toggle = screen.getByTestId('settings-timer-in-title-bar');
   expect(toggle).toHaveProp('accessibilityState', { checked: false });
   fireEvent.press(toggle);

@@ -32,6 +32,11 @@ const clientSets = [
 ];
 
 describe('sync drift column rules', () => {
+  it('maps the Incognito boolean only on the exercise block', () => {
+    expect(isTypeCompatible('integer', 'bool', 'session_exercises', 'exclude_from_groups')).toBe(true);
+    expect(isTypeCompatible('integer', 'bool', 'sessions', 'exclude_from_groups')).toBe(false);
+    expect(isTypeCompatible('integer', 'bool', 'exercise_sets', 'exclude_from_groups')).toBe(false);
+  });
   it('accepts the standalone Routine boolean only on its owned wire column', () => {
     expect(isTypeCompatible('integer', 'bool', 'session_plans', 'is_routine')).toBe(true);
     expect(isTypeCompatible('integer', 'bool', 'sessions', 'is_routine')).toBe(false);

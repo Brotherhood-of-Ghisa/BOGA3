@@ -18,6 +18,7 @@ import type { CompetitionSessionRecordWire, CompetitionSessionWire } from '@/src
 import { formatGroupDateTime } from '@/src/groups';
 import { formatGroupSessionDuration } from '@/src/groups/competition-session-records-view-model';
 
+import { IncognitoExerciseCard } from './incognito-exercise-card';
 import { GroupSessionRecordsCard } from './group-session-records-card';
 
 const STATUS_LABELS = { active: 'In progress', draft: 'Draft' } as const;
@@ -35,8 +36,8 @@ const formatSetCount = (count: number): string => `${count} ${count === 1 ? 'set
  * (group-competition-contract.md §2). Who and when
  * are the screen title's. Read-only for
  * the session — no edit, delete or append; certification is the records
- * card's. Performed sets only: the server returns every live set raw, and the
- * device selects the performed ones (contract).
+ * card's. Select performed rows from the permitted set data. Incognito
+ * cards arrive as closed placeholders with no set data.
  */
 export type FriendSessionRecordsProps = {
   records: readonly CompetitionSessionRecordWire[];
@@ -69,7 +70,9 @@ export function FriendSessionContent({ session, records, groupId, userId, myRole
         </View>
       )}
       <SessionFactsCard
-        facts={[
+        facts={model.blocks.length && !model.cards.length ? [
+          { label: 'Gym', value: session.gym_name?.trim() || 'No gym', kind: 'text', testID: 'group-session-gym' },
+        ] : [
           { label: 'Gym', value: session.gym_name?.trim() || 'No gym', kind: 'text', testID: 'group-session-gym' },
           { label: 'Ex', spokenLabel: 'Exercises', value: String(model.exerciseCount), testID: 'group-session-exercises' },
           { label: 'Sets', value: String(model.setCount), testID: 'group-session-sets' },
@@ -83,12 +86,14 @@ export function FriendSessionContent({ session, records, groupId, userId, myRole
         }}
       />
       <GroupSessionRecordsCard groupId={groupId} myRole={myRole} onChanged={onRecordsChanged} online={online} rows={rows} userId={userId} />
-      {model.cards.length === 0 ? (
+      {model.blocks.length === 0 ? (
         <Text allowFontScaling={false} style={[text.body, tone.muted]} testID="group-session-no-sets">
           No performed sets yet.
         </Text>
       ) : (
-        model.cards.map((card) => (
+        model.blocks.map((card, index) => 'visibility' in card ? (
+          <IncognitoExerciseCard block={card} key={`incognito-${index}`} />
+        ) : (
           <ExerciseSetsCard
             accessibilityLabel={[card.name, formatSetCount(card.rows.length), ...(bands.get(card.id) ?? []).map(line => line.spoken)].join(', ')}
             count={formatSetCount(card.rows.length)}

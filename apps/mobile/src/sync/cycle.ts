@@ -777,6 +777,7 @@ const ENTITY_FIELDS: Record<EntityTableName, FieldSpec[]> = {
     SC('order_index', 'orderIndex'),
     SC('name', 'name'),
     SC('machine_name', 'machineName'),
+    KEEP('exclude_from_groups', 'excludeFromGroups'),
     TS('created_at', 'createdAt'),
     TS('updated_at', 'updatedAt'),
     TS('deleted_at', 'deletedAt'),
@@ -1743,7 +1744,10 @@ const callOwnerSyncRpc = async (database: LocalDatabase, name: string, args: Rec
 };
 
 const callSyncPush = async (database: LocalDatabase, entities: WireEntity[]): Promise<void> => {
-  const { data, error } = await callOwnerSyncRpc(database, SYNC_PUSH_RPC, { entities });
+  // The dedicated endpoint proves support atomically. Never let a legacy
+  // server accept the parent while silently dropping its privacy flag.
+  const guarded = entities.some(row => row.type === 'session_exercises' && row.fields.exclude_from_groups === true);
+  const { data, error } = await callOwnerSyncRpc(database, guarded ? 'sync_push_incognito' : SYNC_PUSH_RPC, { entities });
   const code = classifyRpcResult(error, data);
   if (code) {
     const message = error?.message ?? `sync push failed: ${code}`;

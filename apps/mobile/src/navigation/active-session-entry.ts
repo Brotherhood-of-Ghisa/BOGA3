@@ -13,8 +13,8 @@ export const sessionExerciseHref = (sessionId: string, sessionExerciseId: string
   `/session/${encodeURIComponent(sessionId)}/exercise/${encodeURIComponent(sessionExerciseId)}${setId ? `?setId=${encodeURIComponent(setId)}` : ''}` as Href;
 
 /** The exercise picker that adds an exercise to a session (an iOS page sheet). */
-export const sessionAddExerciseHref = (sessionId: string): Href =>
-  `/session/${encodeURIComponent(sessionId)}/add-exercise` as Href;
+export const sessionAddExerciseHref = (sessionId: string, incognito = false): Href =>
+  `/session/${encodeURIComponent(sessionId)}/add-exercise${incognito ? '?incognito=1' : ''}` as Href;
 
 /** The open session's volume against the user's history. */
 export const sessionCompareHref = (sessionId: string): Href =>

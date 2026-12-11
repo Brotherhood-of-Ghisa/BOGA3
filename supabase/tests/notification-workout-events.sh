@@ -334,7 +334,11 @@ EXPIRED_START="expired-start-${RUN_TAG}"; EXPIRED_START_MS="$((NOW_MS-90000000))
 EXPIRY_EPOCH="$(run_psql 'select started_at from app_public.notification_workout_epoch;')"
 run_psql "update app_public.notification_workout_epoch set started_at=now()-interval '26 hours';" >/dev/null
 next_cuam
-push "${B_TOKEN}" 'capture already expired active start' "$(e_session "${EXPIRED_START}" "${EXPIRED_START_MS}" active null null null "${CUAM}")"
+push "${B_TOKEN}" 'capture already expired active start' "$(e_session "${EXPIRED_START}" "${EXPIRED_START_MS}" active null null null "${CUAM}")" \
+  "$(e_se "${EXPIRED_START}-hidden" "${EXPIRED_START}" "def-B-${RUN_TAG}" 0 Private "${CUAM}" | jq -c '.fields.exclude_from_groups=true')" \
+  "$(e_set "${EXPIRED_START}-secret" "${EXPIRED_START}-hidden" 0 345 12 '' "${CUAM}" null rir_0)"
+assert_sql 'private-only workout produces no achievement targets' "select app_public.notification_session_targets(
+  '${B_UID}','${EXPIRED_START}')='[]'::jsonb;"
 next_cuam
 push "${B_TOKEN}" 'fresh completion follows the expired original start' "$(e_session "${EXPIRED_START}" "${EXPIRED_START_MS}" completed "${NOW_MS}" 90000 null "${CUAM}")"
 confirm "${B_TOKEN}" "${EXPIRED_START}" "$(manifest "${B_UID}" "${EXPIRED_START}")"; check 'fresh completion with expired start confirmed' '.confirmed==true'

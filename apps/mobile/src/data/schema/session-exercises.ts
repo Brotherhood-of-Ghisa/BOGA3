@@ -26,6 +26,7 @@ export const sessionExercises = sqliteTable(
     sourcePlanUseId: text('source_plan_use_id').references(() => sessionPlanUses.id, { onDelete: 'set null' }),
     orderIndex: integer('order_index').notNull(),
     name: text('name').notNull(),
+    excludeFromGroups: integer('exclude_from_groups', { mode: 'boolean' }).notNull().default(false),
     machineName: text('machine_name'),
     deletedAt: integer('deleted_at', { mode: 'timestamp_ms' }),
     localDirty: integer('local_dirty', { mode: 'boolean' }).notNull().default(false),

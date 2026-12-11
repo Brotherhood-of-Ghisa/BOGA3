@@ -53,7 +53,7 @@ export function GroupStreamSessionCard({ card, showGroupNames, onPress, onPressR
   const testID = `group-stream-session-card-${card.key}`;
   const context = [card.startedAtLabel, card.gymName?.trim() || null].filter(Boolean).join(' · ');
   const records = card.records;
-  const showMetrics = !card.isTrainingNow || card.hasExerciseDetail !== false;
+  const showMetrics = !card.incognitoOnly && (!card.isTrainingNow || card.hasExerciseDetail !== false);
 
   return (
     <CompactCard

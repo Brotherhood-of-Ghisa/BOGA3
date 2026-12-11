@@ -268,13 +268,13 @@ SEED_PAYLOAD="$(jq -nc \
 
     # Layer 4 — session_exercises (parent for Layer 5 sets/tags).
     {type: "session_exercises", id: ("pd-" + $tag + "-sx-1"), client_updated_at_ms: ($b + 120),
-     fields: {merge_revision: 0, session_id: ("pd-" + $tag + "-sess-1"),
+     fields: {merge_revision: 0, exclude_from_groups: false, session_id: ("pd-" + $tag + "-sess-1"),
               exercise_definition_id: ("pd-" + $tag + "-ed-1"),
               source_plan_exercise_id: null, source_plan_use_id: null,
               order_index: 0, name: "SX1", machine_name: null,
               created_at: ($b + 120), updated_at: ($b + 120), deleted_at: null}},
     {type: "session_exercises", id: ("pd-" + $tag + "-sx-2"), client_updated_at_ms: ($b + 130),
-     fields: {merge_revision: 0, session_id: ("pd-" + $tag + "-sess-2"),
+     fields: {merge_revision: 0, exclude_from_groups: false, session_id: ("pd-" + $tag + "-sess-2"),
               exercise_definition_id: ("pd-" + $tag + "-ed-2"),
               source_plan_exercise_id: null, source_plan_use_id: null,
               order_index: 0, name: "SX2", machine_name: "Smith",

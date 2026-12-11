@@ -4,6 +4,7 @@ import { parseSetDuration, parseSetReps, parseSetWeight } from '@/src/exercise-c
 import { canonicalizeSetValues, isConfirmedPerformedSet, isVolumeSet, isWorkingSetType } from '@/src/exercise-calculations/set-semantics';
 import { formatSetRow } from '@/src/session-recorder/session-view-model';
 import { formatCompetitionFigure } from './competition-view-model';
+import type { IncognitoBlock } from './incognito';
 import type { CompetitionSessionWire } from './competition-wire';
 
 type CompetitionSessionRow = ReturnType<typeof formatSetRow> & { working: boolean };
@@ -17,7 +18,8 @@ export type CompetitionSessionExerciseCard = { id: string; name: string; rows: C
  */
 export function buildCompetitionSession(session: CompetitionSessionWire) {
   const volumeSets: SetMetrics[] = [];
-  const cards: CompetitionSessionExerciseCard[] = session.exercises.flatMap(exercise => {
+  const blocks = session.exercises.flatMap<CompetitionSessionExerciseCard | IncognitoBlock>(exercise => {
+    if (exercise.visibility === 'incognito') return [exercise];
     const loadContext = ordinaryLoadContext(exercise.load_input_mode ?? 'total_load');
     const rows=exercise.sets.flatMap(set => {
       const hold = set.recording_mode === 'hold';
@@ -54,7 +56,8 @@ export function buildCompetitionSession(session: CompetitionSessionWire) {
         exercise.visibility === 'normalized' && !exercise.sets.some(set => set.normalized_metrics),
       percentageMetrics: exercise.visibility === 'normalized' }] : [];
   });
-  return { cards,setCount: cards.flatMap(card => card.rows).filter(row => row.working).length,
+  const cards = blocks.filter(block => 'rows' in block);
+  return { blocks, cards, setCount: cards.flatMap(card => card.rows).filter(row => row.working).length,
     exerciseCount: cards.filter(card => card.rows.some(row => row.working)).length,
     volume: volumeSets.length ? formatVolumeFigure(sumVolume(volumeSets)) : formatVolumeFigure(null) };
 }

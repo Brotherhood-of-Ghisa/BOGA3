@@ -37,6 +37,7 @@ export type CompletedSessionDetailExerciseInput = {
   id: string;
   exerciseDefinitionId?: string | null;
   name: string;
+  excludeFromGroups?: boolean;
   loadContext?: LoadContext;
   sets: CompletedSessionDetailSetInput[];
 };
@@ -46,6 +47,7 @@ export type CompletedSessionDetailCard = {
   // The exercise definition behind the card; null for a line without one.
   exerciseDefinitionId: string | null;
   name: string;
+  excludeFromGroups?: boolean;
   // The card's `<n> sets`: its working sets (`training-metrics-contract.md` "Counted set").
   setCount: number;
   rows: SessionViewSetRow[];
@@ -154,6 +156,7 @@ export const buildCompletedSessionDetailModel = (
         id: exercise.id,
         exerciseDefinitionId: definitionId,
         name: exercise.name,
+        ...(exercise.excludeFromGroups ? { excludeFromGroups: true } : {}),
         setCount: working.length,
         rows: performed.map(({ set, weight, reps }) =>
           formatSetRow({

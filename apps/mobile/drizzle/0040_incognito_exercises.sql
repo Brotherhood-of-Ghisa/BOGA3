@@ -1,0 +1,1 @@
+ALTER TABLE `session_exercises` ADD `exclude_from_groups` integer DEFAULT false NOT NULL;

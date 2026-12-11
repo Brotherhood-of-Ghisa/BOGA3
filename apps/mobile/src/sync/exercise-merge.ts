@@ -239,7 +239,8 @@ export async function uploadMergePending(database: LocalDatabase, owner: string)
   };
   for (const entry of listMergeLocal(database, owner, 'pending').sort((a, b) => rank(a) - rank(b))) {
     const entity = JSON.parse(entry.payload) as MergeWireEntity;
-    await mergeRpc<string>('exercise_merge_save_conflict', {
+    const guarded = entity.type === 'session_exercises' && entity.fields.exclude_from_groups === true;
+    await mergeRpc<string>(guarded ? 'exercise_merge_save_incognito_conflict' : 'exercise_merge_save_conflict', {
       p_type: entity.type, p_row: { ...entity.fields, id: entity.id, client_updated_at_ms: entity.client_updated_at_ms },
     }, owner);
     database.transaction(tx => deleteMergeLocal(tx, owner, entry.id));

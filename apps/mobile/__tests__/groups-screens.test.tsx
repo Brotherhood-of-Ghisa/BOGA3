@@ -1089,7 +1089,7 @@ describe("Friend's session view", () => {
 
   it('normalized sessions show reps and effort without kg, 1RM or Volume, and no Volume total',async()=>{
     const safe=sessionDetail();
-    api.getCompetitionSession.mockResolvedValue({ ...safe,session: { ...safe.session,exercises: safe.session.exercises.map(exercise=>({
+    api.getCompetitionSession.mockResolvedValue({ ...safe,session: { ...safe.session,exercises: safe.session.exercises.filter(exercise => exercise.visibility !== 'incognito').map(exercise=>({
       ...exercise,visibility: 'normalized',sets: exercise.sets.map(set=>({ set_id: set.set_id,order_index: set.order_index,reps_value: set.reps_value,set_type: set.set_type,performance_status: set.performance_status })) })) } });
     render(<GroupSessionRoute />);
     expect(await screen.findByTestId('group-session-set-row-set-2')).toHaveTextContent(/5 reps/);
@@ -1100,7 +1100,7 @@ describe("Friend's session view", () => {
 
   it('shows normalized added Weight and 1RM with explicit units and total Volume without absolute values or a mixed total', async () => {
     const safe = sessionDetail();
-    api.getCompetitionSession.mockResolvedValue({ ...safe, session: { ...safe.session, exercises: safe.session.exercises.map(exercise => ({
+    api.getCompetitionSession.mockResolvedValue({ ...safe, session: { ...safe.session, exercises: safe.session.exercises.filter(exercise => exercise.visibility !== 'incognito').map(exercise => ({
       ...exercise, visibility: 'normalized', sets: exercise.sets.map(set => ({ set_id: set.set_id, order_index: set.order_index,
         reps_value: set.reps_value, set_type: set.set_type, performance_status: set.performance_status,
         normalized_metrics: { added_load_percent_bw: 25, e1rm_percent_bw: 145.7, added_e1rm_percent_bw: 45.7, volume_percent_bw_reps: 625 } })) })) } });
@@ -1227,6 +1227,19 @@ describe("Friend's session view", () => {
     expect(screen.queryByText(/GR/)).toBeNull();
   });
 
+  it('keeps gym and time with a single accessible mystery card and no empty totals', async () => {
+    api.getCompetitionSession.mockResolvedValue(sessionDetail({
+      exercises: [{ visibility: 'incognito', size: 'medium', variant: 37 }],
+    }));
+    render(<GroupSessionRoute />);
+    expect(await screen.findByLabelText('Incognito exercise, medium block')).toBeTruthy();
+    expect(screen.getByTestId('group-session-gym')).toBeTruthy();
+    expect(screen.getByTestId('group-session-times')).toBeTruthy();
+    expect(screen.queryByTestId('group-session-no-sets')).toBeNull();
+    expect(screen.queryByTestId('group-session-sets')).toBeNull();
+    expect(screen.queryByTestId('group-session-volume')).toBeNull();
+  });
+
   it('joins explicitly, shows confirmed cheers, resumes after a remount, and forgets on Leave', async () => {
     const scope = { groupId: 'group-a', memberId: 'friend-1', sessionId: 's-1' };
     forgetWorkoutWatch(scope);
@@ -1236,7 +1249,8 @@ describe("Friend's session view", () => {
     api.getCompetitionSession.mockResolvedValue(summary);
     const record = sessionRecords({ provisional: true }).records[0].event;
     let snapshot: WorkoutWatch = {
-      watch_id: 'watch-1', session: live.session, records: [{ event: record, group_record_metrics: ['e1rm'] }], cheers: [],
+      watch_id: 'watch-1', session: { ...live.session, exercises: [...live.session.exercises,
+        { visibility: 'incognito', size: 'short', variant: 42 }] }, records: [{ event: record, group_record_metrics: ['e1rm'] }], cheers: [],
     };
     api.updateWorkoutWatch.mockImplementation(async (_scope, action) => action === 'join' ? snapshot : null);
 
@@ -1250,6 +1264,7 @@ describe("Friend's session view", () => {
     expect(await screen.findByTestId('group-watch-live')).toBeTruthy();
     expect(screen.getByText('Bench Press')).toBeTruthy();
     expect(screen.getByText('GR · New 1RM')).toBeTruthy();
+    expect(screen.getByLabelText('Incognito exercise, short block')).toBeTruthy();
     expect(screen.queryByTestId('group-watch-cheer-timeline')).toBeNull();
 
     api.updateWorkoutWatch.mockRejectedValueOnce(new GroupApiError('CONFLICT', 'cheer could not be sent'));

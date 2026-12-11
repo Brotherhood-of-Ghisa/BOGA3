@@ -301,10 +301,10 @@ Unfinished queues precede optional Completed plans, including unscheduled
 children. Unfinished programmes show `{completed} over {total}` in matching Tags,
 with separate skips.
 Plans never affect workout history; schedules never default to today. **Repeat
-last** in the picker appends the newest workout as planned sets ([[gym.split]]),
+last** appends the newest eligible workout as planned sets ([[exercise.quick-entry]], [[gym.split]]),
 separately from **From planner**, which offers authored one-off and programme blocks that are
 pending, definition-bearing and target-bearing. A block attaches
-to the active session's unsourced card of the same exercise: one match attaches,
+to the active session's ordinary unsourced card of the same exercise: one match attaches,
 several offer an accessible choice sheet that writes nothing until confirmed,
 none creates a card. **Start all** with another active session offers one Resume
 and creates nothing. Ordinary completion follows [[planner.block-completion]];

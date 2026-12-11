@@ -129,8 +129,7 @@ Code: automatic publication and immutable results in `supabase/migrations/202610
 
 ### groups.kg-disclosure · definition · accepted
 
-Co-members see a member's kg for an exercise unless the current setup hides
-it, per group:
+For ordinary exercises ([[exercise.incognito]]), kg disclosure depends on current group settings.
 
 | Case | Decision |
 | --- | --- |

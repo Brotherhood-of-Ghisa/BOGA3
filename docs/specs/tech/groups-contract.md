@@ -61,6 +61,12 @@ enqueue runs in its own `begin … exception` block. A failure writes one saniti
 and `sqlstate`, never `SQLERRM`, which echoes row values) and returns
 normally: `sync_push` always commits.
 
+**Incognito.** [[exercise.incognito]] preserves session sharing. For evaluator,
+projection and cache changes, load section 2 of
+[group-competition-contract.md](group-competition-contract.md). All group
+calculations start from ordinary blocks, including independent CoW receipts,
+meet snapshots and notification comparisons.
+
 **Share rule.** A member's session belongs to group G iff its `started_at`
 falls inside one of the member's periods of G (`joined_at <= started <
 coalesce(ended_at, ∞)`) and G is not soft-deleted. A session logged offline

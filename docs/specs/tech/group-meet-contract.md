@@ -164,8 +164,8 @@ snapshot waits (a minute at a time) while the evaluator still has unparked
 work for a counting session, a counting member's targets or the group's
 comparisons, checked again after it is taken.
 
-**The snapshot** copies every live set of every counting session (all
-exercises; unlinked ones keep a null mapping) with its raw values, mapping and
+**The snapshot** copies live sets from ordinary blocks of counting sessions
+([[exercise.incognito]]). Unlinked exercises keep a null mapping. It stores raw values, mapping and
 qualifying scores, then ranks every challenge into stored standings. Results
 then come only from it. Adding, editing or removing a challenge reranks that
 challenge from it; deleting a member's rows (account deletion cascades,

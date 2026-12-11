@@ -41,6 +41,7 @@ import {
 import { useGroupExerciseLinking, useGroupLinkingUserId } from '@/src/groups/use-group-exercise-linking';
 
 export type ExercisePickerProps = {
+  incognito?: boolean;
   onClose: () => void;
   onSelectExercise: (exerciseDefinitionId: string, exerciseName: string, recordingMode?: 'reps' | 'hold') => void;
   onAppendPlan: (
@@ -59,6 +60,12 @@ export type ExercisePickerProps = {
   /** The session the exercise joins: Repeat last reads its gym's book ([[gym.split]]). */
   sessionId?: string | null;
 };
+
+function pickerGroupEmptyText(groupLinking: ReturnType<typeof useGroupExerciseLinking>) {
+  if (groupExercisesLoaded(groupLinking.catalogs)) return 'No group exercises match.';
+  if (groupLinking.offline) return "Connect once to load your groups' exercises.";
+  return pickInlineError(groupLinking.error) ? "Couldn't load your groups' exercises." : 'Loading group exercises...';
+}
 
 function GroupsOnlyBody({
   sections,
@@ -91,11 +98,13 @@ export function ExercisePicker({
   onAddPlanBlock,
   onOpenManage,
   notice = null,
+  incognito = false,
   plannerEnabled = true,
   sessionId = null,
 }: ExercisePickerProps) {
   const styles = useStyles();
-  const groupLinkingUserId = useGroupLinkingUserId();
+  const userId = useGroupLinkingUserId();
+  const groupLinkingUserId = incognito ? null : userId;
   const groupLinking = useGroupExerciseLinking({ userId: groupLinkingUserId });
   const [searchValue, setSearchValue] = useState('');
   const [preselection, setPreselection] = useState<ExercisePickerPreselectionState | null>(null);
@@ -148,13 +157,7 @@ export function ExercisePicker({
       }),
     [groupLinking.catalogs, groupLinking.links, exerciseOptions, searchValue, groupsOnly, exerciseCatalog.muscleSetup]
   );
-  const groupEmptyText = !groupExercisesLoaded(groupLinking.catalogs)
-    ? groupLinking.offline
-      ? "Connect once to load your groups' exercises."
-      : pickInlineError(groupLinking.error)
-        ? "Couldn't load your groups' exercises."
-        : 'Loading group exercises...'
-    : 'No group exercises match.';
+  const groupEmptyText = pickerGroupEmptyText(groupLinking);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -169,7 +172,7 @@ export function ExercisePicker({
   };
 
   const selectExercise = (exerciseDefinitionId: string, exerciseName: string, recordingMode?: 'reps' | 'hold') => {
-    clearPreselection();
+    if (!incognito) clearPreselection();
     onSelectExercise(exerciseDefinitionId, exerciseName, recordingMode ?? exerciseOptions.find(exercise => exercise.id === exerciseDefinitionId)?.recordingMode ?? 'reps');
   };
 
@@ -191,9 +194,11 @@ export function ExercisePicker({
     preselectionRequestKeyRef.current = requestKey;
     setPreselection({ exercise, status: 'loading', suggestion: null });
 
-    void loadSuggestedExercisePlan(sessionId
-      ? { exerciseDefinitionId: exercise.id, inSessionId: sessionId }
-      : { exerciseDefinitionId: exercise.id })
+    void loadSuggestedExercisePlan({
+      exerciseDefinitionId: exercise.id,
+      ...(sessionId ? { inSessionId: sessionId } : {}),
+      ...(incognito ? { includeIncognito: true } : {}),
+    })
       .then((suggestion) => {
         if (!isMountedRef.current || preselectionRequestKeyRef.current !== requestKey) {
           return;
@@ -213,8 +218,10 @@ export function ExercisePicker({
     if (!suggestion || suggestion.sets.length === 0) {
       return;
     }
-    setSearchValue('');
-    clearPreselection();
+    if (!incognito) {
+      setSearchValue('');
+      clearPreselection();
+    }
     onAppendPlan({ id: state.exercise.id, name: state.exercise.name }, suggestion);
   };
 
@@ -330,7 +337,7 @@ export function ExercisePicker({
           closeTestID="exercise-picker-close"
           onClose={onClose}
           testID="exercise-picker-header"
-          title="Select Exercise"
+          title={incognito ? 'Add incognito exercise' : 'Select Exercise'}
         />
         <View style={styles.controls}>
           <SearchField
@@ -402,7 +409,7 @@ export function ExercisePicker({
                     onPressExercise={selectListItem}
                   />
                   {/* After my own matches (E0.1); empty without search text. */}
-                  <PickerGroupSectionList sections={groupSections} onPressRow={selectGroupRow} />
+                  {!incognito ? <PickerGroupSectionList sections={groupSections} onPressRow={selectGroupRow} /> : null}
                 </>
               )
             ) : null}

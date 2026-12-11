@@ -33,6 +33,7 @@ export function mapDraftSnapshotToSession(
       exerciseDefinitionId: exercise.exerciseDefinitionId,
       mergeRevision: exercise.mergeRevision ?? 0,
       name: exercise.name,
+      ...(exercise.excludeFromGroups ? { excludeFromGroups: true } : {}),
       machineName: exercise.machineName ?? '',
       loadContext: exercise.loadContext,
       recordingMode: exercise.recordingMode,
@@ -62,6 +63,7 @@ export const toPersistDraftExercises = (session: Session): SessionDraftExerciseI
     exerciseDefinitionId: exercise.exerciseDefinitionId,
     mergeRevision: exercise.mergeRevision ?? 0,
     name: exercise.name,
+    ...(exercise.excludeFromGroups ? { excludeFromGroups: true } : {}),
     machineName: exercise.machineName || null,
     sourcePlanExerciseId: exercise.sourcePlanExerciseId ?? null,
       ...(exercise.sourcePlanUseId ? { sourcePlanUseId: exercise.sourcePlanUseId } : {}),
@@ -320,14 +322,14 @@ function removeExercisesWithNoSets(session: Session): { session: Session; remove
  */
 export const appendSuggestedPlan = (
   session: Session,
-  exercise: { id: string; name: string },
+  exercise: { id: string; name: string; excludeFromGroups?: boolean },
   suggestedSets: ExerciseBlockHistorySuggestedSet[],
   createdExerciseId: string = createExerciseId()
 ): { session: Session; targetExerciseId: string } => {
   const plannedSets = suggestedSets.map(createPlannedSetFromSuggestedSet);
   const lastExercise = session.exercises[session.exercises.length - 1];
 
-  if (lastExercise?.exerciseDefinitionId === exercise.id) {
+  if (lastExercise?.exerciseDefinitionId === exercise.id && !!lastExercise.excludeFromGroups === !!exercise.excludeFromGroups) {
     return {
       session: {
         ...session,
@@ -343,6 +345,7 @@ export const appendSuggestedPlan = (
 
   const appended: SessionExercise = {
     id: createdExerciseId,
+    ...(exercise.excludeFromGroups ? { excludeFromGroups: true } : {}),
     exerciseDefinitionId: exercise.id,
     name: exercise.name,
     machineName: '',

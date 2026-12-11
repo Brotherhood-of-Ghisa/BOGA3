@@ -77,10 +77,22 @@ it('withholds a disabled technique library when SQLite eviction fails', () => {
   expect(readGroupCache(fixture.database,key,'u1')).toBeNull();
 });
 
+it('reopens the exact pattern offline and rejects injected details in an Incognito block', () => {
+  const key = groupCacheKeys.session('g1','other','s1');
+  const block = { visibility: 'incognito', size: 'tall', variant: 193 };
+  const session = { ...competitionSession.session, exercises: [block] };
+  const payload = { ...competitionSession, session };
+  put(key, payload);
+  expect(readGroupCache(fixture.database,key,'u1')?.payload).toEqual(payload);
+  deleteGroupCacheEntry(fixture.database, key);
+  raw(key, { ...payload, session: { ...session, exercises: [{ ...block, sets: [] }] } });
+  expect(readGroupCache(fixture.database,key,'u1')).toBeNull();
+});
+
 it('uses generation eight and binds sessions to the authorized group', () => {
   expect(groupCacheKeys).toBe(competitionCacheKeys);
   expect(groupCacheKeys.mine).toBe('groups:v10:mine');
-  expect(groupCacheKeys.session('g1','other','s1')).toBe('session:v10:g1:watch-v1:other:s1');
+  expect(groupCacheKeys.session('g1','other','s1')).toBe('session:v10:g1:incognito-v1:other:s1');
   expect(groupCacheKeys.session('g2','other','s1')).not.toBe(groupCacheKeys.session('g1','other','s1'));
   expect(groupCacheKeys).not.toHaveProperty('streamAll');
 });
