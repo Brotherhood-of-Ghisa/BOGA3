@@ -77,13 +77,13 @@ export function useExercisePageSpritePlayback(
   const asleep = useAsleepAt(sleepAtMs(sleep.rest, lastActivityMs), lift !== null);
 
   // Every touch on the page wakes the sprite. Touches within WAKE_REFRESH_MS of the last
-  // wake skip the update (and the screen's re-render) unless a rest may still need holding
-  // off: one running, or one finished since the last wake.
+  // wake skip the update (and the screen's re-render) unless the first touch after a finished
+  // rest still needs to hold off that rest's sleep.
   const wake = () => {
     if (!lift) return;
     const now = Date.now();
     const rest = sleep.rest;
-    const restNeedsHoldOff = rest !== null && (rest.status === 'running' || wokeAtMs === null || wokeAtMs <= rest.completedAtMs);
+    const restNeedsHoldOff = rest?.status === 'completed' && (wokeAtMs === null || wokeAtMs <= rest.completedAtMs);
     if (wokeAtMs !== null && now - wokeAtMs < WAKE_REFRESH_MS && !restNeedsHoldOff) return;
     recordActivity(sleep.sessionId, now);
     setWokeAtMs(now);

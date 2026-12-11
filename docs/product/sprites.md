@@ -70,13 +70,14 @@ The timer's and the Default logger's sprites fall asleep:
 | State | Asleep |
 | --- | --- |
 | Rest countdown running | Never |
-| Rest countdown finished | One rest length after it ended |
+| Rest countdown finished | One rest length after it ended: the rest's set length, however you adjusted the countdown |
 | No countdown | 5 minutes after the last logged set or wake |
 
 Logging a set or touching the logger wakes its sprite, holds off the finished
-rest's sleep and restarts the 5 minutes. Only sets logged since the app last
-opened count. The timer's sprite plays Over until one rest length has passed,
-then sleeps. Repeating timers never sleep.
+rest's sleep and restarts the 5 minutes. Only sets and wakes since the app last
+opened count; with none and no countdown it stays awake. The timer's sprite
+plays Over until one rest length has passed, then sleeps. Repeating timers
+never sleep.
 
 Why: waiting as long again as you rested means you have drifted off.
 Code: `apps/mobile/src/sprites/mood.ts`;
