@@ -85,7 +85,7 @@ jest.mock('@/src/groups/use-group-exercise-linking', () => ({
 import { AddExerciseScreen } from '../app/session/[sessionId]/add-exercise';
 import { SessionCompareScreen } from '../app/session/[sessionId]/compare';
 import { SessionViewScreen } from '@/components/session-view/session-view-screen';
-import { SpriteView } from '@/components/sprites/sprite-view';
+import { RoutineFrame } from '@/components/sprites/boga-routine-player';
 import { __resetLastActivityForTests, recordActivity, recordLoggedSet } from '@/src/sprites/last-activity';
 import { ExercisePageScreen } from '@/components/exercise-page/exercise-page-screen';
 import { uiFonts, uiTypography } from '@/components/ui/tokens';
@@ -437,7 +437,7 @@ describe('Session view', () => {
       expect(at('session-bottom-sprite-replay')).toBeGreaterThan(at(`session-view-exercise-${FLY}`));
       expect(at(`session-view-exercise-${FLY}`)).toBeGreaterThan(-1);
       expect(at('session-view-add-exercise')).toBeGreaterThan(at('session-bottom-sprite-replay'));
-      await waitFor(() => expect(screen.UNSAFE_getByType(SpriteView).props).toMatchObject({ clip: 'squat/rep', repeat: 3 }));
+      await waitFor(() => expect(screen.UNSAFE_getByType(RoutineFrame).props).toMatchObject({ clip: 'squat/rep', repeat: 3 }));
       expect(screen.getByTestId('session-bottom-sprite', hidden).props.width).toBe(64);
       expect(screen.queryByTestId(`session-view-exercise-${BENCH}-sprite`, hidden)).toBeNull();
       expect(screen.queryByTestId('session-platform', hidden)).toBeNull();
@@ -457,7 +457,7 @@ describe('Session view', () => {
     // Before the rest ends, so the finished rest's sleep applies; alone it would sleep only 100 s from now.
     recordActivity(SESSION, Date.now() - 200_000);
     updatePreferences({ spritesEnabled: true, sessionSpriteMode: 'bottom', spritesInTimer: false });
-    const clip = () => screen.UNSAFE_queryAllByType(SpriteView).find(sprite => sprite.props.testID === 'session-bottom-sprite')?.props.clip;
+    const clip = () => screen.UNSAFE_queryAllByType(RoutineFrame).find(sprite => sprite.props.testID === 'session-bottom-sprite')?.props.clip;
     try {
       await renderReady();
       act(() => startRestTimer(SESSION, 90));

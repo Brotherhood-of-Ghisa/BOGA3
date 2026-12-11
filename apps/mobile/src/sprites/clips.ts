@@ -98,6 +98,10 @@ const TIMERS: Readonly<Record<TimerClipId, () => Clip>> = {
 const isTimerClip = (id: ClipId): id is TimerClipId => id in TIMERS;
 const isCompletionClip = (id: ClipId): id is CompletionClipId => id in COMPLETION_CLIPS;
 
+/** True for a clip this app draws with the BoGa rig (a reaction choice may name an imported one). */
+export const isClipId = (value: string): value is ClipId =>
+  Object.hasOwn(TIMERS, value) || Object.hasOwn(COMPLETION_CLIPS, value) || (CARD_CLIP_IDS as readonly string[]).includes(value);
+
 const completion = (id: CompletionClipId): Clip => {
   const keyframes = COMPLETION_CLIPS[id]();
   return { id, keyframes, loop: false, tail: [], still: lastIndex(keyframes) };
