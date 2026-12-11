@@ -8,7 +8,7 @@
 | Session overview | Off, Cards or Platform. Defaults to Cards. |
 | Exercise logger | Off, Default or Geezer. Defaults to Default. |
 | Timer | Independent switch. |
-| Assignment | With Sprites on, the editor assigns the animation for Cards and the logger. |
+| Assignment | With Sprites on, the editor assigns the animation for Cards, Platform and the logger. |
 | Animations | Picker groups lifts by library. Duplicate choices name their library. |
 | Geezer | Plays the logged reps of a confirmed set. Timed holds keep the idle pose. Reactions follow the set and exercise completion ([[sprites.workout-reactions]]). |
 | Umarell | Separate opt-in for every active logger. Customise saves one of three designs. |
@@ -53,7 +53,7 @@ Code: `apps/mobile/components/sprites/character-settings.tsx`;
 | --- | --- |
 | Timer | Its bar and fullscreen, never Tools' timers |
 | Session cards | Right after the exercise's name, Small, Medium or Large (32, 48 or 64 pt), Medium by default |
-| Platform | Starts at the gym summary. Between exercise cards, three cartwheels on the departure edge precede an aerial to the landing edge. Kettlebell Swing and BoGa lifts play on arrival. Others get a generic move. |
+| Platform | Starts at the gym summary. Between cards, three cartwheels on the departure edge precede an aerial to the next edge. Landings play the assigned lift from either library. Only missing or unknown assignments get a generic move. |
 | Default exercise logger | 64 pt above Complete exercise. Tapping demos one rep or five kettlebell swings. After rest expiry, BoGa sleeps until logger interaction. A confirmed rep set plays the logged reps and can use a selected reaction based on recent form ([[sprites.workout-reactions]]). |
 | Reduce Motion | Sprites display still frames. |
 | Never | The set logger's rows, or a finished session's cards and exercise page |
