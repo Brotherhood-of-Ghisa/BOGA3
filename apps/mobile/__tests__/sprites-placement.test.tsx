@@ -33,6 +33,7 @@ import type { SpriteAnimation } from '@/src/sprites/animations';
 import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
 import { clipById, SPRITE_FPS, type ClipId } from '@/src/sprites/clips';
 import { REACTION_ARTWORK } from '@/src/sprites/reaction-artwork';
+import { __resetLastActivityForTests, recordActivity } from '@/src/sprites/last-activity';
 import { DEFAULT_SPRITE_REACTIONS } from '@/src/sprites/reactions';
 import inclineBench from '@/src/sprites/incline-dumbbell-bench-press.preview.json';
 import swing from '@/src/sprites/kettlebell-swing.preview.json';
@@ -51,7 +52,12 @@ const card = (overrides: Partial<SessionViewExerciseCard> = {}): SessionViewExer
 });
 const running: RestTimerView = { mode: 'rest', status: 'running', sessionId: 's', remainingSec: 40, formatted: '0:40', durationSec: 90 };
 
-const NO_SLEEP: SpriteSleepInput = { rest: null, lastSetMs: null };
+const NO_SLEEP: SpriteSleepInput = { rest: null, sessionId: null };
+// A session whose last set was logged at `lastSetMs`, with the given rest.
+const sleepInput = (rest: SpriteSleepInput['rest'], lastSetMs: number | null): SpriteSleepInput => {
+  if (lastSetMs !== null) recordActivity('s', lastSetMs);
+  return { rest, sessionId: 's' };
+};
 function ExerciseSpriteFixture({ lift = 'squat', sleep = NO_SLEEP, confirmed }: {
   lift?: SpriteAnimation | null;
   sleep?: SpriteSleepInput;
@@ -68,6 +74,7 @@ function ExerciseSpriteFixture({ lift = 'squat', sleep = NO_SLEEP, confirmed }: 
 
 beforeEach(async () => {
   jest.useRealTimers();
+  __resetLastActivityForTests();
   __resetAccountLocalPreferencesForTests();
   __resetRestTimerForTests();
   setAccountLocalPreferenceAccount('A', true);
@@ -273,7 +280,7 @@ describe('the exercise page sprite', () => {
   describe('sleep', () => {
     const T = 1_000_000;
     const D = 90;
-    const afterRest = (completedAtMs = T): SpriteSleepInput => ({ rest: { status: 'completed', completedAtMs, durationSec: D }, lastSetMs: completedAtMs - D * 1000 });
+    const afterRest = (completedAtMs = T): SpriteSleepInput => sleepInput({ status: 'completed', completedAtMs, durationSec: D }, completedAtMs - D * 1000);
     const renderAt = async (now: number, sleep: SpriteSleepInput) => {
       jest.useFakeTimers({ now });
       const view = renderWithTheme(<ExerciseSpriteFixture sleep={sleep} />);
@@ -297,14 +304,14 @@ describe('the exercise page sprite', () => {
     });
 
     it('never sleeps while a countdown runs', async () => {
-      const { clip } = await renderAt(T, { rest: { status: 'running' }, lastSetMs: T - 3_600_000 });
+      const { clip } = await renderAt(T, sleepInput({ status: 'running' }, T - 3_600_000));
       expect(clip()).toBe('squat/waiting');
       advance(3_600_000);
       expect(clip()).toBe('squat/waiting');
     });
 
     it('sleeps 300 s after the last set with no countdown', async () => {
-      const { clip } = await renderAt(T + 1_000, { rest: null, lastSetMs: T });
+      const { clip } = await renderAt(T + 1_000, sleepInput(null, T));
       advance(298_000);
       expect(clip()).toBe('squat/waiting');
       advance(1_000);
@@ -344,6 +351,32 @@ describe('the exercise page sprite', () => {
       expect(result.current.asleep).toBe(false);
       advance(1);
       expect(result.current.asleep).toBe(true);
+    });
+
+    it('holds off a finished rest\'s sleep even when the touch follows another within seconds', async () => {
+      jest.useFakeTimers({ now: T - 2_000 });
+      const sleep = sleepInput({ status: 'completed', completedAtMs: T, durationSec: D }, null);
+      const { result } = renderHook(() => useExercisePageSpritePlayback('squat', 'def-squat', sleep));
+      await act(async () => {});
+      act(() => result.current.wake());
+      advance(4_000);
+      act(() => result.current.wake());
+      advance(D * 1000);
+      expect(result.current.asleep).toBe(false);
+      advance(300_000);
+      expect(result.current.asleep).toBe(true);
+    });
+
+    it('remembers a wake after the page remounts, so a visit away does not put it to sleep', async () => {
+      jest.useFakeTimers({ now: T + 1_000 });
+      const sleep = sleepInput({ status: 'completed', completedAtMs: T, durationSec: D }, T - D * 1000);
+      const first = renderHook(() => useExercisePageSpritePlayback('squat', 'def-squat', sleep));
+      await act(async () => {});
+      act(() => first.result.current.wake());
+      first.unmount();
+      advance(D * 1000);
+      const second = renderHook(() => useExercisePageSpritePlayback('squat', 'def-squat', sleep));
+      expect(second.result.current.asleep).toBe(false);
     });
 
     it('holds off the finished rest\'s sleep after a wake, rather than sleeping again at once', async () => {

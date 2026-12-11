@@ -6,6 +6,7 @@ import { uiSpace } from '@/components/ui/tokens';
 import { BACK_SQUAT_ANIMATION, KETTLEBELL_SWING_ANIMATION, isBoGaAnimation, type SpriteAnimation } from '@/src/sprites/animations';
 import type { SpriteCharacter } from '@/src/sprites/character';
 import { cardClipId } from '@/src/sprites/clips';
+import { lastActivityLoggedMs, recordActivity } from '@/src/sprites/last-activity';
 import { oneRmMood, reactionOutcome, sleepAtMs, type RestSleepState } from '@/src/sprites/mood';
 import { spriteReaction, type ReactionClip, type SpriteReactions } from '@/src/sprites/reactions';
 
@@ -36,7 +37,7 @@ export function usePageSpriteLift(exerciseDefinitionId: string | null, activeSes
   return lifts.get(exerciseDefinitionId) ?? null;
 }
 
-export type SpriteSleepInput = { rest: RestSleepState; lastSetMs: number | null };
+export type SpriteSleepInput = { rest: RestSleepState; sessionId: string | null };
 
 /**
  * Whether the sprite is asleep at `asleepAtMs` ([[sprites.sleep]]). One
@@ -70,19 +71,21 @@ export function useExercisePageSpritePlayback(
   const [queue, setQueue] = useState<{ scope: string | null; cues: Cue[] }>({ scope, cues: [] });
   if (queue.scope !== scope) setQueue({ scope, cues: [] });
 
-  const lastActivityMs = sleep.lastSetMs === null || wokeAtMs === null
-    ? sleep.lastSetMs ?? wokeAtMs
-    : Math.max(sleep.lastSetMs, wokeAtMs);
+  // Sets and wakes are kept per session, so leaving the page does not forget them.
+  const storedMs = lastActivityLoggedMs(sleep.sessionId);
+  const lastActivityMs = storedMs === null || wokeAtMs === null ? storedMs ?? wokeAtMs : Math.max(storedMs, wokeAtMs);
   const asleep = useAsleepAt(sleepAtMs(sleep.rest, lastActivityMs), lift !== null);
 
   // Every touch on the page wakes the sprite. Touches within WAKE_REFRESH_MS of the last
-  // wake skip the state update (and the screen's re-render) unless this wake is the first
-  // after a finished rest, which holds off that rest's sleep.
+  // wake skip the update (and the screen's re-render) unless a rest may still need holding
+  // off: one running, or one finished since the last wake.
   const wake = () => {
     if (!lift) return;
     const now = Date.now();
-    const holdsOffRest = sleep.rest?.status === 'completed' && (wokeAtMs === null || wokeAtMs <= sleep.rest.completedAtMs);
-    if (wokeAtMs !== null && now - wokeAtMs < WAKE_REFRESH_MS && !holdsOffRest) return;
+    const rest = sleep.rest;
+    const restNeedsHoldOff = rest !== null && (rest.status === 'running' || wokeAtMs === null || wokeAtMs <= rest.completedAtMs);
+    if (wokeAtMs !== null && now - wokeAtMs < WAKE_REFRESH_MS && !restNeedsHoldOff) return;
+    recordActivity(sleep.sessionId, now);
     setWokeAtMs(now);
   };
   const enqueue = (reps: number, result: Cue['result']) => {

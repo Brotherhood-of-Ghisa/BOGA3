@@ -92,7 +92,7 @@ import { EXERCISE_PAGE_FIXTURE } from '@/src/maestro/exercise-page-fixture';
 import { updatePreferences } from '@/src/preferences/hooks';
 import { setAccountLocalPreferenceAccount, ensureAccountLocalPreferencesLoaded } from '@/src/preferences/account-local';
 import { __resetRestTimerForTests, startRestTimer } from '@/src/session-recorder/rest-timer';
-import { __resetLastSetsForTests } from '@/src/sprites/last-set';
+import { __resetLastActivityForTests } from '@/src/sprites/last-activity';
 import type { SpriteAnimation } from '@/src/sprites/animations';
 import { clipById, SPRITE_FPS } from '@/src/sprites/clips';
 import rack from '@/src/sprites/back-squat-rack.reaction.json';
@@ -229,7 +229,7 @@ describe('ExercisePageScreen', () => {
 
   afterEach(() => {
     __resetRestTimerForTests();
-    __resetLastSetsForTests();
+    __resetLastActivityForTests();
     jest.useRealTimers();
     jest.restoreAllMocks();
     closeLocalData();

@@ -3,7 +3,7 @@ const mockLoadFacts = jest.fn();
 jest.mock('@/src/data/exercise-session-facts', () => ({ loadExerciseSessionFacts: (id: string) => mockLoadFacts(id) }));
 
 import { IDLE_SLEEP_SEC, cardMood, median, oneRmMood, sleepAtMs, timerClip, type CardSpriteInput } from '@/src/sprites/mood';
-import { __resetLastSetsForTests, lastSetLoggedMs, recordSetLogged } from '@/src/sprites/last-set';
+import { __resetLastActivityForTests, lastActivityLoggedMs, recordActivity } from '@/src/sprites/last-activity';
 import { loadRecentBestE1rms } from '@/src/sprites/recent-form';
 
 // `cardMood`: this session's best 1RM against the median of the last six.
@@ -145,19 +145,19 @@ describe('loadRecentBestE1rms', () => {
   });
 });
 
-describe('the last logged set', () => {
+describe('the last activity', () => {
   it('is kept per session for the app run and ignores no session', () => {
-    __resetLastSetsForTests();
-    expect(lastSetLoggedMs('s1')).toBeNull();
-    recordSetLogged('s1', 5);
-    recordSetLogged('s2', 9);
-    recordSetLogged(null, 1);
-    expect(lastSetLoggedMs('s1')).toBe(5);
-    expect(lastSetLoggedMs('s2')).toBe(9);
-    expect(lastSetLoggedMs(null)).toBeNull();
-    recordSetLogged('s1', 7);
-    expect(lastSetLoggedMs('s1')).toBe(7);
-    __resetLastSetsForTests();
-    expect(lastSetLoggedMs('s1')).toBeNull();
+    __resetLastActivityForTests();
+    expect(lastActivityLoggedMs('s1')).toBeNull();
+    recordActivity('s1', 5);
+    recordActivity('s2', 9);
+    recordActivity(null, 1);
+    expect(lastActivityLoggedMs('s1')).toBe(5);
+    expect(lastActivityLoggedMs('s2')).toBe(9);
+    expect(lastActivityLoggedMs(null)).toBeNull();
+    recordActivity('s1', 7);
+    expect(lastActivityLoggedMs('s1')).toBe(7);
+    __resetLastActivityForTests();
+    expect(lastActivityLoggedMs('s1')).toBeNull();
   });
 });
