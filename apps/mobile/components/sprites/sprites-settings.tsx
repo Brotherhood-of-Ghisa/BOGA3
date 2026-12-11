@@ -25,6 +25,7 @@ const SIZE_OPTIONS: readonly { value: SpriteSessionSize; label: string }[] = [
 ];
 const SESSION_OPTIONS: readonly { value: SessionSpriteMode; label: string }[] = [
   { value: 'off', label: 'Off' }, { value: 'cards', label: 'Cards' }, { value: 'platform', label: 'Platform' },
+  { value: 'bottom', label: 'Bottom' },
 ];
 const EXERCISE_OPTIONS: readonly { value: ExerciseSpriteMode; label: string }[] = [
   { value: 'off', label: 'Off' }, { value: 'default', label: 'Default' }, { value: 'mini', label: 'Geezer' },

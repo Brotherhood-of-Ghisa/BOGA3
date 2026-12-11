@@ -137,6 +137,31 @@ describe('sprite preferences', () => {
     expect(readScopedPreferences(profile).values).toMatchObject({ sessionSpriteMode: 'platform', exerciseSpriteMode: 'default' });
   });
 
+  it('store Bottom for the session overview beside Off, Cards and Platform, and fall back from an unknown value', () => {
+    for (const mode of ['off', 'cards', 'platform', 'bottom'] as const) {
+      expect(isPreferenceValue('sessionSpriteMode', mode)).toBe(true);
+      const profile = `account:session-${mode}` as const;
+      writeScopedPreference(profile, 'sessionSpriteMode', mode);
+      expect(readScopedPreferences(profile).values.sessionSpriteMode).toBe(mode);
+    }
+    expect(isPreferenceValue('sessionSpriteMode', 'Bottom')).toBe(false);
+    Storage.setItemSync(preferenceKey('account:session-unknown', 'sessionSpriteMode'), 'floor');
+    expect(readScopedPreferences('account:session-unknown').values.sessionSpriteMode).toBe(DEFAULT_ACCOUNT_LOCAL_PREFERENCES.sessionSpriteMode);
+    expect(spritesStatus({ ...DEFAULT_ACCOUNT_LOCAL_PREFERENCES, spritesEnabled: true, sessionSpriteMode: 'bottom' })).toBe('Bottom · Logger · Timer');
+  });
+
+  it('offer Off, Cards, Platform and Bottom for the overview, with the card size only for Cards', () => {
+    spritesOn();
+    renderWithTheme(<SpritesSettingsScreen />);
+    for (const mode of ['off', 'cards', 'platform', 'bottom']) expect(screen.getByTestId(`settings-sprites-session-${mode}`)).toBeTruthy();
+    expect(screen.getByText('Bottom')).toBeTruthy();
+    const sizeDisabled = () => screen.getByTestId('settings-sprites-size-32').props.accessibilityState?.disabled ?? false;
+    expect(sizeDisabled()).toBe(false);
+    fireEvent.press(screen.getByTestId('settings-sprites-session-bottom'));
+    expect(values().sessionSpriteMode).toBe('bottom');
+    expect(sizeDisabled()).toBe(true);
+  });
+
   it('validates the library and kind of each named reaction', () => {
     const choices = { ...DEFAULT_SPRITE_REACTIONS, boga: { celebration: 'sunglasses', toughDay: 'seeing-ghosts', idle: 'resting' } };
     expect(isPreferenceValue('spriteReactions', choices)).toBe(true);

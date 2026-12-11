@@ -5,10 +5,10 @@
 | Choice | Rule |
 | --- | --- |
 | Sprites | Off by default, per account on this device |
-| Session overview | Off, Cards or Platform. Defaults to Cards. |
+| Session overview | Off, Cards, Platform or Bottom. Defaults to Cards. |
 | Exercise logger | Off, Default or Geezer. Defaults to Default. |
 | Timer | Independent switch. |
-| Assignment | With Sprites on, the editor assigns the animation for Cards, Platform and the logger. |
+| Assignment | With Sprites on, the editor assigns the animation every placement plays. |
 | Animations | Picker groups lifts by library. Duplicate choices name their library. |
 | Geezer | Plays the logged reps of a confirmed set. Timed holds keep the idle pose. Reactions follow the set and exercise completion ([[sprites.workout-reactions]]). |
 | Umarell | Separate opt-in for every active logger. Customise saves one of three designs. |
@@ -54,18 +54,41 @@ Code: `apps/mobile/components/sprites/character-settings.tsx`;
 | Timer | Its bar and fullscreen, never Tools' timers. Rest timers sleep per [[sprites.sleep]]. |
 | Session cards | Right after the exercise's name, Small, Medium or Large (32, 48 or 64 pt), Medium by default |
 | Platform | Starts at the gym summary. Between cards, three cartwheels on the departure edge precede an aerial to the next edge. Landings play the assigned lift from either library. Only missing or unknown assignments get a generic move. |
-| Default exercise logger | 64 pt above Complete exercise. Tapping demos one rep or five kettlebell swings. Sleep: [[sprites.sleep]]. A confirmed rep set plays the logged reps and can use a selected reaction based on recent form ([[sprites.workout-reactions]]). |
+| Bottom | On + Add exercise, active sessions only: [[sprites.bottom-replay]] |
+| Default exercise logger | 64 pt above Complete exercise. Tapping demos one rep or five kettlebell swings. Sleep: [[sprites.sleep]]. A confirmed rep set plays its reps, then any recent-form reaction ([[sprites.workout-reactions]]). |
 | Reduce Motion | Sprites display still frames. |
 | Never | The set logger's rows, or a finished session's cards and exercise page |
 
 Why: decorative movement keeps workout controls and figures readable.
 Code: `apps/mobile/components/session-view/session-platform.tsx`;
 `apps/mobile/components/sprites/exercise-page-sprite.tsx`;
+`apps/mobile/components/sprites/session-bottom-sprite.tsx`;
 `apps/mobile/src/sprites/idle.ts`.
+
+### sprites.bottom-replay · definition · accepted
+
+The Bottom sprite (64 pt, centred) replays the last logged set, sleeping per
+[[sprites.sleep]]:
+
+| When | It plays |
+| --- | --- |
+| The overview shows a newer logged set | 3 reps of its lift, whatever was logged, then the logger's reaction ([[sprites.workout-reactions]]), then idles |
+| Several sets logged while away | Once |
+| Returning to the overview | Nothing |
+| Tap | The last logged exercise's 3 reps; it wakes |
+| Tap before any set | Only a wake |
+| No assigned lift | Idle only |
+
+After an app restart, a tap replays the last done set in card order.
+
+Why: one character recaps the set you just logged without replaying on every
+visit.
+Code: `apps/mobile/components/sprites/session-bottom-sprite.tsx`;
+`apps/mobile/src/sprites/last-activity.ts`.
 
 ### sprites.sleep · calculation · accepted
 
-The timer's and the Default logger's sprites fall asleep:
+The timer's, the Default logger's and the Bottom sprites fall asleep:
 
 | State | Asleep |
 | --- | --- |
@@ -73,7 +96,7 @@ The timer's and the Default logger's sprites fall asleep:
 | Rest countdown finished | One rest length after it ended: the rest's set length, however you adjusted the countdown |
 | No countdown | 5 minutes after the last logged set or wake |
 
-Logging a set or touching the logger wakes its sprite, holds off the finished
+Logging a set, touching the logger or tapping the Bottom sprite wakes it, holds off the finished
 rest's sleep and restarts the 5 minutes. Only sets and wakes since the app last
 opened count; with none and no countdown it stays awake. The timer's sprite
 plays Over until one rest length has passed, then sleeps. Repeating timers
@@ -82,7 +105,7 @@ never sleep.
 Why: waiting as long again as you rested means you have drifted off.
 Code: `apps/mobile/src/sprites/mood.ts`;
 `apps/mobile/src/sprites/last-activity.ts`;
-`apps/mobile/components/sprites/exercise-page-sprite.tsx`.
+`apps/mobile/components/sprites/sprite-set-playback.tsx`.
 
 ### sprites.card-mood · calculation · accepted
 

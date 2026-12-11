@@ -85,6 +85,8 @@ jest.mock('@/src/groups/use-group-exercise-linking', () => ({
 import { AddExerciseScreen } from '../app/session/[sessionId]/add-exercise';
 import { SessionCompareScreen } from '../app/session/[sessionId]/compare';
 import { SessionViewScreen } from '@/components/session-view/session-view-screen';
+import { SpriteView } from '@/components/sprites/sprite-view';
+import { __resetLastActivityForTests, recordLoggedSet } from '@/src/sprites/last-activity';
 import { ExercisePageScreen } from '@/components/exercise-page/exercise-page-screen';
 import { uiFonts, uiTypography } from '@/components/ui/tokens';
 import { upsertLocalGym, setLocalGymArchived } from '@/src/data/local-gyms';
@@ -416,6 +418,35 @@ describe('Session view', () => {
     }
   });
 
+  // [[sprites.placement]]: the Bottom sprite stands on + Add exercise and replays the last logged set.
+  it('stands the Bottom sprite on + Add exercise and plays the set the exercise page last logged', async () => {
+    const hidden = { includeHiddenElements: true };
+    __resetLastActivityForTests();
+    await seed();
+    await setSpriteAnimation(EXERCISE_BLOCK_HISTORY_FIXTURE.secondaryExerciseId, 'squat');
+    const benchSet = (await readSession(SESSION))!.exercises.find(exercise => exercise.id === BENCH)!.sets
+      .find(set => set.performanceStatus === null && set.repsValue !== '')!;
+    recordLoggedSet(SESSION, { setId: benchSet.id, oneRepMaxKg: null });
+    updatePreferences({ spritesEnabled: true, sessionSpriteMode: 'bottom' });
+    try {
+      await renderReady();
+      expect(screen.getByLabelText('Replay last exercise')).toBeTruthy();
+      // Render order: the last card, the sprite, then + Add exercise.
+      const tree = JSON.stringify(screen.toJSON());
+      const at = (testID: string) => tree.indexOf(`"testID":"${testID}"`);
+      expect(at('session-bottom-sprite-replay')).toBeGreaterThan(at(`session-view-exercise-${FLY}`));
+      expect(at(`session-view-exercise-${FLY}`)).toBeGreaterThan(-1);
+      expect(at('session-view-add-exercise')).toBeGreaterThan(at('session-bottom-sprite-replay'));
+      await waitFor(() => expect(screen.UNSAFE_getByType(SpriteView).props).toMatchObject({ clip: 'squat/rep', repeat: 3 }));
+      expect(screen.getByTestId('session-bottom-sprite', hidden).props.width).toBe(64);
+      expect(screen.queryByTestId(`session-view-exercise-${BENCH}-sprite`, hidden)).toBeNull();
+      expect(screen.queryByTestId('session-platform', hidden)).toBeNull();
+    } finally {
+      updatePreferences({ spritesEnabled: false, sessionSpriteMode: 'cards' });
+      await setSpriteAnimation(EXERCISE_BLOCK_HISTORY_FIXTURE.secondaryExerciseId, null);
+    }
+  });
+
   it('draws no sprite on a finished session\'s cards, even with sprites on and the exercise assigned', async () => {
     await seed();
     localDatabase().update(sessions).set({ status: 'completed', completedAt: new Date(), durationSec: 3600 })
@@ -426,6 +457,8 @@ describe('Session view', () => {
       await renderReady();
       expect(screen.queryByTestId('session-platform', { includeHiddenElements: true })).toBeNull();
       expect(screen.queryByTestId(`session-view-exercise-${BENCH}-sprite`, { includeHiddenElements: true })).toBeNull();
+      act(() => updatePreferences({ sessionSpriteMode: 'bottom' }));
+      expect(screen.queryByTestId('session-bottom-sprite-replay', { includeHiddenElements: true })).toBeNull();
     } finally {
       updatePreferences({ spritesEnabled: false, sessionSpriteMode: 'cards' });
       await setSpriteAnimation(EXERCISE_BLOCK_HISTORY_FIXTURE.secondaryExerciseId, null);

@@ -92,7 +92,7 @@ import { EXERCISE_PAGE_FIXTURE } from '@/src/maestro/exercise-page-fixture';
 import { updatePreferences } from '@/src/preferences/hooks';
 import { setAccountLocalPreferenceAccount, ensureAccountLocalPreferencesLoaded } from '@/src/preferences/account-local';
 import { __resetRestTimerForTests, startRestTimer } from '@/src/session-recorder/rest-timer';
-import { __resetLastActivityForTests } from '@/src/sprites/last-activity';
+import { __resetLastActivityForTests, lastLoggedSet } from '@/src/sprites/last-activity';
 import type { SpriteAnimation } from '@/src/sprites/animations';
 import { clipById, SPRITE_FPS } from '@/src/sprites/clips';
 import rack from '@/src/sprites/back-squat-rack.reaction.json';
@@ -936,6 +936,8 @@ describe('ExercisePageScreen', () => {
     });
     await screen.findByTestId('rest-timer-countdown');
     expect(screen.UNSAFE_getByType(SpriteView).props).toMatchObject({ clip: 'bench/rep', repeat: 6 });
+    // The overview's Bottom sprite replays this set: its id and estimated 1RM.
+    expect(lastLoggedSet(SESSION)).toMatchObject({ setId: expect.any(String), oneRepMaxKg: expect.any(Number) });
     expect(screen.getByTestId('exercise-page-sprite-replay')).toBeTruthy();
     expect(screen.queryByTestId('rest-timer-sprite', hidden)).toBeNull();
 
