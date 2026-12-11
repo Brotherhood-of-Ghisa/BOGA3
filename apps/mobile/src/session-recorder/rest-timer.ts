@@ -7,6 +7,7 @@ import {
   MAX_REPEATING_TIMER_INTERVAL_SECONDS,
   MIN_REPEATING_TIMER_INTERVAL_SECONDS,
 } from '../preferences/model';
+import type { RestSleepState } from '../sprites/mood';
 import { playRepeatingTimerCue, prepareRepeatingTimerAudio, setRepeatingTimerAwake, stopRepeatingTimerAudio } from './repeating-timer-native';
 import { cancelRestTimerNotification, scheduleRestTimerNotification } from './rest-timer-notification-native';
 
@@ -567,6 +568,13 @@ export const __resetRestTimerForTests = (): void => {
 
 const systemNowMs = () => Date.now();
 
+/** The rest countdown for the sprite sleep rule: repeating timers and other sessions' timers count as none. */
+export const restSleepState = (view: RestTimerView, entry: WorkoutTimerEntry | null): RestSleepState => {
+  if (view.status === 'idle' || view.mode !== 'rest' || entry?.mode !== 'rest') return null;
+  if (view.status === 'running') return { status: 'running' };
+  return { status: 'completed', completedAtMs: entry.endsAtMs, durationSec: view.durationSec };
+};
+
 export type UseSessionRestTimerOptions = {
   defaultDurationSec?: number;
   defaultRepeatingIntervalSec?: number;
@@ -754,7 +762,7 @@ export function useSessionRestTimer(
 
   return {
     view,
-    completedRestKey: view.mode === 'rest' && view.status === 'completed' ? timerKey : null,
+    restSleep: restSleepState(view, entry),
     isActive,
     start,
     adjust,

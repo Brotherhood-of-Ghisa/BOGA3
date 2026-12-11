@@ -411,10 +411,30 @@ describe('TimerSprite', () => {
   });
 
   it('maps the timer view to its clip input', () => {
-    expect(timerSpriteInput(running, 0)).toEqual({ mode: 'rest', status: 'running', remainingSec: 40, overSec: 0 });
+    expect(timerSpriteInput(running, 0)).toEqual({ mode: 'rest', status: 'running', remainingSec: 40, overSec: 0, durationSec: 90 });
     expect(timerSpriteInput({
       mode: 'repeating', status: 'running', sessionId: 's', round: 2, remainingSec: 10, formatted: '0:10', intervalSec: 60, isPaused: false,
     }, 0)).toEqual({ mode: 'repeating', status: 'running', round: 2 });
+  });
+
+  it('plays Over until one extra rest duration has passed, then Asleep', () => {
+    jest.useFakeTimers({ now: 100_000 });
+    act(() => spritesOn());
+    const sleepsAfter = (durationSec: number) => {
+      startRestTimer('s', durationSec, 100_000);
+      act(() => { jest.setSystemTime(100_000 + durationSec * 1000); });
+      const completed: RestTimerView = { mode: 'rest', status: 'completed', sessionId: 's', remainingSec: 0, formatted: '0:00', durationSec };
+      const view = renderWithTheme(<TimerSprite size={32} testID="timer-sprite" view={completed} />);
+      const clip = () => view.UNSAFE_getByType(SpriteView).props.clip;
+      expect(clip()).toBe('over');
+      act(() => { jest.advanceTimersByTime((durationSec - 1) * 1000); });
+      expect(clip()).toBe('over');
+      act(() => { jest.advanceTimersByTime(1000); });
+      expect(clip()).toBe('asleep');
+      view.unmount();
+    };
+    sleepsAfter(30);
+    sleepsAfter(150);
   });
 
   it('counts the seconds since the rest ran out, ticking while it stays complete', () => {

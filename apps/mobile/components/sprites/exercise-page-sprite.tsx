@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState, useSyncExternalStore } from 'react';
 import { Pressable, StyleSheet } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
@@ -6,7 +6,7 @@ import { uiSpace } from '@/components/ui/tokens';
 import { BACK_SQUAT_ANIMATION, KETTLEBELL_SWING_ANIMATION, isBoGaAnimation, type SpriteAnimation } from '@/src/sprites/animations';
 import type { SpriteCharacter } from '@/src/sprites/character';
 import { cardClipId } from '@/src/sprites/clips';
-import { oneRmMood, reactionOutcome } from '@/src/sprites/mood';
+import { oneRmMood, reactionOutcome, sleepAtMs, type RestSleepState } from '@/src/sprites/mood';
 import { spriteReaction, type ReactionClip, type SpriteReactions } from '@/src/sprites/reactions';
 
 import { ExerciseRepSprite } from './exercise-rep-sprite';
@@ -14,6 +14,7 @@ import { useDefinitionLifts, useRecentForm } from './card-sprite';
 import { KettlebellSwingSprite } from './kettlebell-swing-sprite';
 import { PickUpBarSprite, WorkoutReactionSprite, type SquatBar } from './reaction-sprite';
 import { SpriteView } from './sprite-view';
+import { useSpriteActive } from './use-sprite-active';
 import { useSpriteSettings } from './use-sprite-settings';
 
 export const PAGE_SPRITE_SIZE = 64;
@@ -34,23 +35,47 @@ export function usePageSpriteLift(exerciseDefinitionId: string | null, activeSes
   return lifts.get(exerciseDefinitionId) ?? null;
 }
 
-/** A completed countdown can put the character to sleep once. Confirmed sets play in order. */
+export type SpriteSleepInput = { rest: RestSleepState; lastSetMs: number | null };
+
+/**
+ * Whether the sprite is asleep at `asleepAtMs` ([[sprites.placement]]). One
+ * timeout, re-armed when the time changes, re-renders at that moment: no
+ * per-second tick, and nothing runs while the screen is away. The answer comes
+ * from the timestamp, so a return shows the right state at once.
+ */
+function useAsleepAt(asleepAtMs: number | null, enabled: boolean): boolean {
+  const active = useSpriteActive();
+  const subscribe = useCallback((onChange: () => void) => {
+    if (asleepAtMs === null || !active || !enabled) return () => {};
+    const timer = setTimeout(onChange, Math.max(0, asleepAtMs - Date.now()));
+    return () => clearTimeout(timer);
+  }, [active, asleepAtMs, enabled]);
+  const read = () => asleepAtMs !== null && Date.now() >= asleepAtMs;
+  return useSyncExternalStore(subscribe, read, read);
+}
+
+/** The character sleeps by the rule in `sleepAtMs`; confirmed sets play in order. */
 export function useExercisePageSpritePlayback(
   lift: SpriteAnimation | null,
   exerciseDefinitionId: string | null,
-  completedRestKey: string | null,
+  sleep: SpriteSleepInput,
   geezer = false,
 ) {
   const reduced = useReducedMotion();
   const form = useRecentForm((lift || geezer) && exerciseDefinitionId ? [exerciseDefinitionId] : NO_IDS);
   const nextId = useRef(0);
-  const [wokenFrom, setWokenFrom] = useState<string | null>(null);
+  const [wokeAtMs, setWokeAtMs] = useState<number | null>(null);
   const scope = lift ? `${exerciseDefinitionId}:${lift}` : null;
   const [queue, setQueue] = useState<{ scope: string | null; cues: Cue[] }>({ scope, cues: [] });
   if (queue.scope !== scope) setQueue({ scope, cues: [] });
 
+  const lastActivityMs = sleep.lastSetMs === null || wokeAtMs === null
+    ? sleep.lastSetMs ?? wokeAtMs
+    : Math.max(sleep.lastSetMs, wokeAtMs);
+  const asleep = useAsleepAt(sleepAtMs(sleep.rest, lastActivityMs), lift !== null);
+
   const wake = () => {
-    if (lift && completedRestKey !== null) setWokenFrom(completedRestKey);
+    if (lift) setWokeAtMs(Date.now());
   };
   const enqueue = (reps: number, result: Cue['result']) => {
     wake();
@@ -75,7 +100,7 @@ export function useExercisePageSpritePlayback(
     demo: () => enqueue(1, 'demo'),
     end,
     cue: queue.scope === scope ? queue.cues[0] : undefined,
-    asleep: completedRestKey !== null && completedRestKey !== wokenFrom,
+    asleep,
     recentBestsKg: form && exerciseDefinitionId ? form.get(exerciseDefinitionId) ?? [] : null,
   };
 }
