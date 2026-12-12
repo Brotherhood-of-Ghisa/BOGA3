@@ -21,6 +21,7 @@ jest.mock('@/src/sprites/routine', () => {
 });
 
 import { act, fireEvent, screen } from '@testing-library/react-native';
+import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import * as Reanimated from 'react-native-reanimated';
 
@@ -82,7 +83,7 @@ type Surface = {
 const logger: { confirm?: (set: { reps: number; oneRepMax: number | null }) => void } = {};
 function Logger({ lift }: { lift: BoGaAnimation }) {
   const playback = useExercisePageSpritePlayback(lift, DEFINITION[lift as 'squat' | 'bench'], 's');
-  logger.confirm = playback.confirm;
+  useEffect(() => { logger.confirm = playback.confirm; });
   return <ExercisePageSprite lift={lift} playback={playback} />;
 }
 const geezer = (lift: BoGaAnimation, cue: WorkoutMiniCue | null) => (
@@ -154,8 +155,13 @@ describe.each(Object.keys(SURFACES))('the %s', (name) => {
     const faults: string[] = [];
     const into = new Set<ClipId>();
     let bridged = 0;
+    let fresh = 0;
     mockPlayed.check = (onScreen, segments, result) => {
-      if (onScreen === null) return;
+      // Only the first mount starts with nothing on screen; every later part bridges from its frame.
+      if (onScreen === null) {
+        fresh += 1;
+        return;
+      }
       bridged += 1;
       const [first] = segments as Segment[];
       into.add(first.clip);
@@ -195,6 +201,7 @@ describe.each(Object.keys(SURFACES))('the %s', (name) => {
     }
     mockPlayed.check = () => {};
     expect(faults).toEqual([]);
+    expect(fresh).toBe(1);
     // It really was cut short all over: many routines, from many frames, into the long-idle stages too.
     expect(bridged).toBeGreaterThan(30);
     expect([...into]).toEqual(expect.arrayContaining([`${lift}/rep`, BORED_CLIP_ID, SITTING_CLIP_ID, 'asleep', GETTING_UP_CLIP_ID]));

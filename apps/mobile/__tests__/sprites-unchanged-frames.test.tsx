@@ -37,12 +37,23 @@ const hidden = { includeHiddenElements: true };
 const STEPS = 12;
 const STEP_FRAMES = 3;
 
-/** The rendered tree's digest after each of STEPS steps of STEP_FRAMES frames. */
+type Rendered = { type: string; props: Record<string, unknown>; children: (Rendered | string)[] | null };
+
+/** The sprite drawing in a rendered tree: its SVG nodes and what they draw, without the layout around them. */
+const drawing = (node: unknown): unknown[] => {
+  if (node === null || typeof node !== 'object') return [];
+  if (Array.isArray(node)) return node.flatMap(drawing);
+  const { type, props, children } = node as Rendered;
+  const own = type.startsWith('RNSVG') ? [[type, Object.fromEntries(Object.entries(props).filter(([key]) => key !== 'testID'))]] : [];
+  return [...own, ...(children ?? []).flatMap(drawing)];
+};
+
+/** The drawing's digest after each of STEPS steps of STEP_FRAMES frames. */
 const played = (tree: () => unknown) => digest(Array.from({ length: STEPS }, () => {
   act(() => { jest.advanceTimersByTime((STEP_FRAMES * 1000) / SPRITE_FPS); });
-  const drawn = JSON.stringify(tree());
+  const drawn = drawing(tree());
   // A sprite is on screen: the digest is of its pixels, not of an empty slot.
-  expect(drawn).toContain('RNSVGSvgView');
+  expect(drawn.length).toBeGreaterThan(1);
   return digest(drawn);
 }));
 
@@ -142,9 +153,9 @@ it('plays an Exercise Sprites lift on a session card as before, waiting and for 
 
 const PINNED = {
   timer: { frames: 'c73cfcb87b5f0fe6', choices: 'ff51019f44120a0d' },
-  timerSprite: '33fc6a838b862100',
-  picker: '71d9949b9feb7dcb',
-  umarell: '2d0b516d858a469b',
-  reactions: '1a420d4aaaf1a5ea',
-  exerciseSpritesCards: 'a99abbd15817847e',
+  timerSprite: '747dbc9758f185ad',
+  picker: '957304bf66166e7a',
+  umarell: 'c5cfe44ee8764a5f',
+  reactions: 'a97ec8b191bca16d',
+  exerciseSpritesCards: 'aeaa4afd4d2fdc13',
 };

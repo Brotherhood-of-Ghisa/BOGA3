@@ -206,7 +206,8 @@ it('keeps two cards on one screen out of step, each in its own exercise\'s order
   const changes: [number[], number[]] = [[], []];
   const idles: [ClipId[], ClipId[]] = [[], []];
   let previous = both();
-  for (let frame = 0; frame < 1200; frame += 1) {
+  // 50 s: the first wait, then four or five clips each.
+  for (let frame = 0; frame < 600; frame += 1) {
     tick();
     const now = both();
     now.forEach((clip, index) => {

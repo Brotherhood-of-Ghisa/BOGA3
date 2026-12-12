@@ -3,7 +3,7 @@ import { cardClipId, type ClipId } from '@/src/sprites/clips';
 import { COMPLETION_CLIPS } from '@/src/sprites/completion-clips';
 import { entryFrames, exitFrames, LIFT_EXITS } from '@/src/sprites/exits';
 import { IDLE_CLIP_IDS, STANDING_CLIP_ID } from '@/src/sprites/idle-clips';
-import { BORED_CLIP_ID, GETTING_UP_CLIP_ID, SITTING_CLIP_ID } from '@/src/sprites/long-idle';
+import { LONG_IDLE_CLIPS } from '@/src/sprites/long-idle';
 import { MAX_STEP_PX, poseStep, type Keyframe } from '@/src/sprites/rig';
 import { clipSegment, routine, type Segment } from '@/src/sprites/routine';
 
@@ -26,7 +26,8 @@ import { clipSegment, routine, type Segment } from '@/src/sprites/routine';
 // start on the same first frame as these, so the check covers them too.
 
 const REACTIONS = Object.keys(COMPLETION_CLIPS) as ClipId[];
-const LONG_IDLE: ClipId[] = [BORED_CLIP_ID, SITTING_CLIP_ID, 'asleep', GETTING_UP_CLIP_ID];
+// The long-idle stages: bored, sitting and getting up, and asleep (the timer's clip).
+const LONG_IDLE: ClipId[] = [...(Object.keys(LONG_IDLE_CLIPS) as ClipId[]), 'asleep'];
 const STANDING_STATES: ClipId[] = [...IDLE_CLIP_IDS, STANDING_CLIP_ID, ...LONG_IDLE];
 const LIFTS = SPRITE_LIBRARIES[0].animations as readonly BoGaAnimation[];
 
