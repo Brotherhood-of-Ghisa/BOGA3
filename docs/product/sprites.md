@@ -34,7 +34,7 @@ loaded without an idle, else racked. Geezer holds a set's final pose before its
 reaction. After Complete exercise saves, it plays Tough Day if the best
 estimated 1RM is Way below your usual ([[mood.card-mood]]), else Celebration;
 None returns at once.
-BoGa on logger and Bottom never cuts, and leaves equipment for standing clips.
+BoGa on the Default logger and Bottom never cuts, and leaves equipment for standing clips.
 It waits on it once when shown, or after unreacted reps; then stands until the
 next rep, breathing between Phone scroll, Fidget and Thinking: all rotate,
 seeded by exercise, none twice running.

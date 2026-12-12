@@ -713,7 +713,7 @@ describe('Session view', () => {
     });
 
     expect(platform()).toHaveProp('pointerEvents', 'none');
-    expect(screen.queryByTestId('workout-mini-idle-phone', hidden)).toBeNull();
+    expect(screen.queryByTestId(/^workout-mini-idle/, hidden)).toBeNull();
     expect(screen.getByTestId('session-platform-character', hidden)).toBeTruthy();
     expect(screen.getByTestId('session-view-scroll').props.stickyHeaderIndices).toBeUndefined();
     expect(anchor(BENCH)).toBeTruthy();

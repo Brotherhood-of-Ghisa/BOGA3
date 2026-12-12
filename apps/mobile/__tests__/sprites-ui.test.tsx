@@ -741,6 +741,9 @@ describe('Settings → Sprites', () => {
     pick('celebration', 'sunglasses', 'medal');
     pick('toughDay', 'wipeout', 'defeat');
     expect(screen.queryByTestId('settings-sprites-idle')).toBeNull();
+    showPicker('idle');
+    expect(screen.queryByTestId('settings-sprite-reaction-screen')).toBeNull();
+    showCustomise();
 
     library('exercise-sprites');
     expect(row('celebration')).toHaveProp('accessibilityLabel', 'Celebration: None');

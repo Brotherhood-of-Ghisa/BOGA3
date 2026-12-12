@@ -366,8 +366,9 @@ const drawProps = (canvas: Canvas, pose: Pose, fx: Effects, look: SpriteLook) =>
 // The thought bubble's cloud, its puffs leading up to it from the head, and the
 // barbell that lands in it.
 const CLOUD = ['..#######..', '.#########.', '###########', '###########', '###########', '.#########.', '..#######..'];
+// Where BoGa stands forward, at a lift's spot, the full cloud would cover its face.
+const SMALL_CLOUD = ['..#####..', '.#######.', '#########', '#########', '#########', '.#######.', '..#####..'];
 const BARBELL_MARK = ['#.....#', '#######', '#.....#'];
-const BUBBLE_DOTS = [2, 5, 8] as const;
 
 const stamp = (canvas: Canvas, rows: readonly string[], [left, top]: Point, cell: Cell) => {
   rows.forEach((row, dy) => [...row].forEach((char, dx) => {
@@ -375,7 +376,14 @@ const stamp = (canvas: Canvas, rows: readonly string[], [left, top]: Point, cell
   }));
 };
 
-/** The bubble sits up and in front of the head, held inside the frame when the head is far forward. */
+/** The cloud, in front of the head and whole inside the frame, smaller where there is less room. */
+const thoughtCloud = (hx: number) => {
+  const front = hx + 5;
+  if (front + CLOUD[0].length < N) return { rows: CLOUD, left: front, dots: [2, 5, 8] };
+  return { rows: SMALL_CLOUD, left: Math.min(front, N - SMALL_CLOUD[0].length), dots: [2, 4, 6] };
+};
+
+/** The bubble sits up and in front of the head. */
 const drawThought = (canvas: Canvas, hx: number, hy: number, { size, mark }: Thought) => {
   const paper = paint('paper', 1, true);
   canvas.set(hx + 4, hy - 1, paper);
@@ -384,16 +392,16 @@ const drawThought = (canvas: Canvas, hx: number, hy: number, { size, mark }: Tho
     canvas.disc(hx + 6, hy - 2, 0.9, paper);
     return;
   }
-  const left = Math.min(hx + 5, N - CLOUD[0].length - 1);
+  const { rows, left, dots } = thoughtCloud(hx);
   const top = Math.max(0, hy - 5);
-  stamp(canvas, CLOUD, [left, top], paper);
+  stamp(canvas, rows, [left, top], paper);
   // The cloud and its outline are in front of the pushdown's cable, a thin overlay line.
-  const inCloud = (x: number, y: number) => CLOUD[y - top]?.[x - left] === '#';
+  const inCloud = (x: number, y: number) => rows[y - top]?.[x - left] === '#';
   const behind = ({ x, y }: OverlayPixel) => inCloud(x, y) || NEIGHBOURS.some(([dx, dy]) => inCloud(x + dx, y + dy));
   canvas.overlay.splice(0, canvas.overlay.length, ...canvas.overlay.filter((pixel) => !behind(pixel)));
   const ink = paint('phone', 1, true);
-  if (mark === 'barbell') stamp(canvas, BARBELL_MARK, [left + 2, top + 2], ink);
-  else for (const x of BUBBLE_DOTS.slice(0, mark ?? 0)) canvas.set(left + x, top + 3, ink);
+  if (mark === 'barbell') stamp(canvas, BARBELL_MARK, [left + (rows[0].length - BARBELL_MARK[0].length) / 2, top + 2], ink);
+  else for (const x of dots.slice(0, mark ?? 0)) canvas.set(left + x, top + 3, ink);
 };
 
 // ---- shading ----

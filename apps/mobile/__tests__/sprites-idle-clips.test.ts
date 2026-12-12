@@ -1,6 +1,7 @@
 import { SPRITE_LIBRARIES, type BoGaAnimation } from '@/src/sprites/animations';
 import { cardClipId, clipById, isClipId, SPRITE_FPS, type ClipId } from '@/src/sprites/clips';
-import { LIFT_EXITS } from '@/src/sprites/exits';
+import { ACCESSORIES, HAIR_STYLES } from '@/src/sprites/character';
+import { LIFT_EXITS, shiftPose } from '@/src/sprites/exits';
 import {
   IDLE_CLIP_IDS, idleRotation, MAX_PAUSE_FRAMES, MIN_PAUSE_FRAMES, nextIdleClip, PAUSE_FRAMES, pauseFrames, reseeded, type IdleRotation,
 } from '@/src/sprites/idle-clips';
@@ -90,8 +91,26 @@ describe('the thought bubble', () => {
   it('stays whole when the character stands far forward', () => {
     const forward = { ...REST_STAND, head: [24, 5] as const };
     const columns = paper(cells(forward, { size: 3 })).map(cell => Number(cell.split(',')[0]));
-    // The cloud and its outline, held against the sprite's right edge.
-    expect([Math.min(...columns), Math.max(...columns)]).toEqual([19, 31]);
+    // The smaller cloud and its outline, held against the sprite's right edge.
+    expect([Math.min(...columns), Math.max(...columns)]).toEqual([23, 31]);
+  });
+
+  const SPOTS = [...new Set([0, ...Object.values(LIFT_EXITS).map(exit => exit!.spot.dx)])];
+
+  it.each(SPOTS)('never covers the face of BoGa standing %i px from the middle', dx => {
+    for (const hairStyle of HAIR_STYLES) {
+      for (const accessory of ACCESSORIES) {
+        for (const frame of keyframes('idle/thinking').filter(({ fx }) => fx.thought)) {
+          const pose = shiftPose(frame.pose, dx);
+          const look = { hairStyle, accessory, floor: false };
+          const bare = drawPose(pose, { ...frame.fx, thought: undefined, tick: 0 }, look);
+          const thinking = new Set(paper(drawPose(pose, { ...frame.fx, tick: 0 }, look)));
+          const face = bare.pixels.filter(run => run.m === 'skin' && run.l < 3)
+            .flatMap(run => Array.from({ length: run.w }, (_, x) => `${run.x + x},${run.y}`));
+          expect(face.filter(cell => thinking.has(cell))).toEqual([]);
+        }
+      }
+    }
   });
 
   it('is in front of the pushdown\'s cable', () => {

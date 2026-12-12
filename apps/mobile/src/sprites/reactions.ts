@@ -85,11 +85,11 @@ export function readLegacySpriteReactions(value: unknown): SpriteReactions | und
   return { boga: forLibrary('boga'), 'exercise-sprites': forLibrary('exercise-sprites') };
 }
 
-/** The reactions Customise offers a library: BoGa's idle clips rotate by themselves, so it has no Idle choice. */
+/** The reactions Customise offers a library ([[sprites.workout-reactions]]). */
 export const reactionPickers = (library: SpriteLibrary): readonly SpriteReactionPicker[] =>
   SPRITE_REACTION_PICKERS.filter(({ key }) => library !== 'boga' || key !== 'idle');
 
-/** The chosen clip for `animation`'s library. A stored BoGa Idle choice stays valid and is ignored. */
+/** The chosen clip for `animation`'s library; a stored choice Customise does not offer is ignored. */
 export function spriteReaction(reactions: SpriteReactions, animation: SpriteAnimation, kind: ReactionKind): ReactionClip | null {
   const boga = isBoGaAnimation(animation);
   if (boga && kind === 'idle') return null;
