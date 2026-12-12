@@ -1,4 +1,6 @@
 import { idleLoop } from './idle';
+import { keepyUppies } from './idle-balls';
+import { dancing, scratching } from './idle-moves';
 import {
   REST_CHALK, REST_CHALK_LOW, REST_PHONE, REST_STAND, REST_TAP, REST_WATCH, Timeline,
   type Keyframe, type Pose, type Thought,
@@ -10,7 +12,8 @@ import {
  * clip from `IDLE_CLIPS`, drawn by a generator seeded with the exercise id:
  * the same seed gives the same order, no clip twice in a row.
  *
- * To add a clip, author it here and list it in `IDLE_CLIPS`. It starts and ends
+ * To add a clip, author it (here or in an `idle-*.ts` module) and list it in
+ * `IDLE_CLIPS`. It starts and ends
  * on the standing base pose (`REST_STAND`), lasts 3 to 8 s at 12 fps and moves
  * no joint more than 3 px a frame, so any clip can follow any other.
  */
@@ -60,6 +63,9 @@ export const IDLE_CLIPS = {
   'idle/phone-scroll': phoneScroll,
   'idle/fidget': fidget,
   'idle/thinking': thinking,
+  'idle/ball-juggling': keepyUppies,
+  'idle/dancing': dancing,
+  'idle/scratching': scratching,
 } as const satisfies Record<string, () => Keyframe[]>;
 
 export type IdleClipId = keyof typeof IDLE_CLIPS;

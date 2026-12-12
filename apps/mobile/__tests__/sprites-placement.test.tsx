@@ -808,8 +808,8 @@ describe('the Bottom session sprite', () => {
     recordLoggedSet('s', { setId: 'set-1', oneRepMaxKg: null });
     const view = await renderBottom([card({ id: 'se-squat', exerciseDefinitionId, rows: [row('set-1')] })]);
     const played = new Set<string>();
-    // 100 s, well inside the 300 s before it sleeps.
-    for (let frame = 0; frame < 1200; frame += 1) {
+    // Under 250 s, inside the 300 s before it sleeps.
+    for (let frame = 0; frame < 2800; frame += 1) {
       act(() => { jest.advanceTimersByTime(Math.ceil(1000 / SPRITE_FPS)); });
       played.add(clip(view));
     }
