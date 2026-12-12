@@ -18,6 +18,7 @@
 
 Why: an experiment the lifter opts into, so it shows only where asked for.
 Code: `apps/mobile/src/preferences/model.ts`;
+`apps/mobile/src/sprites/routine-settings.ts`;
 `apps/mobile/components/sprites/use-sprite-settings.ts`;
 `apps/mobile/components/sprites/workout-mini-host.tsx`;
 `apps/mobile/components/sprites/character-settings.tsx`;
@@ -102,7 +103,7 @@ min):
 | T | Asleep |
 | T + Sleep | Gets up; the cycle restarts. Until woken (default): never |
 
-A logged set, a tap or a new cue wakes every surface: standing, onto the
+A logged set, a tap, a logger touch or a new cue wakes every surface: standing, onto the
 equipment, then the rep. A returning screen shows its stage at once.
 
 The timer's sprite keeps its rule: never while a rest runs; once it ends, Over

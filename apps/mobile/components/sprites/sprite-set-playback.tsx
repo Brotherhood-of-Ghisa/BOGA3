@@ -72,8 +72,9 @@ export function useLongIdle(sessionId: string | null, enabled: boolean) {
   }, [active, at, enabled]);
   const read = (): BoGaRest => (enabled ? at(Date.now()).stage : 'waiting');
   const stage = useSyncExternalStore(subscribe, read, read);
+  // A wake moves the session's clock even where this surface shows no
+  // sprite: the logger page's touches wake its Geezer.
   const wake = () => {
-    if (!enabled) return;
     const now = Date.now();
     const last = lastActivityLoggedMs(sessionId);
     if (last !== null && now - last < WAKE_REFRESH_MS) return;

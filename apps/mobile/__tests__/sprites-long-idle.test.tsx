@@ -5,7 +5,7 @@ jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn(), replace: 
 
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react-native';
 import { NavigationContext } from 'expo-router/react-navigation';
-import { AppState } from 'react-native';
+import { AppState, View } from 'react-native';
 import * as Reanimated from 'react-native-reanimated';
 
 import { BoGaRoutinePlayer, RoutineFrame, type BoGaCue, type BoGaRest } from '@/components/sprites/boga-routine-player';
@@ -157,13 +157,13 @@ describe('the session\'s step-off clock', () => {
     expect(lastActivityLoggedMs('s')).toBe(T0);
   });
 
-  it('reads waiting while sprites are off there, and a wake does nothing', () => {
+  it('reads waiting while this surface shows no sprite, and its wake still moves the session\'s clock', () => {
     jest.useFakeTimers({ now: T0 });
     recordActivity('s', T0 - 60 * MIN);
     const { result } = renderHook(() => useLongIdle('s', false));
     expect(result.current.stage).toBe('waiting');
     act(() => result.current.wake());
-    expect(lastActivityLoggedMs('s')).toBe(T0 - 60 * MIN);
+    expect(lastActivityLoggedMs('s')).toBe(T0);
   });
 });
 
@@ -412,6 +412,27 @@ describe.each(Object.keys(SURFACES) as Surface[])('long idle on the %s', (surfac
       expect(shown().clip).toBe('asleep');
     });
   }
+});
+
+// Geezer has no tap to play: a touch on it, or on the logger page under it, wakes it.
+it.each([
+  ['Geezer', () => fireEvent(screen.getByTestId('workout-mini-wake'), 'touchStart')],
+  ['the logger page, whose own sprite is off in Geezer mode', () => fireEvent(screen.getByTestId('page'), 'touchStart')],
+])('wakes Geezer on a touch on %s', async (_, touch) => {
+  jest.useFakeTimers({ now: T0 });
+  updatePreferences({ spriteIdleMin: 3 });
+  recordActivity('s', T0);
+  function Page() {
+    // The page's own sprite is off in Geezer mode (no lift), as on the logger.
+    const playback = useExercisePageSpritePlayback(null, 'def-squat', 's');
+    return <View onTouchStart={playback.wake} testID="page">{geezer(null)}</View>;
+  }
+  const view = renderWithTheme(<Page />);
+  await act(async () => {});
+  advanceTo(T0 + 3 * MIN);
+  expect(view.UNSAFE_getByType(RoutineFrame).props.clip).toBe('asleep');
+  touch();
+  expect(view.UNSAFE_getByType(RoutineFrame).props).toMatchObject({ clip: 'standing', bridge: true });
 });
 
 // A set or wake on one surface moves the clock for every surface of the session.

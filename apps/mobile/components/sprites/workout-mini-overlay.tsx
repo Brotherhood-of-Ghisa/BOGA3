@@ -162,7 +162,7 @@ const geezerTestId = (cue: WorkoutMiniCue | null) => {
  * a set's reps, the held final pose and the set reaction, or the completion
  * reaction, each bridged from the frame on screen; between sets it waits in
  * the lift's scene through the session's long idle ([[sprites.sleep]]),
- * stepping off equipment for its idle clips. A new cue wakes it. A set's end
+ * stepping off equipment for its idle clips. A new cue or a touch wakes it. A set's end
  * stops its cue; the completion's end returns from the logger (with Reduce
  * Motion the logger's own timeout does, after the still).
  */
@@ -186,11 +186,14 @@ function GeezerRoutine({ animation, character, cue, seed, sessionId, size }: Gee
     if (cue.kind === 'rep') stopWorkoutMiniCue(cue);
     else if (!reduced) cue.onEnd();
   };
+  // A touch on Geezer wakes it; its drag and double-tap still work.
   return (
-    <BoGaRoutinePlayer
-      character={character} cue={routineCue} lift={animation} onCueEnd={end} onEquipmentSec={routine.onEquipmentSec}
-      rest={stage} seed={seed} size={size} testID={geezerTestId(cue)}
-    />
+    <View onTouchStart={wake} testID="workout-mini-wake">
+      <BoGaRoutinePlayer
+        character={character} cue={routineCue} lift={animation} onCueEnd={end} onEquipmentSec={routine.onEquipmentSec}
+        rest={stage} seed={seed} size={size} testID={geezerTestId(cue)}
+      />
+    </View>
   );
 }
 
