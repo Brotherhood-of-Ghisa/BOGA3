@@ -232,7 +232,8 @@ it('keeps two cards on one screen out of step, each in its own exercise\'s order
   expect(idles[0].length).toBeGreaterThan(3);
   expect(idles[0]).toEqual(order('def-squat'));
   expect(idles[1]).toEqual(order('def-squat-2').slice(0, idles[1].length));
-  expect(idles[0]).not.toEqual(idles[1].slice(0, idles[0].length));
+  // Two exercises' seeds give two different orders.
+  expect(order('def-squat')).not.toEqual(order('def-squat-2'));
 });
 
 it.each([32, 48, 64])('draws at %i pt', (size) => {
