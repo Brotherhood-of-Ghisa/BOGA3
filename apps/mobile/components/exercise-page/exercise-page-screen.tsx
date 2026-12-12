@@ -246,8 +246,9 @@ const blockResolutionNotice = (status: string, knownStatus: 'pending' | 'resolve
 // history (a deep link) has nothing to go back to; Train is the training hub.
 const FALLBACK_BACK_ROUTE = '/train' as Href;
 const MINI_COMPLETION_STILL_MS = 2000;
-// Allow the keyboard to clear before the one-shot starts. Artwork owns the normal exit.
-const MINI_COMPLETION_TIMEOUT_MS = 3500;
+// Artwork owns the normal exit; this allows for the keyboard to clear first and
+// for the longest BoGa completion, which steps off its equipment (about 5.3 s).
+export const MINI_COMPLETION_TIMEOUT_MS = 6000;
 type CompletionAttempt = { cue?: WorkoutMiniCue; timer?: ReturnType<typeof setTimeout> };
 
 /**

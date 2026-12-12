@@ -14,11 +14,14 @@ last 6 completed sessions with an estimate, across all gyms:
 | no estimate this session | Your usual |
 | no earlier estimate | First time |
 
-Before the last set, done sets play a rep. A 1RM record requests Celebration
+Before the last set, each done set plays a rep. A BoGa card's last set plays
+three reps, then its reaction, then idles; a tap while idling plays one rep,
+and one during a rep or reaction is ignored. A 1RM record requests Celebration
 anytime (gym-scoped when split, [[gym.split]]). Above your usual requests
 Celebration. Both below-usual moods request Tough Day ([[sprites.workout-reactions]]).
 Comparison ignores History's look-back ([[comparison.allowed-periods]]) and gym split.
 
 Why: recent form, not the all-time best, so a layoff, deload or technique
 change never reads as failing for weeks.
-Code: `apps/mobile/src/sprites/mood.ts`; `apps/mobile/src/sprites/recent-form.ts`.
+Code: `apps/mobile/src/sprites/mood.ts`; `apps/mobile/src/sprites/recent-form.ts`;
+`apps/mobile/components/sprites/card-sprite.tsx`.

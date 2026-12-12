@@ -1,20 +1,22 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, type StyleProp, type ViewStyle } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
 import { useExerciseCatalog } from '@/src/exercise-catalog/cache';
 import type { SessionViewExerciseCard } from '@/src/session-recorder/session-view-model';
-import { KETTLEBELL_SWING_ANIMATION, isBoGaAnimation, isSpriteAnimation, type ExerciseSpriteAnimation, type SpriteAnimation } from '@/src/sprites/animations';
+import {
+  KETTLEBELL_SWING_ANIMATION, isBoGaAnimation, isSpriteAnimation, type BoGaAnimation, type ExerciseSpriteAnimation, type SpriteAnimation,
+} from '@/src/sprites/animations';
 import type { SpriteCharacter } from '@/src/sprites/character';
-import { cardClipId } from '@/src/sprites/clips';
 import { cardMood, reactionOutcome, type CardSpriteInput } from '@/src/sprites/mood';
 import { spriteReaction } from '@/src/sprites/reactions';
 import { loadRecentBestE1rms } from '@/src/sprites/recent-form';
 
+import { BoGaRoutinePlayer } from './boga-routine-player';
 import { ExerciseRepSprite } from './exercise-rep-sprite';
 import { KettlebellSwingSprite } from './kettlebell-swing-sprite';
 import { WorkoutReactionSprite } from './reaction-sprite';
-import { SpriteView } from './sprite-view';
+import { bogaClip } from './sprite-set-playback';
 import { useSpriteSettings } from './use-sprite-settings';
 
 /** Each definition's lift, for exercises given an animation this app lists ([[sprites.settings]]). */
@@ -66,20 +68,92 @@ export function useCardSpriteForm(cards: readonly SessionViewExerciseCard[]) {
 
 export type MoodSpriteFacts = Omit<CardSpriteInput, 'recentBestsKg'>;
 
-/**
- * A lift demonstrates a rep or plays the named reaction for its mood.
- * A rep replays on each set done, and a tap replays the artwork.
- */
-export function MoodSprite({ facts, lift, character, recentBestsKg, size, floor = false, testID, style }: {
+/** A completed exercise's reps before its reaction ([[sprites.placement]]). */
+export const CARD_COMPLETION_REPS = 3;
+
+// The done sets each card last played, so a remount never replays them.
+const playedDoneByCard = new Map<string, number>();
+export const __resetCardSpritesForTests = (): void => playedDoneByCard.clear();
+
+type MoodSpriteProps = {
+  // Which card: a remount of the same card plays nothing it already played.
+  id: string;
   facts: MoodSpriteFacts;
   lift: SpriteAnimation;
   character: SpriteCharacter;
   recentBestsKg: readonly number[] | null;
   size: number;
-  floor?: boolean;
   testID: string;
   style?: StyleProp<ViewStyle>;
-}) {
+};
+
+/**
+ * A card's sprite: a BoGa lift performs reps at key moments through the
+ * routine player; an Exercise Sprites lift demonstrates a rep or plays the
+ * named reaction for its mood.
+ */
+export function MoodSprite(props: MoodSpriteProps) {
+  const { lift } = props;
+  return isBoGaAnimation(lift) ? <BoGaMoodSprite {...props} lift={lift} /> : <ImportedMoodSprite {...props} lift={lift} />;
+}
+
+type CardCue = { id: number; reps: number; completes: boolean };
+
+/**
+ * A card's cues: one rep for each newly done set, and the completion's reps
+ * when the last set is done, from changes to its done count since this card
+ * last played (none on its first mount); a tap plays one rep unless a cue is
+ * playing. Reduce Motion plays nothing.
+ */
+function useCardCues(id: string, { doneCount, totalCount }: MoodSpriteFacts, reduced: boolean) {
+  const nextId = useRef(0);
+  const [cue, setCue] = useState<CardCue | undefined>(undefined);
+  useEffect(() => {
+    const played = playedDoneByCard.get(id);
+    playedDoneByCard.set(id, doneCount);
+    if (played === undefined || doneCount <= played || reduced) return;
+    const completes = totalCount > 0 && doneCount >= totalCount;
+    setCue({ id: ++nextId.current, reps: completes ? CARD_COMPLETION_REPS : 1, completes });
+  }, [doneCount, id, reduced, totalCount]);
+  const tap = () => {
+    if (!cue && !reduced) setCue({ id: ++nextId.current, reps: 1, completes: false });
+  };
+  const end = (ended: number) => setCue(current => (current?.id === ended ? undefined : current));
+  return { cue, tap, end };
+}
+
+/**
+ * A BoGa card ([[sprites.placement]], [[mood.card-mood]]): it idles in the
+ * lift's waiting loop or the chosen idle; each newly done set plays one rep,
+ * the exercise's last set three and then the card's reaction; a 1RM record's
+ * Celebration follows its set's rep. A tap while idling plays one rep; a tap
+ * during a cue changes nothing.
+ */
+function BoGaMoodSprite({ id, facts, lift, character, recentBestsKg, size, testID, style }: MoodSpriteProps & { lift: BoGaAnimation }) {
+  const { reactions } = useSpriteSettings();
+  const reduced = useReducedMotion();
+  const { cue, tap, end } = useCardCues(id, facts, reduced);
+  const mood = cardMood({ ...facts, recentBestsKg });
+  const outcome = reactionOutcome(mood);
+  const reaction = outcome ? bogaClip(spriteReaction(reactions, lift, outcome)) : null;
+  const routineCue = cue && { id: cue.id, reps: cue.reps, reaction: cue.completes || mood === 'pr' ? reaction : null };
+  return (
+    <Pressable
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      onPress={tap}
+      style={style}
+      testID={`${testID}-replay`}>
+      <BoGaRoutinePlayer
+        character={character} cue={routineCue} idle={bogaClip(spriteReaction(reactions, lift, 'idle'))} key={lift} lift={lift}
+        onCueEnd={end} rest="waiting" size={size} testID={testID}
+      />
+    </Pressable>
+  );
+}
+
+/** An Exercise Sprites lift demonstrates a rep or plays the named reaction for its mood; a rep replays on each set done or tap. */
+function ImportedMoodSprite({ facts, lift, character, recentBestsKg, size, testID, style }: MoodSpriteProps & { lift: ExerciseSpriteAnimation }) {
   const { reactions } = useSpriteSettings();
   const reduced = useReducedMotion();
   const mood = cardMood({ ...facts, recentBestsKg });
@@ -105,10 +179,8 @@ export function MoodSprite({ facts, lift, character, recentBestsKg, size, floor 
       style={style}
       testID={`${testID}-replay`}>
       {clip
-        ? <WorkoutReactionSprite {...artwork} animation={lift} clip={clip} floor={floor} key={`${repKey}:${clip}`} />
-        : isBoGaAnimation(lift)
-          ? <SpriteView {...artwork} clip={cardClipId(lift, playingRep ? 'rep' : 'waiting')} floor={floor} onEnd={onRepEnd} playKey={repKey} />
-          : <ImportedCardSprite {...artwork} animation={lift} onEnd={onRepEnd} rep={playingRep} replayed={replay.cue === cue} key={repKey} />}
+        ? <WorkoutReactionSprite {...artwork} animation={lift} clip={clip} key={`${repKey}:${clip}`} />
+        : <ImportedCardSprite {...artwork} animation={lift} onEnd={onRepEnd} rep={playingRep} replayed={replay.cue === cue} key={repKey} />}
     </Pressable>
   );
 }
@@ -137,6 +209,7 @@ export function CardSprite({ card, lift, character, recentBestsKg, size }: {
     <MoodSprite
       character={character}
       facts={card}
+      id={card.id}
       lift={lift}
       recentBestsKg={recentBestsKg}
       size={size}

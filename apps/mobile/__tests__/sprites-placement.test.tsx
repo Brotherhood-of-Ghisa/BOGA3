@@ -19,7 +19,6 @@ import { CardSprite } from '@/components/sprites/card-sprite';
 import { ExercisePageSprite, PAGE_SPRITE_SIZE, useExercisePageSpritePlayback, usePageSpriteLift, type SpriteSleepInput } from '@/components/sprites/exercise-page-sprite';
 import { PickUpBarSprite, ReactionSprite } from '@/components/sprites/reaction-sprite';
 import { __resetBottomSpriteForTests, bottomSpriteSet, BOTTOM_SPRITE_REPS, SessionBottomSprite } from '@/components/sprites/session-bottom-sprite';
-import { StandingIdle } from '@/components/sprites/workout-mini-idle';
 import { RoutineFrame } from '@/components/sprites/boga-routine-player';
 import { SpriteView, useSpriteFrame } from '@/components/sprites/sprite-view';
 import { SpritesSettingsScreen } from '@/components/sprites/sprites-settings';
@@ -844,18 +843,37 @@ describe('the Bottom session sprite', () => {
     jest.useFakeTimers({ now: T });
     recordActivity('s', T - 300_000);
     const view = renderWithTheme(bottom([squatCard([row('set-1', false)])]));
-    expect(view.UNSAFE_getByType(SpriteView).props.clip).toBe('asleep');
+    expect(view.UNSAFE_getByType(RoutineFrame).props).toMatchObject({ clip: 'asleep', bridge: false });
     replay();
-    expect(view.UNSAFE_queryByType(SpriteView)).toBeNull();
-    expect(view.UNSAFE_getByType(StandingIdle)).toBeTruthy();
+    // Gets up through a bridge to stand with nothing in hand.
+    expect(view.UNSAFE_getByType(RoutineFrame).props).toMatchObject({ clip: 'standing', bridge: true, repeat: 1 });
+    advanceBridge('asleep', 'standing');
+    expect(view.UNSAFE_getByType(RoutineFrame).props).toMatchObject({ clip: 'standing', bridge: false });
   });
 
   it('idles without playing when the logged exercise has no animation', async () => {
     recordLoggedSet('s', { setId: 'set-1', oneRepMaxKg: 100 });
     const view = await renderBottom([card({ id: 'se-row', exerciseDefinitionId: 'def-row', rows: [row('set-1')] })]);
-    expect(view.UNSAFE_getByType(StandingIdle)).toBeTruthy();
+    expect(clip(view)).toBe('standing');
     replay();
-    expect(view.UNSAFE_queryByType(SpriteView)).toBeNull();
+    act(() => { jest.advanceTimersByTime(5_000); });
+    expect(clip(view)).toBe('standing');
+  });
+
+  it('with no lift, falls asleep through a bridge too, and bridges from standing into the first logged lift', async () => {
+    jest.useFakeTimers({ now: T });
+    recordActivity('s', T);
+    const view = renderWithTheme(bottom([squatCard([row('set-1', false)])]));
+    expect(clip(view)).toBe('standing');
+    act(() => { jest.advanceTimersByTime(300_000); });
+    expect(view.UNSAFE_getByType(RoutineFrame).props).toMatchObject({ clip: 'asleep', bridge: true });
+    replay();
+    advanceBridge('asleep', 'standing');
+    recordLoggedSet('s', { setId: 'set-1', oneRepMaxKg: null });
+    view.rerender(bottom([squatCard()]));
+    await act(async () => {});
+    // The same character picks up the bar: a bridge, not a cut.
+    expect(view.UNSAFE_getByType(RoutineFrame).props).toMatchObject({ clip: 'squat/rep', repeat: 3, bridge: true });
   });
 
   it('shows a still frame with Reduce Motion, playing nothing', async () => {

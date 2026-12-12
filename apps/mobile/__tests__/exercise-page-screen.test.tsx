@@ -64,7 +64,7 @@ jest.mock('@/src/groups/use-group-exercise-linking', () => ({
 }));
 
 import ExercisePageRoute from '@/app/session/[sessionId]/exercise/[sessionExerciseId]';
-import { ExercisePageScreen } from '@/components/exercise-page/exercise-page-screen';
+import { ExercisePageScreen, MINI_COMPLETION_TIMEOUT_MS } from '@/components/exercise-page/exercise-page-screen';
 import { ExerciseRepSprite, ImportedSpriteArtwork } from '@/components/sprites/exercise-rep-sprite';
 import { KettlebellSwingSprite } from '@/components/sprites/kettlebell-swing-sprite';
 import { ReactionSprite } from '@/components/sprites/reaction-sprite';
@@ -127,6 +127,23 @@ const BENCH_DEF = EXERCISE_PAGE_FIXTURE.benchExerciseId;
 const loggerPath = (exerciseId: string = BENCH) => `/session/${SESSION}/exercise/${exerciseId}`;
 const miniIdle = () => screen.queryByTestId('workout-mini-idle', { includeHiddenElements: true });
 const phoneIdle = () => screen.queryByTestId('workout-mini-idle-phone', { includeHiddenElements: true });
+// A BoGa Geezer's routine player: the frame on screen, and what plays as runs of
+// [clip, exit | entry | own frames] (bridges left out) until `done` holds.
+const geezerFrame = () => within(screen.getByTestId('workout-mini')).UNSAFE_getByType(RoutineFrame).props;
+const geezerTick = () => act(() => { jest.advanceTimersByTime(1000 / SPRITE_FPS); });
+const geezerRuns = (done: (frame: ReturnType<typeof geezerFrame>) => boolean, limit = 400) => {
+  const runs: [string, string, number][] = [];
+  for (let frame = 0; frame < limit; frame += 1) {
+    const shown = geezerFrame();
+    const part: string = shown.transit ?? (shown.bridge ? 'bridge' : 'own');
+    const previous = runs.at(-1);
+    if (previous && previous[0] === shown.clip && previous[1] === part) previous[2] += 1;
+    else runs.push([shown.clip, part, 1]);
+    if (done(shown)) return runs.filter(([, kind]) => kind !== 'bridge');
+    geezerTick();
+  }
+  throw new Error(`Geezer still plays ${geezerFrame().clip} after ${limit} frames`);
+};
 const miniKeyboard = (shown: boolean) => act(() => {
   DeviceEventEmitter.emit(shown ? 'keyboardWillShow' : 'keyboardDidHide');
 });
@@ -363,20 +380,22 @@ describe('ExercisePageScreen', () => {
     fireEvent.press(screen.getByTestId('exercise-set-logger-commit'));
     expect(screen.queryByTestId('workout-mini')).toBeNull();
     miniKeyboard(false);
-    const rep = () => within(screen.getByTestId('workout-mini')).UNSAFE_getByType(SpriteView).props;
-    expect(rep()).toMatchObject({ clip: 'bench/rep', repeat: 3, paused: false });
+    // Hidden behind the keyboard, Geezer reappears on the bench for the reps; the
+    // final pose holds a second before stepping off for the reaction and the idle.
+    expect(geezerFrame()).toMatchObject({ clip: 'bench/rep', repeat: 3, bridge: false });
     expect(phoneIdle()).toBeNull();
-    const repMs = clipById('bench/rep').keyframes.length * 1000 / SPRITE_FPS;
-    act(() => jest.advanceTimersByTime(repMs * 2));
-    expect(rep().paused).toBe(false);
-    act(() => jest.advanceTimersByTime(repMs));
-    expect(rep()).toMatchObject({ clip: 'bench/rep', paused: true });
-    act(() => jest.advanceTimersByTime(999));
-    expect(rep().clip).toBe('bench/rep');
-    act(() => jest.advanceTimersByTime(1));
-    expect(rep().clip).toBe('sunglasses');
-    act(() => jest.advanceTimersByTime(clipById('sunglasses').keyframes.length * 1000 / SPRITE_FPS));
+    const repFrames = clipById('bench/rep').keyframes.length;
+    const runs = geezerRuns(({ clip, bridge: bridging }) => clip === 'resting' && !bridging);
+    expect(runs.map(([clip, part]) => [clip, part])).toEqual([
+      ['bench/rep', 'own'], ['sunglasses', 'exit'], ['sunglasses', 'own'], ['resting', 'own'],
+    ]);
+    // Three reps whose final pose shows 12 frames (1 s at 12 fps): the last rep
+    // frame and 11 of its 12 held copies; the last copy hands over to the exit.
+    expect(runs[0][2]).toBe(repFrames * 3 + 11);
+    // The reaction plays whole; its last frame hands over to the bridge into the idle.
+    expect(runs[2][2]).toBe(clipById('sunglasses').keyframes.length - 1);
     expect(phoneIdle()).toBeTruthy();
+    expect(screen.queryByTestId('geezer-completion-fade')).toBeNull();
   });
 
   it('replaces the swing count on the next set and returns to idle when a hold is confirmed', async () => {
@@ -651,20 +670,21 @@ describe('ExercisePageScreen', () => {
     fireEvent.changeText(screen.getByTestId('exercise-set-logger-reps'), '2');
     fireEvent.press(screen.getByTestId('exercise-set-logger-commit'));
     act(() => jest.advanceTimersByTime(2 * clipById('bench/rep').keyframes.length * 1000 / SPRITE_FPS));
-    expect(screen.queryByTestId('workout-mini-set-reaction-wipeout', { includeHiddenElements: true })).toBeNull();
+    expect(geezerFrame()).toMatchObject({ clip: 'bench/rep', bridge: false });
     await act(async () => {
       fireEvent.press(screen.getByTestId('exercise-complete'));
       pressAlertButton('Complete');
     });
-    const fade = screen.getByTestId('geezer-completion-fade');
-    expect(within(fade).getByTestId('workout-mini-toughDay-wipeout', { includeHiddenElements: true })).toBeTruthy();
-    const rep = within(screen.getByTestId('workout-mini')).UNSAFE_getAllByType(SpriteView)
-      .find(sprite => sprite.props.clip === 'bench/rep');
-    expect(rep?.props.paused).toBe(true);
+    // The completion starts from the held pose: off the bench, then Tough Day; no crossfade.
+    expect(screen.getByTestId('workout-mini-toughDay-wipeout', { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.queryByTestId('geezer-completion-fade')).toBeNull();
+    expect(geezerFrame()).toMatchObject({ clip: 'wipeout', transit: 'exit' });
+    const runs = geezerRuns(({ clip, bridge: bridging }) => clip === 'wipeout' && !bridging);
+    expect(runs.map(([clip, part]) => [clip, part])).toEqual([['wipeout', 'exit'], ['wipeout', 'own']]);
     expect(mockRouter.back).not.toHaveBeenCalled();
-    act(() => jest.advanceTimersByTime(1700));
+    act(() => jest.advanceTimersByTime(clipById('wipeout').keyframes.length * 1000 / SPRITE_FPS));
     expect(mockRouter.back).toHaveBeenCalledTimes(1);
-    act(() => jest.advanceTimersByTime(500));
+    act(() => jest.advanceTimersByTime(MINI_COMPLETION_TIMEOUT_MS));
     expect(mockRouter.back).toHaveBeenCalledTimes(1);
   });
 
@@ -706,17 +726,22 @@ describe('ExercisePageScreen', () => {
     mockPathname = loggerPath();
     renderWithTheme(<><ExercisePageScreen sessionExerciseId={BENCH} sessionId={SESSION} /><WorkoutMiniHost /></>);
     await screen.findByTestId('workout-mini');
-    const mini = () => within(screen.getByTestId('workout-mini'));
-    expect(mini().UNSAFE_getByType(SpriteView).props.clip).toBe('resting');
+    // Waits beside the machine, in its scene.
+    expect(geezerFrame()).toMatchObject({ clip: 'resting', transit: null });
     jest.useFakeTimers();
     fireEvent.press(screen.getByTestId('exercise-set-logger-commit'));
-    expect(mini().UNSAFE_getByType(SpriteView).props.clip).toBe('seated-leg-curl-machine/rep');
+    expect(geezerFrame()).toMatchObject({ clip: 'seated-leg-curl-machine/rep', transit: 'entry' });
     await act(async () => {
       fireEvent.press(screen.getByTestId('exercise-complete'));
       pressAlertButton('Complete');
     });
-    expect(within(screen.getByTestId('geezer-completion-fade')).UNSAFE_getByType(SpriteView).props.clip).toBe('victory-selfie');
-    act(() => jest.advanceTimersByTime(2000));
+    expect(screen.queryByTestId('geezer-completion-fade')).toBeNull();
+    expect(screen.getByTestId('workout-mini-celebration-victory-selfie', { includeHiddenElements: true })).toBeTruthy();
+    expect(geezerFrame()).toMatchObject({ clip: 'victory-selfie', bridge: true });
+    // The reaction's end, not the fallback timeout, goes back.
+    const runs = geezerRuns(({ clip, bridge: bridging }) => clip === 'victory-selfie' && !bridging);
+    expect(runs.at(-1)).toEqual(['victory-selfie', 'own', 1]);
+    act(() => jest.advanceTimersByTime(clipById('victory-selfie').keyframes.length * 1000 / SPRITE_FPS));
     expect(mockRouter.back).toHaveBeenCalledTimes(1);
   });
 

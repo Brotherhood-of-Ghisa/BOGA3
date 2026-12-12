@@ -86,6 +86,7 @@ import { AddExerciseScreen } from '../app/session/[sessionId]/add-exercise';
 import { SessionCompareScreen } from '../app/session/[sessionId]/compare';
 import { SessionViewScreen } from '@/components/session-view/session-view-screen';
 import { RoutineFrame } from '@/components/sprites/boga-routine-player';
+import { __resetCardSpritesForTests } from '@/components/sprites/card-sprite';
 import { __resetLastActivityForTests, recordActivity, recordLoggedSet } from '@/src/sprites/last-activity';
 import { ExercisePageScreen } from '@/components/exercise-page/exercise-page-screen';
 import { uiFonts, uiTypography } from '@/components/ui/tokens';
@@ -245,6 +246,7 @@ const addExerciseThroughPicker = async (name: string) => {
 beforeEach(() => {
   jest.clearAllMocks();
   resetLocalData();
+  __resetCardSpritesForTests();
   // The session position cache outlives a single test otherwise.
   resetSessionPositions();
   mockFocusCallbacks.clear();
