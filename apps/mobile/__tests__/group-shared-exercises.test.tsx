@@ -49,6 +49,7 @@ import * as groupsApi from '@/src/groups/api';
 import type { LocalDatabase } from '@/src/data/bootstrap';
 import { StreamSharedExerciseCard } from '@/components/groups/stream-shared-exercise-card';
 import { GroupSharedExercisesList } from '@/components/groups/group-shared-exercises-list';
+import { readExerciseEditorRequest, resetExerciseEditorOpenGuard } from '@/components/exercise-catalog/exercise-editor-request';
 import { seedSystemExerciseCatalog } from '@/src/data/exercise-catalog-seeds';
 import { __resetExerciseCatalogCacheForTests } from '@/src/exercise-catalog/cache';
 import { listLinks } from '@/src/data/exercise-group-links';
@@ -250,6 +251,7 @@ describe('Shared library', () => {
     fixture = createInMemoryDatabase();
     await seedSystemExerciseCatalog(fixture.database as unknown as LocalDatabase);
     __resetExerciseCatalogCacheForTests();
+    resetExerciseEditorOpenGuard();
     jest.clearAllMocks();
     api.listGroupSharedLibrary.mockResolvedValue(payload);
     api.listGroupExerciseVotes.mockResolvedValue({ contract_version: 4, group_id: 'group-1', votes: [tally] });
@@ -263,12 +265,67 @@ describe('Shared library', () => {
     expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/group/[groupId]/shared/[exerciseId]',
       params: { groupId: 'group-1', exerciseId: item.id } });
     await openMenu();
-    choose('Add');
+    choose('Add to my exercises');
     await screen.findByTestId('group-shared-exercises-feedback');
     expect(await listExerciseCatalogExercises()).toEqual(expect.arrayContaining([
       expect.objectContaining({ name: item.exercise.name, recordingMode: 'hold' }),
     ]));
     expect(await listLinks()).toEqual([]);
+  });
+
+  it('imports a personal copy directly from the inline row Add button and hides it once added', async () => {
+    mount();
+    fireEvent.press(await screen.findByTestId('group-shared-exercise-shared-ex-1-quick-add-btn'));
+    await screen.findByTestId('group-shared-exercises-feedback');
+    expect(await listExerciseCatalogExercises()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: item.exercise.name, recordingMode: 'hold' }),
+    ]));
+    await waitFor(() => {
+      expect(screen.queryByTestId('group-shared-exercise-shared-ex-1-quick-add-btn')).toBeNull();
+    });
+    expect(screen.getByText('In your exercises')).toBeTruthy();
+  });
+
+  it('opens Customize… from the row menu with prefilled shared exercise data', async () => {
+    mount();
+    await openMenu();
+    choose('Customize…');
+    await waitFor(() => {
+      expect(mockRouter.push).toHaveBeenCalledWith(expect.stringContaining('/exercise-edit?request='));
+    });
+    const href = mockRouter.push.mock.lastCall?.[0] as string;
+    const token = new URLSearchParams(href.split('?')[1]).get('request');
+    const request = readExerciseEditorRequest(token);
+    expect(request?.title).toBe('Customize shared exercise');
+    expect(request?.prefill).toEqual(expect.objectContaining({
+      name: item.exercise.name,
+      recordingMode: 'hold',
+      loadInputMode: 'total_load',
+      mappings: [{ muscleGroupId: 'chest', weight: 1, role: 'primary' }],
+    }));
+  });
+
+  it('falls back to Customize shared exercise when a shared snapshot has unknown muscles', async () => {
+    api.listGroupSharedLibrary.mockResolvedValue({
+      ...payload,
+      shared_exercises: [{
+        ...item,
+        exercise: {
+          ...item.exercise,
+          mappings: [{ muscle_group_id: 'unknown_muscle', weight: 1, role: 'primary' }],
+        },
+      }],
+    });
+    mount();
+    fireEvent.press(await screen.findByTestId('group-shared-exercise-shared-ex-1-quick-add-btn'));
+    await waitFor(() => {
+      expect(mockRouter.push).toHaveBeenCalledWith(expect.stringContaining('/exercise-edit?request='));
+    });
+    const href = mockRouter.push.mock.lastCall?.[0] as string;
+    const token = new URLSearchParams(href.split('?')[1]).get('request');
+    const request = readExerciseEditorRequest(token);
+    expect(request?.title).toBe('Customize shared exercise');
+    expect(request?.prefill?.mappings).toEqual([]);
   });
 
   it('shows the shared tally and sends the shared vote directly from the menu', async () => {
@@ -298,11 +355,14 @@ describe('Shared library', () => {
   it('lets a manager inspect a deleted share without permitting new actions', async () => {
     api.listGroupSharedLibrary.mockResolvedValue({ ...payload, shared_exercises: [{ ...item, deleted_at_ms: Date.now() }] });
     mount('owner', true);
+    await screen.findByTestId('group-shared-exercise-shared-ex-1-open');
+    expect(screen.queryByTestId('group-shared-exercise-shared-ex-1-quick-add-btn')).toBeNull();
     await openMenu();
     expect(screen.getByText('Details')).toBeTruthy();
     expect(screen.queryByText('Adopt')).toBeNull();
     expect(screen.queryByText('Vote')).toBeNull();
-    expect(screen.queryByText('Add')).toBeNull();
+    expect(screen.queryByText('Add to my exercises')).toBeNull();
+    expect(screen.queryByText('Customize…')).toBeNull();
   });
 
   it('confirms deletion of an active shared item', async () => {

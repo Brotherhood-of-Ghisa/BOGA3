@@ -8,15 +8,17 @@
  */
 
 import * as mockReact from 'react';
-import { act, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { createInMemoryDatabase, type InMemoryDatabaseFixture } from './helpers/in-memory-db';
 
 let mockFixture: InMemoryDatabaseFixture;
 jest.mock('@/src/data/bootstrap', () => ({ bootstrapLocalDataLayer: () => Promise.resolve(mockFixture.database) }));
+jest.mock('@/src/sync/write-nudge', () => ({ notifyLocalWrite: jest.fn() }));
 jest.mock('@react-native-community/netinfo', () => ({ __esModule: true, default: { addEventListener: () => () => undefined } }));
+const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() };
 jest.mock('expo-router', () => ({
-  useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }),
+  useRouter: () => mockRouter,
   useLocalSearchParams: () => ({ groupId: 'group-a', exerciseId: 'share-1' }),
   useFocusEffect: (callback: () => void | (() => void)) => { mockReact.useEffect(() => callback(), [callback]); },
   Stack: { Screen: () => null },
@@ -32,6 +34,11 @@ jest.mock('@/components/groups/group-shared-exercises-list', () => ({
 }));
 
 import * as groupsApi from '@/src/groups/api';
+import type { LocalDatabase } from '@/src/data/bootstrap';
+import { listExerciseCatalogExercises } from '@/src/data/exercise-catalog';
+import { seedSystemExerciseCatalog } from '@/src/data/exercise-catalog-seeds';
+import { __resetExerciseCatalogCacheForTests } from '@/src/exercise-catalog/cache';
+import { readExerciseEditorRequest, resetExerciseEditorOpenGuard } from '@/components/exercise-catalog/exercise-editor-request';
 import { GroupApiError, groupCacheKeys, readGroupCache, writeGroupCache } from '@/src/groups';
 import SharedExerciseDetailsRoute from '../app/group/[groupId]/shared/[exerciseId]';
 import type { GroupSharedLibraryWire } from '@/src/groups/competition-wire';
@@ -39,8 +46,12 @@ import { GroupExerciseLibrary } from '@/components/groups/group-exercise-library
 
 const api = groupsApi as jest.Mocked<typeof groupsApi>;
 
-beforeEach(() => {
+beforeEach(async () => {
   mockFixture = createInMemoryDatabase();
+  await seedSystemExerciseCatalog(mockFixture.database as unknown as LocalDatabase);
+  __resetExerciseCatalogCacheForTests();
+  resetExerciseEditorOpenGuard();
+  mockRouter.push.mockReset();
   api.getGroup.mockReset();
   api.listGroupSharedLibrary.mockReset();
 });
@@ -99,4 +110,53 @@ it('shows permitted deleted details live and withholds another author’s delete
   render(<SharedExerciseDetailsRoute />);
   expect(await screen.findByTestId('group-shared-detail-unavailable')).toBeTruthy();
   expect(screen.queryByText('Hold')).toBeNull();
+  expect(screen.queryByTestId('group-shared-detail-add-btn')).toBeNull();
+});
+
+it('lets a member add or customize an active shared exercise from its details page', async () => {
+  const payload: GroupSharedLibraryWire = {
+    contract_version: 4,
+    group_id: 'group-a',
+    shared_exercises: [{
+      id: 'share-1',
+      group_id: 'group-a',
+      shared_by: { user_id: 'user-other', username: 'Sam' },
+      recording_mode: 'hold',
+      deleted_at_ms: null,
+      exercise: {
+        name: 'Paused pull-up',
+        load_input_mode: 'total_load',
+        bodyweight_contribution: 0,
+        mappings: [{ muscle_group_id: 'chest', weight: 1, role: 'primary' }],
+        group_exercise_id: null,
+        group_exercise_name: null,
+        created_at_ms: 1000,
+      },
+    }],
+  };
+  api.listGroupSharedLibrary.mockResolvedValue(payload);
+  render(<SharedExerciseDetailsRoute />);
+
+  fireEvent.press(await screen.findByTestId('group-shared-detail-customize-btn'));
+  await waitFor(() => {
+    expect(mockRouter.push).toHaveBeenCalledWith(expect.stringContaining('/exercise-edit?request='));
+  });
+  const href = mockRouter.push.mock.lastCall?.[0] as string;
+  const token = new URLSearchParams(href.split('?')[1]).get('request');
+  expect(readExerciseEditorRequest(token)?.prefill).toEqual(expect.objectContaining({
+    name: 'Paused pull-up',
+    recordingMode: 'hold',
+    mappings: [{ muscleGroupId: 'chest', weight: 1, role: 'primary' }],
+  }));
+
+  fireEvent.press(screen.getByTestId('group-shared-detail-add-btn'));
+  await screen.findByTestId('group-shared-detail-feedback');
+  expect(await listExerciseCatalogExercises()).toEqual(expect.arrayContaining([
+    expect.objectContaining({ name: 'Paused pull-up', recordingMode: 'hold' }),
+  ]));
+  await waitFor(() => {
+    expect(screen.queryByTestId('group-shared-detail-add-btn')).toBeNull();
+    expect(screen.queryByTestId('group-shared-detail-customize-btn')).toBeNull();
+  });
+  expect(screen.getByTestId('group-shared-detail-in-your-exercises')).toBeTruthy();
 });

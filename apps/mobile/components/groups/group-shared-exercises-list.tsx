@@ -2,24 +2,23 @@ import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Keyboard, ScrollView, View } from 'react-native';
 
-import { useOpenExerciseEditor } from '@/components/exercise-catalog/exercise-editor-request';
 import {
   ActionButton, FormField, Icon, ListRow, SearchField, Sheet, makeStyles, uiSpace,
 } from '@/components/ui';
 import { bootstrapLocalDataLayer } from '@/src/data/bootstrap';
-import { normalizeExerciseGraphInput, saveExerciseCatalogExercise, type ExerciseCatalogExercise } from '@/src/data/exercise-catalog';
-import { useExerciseCatalog } from '@/src/exercise-catalog/cache';
+import type { ExerciseCatalogExercise } from '@/src/data/exercise-catalog';
 import { canManageGroup, groupCacheKeys, useGroupAction, useGroupResource, type GroupSummary } from '@/src/groups';
 import { adoptGroupSharedExercise, deleteGroupSharedExercise, listCompetitionExercises, listGroupSharedLibrary } from '@/src/groups/api';
 import { deleteRetiredGroupResource, retireForbiddenGroupResource } from '@/src/groups/cache';
 import type { CompetitionExerciseWire, GroupSharedLibraryItem } from '@/src/groups/competition-wire';
-import { publishExerciseSnapshot, sharedExerciseImportInput } from '@/src/groups/shared-exercise-import';
+import { publishExerciseSnapshot } from '@/src/groups/shared-exercise-import';
 import { formatMemberName } from '@/src/groups/stream-view-model';
 import { useGroupExerciseVoting } from '@/src/groups/use-group-exercise-votes';
 
 import { GroupLibraryMenu, useLibraryMenu } from './group-library-menu';
 import { GroupLibraryTable, type LibraryListOptions } from './group-library-table';
 import { GroupInlineError, GroupLostAccessState, GroupMissingDataState, GroupStateView, pickInlineError } from './group-state-view';
+import { useSharedExerciseImport } from './use-shared-exercise-import';
 import { GroupWriteNotice } from './write-notice';
 
 type SharedExercisesProps = {
@@ -36,7 +35,7 @@ type AdoptionDraft = { item: GroupSharedLibraryItem; name: string; matches: read
 export function GroupSharedExercisesList({ summary, userId, options, shareOpen, onShareDismiss, onLostAccess }: SharedExercisesProps) {
   const router = useRouter();
   const groupId = summary.group_id;
-  const { menuOptions, menu, feedback, adoption, share, archive, resource, voting, catalog } =
+  const { menuOptions, menu, feedback, adoption, share, archive, resource, voting, catalog, isAdded } =
     useSharedLibrary({ summary, userId, options, onShareDismiss });
   const lost = resource.lostAccess || voting.resource.lostAccess;
   useEffect(() => { if (lost) onLostAccess?.(); }, [lost, onLostAccess]);
@@ -58,8 +57,6 @@ export function GroupSharedExercisesList({ summary, userId, options, shareOpen, 
     (options.inactive && (item.shared_by.user_id === userId || (liveRead && authorize(item)))))
     && item.exercise.name.toLowerCase().includes(query));
   const selected = rows.find(item => item.id === menu.id);
-  const addedNames = new Set(catalog.exercises.filter(exercise => !exercise.deletedAt).map(exercise => exercise.name.trim().toLowerCase()));
-  const isAdded = (item: GroupSharedLibraryItem) => addedNames.has(item.exercise.name.trim().toLowerCase());
   const selectedTally = selected && selected.deleted_at_ms === null ? voting.tallies?.get(selected.id) : undefined;
   const offline = options.offline || resource.offline || voting.resource.offline;
   const error = pickInlineError(resource.error, voting.resource.error);
@@ -75,6 +72,13 @@ export function GroupSharedExercisesList({ summary, userId, options, shareOpen, 
         description: isAdded(item) ? 'In your exercises'
           : item.shared_by.user_id === userId ? 'Shared by you' : `Shared by ${formatMemberName(item.shared_by.username)}`,
         tally: voting.tallies?.get(item.id), open: () => openShared(item), options: () => menu.open(item.id),
+        quickAction: item.deleted_at_ms === null && !isAdded(item) ? {
+          label: 'Add',
+          accessibilityLabel: `Add ${item.exercise.name} to my exercises`,
+          onPress: () => void menuOptions.add(item),
+          disabled: menuOptions.pending,
+          testID: `group-shared-exercise-${item.id}-quick-add-btn`,
+        } : undefined,
       }))} sort={options.sort} onSort={options.setSort} testID="group-shared-exercises-list" />
         : <GroupStateView title={shared.length ? 'No exercises match' : 'No shared exercises yet'} testID="group-shared-exercises-empty" />
         : <GroupMissingDataState error={error} offline={offline} onRetry={resource.refresh} testIDPrefix="group-shared" />}
@@ -84,6 +88,7 @@ export function GroupSharedExercisesList({ summary, userId, options, shareOpen, 
           actions={{
             details: () => menu.afterClose(() => openShared(selected)),
             add: () => menu.afterClose(() => void menuOptions.add(selected)),
+            customize: () => menu.afterClose(() => void menuOptions.customize(selected)),
             adopt: () => menu.afterClose(() => void adoption.run(selected)),
             group: (id) => menu.afterClose(() => openGroup(id, true)),
             delete: () => menu.afterClose(() => archive(selected)),
@@ -101,14 +106,18 @@ export function GroupSharedExercisesList({ summary, userId, options, shareOpen, 
 function SharedActions({ item, canDelete, canAdopt, added, pending, actions }: {
   item: GroupSharedLibraryItem;
   canDelete: boolean; canAdopt: boolean; added: boolean; pending: boolean;
-  actions: { details: () => void; add: () => void; adopt: () => void; group: (id: string) => void; delete: () => void };
+  actions: { details: () => void; add: () => void; customize: () => void; adopt: () => void; group: (id: string) => void; delete: () => void };
 }) {
   const related = item.exercise.group_exercise_id;
   if (item.deleted_at_ms !== null) return <ListRow label="Details" leading={<Icon name="info" />} onPress={actions.details} />;
   return (
     <>
-      {!added ? <ListRow label="Add" leading={<Icon name="plus" />} onPress={actions.add} disabled={pending}
-        testID={`group-shared-exercise-${item.id}-add-btn`} /> : null}
+      {!added ? <>
+        <ListRow label="Add to my exercises" leading={<Icon name="plus" />} onPress={actions.add} disabled={pending}
+          testID={`group-shared-exercise-${item.id}-add-btn`} />
+        <ListRow label="Customize…" leading={<Icon name="pencil" />} onPress={actions.customize} disabled={pending}
+          testID={`group-shared-exercise-${item.id}-customize-btn`} />
+      </> : null}
       {related ? <ListRow label="View" accessibilityLabel="View group exercise" leading={<Icon name="info" />} onPress={() => actions.group(related)} />
         : canAdopt ? <ListRow label="Adopt" leading={<Icon name="copy" />} disabled={pending} onPress={actions.adopt} /> : null}
       {canDelete ? <ListRow label="Delete" leading={<Icon name="trash" />} tone="danger"
@@ -130,40 +139,16 @@ function useSharedLibrary({ summary, userId, options, onShareDismiss }: Pick<Sha
   const refresh = useCallback(() => Promise.all([refreshLibrary(), refreshVotes()]).then(() => undefined), [refreshLibrary, refreshVotes]);
   useEffect(() => { registerRefresh(refresh); return () => registerRefresh(null); }, [refresh, registerRefresh]);
 
-  const catalog = useExerciseCatalog();
-  const openEditor = useOpenExerciseEditor();
   const menu = useLibraryMenu();
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [draft, setDraft] = useState<AdoptionDraft | null>(null);
-  const [importing, setImporting] = useState(false);
+  const setResult = useCallback((ok: boolean, message: string) => setFeedback({ tone: ok ? 'success' : 'error', message }), []);
+  const { catalog, importing, isAdded, add, customize } = useSharedExerciseImport(setResult);
   const shareWrite = useGroupAction((exercise: ExerciseCatalogExercise) => publishExerciseSnapshot(groupId, exercise));
   const deleteWrite = useGroupAction((id: string) => deleteGroupSharedExercise(groupId, id));
   const adoptWrite = useGroupAction((id: string, name?: string) => adoptGroupSharedExercise(groupId, id, name));
-  const setResult = (ok: boolean, message: string) => setFeedback({ tone: ok ? 'success' : 'error', message });
 
   const refreshAfterWrite = () => Promise.all([resource.refreshAfterWrite().completed, voting.resource.refreshAfterWrite().completed]);
-  const add = async (item: GroupSharedLibraryItem) => {
-    if (importing) return;
-    const input = sharedExerciseImportInput({ ...item.exercise, recording_mode: item.recording_mode });
-    const muscleIds = new Set(Object.keys(catalog.muscleGroupsById));
-    try {
-      normalizeExerciseGraphInput(input, muscleIds);
-    } catch {
-      openEditor({ title: 'Customize shared exercise',
-        prefill: { ...input, mappings: input.mappings.filter(mapping => muscleIds.has(mapping.muscleGroupId)) },
-        onSave: saveExerciseCatalogExercise, onSaved: exercise => setResult(true, `Added "${exercise.name}" to your exercises.`) });
-      return;
-    }
-    setImporting(true);
-    try {
-      await saveExerciseCatalogExercise(input);
-      setResult(true, `Added "${item.exercise.name}" to your exercises.`);
-    } catch (error) {
-      setResult(false, error instanceof Error ? error.message : 'Could not add exercise.');
-    } finally {
-      setImporting(false);
-    }
-  };
 
   const share = async (exercise: ExerciseCatalogExercise) => {
     onShareDismiss();
@@ -205,8 +190,8 @@ function useSharedLibrary({ summary, userId, options, onShareDismiss }: Pick<Sha
     }
   };
 
-  return { menuOptions: { add, pending: importing || shareWrite.pending || deleteWrite.pending || adoptWrite.pending },
-    menu, feedback, adoption: { draft, setDraft, run: adopt }, share, archive, resource, voting, catalog };
+  return { menuOptions: { add, customize, pending: importing || shareWrite.pending || deleteWrite.pending || adoptWrite.pending },
+    menu, feedback, adoption: { draft, setDraft, run: adopt }, share, archive, resource, voting, catalog, isAdded };
 }
 
 function ShareExercisePicker({ visible, onDismiss, exercises, onShare }: {
