@@ -116,6 +116,9 @@ it('follows a set that takes a 1RM record with its rep, then Celebration', () =>
   expect(shown()).toMatchObject({ clip: 'squat/rep', repeat: 1 });
   expect(playRuns('squat/waiting').filter(([, part]) => part === 'own').map(([clip]) => clip))
     .toEqual(['squat/rep', 'sunglasses', 'squat/waiting']);
+  // A tap on the record card plays the rep alone.
+  tap();
+  expect(playRuns('squat/waiting').filter(([, part]) => part === 'own').map(([clip]) => clip)).toEqual(['squat/rep', 'squat/waiting']);
 });
 
 it('plays one rep from a bridge on a tap while idling, and ignores a tap during the rep', () => {

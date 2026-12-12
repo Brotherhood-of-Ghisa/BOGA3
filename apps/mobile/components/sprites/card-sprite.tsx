@@ -97,7 +97,8 @@ export function MoodSprite(props: MoodSpriteProps) {
   return isBoGaAnimation(lift) ? <BoGaMoodSprite {...props} lift={lift} /> : <ImportedMoodSprite {...props} lift={lift} />;
 }
 
-type CardCue = { id: number; reps: number; completes: boolean };
+// What started a cue: a newly done set, the exercise's last set, or a tap.
+type CardCue = { id: number; reps: number; kind: 'set' | 'complete' | 'tap' };
 
 /**
  * A card's cues: one rep for each newly done set, and the completion's reps
@@ -113,10 +114,10 @@ function useCardCues(id: string, { doneCount, totalCount }: MoodSpriteFacts, red
     playedDoneByCard.set(id, doneCount);
     if (played === undefined || doneCount <= played || reduced) return;
     const completes = totalCount > 0 && doneCount >= totalCount;
-    setCue({ id: ++nextId.current, reps: completes ? CARD_COMPLETION_REPS : 1, completes });
+    setCue({ id: ++nextId.current, reps: completes ? CARD_COMPLETION_REPS : 1, kind: completes ? 'complete' : 'set' });
   }, [doneCount, id, reduced, totalCount]);
   const tap = () => {
-    if (!cue && !reduced) setCue({ id: ++nextId.current, reps: 1, completes: false });
+    if (!cue && !reduced) setCue({ id: ++nextId.current, reps: 1, kind: 'tap' });
   };
   const end = (ended: number) => setCue(current => (current?.id === ended ? undefined : current));
   return { cue, tap, end };
@@ -136,7 +137,9 @@ function BoGaMoodSprite({ id, facts, lift, character, recentBestsKg, size, testI
   const mood = cardMood({ ...facts, recentBestsKg });
   const outcome = reactionOutcome(mood);
   const reaction = outcome ? bogaClip(spriteReaction(reactions, lift, outcome)) : null;
-  const routineCue = cue && { id: cue.id, reps: cue.reps, reaction: cue.completes || mood === 'pr' ? reaction : null };
+  // The completion's reaction, or a record set's Celebration; a tap plays the rep alone.
+  const reacts = cue?.kind === 'complete' || (cue?.kind === 'set' && mood === 'pr');
+  const routineCue = cue && { id: cue.id, reps: cue.reps, reaction: reacts ? reaction : null };
   return (
     <Pressable
       accessibilityElementsHidden
