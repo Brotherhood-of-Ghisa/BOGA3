@@ -591,10 +591,11 @@ const drawChalk = (canvas: Canvas, pose: Pose, tick: number) => {
   }
 };
 
-const drawZzz = (canvas: Canvas, tick: number) => {
+// The Zs rise from above the sleeper's head, wherever it lies.
+const drawZzz = (canvas: Canvas, [hx, hy]: Point, tick: number) => {
   for (let z = 0; z < 3; z += 1) {
     const age = (tick + z * 6) % 18;
-    drawGlyph(canvas, age < 9 ? SMALL_Z : BIG_Z, [23 + Math.round(age * 0.25) + z, Math.round(16 - age * 0.7)], {
+    drawGlyph(canvas, age < 9 ? SMALL_Z : BIG_Z, [Math.round(hx) - 2 + Math.round(age * 0.25) + z, Math.round(hy - 11 - age * 0.7)], {
       colour: '#6f6a8a', alpha: Math.max(0, 1 - age / 18),
     });
   }
@@ -617,7 +618,7 @@ const drawHeadEffects = (canvas: Canvas, face: Painter, hx: number, hy: number, 
 const drawSceneEffects = (canvas: Canvas, pose: Pose, fx: Effects & { tick: number }) => {
   if (fx.sparkle) drawSparkles(canvas, fx.tick);
   if (fx.chalk) drawChalk(canvas, pose, fx.tick);
-  if (fx.zzz) drawZzz(canvas, fx.tick);
+  if (fx.zzz) drawZzz(canvas, pose.head, fx.tick);
   if (fx.flash) drawFlash(canvas);
 };
 

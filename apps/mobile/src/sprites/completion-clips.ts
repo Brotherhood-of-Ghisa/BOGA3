@@ -26,7 +26,7 @@ export const COMPLETION_CLIPS = {
     .hold(REST_STAND, 8, { eyes: 'wide', ghost: { dy: -6, alpha: 0.5 } }).frames,
   wipeout: () => standing()
     .to(stumble, 3, { eyes: 'wide' }).to(down, 4, { eyes: 'wide' })
-    .hold(down, 12, flattenedFx({ x: 15, y: 20 })).frames,
+    .hold(down, 12, flattenedFx({ x: 4, y: 19 })).frames,
 };
 
 export type CompletionClipId = keyof typeof COMPLETION_CLIPS;

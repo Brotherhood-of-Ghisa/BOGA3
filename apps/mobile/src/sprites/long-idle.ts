@@ -25,12 +25,12 @@ const yawn: Effects = { eyes: 'closed', mouth: 'open' };
 /** At least the frames the 3-pixel rule needs, or `frames` for a slower move. */
 const move = (from: Pose, to: Pose, frames = 0) => Math.max(tweenFrames(from, to), frames);
 
-// A sigh: shoulders up on the breath in, slumped on the way out.
-const INHALE: Pose = { ...REST_STAND, head: [15, 4], neck: [14, 9], elb: [10, 13], hand: [12, 9] };
-const EXHALE: Pose = { ...REST_STAND, head: [16, 6.5], neck: [14.5, 11], elb: [10, 15], hand: [12, 11] };
+// A sigh, the arms hanging in front: shoulders up on the breath in, slumped on the way out.
+const INHALE: Pose = { ...REST_STAND, head: [15, 4], neck: [14, 9], elb: [15, 13.5], hand: [16.5, 17.5] };
+const EXHALE: Pose = { ...REST_STAND, head: [16, 6.5], neck: [14.5, 11], elb: [15.5, 15.5], hand: [16.5, 20] };
 const WATCH_READ: Pose = { ...REST_WATCH, head: [16, 6] };
 // Nodding off where it sits: the head drops towards the knees.
-const NOD: Pose = { ...FLOOR_SIT, head: [15.5, 19.5], neck: [15.7, 22.8] };
+const NOD: Pose = { ...FLOOR_SIT, head: [15.5, 19.5], neck: [13.8, 22.6] };
 // Arms up, the yawn after getting up.
 const STRETCH: Pose = { ...REST_STAND, elb: [15.5, 5], hand: [16.5, 1] };
 

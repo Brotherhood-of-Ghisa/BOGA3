@@ -33,7 +33,7 @@ const below = () => new Timeline()
 const wayBelow = () => new Timeline()
   .hold(STAND, 3).to(BOTTOM, 6).hold(BOTTOM, 6, grinding)
   .to(SIT, 3, { red: true, eyes: 'wide' }, easeOut).hold(SIT, 2, { red: true, eyes: 'wide' })
-  .to(PINNED, 4, { eyes: 'x' }).hold(PINNED, 34, flattenedFx({ x: 15, y: 20 })).frames;
+  .to(PINNED, 4, { eyes: 'x' }).hold(PINNED, 34, flattenedFx({ x: 4, y: 19 })).frames;
 
 const first = () => new Timeline()
   .hold(READING, 8, { paper: 1, qmark: true }).hold(READING, 6, { paper: 2, qmark: true })
