@@ -175,7 +175,7 @@ RPCS=(group_list_mine group_get group_invite_preview group_invite_get group_crea
   group_shared_technique_video_vote_set group_shared_technique_video_remove
   group_technique_settings_get group_technique_settings_set group_technique_videos_list
   group_technique_video_add group_technique_video_vote_set group_technique_video_remove
-  group_workout_watch group_workout_watch_v2 group_workout_watch_audience)
+  group_workout_watch group_workout_watch_v2 group_workout_watch_audience group_workout_watch_audience_v2)
 HELPERS=(group_require_app_user group_active_role group_require_member group_require_username
   group_validate_name group_validate_description group_normalize_invite_code group_generate_invite_code
   group_write_invite_code group_summary_json group_members_json group_detail_json group_require_target
@@ -812,8 +812,15 @@ rpc "${VIEWER_TOKEN}" group_workout_watch "${WATCH_CHEER}"
 rpc "${ATHLETE_TOKEN}" group_workout_watch_audience "${AUDIENCE_SCOPE}"
 expect_ok "lifter reads live viewers and cheers"
 check "lifter sees the viewer and their clown cheer" \
-  '.viewers == [{id:$u,name:$name}] and (.cheers | length)==1 and .cheers[0].emoji=="🤡" and .cheers[0].name==$name' \
+  '.viewers == [{id:$u,name:$name}] and (.cheers | length)==1 and .cheers[0].emoji=="🤡" and .cheers[0].name==$name
+    and (.cheers[0] | keys)==["emoji","id","name"]' \
   --arg u "${VIEWER_UID}" --arg name "viewer-${RUN_TAG}"
+rpc "${ATHLETE_TOKEN}" group_workout_watch_audience_v2 "${AUDIENCE_SCOPE}"
+expect_ok "lifter reads the attributed audience"
+check "a single cheer names its source in a workout shared twice" '.cheers | map(.group_name)==[$group]' --arg group "Record A ${RUN_TAG}"
+rpc "${VIEWER_TOKEN}" group_workout_watch_audience_v2 "${AUDIENCE_SCOPE}"
+expect_ok "viewer can only request their own audience"
+check "attribution discloses no other lifter's audience" '.viewers==[] and .cheers==[]'
 rpc "${VIEWER_TOKEN}" group_competition_session_detail_v2 "${WATCH_SCOPE}"
 expect_ok "ordinary detail remains a summary during the watch"
 check "active set detail lives on the watch reader" '.session.exercises==[]'
@@ -943,6 +950,31 @@ GROUP_INCOGNITO=1 rpc "${VIEWER_TOKEN}" group_workout_watch_v2 "$(jq -c --arg g 
 expect_ok "the same workout can be watched in another sharing group"
 check "the second group sees the same safe pattern" '.session.exercises[-1]==$pattern' --argjson pattern "${PATTERN}"
 check "cheers do not cross sharing groups" '.cheers==[]'
+
+WATCH_B_CHEER="$(jq -nc --arg g "${GB}" --arg id "$(jq -r '.watch_id' <<<"${BODY}")" --argjson scope "${WATCH_SCOPE}" \
+  '$scope + {p_group_id:$g,p_action:"cheer",p_watch_id:$id,p_emoji:"🙌"}')"
+GROUP_INCOGNITO=1 rpc "${VIEWER_TOKEN}" group_workout_watch_v2 "${WATCH_B_CHEER}"
+expect_ok "the same viewer cheers from the other group"
+rpc "${ATHLETE_TOKEN}" group_workout_watch_audience_v2 "${AUDIENCE_SCOPE}"
+expect_ok "lifter reads cheers from both groups"
+check "one viewer can cheer from both groups, newest first" \
+  '([.viewers[] | select(.id==$u)] | length)==1 and
+   [.cheers[] | select(.name==$name) | [.group_name,.emoji]]==[[$b,"🙌"],[$a,"🔥"]]' \
+  --arg u "${VIEWER_UID}" --arg name "viewer-${RUN_TAG}" --arg a "Record A ${RUN_TAG}" --arg b "Record B ${RUN_TAG}"
+
+# Shares outlast membership. Probe a departure without changing later fixtures.
+run_psql "begin;
+  set local request.jwt.claims = '{\"sub\":\"${ATHLETE_UID}\",\"role\":\"authenticated\"}';
+  set local request.headers = '{\"x-boga-group-contract\":\"4\"}';
+  set local role authenticated;
+  do \$\$ declare cheers jsonb; begin
+    perform app_public.group_leave('${GB}');
+    cheers := app_public.group_workout_watch_audience_v2('${S1}')->'cheers';
+    if jsonb_array_length(cheers) < 2 or exists (
+      select 1 from jsonb_array_elements(cheers) c where c->'group_name' is distinct from 'null'::jsonb
+    ) then raise exception 'Only one sharing group is still visible to the lifter'; end if;
+  end \$\$;
+  rollback;" >/dev/null
 
 next_cuam
 push "${ATHLETE_TOKEN}" "S1 completed" \
@@ -1805,6 +1837,7 @@ RPC_BODIES=(
   "group_workout_watch|${WATCH_JOIN}"
   "group_workout_watch_v2|${WATCH_JOIN}"
   "group_workout_watch_audience|${AUDIENCE_SCOPE}"
+  "group_workout_watch_audience_v2|${AUDIENCE_SCOPE}"
 )
 [[ ${#RPC_BODIES[@]} -eq ${#RPCS[@]} ]] || fail "RPC_BODIES must cover every RPC"
 for entry in "${RPC_BODIES[@]}"; do

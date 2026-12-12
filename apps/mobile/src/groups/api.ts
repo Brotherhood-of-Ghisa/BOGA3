@@ -141,7 +141,7 @@ export type GroupRpcName =
   | 'group_competition_stream_v6'
   | 'group_competition_session_detail_v2'
   | 'group_competition_session_records'
-  | 'group_workout_watch_v2' | 'group_workout_watch_audience'
+  | 'group_workout_watch_v2' | 'group_workout_watch_audience_v2'
   | 'group_competition_week_summary'
   | 'group_competition_period_totals'
   | 'group_shared_exercise_create'
@@ -349,7 +349,7 @@ export function updateWorkoutWatch(scope: WorkoutWatchScope, action: 'join' | 'r
 }
 
 export const getWorkoutAudience = (sessionId: string) =>
-  competitionRpc('group_workout_watch_audience', { p_session_id: sessionId }, isWorkoutAudience);
+  competitionRpc('group_workout_watch_audience_v2', { p_session_id: sessionId }, isWorkoutAudience);
 
 export const listGroupExerciseVotes = (groupId: string, shared = false) =>
   competitionRpc(shared ? 'group_shared_exercise_votes_list' : 'group_exercise_votes_list', { p_group_id: groupId }, isGroupExerciseVotesWire, result => result.group_id === groupId);

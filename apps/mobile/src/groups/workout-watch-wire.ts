@@ -28,7 +28,8 @@ export type WorkoutWatch = {
   cheers: WorkoutWatchCheer[];
 };
 type Watcher = { id: string; name: string };
-export type WorkoutAudience = { viewers: Watcher[]; cheers: (Watcher & { emoji: WorkoutCheer })[] };
+export type WorkoutAudienceCheer = Watcher & { emoji: WorkoutCheer; group_name: string | null };
+export type WorkoutAudience = { viewers: Watcher[]; cheers: WorkoutAudienceCheer[] };
 
 const exact = (value: unknown, keys: string[]): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value) &&
@@ -66,9 +67,9 @@ export function matchesWorkoutWatch(watch: WorkoutWatch | null, scope: WorkoutWa
 const isWatcher = (value: unknown): value is Watcher =>
   exact(value, ['id', 'name']) && text(value.id) && text(value.name);
 
-const isCheer = (value: unknown): boolean =>
-  exact(value, ['id', 'name', 'emoji']) && text(value.id) && text(value.name) &&
-  isCheerEmoji(value.emoji);
+const isCheer = (value: unknown): value is WorkoutAudienceCheer =>
+  exact(value, ['id', 'name', 'emoji', 'group_name']) && text(value.id) && text(value.name) &&
+  isCheerEmoji(value.emoji) && (value.group_name === null || typeof value.group_name === 'string');
 
 export function isWorkoutAudience(value: unknown): value is WorkoutAudience {
   return exact(value, ['viewers', 'cheers']) && Array.isArray(value.viewers) && value.viewers.every(isWatcher) &&
