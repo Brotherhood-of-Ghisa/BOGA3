@@ -36,7 +36,7 @@ const card = (overrides: Partial<SessionViewExerciseCard> = {}): SessionViewExer
 const sprite = (overrides: Partial<SessionViewExerciseCard> = {}, {
   lift = 'squat', recentBestsKg = [100], size = 48,
 }: { lift?: BoGaAnimation; recentBestsKg?: number[] | null; size?: number } = {}) => (
-  <CardSprite card={card(overrides)} character={DEFAULT_SPRITE_CHARACTER} lift={lift} recentBestsKg={recentBestsKg} size={size} />
+  <CardSprite card={card(overrides)} character={DEFAULT_SPRITE_CHARACTER} lift={lift} recentBestsKg={recentBestsKg} sessionId="s" size={size} />
 );
 const choose = (boga: { celebration?: 'sunglasses' | null; idle?: 'resting' | null }) =>
   updatePreferences({ spriteReactions: { ...DEFAULT_SPRITE_REACTIONS, boga: { celebration: null, toughDay: null, idle: null, ...boga } } });

@@ -449,30 +449,29 @@ describe('Session view', () => {
     }
   });
 
-  // [[sprites.sleep]]: the overview hands the session's rest to the Bottom sprite.
-  it('puts the Bottom sprite to sleep one rest length after the session\'s rest ends, not before', async () => {
+  // [[sprites.sleep]]: the overview hands the Bottom sprite its session, whose
+  // clock and the Idle setting put it to sleep; the rest timer plays no part.
+  it('puts the Bottom sprite to sleep the Idle setting\'s time after the session\'s last set, even with a rest running', async () => {
     const INCLINE_DEFINITION = 'seed_incline_dumbbell_press';
     __resetLastActivityForTests();
     await seed();
     // The last done set in card order is the incline press's; no log on this run, so nothing plays.
     await setSpriteAnimation(INCLINE_DEFINITION, 'squat');
-    // Before the rest ends, so the finished rest's sleep applies; alone it would sleep only 100 s from now.
-    recordActivity(SESSION, Date.now() - 200_000);
-    updatePreferences({ spritesEnabled: true, sessionSpriteMode: 'bottom', spritesInTimer: false });
+    updatePreferences({ spritesEnabled: true, sessionSpriteMode: 'bottom', spritesInTimer: false, spriteIdleMin: 1 });
     const clip = () => screen.UNSAFE_queryAllByType(RoutineFrame).find(sprite => sprite.props.testID === 'session-bottom-sprite')?.props.clip;
     try {
+      recordActivity(SESSION, Date.now() - 30_000);
       await renderReady();
       act(() => startRestTimer(SESSION, 90));
       // The sprite stands with the exercise's lift once the catalog has loaded.
       await waitFor(() => expect(clip()).toBe('squat/waiting'));
-      act(() => startRestTimer(SESSION, 90, Date.now() - 91_000));
-      expect(clip()).toBe('squat/waiting');
-      act(() => startRestTimer(SESSION, 90, Date.now() - 181_000));
+      // A minute after the last set it is asleep, the rest still running.
+      act(() => recordActivity(SESSION, Date.now() - 60_000));
       expect(clip()).toBe('asleep');
     } finally {
       dismissRestTimer(SESSION, { suppressAutoStart: false });
       __resetLastActivityForTests();
-      updatePreferences({ spritesEnabled: false, sessionSpriteMode: 'cards', spritesInTimer: true });
+      updatePreferences({ spritesEnabled: false, sessionSpriteMode: 'cards', spritesInTimer: true, spriteIdleMin: 5 });
       await setSpriteAnimation(INCLINE_DEFINITION, null);
     }
   });

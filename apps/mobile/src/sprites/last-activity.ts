@@ -1,16 +1,60 @@
 /**
- * When each session last logged a set or woke its logger sprite, for the sleep
- * rule ([[sprites.sleep]]). The exercise page remounts per exercise, so the
- * time lives here for the app's run, not in a page's state.
+ * Each session's sprite clock ([[sprites.sleep]]): when it last logged a set
+ * or woke a sprite, when a sprite last finished playing a set, and when its
+ * sprites first showed. The exercise page remounts per exercise and the
+ * overview's cards remount with it, so the times live here for the app's run,
+ * not in a screen's state; every surface of a session reads the same clock.
  */
 const lastActivityMsBySession = new Map<string, number>();
+const cueEndMsBySession = new Map<string, number>();
+const shownMsBySession = new Map<string, number>();
+const listeners = new Set<() => void>();
+
+const changed = () => listeners.forEach(listener => listener());
+
+/** Called whenever a set, a wake or a cue's end moves a session's clock. */
+export const subscribeToSpriteActivity = (listener: () => void): (() => void) => {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+};
 
 export const recordActivity = (sessionId: string | null, atMs: number = Date.now()): void => {
-  if (sessionId !== null) lastActivityMsBySession.set(sessionId, atMs);
+  if (sessionId === null) return;
+  lastActivityMsBySession.set(sessionId, atMs);
+  changed();
 };
 
 export const lastActivityLoggedMs = (sessionId: string | null): number | null =>
   sessionId === null ? null : lastActivityMsBySession.get(sessionId) ?? null;
+
+/** A sprite finished playing a set (its reps, hold and reaction): it waits on its equipment from here. */
+export const recordCueEnd = (sessionId: string | null, atMs: number = Date.now()): void => {
+  if (sessionId === null) return;
+  cueEndMsBySession.set(sessionId, atMs);
+  changed();
+};
+
+/**
+ * A session's sprites showed: the clock starts here when nothing has moved it
+ * yet on this run of the app. Read during a render, so it tells no listener.
+ */
+export const recordSpritesShown = (sessionId: string | null, atMs: number = Date.now()): void => {
+  if (sessionId === null || steppedOffAtMs(sessionId, 0) !== null) return;
+  shownMsBySession.set(sessionId, atMs);
+};
+
+/**
+ * When a session's sprites stepped off their equipment, for the long idle:
+ * the last set or wake, a set's end plus `onEquipmentSec` waiting on the
+ * equipment, or when they first showed, whichever is latest. Null before any.
+ */
+export function steppedOffAtMs(sessionId: string | null, onEquipmentSec: number): number | null {
+  if (sessionId === null) return null;
+  const cueEnd = cueEndMsBySession.get(sessionId);
+  const times = [lastActivityMsBySession.get(sessionId), shownMsBySession.get(sessionId), cueEnd === undefined ? undefined : cueEnd + onEquipmentSec * 1000]
+    .filter((time): time is number => time !== undefined);
+  return times.length === 0 ? null : Math.max(...times);
+}
 
 /** The set an exercise page last confirmed, as the overview's Bottom sprite replays it ([[sprites.bottom-replay]]). */
 export type LoggedSet = {
@@ -34,5 +78,7 @@ export const lastLoggedSet = (sessionId: string | null): LoggedSet | null =>
 
 export const __resetLastActivityForTests = (): void => {
   lastActivityMsBySession.clear();
+  cueEndMsBySession.clear();
+  shownMsBySession.clear();
   lastLoggedSetBySession.clear();
 };

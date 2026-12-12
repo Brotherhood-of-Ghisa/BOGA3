@@ -3,13 +3,12 @@ import { Pressable, StyleSheet } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
 import { uiSpace } from '@/components/ui/tokens';
-import { KETTLEBELL_SWING_ANIMATION, type SpriteAnimation } from '@/src/sprites/animations';
+import { isBoGaAnimation, KETTLEBELL_SWING_ANIMATION, type SpriteAnimation } from '@/src/sprites/animations';
+import { playedReps } from '@/src/sprites/routine-settings';
 
 import { useDefinitionLifts, useRecentForm } from './card-sprite';
-import { SpriteStage, STANDING_SPRITE_SIZE, useSpriteSleep, type SpriteCue, type SpriteSleepInput } from './sprite-set-playback';
+import { SpriteStage, STANDING_SPRITE_SIZE, useLongIdle, type SpriteCue } from './sprite-set-playback';
 import { useSpriteSettings } from './use-sprite-settings';
-
-export type { SpriteSleepInput } from './sprite-set-playback';
 
 export const PAGE_SPRITE_SIZE = STANDING_SPRITE_SIZE;
 const NO_IDS: readonly string[] = [];
@@ -27,21 +26,26 @@ export function usePageSpriteLift(exerciseDefinitionId: string | null, activeSes
   return lifts.get(exerciseDefinitionId) ?? null;
 }
 
-/** The character sleeps by the rule in `sleepAtMs`; confirmed sets play in order. */
+/**
+ * The character waits through the session's long idle ([[sprites.sleep]]);
+ * confirmed sets play in order, each with its logged reps or, for BoGa, the
+ * Reps setting's count; a demo plays one rep.
+ */
 export function useExercisePageSpritePlayback(
   lift: SpriteAnimation | null,
   exerciseDefinitionId: string | null,
-  sleep: SpriteSleepInput,
+  sessionId: string | null,
   geezer = false,
 ) {
   const reduced = useReducedMotion();
+  const { routine } = useSpriteSettings();
   const form = useRecentForm((lift || geezer) && exerciseDefinitionId ? [exerciseDefinitionId] : NO_IDS);
   const nextId = useRef(0);
   const scope = lift ? `${exerciseDefinitionId}:${lift}` : null;
   const [queue, setQueue] = useState<{ scope: string | null; cues: SpriteCue[] }>({ scope, cues: [] });
   if (queue.scope !== scope) setQueue({ scope, cues: [] });
   // Every touch on the page wakes the sprite.
-  const { asleep, wake } = useSpriteSleep(sleep, lift !== null);
+  const { stage, wake, cueEnded } = useLongIdle(sessionId, lift !== null);
 
   const enqueue = (reps: number, result: SpriteCue['result']) => {
     wake();
@@ -54,11 +58,13 @@ export function useExercisePageSpritePlayback(
       wake();
       return;
     }
-    enqueue(reps, oneRepMax);
+    // The Reps setting is BoGa's; Exercise Sprites play the logged reps.
+    enqueue(lift !== null && isBoGaAnimation(lift) ? playedReps(reps, routine.reps) : reps, oneRepMax);
   };
-  const end = (id: number) => setQueue(current =>
-    current.cues[0]?.id === id ? { ...current, cues: current.cues.slice(1) } : current
-  );
+  const end = (id: number) => {
+    if (queue.cues[0]?.id === id) cueEnded();
+    setQueue(current => current.cues[0]?.id === id ? { ...current, cues: current.cues.slice(1) } : current);
+  };
 
   return {
     confirm,
@@ -66,7 +72,7 @@ export function useExercisePageSpritePlayback(
     demo: () => enqueue(1, 'demo'),
     end,
     cue: queue.scope === scope ? queue.cues[0] : undefined,
-    asleep,
+    rest: stage,
     seed: exerciseDefinitionId ?? '',
     recentBestsKg: form && exerciseDefinitionId ? form.get(exerciseDefinitionId) ?? [] : null,
   };
@@ -78,7 +84,7 @@ export function ExercisePageSprite({ lift, playback }: {
   playback: ReturnType<typeof useExercisePageSpritePlayback>;
 }) {
   if (lift === null) return null;
-  const { asleep, cue, demo, end, recentBestsKg, seed } = playback;
+  const { cue, demo, end, recentBestsKg, rest, seed } = playback;
   return (
     <Pressable
       accessibilityLabel={lift === KETTLEBELL_SWING_ANIMATION ? 'Play five demo swings' : 'Play a demo rep'}
@@ -86,7 +92,7 @@ export function ExercisePageSprite({ lift, playback }: {
       onPress={demo}
       style={styles.slot}
       testID={`${SPRITE_ID}-replay`}>
-      <SpriteStage asleep={asleep} cue={cue} end={end} lift={lift} recentBestsKg={recentBestsKg} seed={seed} testID={SPRITE_ID} />
+      <SpriteStage cue={cue} end={end} lift={lift} recentBestsKg={recentBestsKg} rest={rest} seed={seed} testID={SPRITE_ID} />
     </Pressable>
   );
 }

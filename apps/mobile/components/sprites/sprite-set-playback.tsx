@@ -5,11 +5,13 @@ import {
 } from '@/src/sprites/animations';
 import type { SpriteCharacter } from '@/src/sprites/character';
 import { isClipId } from '@/src/sprites/clips';
-import { lastActivityLoggedMs, recordActivity } from '@/src/sprites/last-activity';
-import { oneRmMood, reactionOutcome, sleepAtMs, type RestSleepState } from '@/src/sprites/mood';
+import {
+  lastActivityLoggedMs, recordActivity, recordCueEnd, recordSpritesShown, steppedOffAtMs, subscribeToSpriteActivity,
+} from '@/src/sprites/last-activity';
+import { longIdleAt, oneRmMood, reactionOutcome } from '@/src/sprites/mood';
 import { spriteReaction, type ReactionClip, type SpriteReactions } from '@/src/sprites/reactions';
 
-import { BoGaRoutinePlayer } from './boga-routine-player';
+import { BoGaRoutinePlayer, type BoGaRest } from './boga-routine-player';
 import { ExerciseRepSprite } from './exercise-rep-sprite';
 import { KettlebellSwingSprite } from './kettlebell-swing-sprite';
 import { PickUpBarSprite, WorkoutReactionSprite, type SquatBar } from './reaction-sprite';
@@ -18,10 +20,11 @@ import { useSpriteSettings } from './use-sprite-settings';
 
 /**
  * The pieces a standing sprite shares: the exercise page's logger sprite and
- * the overview's Bottom sprite ([[sprites.placement]]) both sleep by
- * `sleepAtMs`, perform a set's reps then its recent-form reaction, and wait
- * between sets. A BoGa lift plays all of it through one routine player
- * ([[sprites.workout-reactions]]); the Exercise Sprites style swaps clips.
+ * the overview's Bottom sprite ([[sprites.placement]]) both perform a set's
+ * reps then its recent-form reaction, and wait between sets through the long
+ * idle (`useLongIdle`, which the cards and Geezer share too). A BoGa lift
+ * plays all of it through one routine player ([[sprites.workout-reactions]]);
+ * the Exercise Sprites style swaps clips.
  */
 
 export const STANDING_SPRITE_SIZE = 64;
@@ -31,46 +34,53 @@ const WAKE_REFRESH_MS = 5000;
 // (`result`), or none for a demo.
 export type SpriteCue = { id: number; reps: number; result: number | null | 'demo' };
 
-export type SpriteSleepInput = { rest: RestSleepState; sessionId: string | null };
-
 /**
- * Whether the sprite is asleep at `asleepAtMs` ([[sprites.sleep]]). One
- * timeout, re-armed when the time changes, re-renders at that moment: no
- * per-second tick, and nothing runs while the screen is away. The answer comes
- * from the timestamp, so a return shows the right state at once.
+ * A session's long-idle stage on an exercise surface ([[sprites.sleep]]), from
+ * its clock (`src/sprites/last-activity.ts`) and the Idle and Sleep settings.
+ * One timeout, re-armed whenever the clock moves, re-renders at the next
+ * stage: no per-second tick, and nothing runs while the screen is away. The
+ * stage comes from timestamps, so a return shows the right one at once.
+ *
+ * - `wake()`: a tap or touch, or a cue the surface starts. Touches within
+ *   `WAKE_REFRESH_MS` of the last set or wake change nothing, so touching the
+ *   page never re-renders it needlessly.
+ * - `cueEnded()`: the surface's set finished playing; it waits on its
+ *   equipment for the On equipment setting, then steps off.
+ *
+ * Every surface of a session shares the clock: a set, a wake or a cue's end on
+ * one moves all of them. Before any, the clock starts when they first show.
  */
-function useAsleepAt(asleepAtMs: number | null, enabled: boolean): boolean {
+export function useLongIdle(sessionId: string | null, enabled: boolean) {
+  const { routine } = useSpriteSettings();
+  const { idleMin, sleepMin, onEquipmentSec } = routine;
+  useState(() => recordSpritesShown(sessionId));
   const active = useSpriteActive();
+  const at = useCallback(
+    (nowMs: number) => longIdleAt(steppedOffAtMs(sessionId, onEquipmentSec), nowMs, { idleMin, sleepMin }),
+    [idleMin, onEquipmentSec, sessionId, sleepMin],
+  );
   const subscribe = useCallback((onChange: () => void) => {
-    if (asleepAtMs === null || !active || !enabled) return () => {};
-    const timer = setTimeout(onChange, Math.max(0, asleepAtMs - Date.now()));
-    return () => clearTimeout(timer);
-  }, [active, asleepAtMs, enabled]);
-  const read = () => asleepAtMs !== null && Date.now() >= asleepAtMs;
-  return useSyncExternalStore(subscribe, read, read);
-}
-
-/**
- * The sprite's sleep and its wake. Sets and wakes are kept per session, so
- * leaving the screen does not forget them. Touches within `WAKE_REFRESH_MS`
- * of the last wake skip the update (and the screen's re-render) unless the
- * first touch after a finished rest still needs to hold off that rest's sleep.
- */
-export function useSpriteSleep(sleep: SpriteSleepInput, enabled: boolean) {
-  const [wokeAtMs, setWokeAtMs] = useState<number | null>(null);
-  const storedMs = lastActivityLoggedMs(sleep.sessionId);
-  const lastActivityMs = storedMs === null || wokeAtMs === null ? storedMs ?? wokeAtMs : Math.max(storedMs, wokeAtMs);
-  const asleep = useAsleepAt(sleepAtMs(sleep.rest, lastActivityMs), enabled);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const arm = () => {
+      clearTimeout(timer);
+      const next = active && enabled ? at(Date.now()).nextAtMs : null;
+      if (next !== null) timer = setTimeout(() => { onChange(); arm(); }, Math.max(0, next - Date.now()));
+    };
+    const stop = subscribeToSpriteActivity(() => { onChange(); arm(); });
+    arm();
+    return () => { stop(); clearTimeout(timer); };
+  }, [active, at, enabled]);
+  const read = (): BoGaRest => (enabled ? at(Date.now()).stage : 'waiting');
+  const stage = useSyncExternalStore(subscribe, read, read);
   const wake = () => {
     if (!enabled) return;
     const now = Date.now();
-    const rest = sleep.rest;
-    const restNeedsHoldOff = rest?.status === 'completed' && (wokeAtMs === null || wokeAtMs <= rest.completedAtMs);
-    if (wokeAtMs !== null && now - wokeAtMs < WAKE_REFRESH_MS && !restNeedsHoldOff) return;
-    recordActivity(sleep.sessionId, now);
-    setWokeAtMs(now);
+    const last = lastActivityLoggedMs(sessionId);
+    if (last !== null && now - last < WAKE_REFRESH_MS) return;
+    recordActivity(sessionId, now);
   };
-  return { asleep, wake };
+  const cueEnded = () => recordCueEnd(sessionId);
+  return { stage, wake, cueEnded, onEquipmentSec };
 }
 
 /** The reaction a set earns: its estimated 1RM against recent form; none for a demo or while form loads. */
@@ -122,38 +132,38 @@ function SpriteWaiting({ bar, idle, lift, ...artwork }: {
  * A BoGa lift's set, wait and sleep, bridged by the routine player; with no
  * lift (`null`) the character waits standing, or sleeps.
  */
-export function BoGaStage({ asleep, cue, end, lift, recentBestsKg, seed, testID }: {
-  asleep: boolean; cue: SpriteCue | undefined; end: (id: number) => void;
-  lift: BoGaAnimation | null; recentBestsKg: readonly number[] | null; seed: string; testID: string;
+export function BoGaStage({ cue, end, lift, recentBestsKg, rest, seed, testID }: {
+  cue: SpriteCue | undefined; end: (id: number) => void;
+  lift: BoGaAnimation | null; recentBestsKg: readonly number[] | null; rest: BoGaRest; seed: string; testID: string;
 }) {
-  const { character, reactions } = useSpriteSettings();
+  const { character, reactions, routine } = useSpriteSettings();
   const routineCue = cue && lift ? { id: cue.id, reps: cue.reps, reaction: bogaClip(setReaction(cue, lift, reactions, recentBestsKg)) } : undefined;
   return (
     <BoGaRoutinePlayer
-      character={character} cue={routineCue} lift={lift}
-      onCueEnd={end} rest={asleep ? 'asleep' : 'waiting'} seed={seed} size={STANDING_SPRITE_SIZE} testID={testID}
+      character={character} cue={routineCue} lift={lift} onCueEnd={end} onEquipmentSec={routine.onEquipmentSec}
+      rest={rest} seed={seed} size={STANDING_SPRITE_SIZE} testID={testID}
     />
   );
 }
 
 /**
- * A 64 pt sprite performing `cue` for `lift`, else idling or asleep; the squat
- * bar goes back up between sets. `seed` is the exercise id, which orders BoGa's
- * idle clips.
+ * A 64 pt sprite performing `cue` for `lift`, else in its `rest` stage (BoGa;
+ * the Exercise Sprites style idles); the squat bar goes back up between sets.
+ * `seed` is the exercise id, which orders BoGa's idle clips.
  */
-export function SpriteStage({ asleep, cue, end, lift, recentBestsKg, seed, testID }: {
-  asleep: boolean;
+export function SpriteStage({ cue, end, lift, recentBestsKg, rest, seed, testID }: {
   cue: SpriteCue | undefined;
   end: (id: number) => void;
   lift: SpriteAnimation;
   recentBestsKg: readonly number[] | null;
+  rest: BoGaRest;
   seed: string;
   testID: string;
 }) {
   const { character, reactions } = useSpriteSettings();
   const [barPosition, setBarPosition] = useState(0);
   if (isBoGaAnimation(lift)) {
-    return <BoGaStage asleep={asleep} cue={cue} end={end} key={lift} lift={lift} recentBestsKg={recentBestsKg} seed={seed} testID={testID} />;
+    return <BoGaStage cue={cue} end={end} key={lift} lift={lift} recentBestsKg={recentBestsKg} rest={rest} seed={seed} testID={testID} />;
   }
   const bar = lift === BACK_SQUAT_ANIMATION ? { position: barPosition, setPosition: setBarPosition } : undefined;
   if (cue) {

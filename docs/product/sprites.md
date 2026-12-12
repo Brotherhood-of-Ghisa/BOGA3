@@ -10,7 +10,8 @@
 | Timer | Independent switch. |
 | Assignment | With Sprites on, the editor assigns the animation every placement plays. |
 | Animations | Picker groups lifts by library; duplicates name theirs. |
-| Geezer | Plays a confirmed set's logged reps. Timed holds keep the idle pose. Reactions follow the set and exercise completion ([[sprites.workout-reactions]]). |
+| Geezer | Plays a confirmed set's reps per Reps. Timed holds keep the idle pose. Reactions follow the set and exercise completion ([[sprites.workout-reactions]]). |
+| Routine | Four sliders, shown with Sprites on. Reps: As logged (default) or 1–10, for BoGa on the Default logger and Geezer. On equipment: 0–60 s in 5 s steps, default 10 s. Idle: 1–15 min, default 5. Sleep: 1–30 min or Until woken (default). [[sprites.sleep]] |
 | Umarell | Separate opt-in for every active logger. Customise saves one of three designs. |
 | Floating controls | Umarell starts left, Geezer right. Drag either; double-tap cycles its saved size. |
 | Character | Colours, hair and accessory apply to both libraries; the preview follows you across Sprites, Customise and custom colour. |
@@ -35,9 +36,10 @@ reaction. After Complete exercise saves, Geezer plays Tough Day if the best
 estimated 1RM is Way below your usual ([[mood.card-mood]]), else Celebration;
 None returns at once.
 Within a lift, BoGa on cards, loggers and Bottom never cuts or fades, and
-leaves equipment for standing clips. It waits on it once when shown, or after
-unreacted reps; then stands until the next rep, breathing between Phone scroll,
-Fidget and Thinking: all rotate, seeded by exercise, none twice running.
+leaves equipment for standing clips. It waits on it once when shown, or for On
+equipment after unreacted reps; then stands through the long idle
+([[sprites.sleep]]), breathing between Phone scroll, Fidget and Thinking: all
+rotate, seeded by exercise, none twice running.
 
 Why: lifters choose how their character waits and reacts.
 Code: `apps/mobile/components/sprites/sprites-settings.tsx`;
@@ -57,7 +59,7 @@ Code: `apps/mobile/components/sprites/sprites-settings.tsx`;
 | Session cards | Right after the exercise's name: Small, Medium or Large (32, 48 or 64 pt), Medium by default. Reps: [[mood.card-mood]]. |
 | Platform | Starts at the gym summary. Between cards, three cartwheels on the departure edge precede an aerial to the next edge. Landings play the assigned lift from either library. Missing or unknown assignments get a generic move. |
 | Bottom | On + Add exercise, active sessions only: [[sprites.bottom-replay]] |
-| Default exercise logger | 64 pt above Complete exercise. Tapping demos one rep or five kettlebell swings. Sleep: [[sprites.sleep]]. A confirmed rep set plays its reps, then any recent-form reaction ([[sprites.workout-reactions]]). |
+| Default exercise logger | 64 pt above Complete exercise. Tapping demos one rep or five kettlebell swings. Sleep: [[sprites.sleep]]. A confirmed rep set plays Reps, then any recent-form reaction ([[sprites.workout-reactions]]). |
 | Reduce Motion | Still frames only. |
 | Never | The set logger's rows, or a finished session's cards and exercise page |
 
@@ -87,21 +89,29 @@ Code: `apps/mobile/components/sprites/session-bottom-sprite.tsx`;
 
 ### sprites.sleep · calculation · accepted
 
-The timer's, the Default logger's and the Bottom sprites fall asleep:
+BoGa on session cards, the Default logger, Geezer and Bottom shares one clock
+per session. It runs from the latest set or wake, or the end of a play plus On
+equipment; before any, from when the sprites first show. With Idle time T:
 
-| State | Asleep |
+| From | Stage |
 | --- | --- |
-| Rest countdown running | Never |
-| Rest countdown finished | One rest length after it ended: the rest's set length, however you adjusted the countdown |
-| No countdown | 5 minutes after the last logged set or wake |
+| 0 | The idle clips |
+| T/3 | Bored: sighs, checks a watch, taps a foot |
+| 2T/3 | Sits on the floor, nodding off |
+| T | Asleep |
+| T + Sleep | Gets up, stretches; the cycle restarts |
 
-A logged set, a logger touch or a Bottom tap wakes the logger and Bottom sprites, holds off a
-finished rest's sleep and restarts the 5 minutes. Only sets and wakes since the
-app last opened count; with none and no countdown, it stays awake. The timer's
-sprite plays Over until one rest length has passed, then sleeps. Repeating
+Until woken, it stays asleep. A logged set, a tap or a new cue wakes every
+surface: up to standing, onto the equipment, then the rep. Stages come from
+the clock, so a returning screen shows its stage at once; nothing ticks away.
+
+The timer's sprite keeps its rule: never while a rest runs; once it ends, Over
+for one rest length (the set's, however adjusted), then asleep. Repeating
 timers never sleep.
 
-Why: waiting as long again as you rested means you have drifted off.
+Why: lifters choose how long their character waits; waiting as long again as
+you rested means you have drifted off.
 Code: `apps/mobile/src/sprites/mood.ts`;
 `apps/mobile/src/sprites/last-activity.ts`;
+`apps/mobile/src/sprites/long-idle.ts`;
 `apps/mobile/components/sprites/sprite-set-playback.tsx`.

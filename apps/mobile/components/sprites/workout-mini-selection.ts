@@ -3,9 +3,10 @@ import { useCallback, useRef, useSyncExternalStore } from 'react';
 
 import { getAccountLocalPreferenceAccountRevision, getAccountLocalPreferenceState } from '@/src/preferences/account-local';
 import type { SessionExerciseDraftState } from '@/src/session-recorder/use-session-exercise-draft';
-import { isSpriteAnimation, type SpriteAnimation } from '@/src/sprites/animations';
+import { isBoGaAnimation, isSpriteAnimation, type SpriteAnimation } from '@/src/sprites/animations';
 import { spriteReaction, type CompletionOutcome, type ReactionClip } from '@/src/sprites/reactions';
 import { oneRmMood, reactionOutcome } from '@/src/sprites/mood';
+import { playedReps } from '@/src/sprites/routine-settings';
 
 import { useSpriteSettings } from './use-sprite-settings';
 
@@ -116,7 +117,9 @@ export function useWorkoutMiniExercise(
       if (!clip) return null;
       cue = { ...request, animation, id: ++cueId, clip, previousRep: current.cue?.kind === 'rep' ? current.cue : null };
     } else {
-      cue = { kind: 'rep', animation, id: ++cueId, reps: request.reps, clip };
+      // The Reps setting is BoGa's; Exercise Sprites play the logged reps.
+      const reps = isBoGaAnimation(animation) ? playedReps(request.reps, pending.spriteReps ?? values.spriteReps) : request.reps;
+      cue = { kind: 'rep', animation, id: ++cueId, reps, clip };
     }
     publish({ ...current, cue });
     return cue;

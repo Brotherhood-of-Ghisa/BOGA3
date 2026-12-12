@@ -1,12 +1,17 @@
 import { Stack, useRouter, type Href } from 'expo-router';
+import { useState } from 'react';
 
 import { SubPage } from '@/components/settings/sub-page';
-import { ActionButton, ChoiceRow, FormSection, Notice, SegmentRow, SwitchRow } from '@/components/ui';
+import { ActionButton, ChoiceRow, FormSection, Notice, SegmentRow, SliderRow, SwitchRow } from '@/components/ui';
 import { SETTINGS_SUB_PAGES } from '@/src/navigation/routes';
 import { updatePreferences, useAccountLocalPreferenceState } from '@/src/preferences/hooks';
-import type { ExerciseSpriteMode, SessionSpriteMode, SpriteSessionSize } from '@/src/preferences/model';
+import type { AccountLocalPreferences, ExerciseSpriteMode, SessionSpriteMode, SpriteSessionSize } from '@/src/preferences/model';
 import type { SpriteCharacter } from '@/src/sprites/character';
 import type { ReactionClip, SpriteReactionPicker } from '@/src/sprites/reactions';
+import {
+  MAX_IDLE_MIN, MAX_ON_EQUIPMENT_SEC, MAX_SPRITE_REPS, MIN_IDLE_MIN, MIN_SLEEP_MIN, ON_EQUIPMENT_STEP_SEC, SLEEP_UNTIL_WOKEN,
+  SPRITE_REPS_AS_LOGGED,
+} from '@/src/sprites/routine-settings';
 
 import { SpriteAnimationOptions } from './animation-options';
 import { SpritePreview, useSpriteLibrary } from './sprite-preview';
@@ -34,6 +39,61 @@ const EXERCISE_OPTIONS: readonly { value: ExerciseSpriteMode; label: string }[] 
 export const characterSummary = (character: SpriteCharacter): string =>
   `${HAIR_LABELS[character.hairStyle]} · ${ACCESSORY_LABELS[character.accessory]}`;
 
+type RoutineField = 'spriteReps' | 'spriteOnEquipmentSec' | 'spriteIdleMin' | 'spriteSleepMin';
+
+// The BoGa routine's sliders (`src/sprites/routine-settings.ts`): each value is the slider's position.
+// Spoken in full ([[copy.hold-duration]]): `10 seconds`, `1 minute`.
+const counted = (count: number, unit: string) => `${count} ${unit}${count === 1 ? '' : 's'}`;
+const sleepFor = (min: number, short: boolean) =>
+  (min === SLEEP_UNTIL_WOKEN ? 'Until woken' : short ? `${min} min` : counted(min, 'minute'));
+const ROUTINE_SLIDERS: readonly {
+  field: RoutineField; label: string; min: number; max: number; step?: number; testID: string;
+  format: (value: number) => string; spoken: (value: number) => string;
+}[] = [
+  {
+    field: 'spriteReps', label: 'Reps', min: SPRITE_REPS_AS_LOGGED, max: MAX_SPRITE_REPS, testID: 'settings-sprites-reps',
+    format: (reps) => (reps === SPRITE_REPS_AS_LOGGED ? 'As logged' : String(reps)),
+    spoken: (reps) => (reps === SPRITE_REPS_AS_LOGGED ? 'As logged' : counted(reps, 'rep')),
+  },
+  {
+    field: 'spriteOnEquipmentSec', label: 'On equipment', min: 0, max: MAX_ON_EQUIPMENT_SEC, step: ON_EQUIPMENT_STEP_SEC,
+    testID: 'settings-sprites-on-equipment', format: (sec) => `${sec} s`, spoken: (sec) => counted(sec, 'second'),
+  },
+  {
+    field: 'spriteIdleMin', label: 'Idle', min: MIN_IDLE_MIN, max: MAX_IDLE_MIN, testID: 'settings-sprites-idle',
+    format: (min) => `${min} min`, spoken: (min) => counted(min, 'minute'),
+  },
+  {
+    field: 'spriteSleepMin', label: 'Sleep', min: MIN_SLEEP_MIN, max: SLEEP_UNTIL_WOKEN, testID: 'settings-sprites-sleep',
+    format: (min) => sleepFor(min, true), spoken: (min) => sleepFor(min, false),
+  },
+];
+// Wide enough for `Until woken` and `As logged`.
+const ROUTINE_VALUE_WIDTH = 84;
+
+/** The BoGa routine's four sliders ([[sprites.settings]]): the value follows a drag, and is saved where it is let go. */
+function RoutineSliders({ current }: { current: AccountLocalPreferences }) {
+  const [dragging, setDragging] = useState<Partial<Record<RoutineField, number>>>({});
+  return (
+    <FormSection title="Routine">
+      {ROUTINE_SLIDERS.map(({ field, testID, ...slider }, index) => (
+        <SliderRow
+          {...slider}
+          divider={index > 0}
+          key={field}
+          onChange={(value) => setDragging((values) => ({ ...values, [field]: value }))}
+          onChangeEnd={(value) => {
+            updatePreferences({ [field]: value });
+            setDragging(({ [field]: _done, ...values }) => values);
+          }}
+          testID={testID}
+          value={dragging[field] ?? current[field]}
+          valueWidth={ROUTINE_VALUE_WIDTH}
+        />
+      ))}
+    </FormSection>
+  );
+}
 
 /**
  * Settings → Sprites ([[sprites.settings]]): independent placement choices
@@ -103,6 +163,7 @@ export function SpritesSettingsScreen() {
           value={current.spritesInUmarell}
         />
       </FormSection>
+      {current.spritesEnabled && <RoutineSliders current={current} />}
       <FormSection title="Character">
         <ChoiceRow
           label="Customise"

@@ -1,5 +1,6 @@
-import type { TimerClipId } from './clips';
+import { SPRITE_FPS, type TimerClipId } from './clips';
 import type { CardMood } from './lift-clips';
+import { GETTING_UP_FRAMES } from './long-idle';
 import type { CompletionOutcome } from './reactions';
 
 /**
@@ -14,7 +15,7 @@ export const ABOVE_RATIO = 1.025;
 export const USUAL_RATIO = 0.975;
 export const BELOW_RATIO = 0.9;
 export const READY_SEC = 10;
-/** With no rest countdown, a sprite sleeps this long after the last logged set or wake. */
+/** With no rest countdown, a sprite sleeps this long after the last logged set or wake (`sleepAtMs`). */
 export const IDLE_SLEEP_SEC = 300;
 
 export type OneRmMood = Extract<CardMood, 'first' | 'above' | 'usual' | 'below' | 'way-below'>;
@@ -85,6 +86,42 @@ export const sleepAtMs = (rest: RestSleepState, lastActivityMs: number | null): 
   if (rest === null) return idleAt;
   const wokenAfterRest = lastActivityMs !== null && lastActivityMs > rest.completedAtMs;
   return wokenAfterRest ? idleAt : rest.completedAtMs + rest.durationSec * 1000;
+};
+
+/**
+ * BoGa's long idle on the exercise surfaces ([[sprites.sleep]]): the Idle
+ * and Sleep settings in minutes, Sleep null for Until woken.
+ */
+export type LongIdleTiming = { idleMin: number; sleepMin: number | null };
+export type LongIdleStage = 'waiting' | 'bored' | 'sitting' | 'asleep' | 'getting-up';
+
+const MINUTE_MS = 60_000;
+/** Getting up lasts as long as its clip, to the whole millisecond so the cycle's marks stay exact. */
+export const GETTING_UP_MS = Math.ceil((GETTING_UP_FRAMES * 1000) / SPRITE_FPS);
+
+/**
+ * The long-idle stage a character that stepped off at `steppedOffAtMs` is in
+ * at `nowMs`, and when the next one starts (null: never). The Idle setting's
+ * time T runs from stepping off to asleep: waiting (the idle clips), bored
+ * from T/3, sitting from 2T/3, asleep at T. After the Sleep setting's time it
+ * gets up and the cycle starts again; Until woken, it stays asleep. Before
+ * it steps off, and with no clock, it waits. This is the exercise surfaces'
+ * one reading of their sleep time; the rest timer keeps `sleepAtMs`.
+ */
+export const longIdleAt = (
+  steppedOffAtMs: number | null, nowMs: number, { idleMin, sleepMin }: LongIdleTiming,
+): { stage: LongIdleStage; nextAtMs: number | null } => {
+  if (steppedOffAtMs === null) return { stage: 'waiting', nextAtMs: null };
+  const idleMs = idleMin * MINUTE_MS;
+  const marks: [LongIdleStage, number][] = [['waiting', 0], ['bored', idleMs / 3], ['sitting', (idleMs * 2) / 3], ['asleep', idleMs]];
+  if (sleepMin !== null) marks.push(['getting-up', idleMs + sleepMin * MINUTE_MS]);
+  const cycleMs = sleepMin === null ? null : idleMs + sleepMin * MINUTE_MS + GETTING_UP_MS;
+  const elapsed = Math.max(0, nowMs - steppedOffAtMs);
+  const start = steppedOffAtMs + (cycleMs === null ? 0 : Math.floor(elapsed / cycleMs) * cycleMs);
+  const into = Math.max(0, nowMs - start);
+  const index = marks.findLastIndex(([, atMs]) => atMs <= into);
+  const next = marks[index + 1]?.[1] ?? cycleMs;
+  return { stage: marks[index][0], nextAtMs: next === null ? null : start + next };
 };
 
 export type TimerSpriteInput =

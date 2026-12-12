@@ -5,6 +5,7 @@ import { LIFT_EXITS, shiftPose } from '@/src/sprites/exits';
 import {
   IDLE_CLIP_IDS, idleRotation, MAX_PAUSE_FRAMES, MIN_PAUSE_FRAMES, nextIdleClip, PAUSE_FRAMES, pauseFrames, reseeded, type IdleRotation,
 } from '@/src/sprites/idle-clips';
+import { BORED_CLIP_ID, GETTING_UP_CLIP_ID, SITTING_CLIP_ID } from '@/src/sprites/long-idle';
 import { drawPose } from '@/src/sprites/raster';
 import { MAX_STEP_PX, poseStep, REST_STAND, type Keyframe, type Thought } from '@/src/sprites/rig';
 import { clipSegment, routine } from '@/src/sprites/routine';
@@ -70,6 +71,37 @@ describe.each(IDLE_CLIP_IDS)('%s', (id) => {
   });
 });
 
+// The long-idle stages: bored and getting up end standing, so the breath and
+// the idle clips follow; sitting loops on the floor.
+describe('the long-idle clips', () => {
+  it('starts bored standing and ends it standing, with a sigh, a watch check and foot taps', () => {
+    const clip = keyframes(BORED_CLIP_ID);
+    expect([clip[0].pose, clip.at(-1)!.pose]).toEqual([REST_STAND, REST_STAND]);
+    expect(clip.some(frame => frame.fx.eyes === 'closed')).toBe(true);
+    expect(clipById(BORED_CLIP_ID).loop).toBe(false);
+  });
+
+  it('loops sitting from and back to the same floor pose, nodding off with eyes closed', () => {
+    const clip = keyframes(SITTING_CLIP_ID);
+    expect(clip.at(-1)!.pose).toEqual(clip[0].pose);
+    expect(clip[0].pose.hip[1]).toBeGreaterThanOrEqual(27);
+    expect(clip.some(frame => frame.fx.eyes === 'closed')).toBe(true);
+    expect(clipById(SITTING_CLIP_ID).loop).toBe(true);
+  });
+
+  it('gets up from where asleep lies, ending standing', () => {
+    const clip = keyframes(GETTING_UP_CLIP_ID);
+    expect(clip[0].pose).toEqual(keyframes('asleep')[0].pose);
+    expect(clip.at(-1)!.pose).toEqual(REST_STAND);
+    expect(clipById(GETTING_UP_CLIP_ID).loop).toBe(false);
+  });
+
+  it.each<ClipId>([BORED_CLIP_ID, SITTING_CLIP_ID, GETTING_UP_CLIP_ID])('%s moves no joint more than 3 px a frame', (id) => {
+    const clip = keyframes(id);
+    clip.slice(1).forEach((frame, index) => expect(poseStep(clip[index].pose, frame.pose)).toBeLessThanOrEqual(MAX_STEP_PX));
+  });
+});
+
 describe('the thought bubble', () => {
   const look = { hairStyle: 'short', accessory: 'none', floor: false } as const;
   const cells = (pose: Keyframe['pose'], thought?: Thought, scene?: 'cable') =>
@@ -122,11 +154,13 @@ describe('the thought bubble', () => {
   });
 });
 
-// Every BoGa lift: from any idle clip, breath or rep to any other, every bridge,
-// exit and entry keeps the 3 px rule, from the end of one or cut short anywhere.
+// Every BoGa lift: from any idle clip, long-idle stage, breath, sleep or rep to
+// any other, every bridge, exit and entry keeps the 3 px rule, from the end of
+// one or cut short anywhere.
+const LONG_IDLE: ClipId[] = [BORED_CLIP_ID, SITTING_CLIP_ID, GETTING_UP_CLIP_ID, 'asleep'];
 describe.each(LIFTS)('%s transitions', (lift) => {
-  const states: ClipId[] = [...IDLE_CLIP_IDS, 'standing', cardClipId(lift, 'waiting'), cardClipId(lift, 'rep')];
-  const segments = new Map([...states, 'asleep' as const].map(id => [id, clipSegment(id, 1, lift)]));
+  const states: ClipId[] = [...IDLE_CLIP_IDS, ...LONG_IDLE, 'standing', cardClipId(lift, 'waiting'), cardClipId(lift, 'rep')];
+  const segments = new Map(states.map(id => [id, clipSegment(id, 1, lift)]));
 
   /** The largest step from the frame on screen through to the next segment's first frame. */
   const largestStep = (onScreen: Keyframe, to: ClipId) => {
@@ -143,18 +177,18 @@ describe.each(LIFTS)('%s transitions', (lift) => {
     }
   });
 
-  it('cut short at any frame of an idle clip or the breath', () => {
-    const next: ClipId[] = [cardClipId(lift, 'rep'), 'asleep'];
-    for (const from of [...IDLE_CLIP_IDS, 'standing' as const]) {
+  it('cut short at any frame of an idle clip, long-idle stage or the breath', () => {
+    const next: ClipId[] = [cardClipId(lift, 'rep'), 'asleep', 'standing', SITTING_CLIP_ID, BORED_CLIP_ID];
+    for (const from of [...IDLE_CLIP_IDS, ...LONG_IDLE, 'standing' as const]) {
       for (const onScreen of segments.get(from)!.keyframes) {
         for (const to of next) expect(largestStep(onScreen, to)).toBeLessThanOrEqual(MAX_STEP_PX);
       }
     }
   });
 
-  it('keeps a lift on equipment off it for every idle clip', () => {
+  it('keeps a lift on equipment off it for every idle clip and long-idle stage', () => {
     if (!LIFT_EXITS[lift]) return;
-    for (const id of [...IDLE_CLIP_IDS, 'standing' as const]) {
+    for (const id of [...IDLE_CLIP_IDS, ...LONG_IDLE, 'standing' as const]) {
       expect(segments.get(id)!.keyframes.every(frame => frame.off === 1 && frame.fx.scene === LIFT_EXITS[lift]!.scene)).toBe(true);
     }
   });

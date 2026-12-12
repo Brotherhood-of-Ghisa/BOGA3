@@ -4,7 +4,7 @@ import { BENCH_CLIPS } from './clips-bench';
 import { DUMBBELL_BENCH_CLIPS, SMITH_INCLINE_CLIPS } from './clips-press-variants';
 import { COMPLETION_CLIPS, type CompletionClipId } from './completion-clips';
 import { idleLoop } from './idle';
-import { STANDING_CLIP_ID, STANDING_CLIPS, type StandingClipId } from './idle-clips';
+import { LOOPING_STANDING_CLIPS, STANDING_CLIPS, type StandingClipId } from './idle-clips';
 import { CURL_CLIPS } from './clips-curl';
 import { DEADLIFT_CLIPS } from './clips-deadlift';
 import { LEG_CURL_CLIPS, LEG_EXTENSION_CLIPS } from './clips-leg-machines';
@@ -110,9 +110,9 @@ const completion = (id: CompletionClipId): Clip => {
 
 const isStandingClip = (id: ClipId): id is StandingClipId => id in STANDING_CLIPS;
 
-// The breath between idle clips loops; an idle clip plays once.
+// The breath between idle clips and sitting loop; an idle clip, bored and getting up play once.
 const standingClip = (id: StandingClipId): Clip =>
-  ({ id, keyframes: STANDING_CLIPS[id](), loop: id === STANDING_CLIP_ID, tail: [], still: 0 });
+  ({ id, keyframes: STANDING_CLIPS[id](), loop: LOOPING_STANDING_CLIPS.includes(id), tail: [], still: 0 });
 
 const clipCache = new Map<ClipId, Clip>();
 

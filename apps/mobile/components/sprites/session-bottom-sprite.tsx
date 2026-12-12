@@ -6,10 +6,9 @@ import { uiSpace } from '@/components/ui/tokens';
 import type { SessionViewExerciseCard } from '@/src/session-recorder/session-view-model';
 import { isBoGaAnimation } from '@/src/sprites/animations';
 import { lastLoggedSet, type LoggedSet } from '@/src/sprites/last-activity';
-import type { RestSleepState } from '@/src/sprites/mood';
 
 import { useDefinitionLifts, useRecentForm } from './card-sprite';
-import { BoGaStage, SpriteStage, STANDING_SPRITE_SIZE, useSpriteSleep, type SpriteCue } from './sprite-set-playback';
+import { BoGaStage, SpriteStage, STANDING_SPRITE_SIZE, useLongIdle, type SpriteCue } from './sprite-set-playback';
 
 /** Every play of the Bottom sprite is this many reps, whatever the set logged ([[sprites.bottom-replay]]). */
 export const BOTTOM_SPRITE_REPS = 3;
@@ -45,13 +44,13 @@ export function bottomSpriteSet(cards: readonly BottomCard[], logged: LoggedSet 
   return lastDone ? { exerciseDefinitionId: lastDone.exerciseDefinitionId, oneRepMaxKg: null, logKey: null } : null;
 }
 
-function useBottomSpritePlayback(sessionId: string, cards: readonly BottomCard[], rest: RestSleepState) {
+function useBottomSpritePlayback(sessionId: string, cards: readonly BottomCard[]) {
   const lifts = useDefinitionLifts();
   const reduced = useReducedMotion();
   const target = bottomSpriteSet(cards, lastLoggedSet(sessionId));
   const lift = target ? lifts.get(target.exerciseDefinitionId) ?? null : null;
   const form = useRecentForm(lift && target ? [target.exerciseDefinitionId] : NO_IDS);
-  const { asleep, wake } = useSpriteSleep({ rest, sessionId }, true);
+  const { stage, wake, cueEnded } = useLongIdle(sessionId, true);
   const nextId = useRef(0);
   const [cue, setCue] = useState<SpriteCue | undefined>(undefined);
   const result = target?.oneRepMaxKg ?? null;
@@ -68,28 +67,30 @@ function useBottomSpritePlayback(sessionId: string, cards: readonly BottomCard[]
     wake();
     if (lift && !reduced) setCue({ id: ++nextId.current, reps: BOTTOM_SPRITE_REPS, result });
   };
-  const end = (id: number) => setCue(current => (current?.id === id ? undefined : current));
+  const end = (id: number) => {
+    if (cue?.id === id) cueEnded();
+    setCue(current => (current?.id === id ? undefined : current));
+  };
   // A set undone mid-play leaves no lift to play it: drop it, so it never replays when the lift returns.
   if (!lift && cue) setCue(undefined);
   const recentBestsKg = form && target ? form.get(target.exerciseDefinitionId) ?? [] : null;
-  return { asleep, cue, end, lift, recentBestsKg, replay, seed: target?.exerciseDefinitionId ?? '' };
+  return { rest: stage, cue, end, lift, recentBestsKg, replay, seed: target?.exerciseDefinitionId ?? '' };
 }
 
 /**
  * The overview's Bottom sprite ([[sprites.bottom-replay]]): one 64 pt sprite
  * standing on + Add exercise. It plays the last logged set's lift, 3 reps then
- * its recent-form reaction, idles, and sleeps by [[sprites.sleep]]; a tap
- * replays it and wakes it. A BoGa lift, or no lift, plays through the routine
+ * its recent-form reaction, then waits through the long idle
+ * ([[sprites.sleep]]); a tap replays it and wakes it. A BoGa lift, or no lift, plays through the routine
  * player, so even standing with nothing in hand bridges into sleep and back;
  * another lift, or none, is another character.
  */
-export function SessionBottomSprite({ cards, rest, sessionId }: {
+export function SessionBottomSprite({ cards, sessionId }: {
   cards: readonly BottomCard[];
-  rest: RestSleepState;
   sessionId: string;
 }) {
-  const { asleep, cue, end, lift, recentBestsKg, replay, seed } = useBottomSpritePlayback(sessionId, cards, rest);
-  const stage = { asleep, cue, end, recentBestsKg, seed, testID: SPRITE_ID };
+  const { rest, cue, end, lift, recentBestsKg, replay, seed } = useBottomSpritePlayback(sessionId, cards);
+  const stage = { cue, end, recentBestsKg, rest, seed, testID: SPRITE_ID };
   return (
     <Pressable
       accessibilityLabel="Replay last exercise"

@@ -2,6 +2,7 @@ import { useAccountLocalPreferenceState } from '@/src/preferences/hooks';
 import type { ExerciseSpriteMode, SessionSpriteMode, SpriteSessionSize, WorkoutMiniSize } from '@/src/preferences/model';
 import type { SpriteCharacter } from '@/src/sprites/character';
 import type { SpriteReactions } from '@/src/sprites/reactions';
+import { sleepMinutes } from '@/src/sprites/routine-settings';
 import type { UmarellStyle } from '@/src/sprites/umarell';
 
 export type SpriteSettings = {
@@ -17,6 +18,9 @@ export type SpriteSettings = {
   accountRevision: number;
   character: SpriteCharacter;
   reactions: SpriteReactions;
+  // The BoGa routine's sliders: Reps (0: as logged), On equipment in seconds,
+  // Idle in minutes and Sleep in minutes, null for Until woken.
+  routine: { reps: number; onEquipmentSec: number; idleMin: number; sleepMin: number | null };
 };
 
 /** Effective workout placements ([[sprites.settings]]). */
@@ -35,5 +39,11 @@ export function useSpriteSettings(): SpriteSettings {
     accountRevision,
     character: current.spriteCharacter,
     reactions: current.spriteReactions,
+    routine: {
+      reps: current.spriteReps,
+      onEquipmentSec: current.spriteOnEquipmentSec,
+      idleMin: current.spriteIdleMin,
+      sleepMin: sleepMinutes(current.spriteSleepMin),
+    },
   };
 }
