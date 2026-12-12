@@ -9,9 +9,9 @@
 | Exercise logger | Off, Default (default) or Geezer. |
 | Timer | Independent switch. |
 | Assignment | With Sprites on, the editor assigns the animation every placement plays. |
-| Animations | Picker groups lifts by library; duplicates name theirs. |
+| Animations | Picker sections: BoGa Sprites, Exercise Sprites; duplicates name theirs. |
 | Geezer | Timed holds keep the idle pose; reacts per [[sprites.workout-reactions]]. |
-| Routine | Reps, On equipment, Idle and Sleep sliders, with Sprites on ([[sprites.sleep]]). Reps (default As logged): only BoGa on Default logger and Geezer. |
+| Routine | Reps, On equipment, Idle and Sleep sliders, with Sprites on ([[sprites.sleep]]). Reps (default As logged): only BoGa Sprites on Default logger and Geezer. |
 | Umarell | Opt-in for every active logger; Customise saves one of three designs. |
 | Floating controls | Umarell starts left, Geezer right; drag either, double-tap cycles its saved size. |
 | Character | Colours, hair and accessory apply to both libraries; the preview follows across Sprites, Customise and custom colour. |
@@ -28,16 +28,28 @@ Code: `apps/mobile/src/preferences/model.ts`;
 `apps/mobile/components/sprites/animation-picker.tsx`;
 `apps/mobile/src/sprites/animations.ts`.
 
+### sprites.showcase · definition · accepted
+
+Settings → Sprites → Animation showcase is always offered, Sprites on or off.
+It plays a chosen BoGa Sprites lift and triggers any rest stage, reps, set or
+completion reaction, or idle clip from the frame on screen, as a workout surface
+would; Getting up plays only from Asleep. Speed: Paused (step one frame), ¼×,
+½× or 1×.
+
+Why: every state and transition can be checked without staging a workout.
+Code: `apps/mobile/components/sprites/animation-showcase.tsx`;
+`apps/mobile/src/sprites/showcase.ts`.
+
 ### sprites.workout-reactions · definition · accepted
 
 Customise saves Celebration and Tough Day per library, and Idle for Exercise
 Sprites only, per account on this device: None or a clip. Cards and logger use
 the animation's library. None skips the reaction. Back Squat waits
-loaded without an idle, else racked. Geezer holds a set's final pose before its
+loaded without idle, else racked. Geezer holds a set's final pose before its
 reaction. After Complete exercise saves, Geezer plays Tough Day if the best
 estimated 1RM is Way below your usual ([[mood.card-mood]]), else Celebration;
 None returns at once.
-Within a lift, BoGa on cards, loggers and Bottom never cuts or fades, and
+Within a lift, BoGa Sprites on cards, loggers and Bottom never cut or fade, and
 leaves equipment for standing clips. It waits on it once when shown, or for On
 equipment after unreacted reps; then idles ([[sprites.sleep]]), breathing
 between Phone scroll, Fidget, Thinking, keepy-uppies, juggling, dancing and
@@ -91,7 +103,7 @@ Code: `apps/mobile/components/sprites/session-bottom-sprite.tsx`;
 
 ### sprites.sleep · calculation · accepted
 
-BoGa on session cards, the Default logger, Geezer and Bottom shares one clock
+BoGa Sprites on session cards, the Default logger, Geezer and Bottom share one clock
 per session, from the latest set or wake, or a play's end (plus On equipment,
 default 10 s, after unreacted reps); before any, from first showing. With
 Idle time T (default 5 min):

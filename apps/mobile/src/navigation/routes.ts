@@ -41,6 +41,7 @@ export const SETTINGS_SUB_PAGES = {
   sprites: '/settings-sprites',
   spritesCharacter: '/settings-sprites-character',
   spritesColour: '/settings-sprites-colour',
+  spritesShowcase: '/settings-sprites-showcase',
 } as const;
 
 /** One part's colours on Settings → Sprites → Character. */
