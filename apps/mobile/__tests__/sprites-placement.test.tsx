@@ -19,7 +19,6 @@ import { CardSprite } from '@/components/sprites/card-sprite';
 import { ExercisePageSprite, PAGE_SPRITE_SIZE, useExercisePageSpritePlayback, usePageSpriteLift, type SpriteSleepInput } from '@/components/sprites/exercise-page-sprite';
 import { PickUpBarSprite, ReactionSprite } from '@/components/sprites/reaction-sprite';
 import { __resetBottomSpriteForTests, bottomSpriteSet, BOTTOM_SPRITE_REPS, SessionBottomSprite } from '@/components/sprites/session-bottom-sprite';
-import { StandingIdle } from '@/components/sprites/workout-mini-idle';
 import { RoutineFrame } from '@/components/sprites/boga-routine-player';
 import { SpriteView, useSpriteFrame } from '@/components/sprites/sprite-view';
 import { SpritesSettingsScreen } from '@/components/sprites/sprites-settings';
@@ -533,7 +532,7 @@ describe('the exercise page sprite', () => {
     expect(leadIn()).toContain('exit');
     expect(sprite()).toMatchObject({ clip: reaction, bridge: false });
     advanceSpriteClip(reaction);
-    expect(sprite()).toMatchObject({ clip: 'idle/breath', transit: null });
+    expect(sprite()).toMatchObject({ clip: 'standing', transit: null });
     fireEvent.press(screen.getByTestId('confirm-fixture-set'));
     expect(leadIn()).toContain('entry');
     expect(sprite()).toMatchObject({ clip: rep, bridge: false });
@@ -610,7 +609,7 @@ describe('the logger\'s BoGa routine', () => {
     updatePreferences({ spriteReactions: { ...DEFAULT_SPRITE_REACTIONS, boga: { ...boga, toughDay: null } } });
   /** Waits until it is standing and breathing. */
   const standUp = (view: ReturnType<typeof renderWithTheme>) =>
-    tickUntil(view, ({ clip, bridge: bridging }) => clip === 'idle/breath' && !bridging);
+    tickUntil(view, ({ clip, bridge: bridging }) => clip === 'standing' && !bridging);
 
   it('plays a confirmed set as bridge, reps, bridge, reaction, bridge, standing breath', async () => {
     choose({ celebration: 'fist-pump', idle: null });
@@ -620,8 +619,8 @@ describe('the logger\'s BoGa routine', () => {
     standUp(view);
     fireEvent.press(screen.getByTestId('confirm-fixture-set'));
     expect(frameOf(view)).toMatchObject({ clip: 'curl/rep', repeat: 2 });
-    expect(playRuns(view, 'idle/breath')).toEqual([
-      ['curl/rep', true], ['curl/rep', false], ['fist-pump', true], ['fist-pump', false], ['idle/breath', true], ['idle/breath', false],
+    expect(playRuns(view, 'standing')).toEqual([
+      ['curl/rep', true], ['curl/rep', false], ['fist-pump', true], ['fist-pump', false], ['standing', true], ['standing', false],
     ]);
   });
 
@@ -643,7 +642,7 @@ describe('the logger\'s BoGa routine', () => {
     const clips = await played(null);
     expect(clips[0]).toBe('squat/waiting');
     const after = clips.slice(1);
-    expect(after.filter((_, index) => index % 2 === 0)).toEqual(after.filter((_, index) => index % 2 === 0).map(() => 'idle/breath'));
+    expect(after.filter((_, index) => index % 2 === 0)).toEqual(after.filter((_, index) => index % 2 === 0).map(() => 'standing'));
     const idles = after.filter((_, index) => index % 2 === 1);
     expect(new Set(idles).size).toBe(IDLE_CLIP_IDS.length);
     expect(await played('resting')).toEqual(clips);
@@ -668,10 +667,10 @@ describe('the logger\'s BoGa routine', () => {
     await act(async () => {});
     // On the bench at first, then up beside it.
     expect(frameOf(view)).toMatchObject({ clip: 'bench/waiting', bridge: false, transit: null });
-    expect(playParts(view, 'idle/breath')).toEqual([['bench/waiting', 'own'], ['idle/breath', 'exit'], ['idle/breath', 'own']]);
+    expect(playParts(view, 'standing')).toEqual([['bench/waiting', 'own'], ['standing', 'exit'], ['standing', 'own']]);
     fireEvent.press(screen.getByTestId('confirm-fixture-set'));
-    expect(playParts(view, 'idle/breath')).toEqual([
-      ['bench/rep', 'entry'], ['bench/rep', 'own'], ['fist-pump', 'exit'], ['fist-pump', 'own'], ['idle/breath', 'own'],
+    expect(playParts(view, 'standing')).toEqual([
+      ['bench/rep', 'entry'], ['bench/rep', 'own'], ['fist-pump', 'exit'], ['fist-pump', 'own'], ['standing', 'own'],
     ]);
     // A new set while idling: back onto the bench first.
     fireEvent.press(screen.getByTestId('confirm-fixture-set'));
@@ -684,8 +683,8 @@ describe('the logger\'s BoGa routine', () => {
     const view = renderWithTheme(<ExerciseSpriteFixture lift="bench" confirmed={{ reps: 1, oneRepMax: 107 }} />);
     await act(async () => {});
     fireEvent.press(screen.getByTestId('confirm-fixture-set'));
-    expect(playParts(view, 'idle/breath')).toEqual([
-      ['bench/rep', 'own'], ['bench/waiting', 'own'], ['idle/breath', 'exit'], ['idle/breath', 'own'],
+    expect(playParts(view, 'standing')).toEqual([
+      ['bench/rep', 'own'], ['bench/waiting', 'own'], ['standing', 'exit'], ['standing', 'own'],
     ]);
   });
 
@@ -799,19 +798,22 @@ describe('the Bottom session sprite', () => {
     expect(clip(view)).toBe('sunglasses');
     advanceSpriteClip('sunglasses');
     // Up after its reaction: it breathes where it stands.
-    expect(clip(view)).toBe('idle/breath');
+    expect(clip(view)).toBe('standing');
   });
 
-  it('rotates the idle clips while waiting after its play', async () => {
+  it.each([
+    ['after its play', 'def-squat'],
+    ['with nothing in hand', 'def-row'],
+  ])('rotates the idle clips while waiting %s', async (_, exerciseDefinitionId) => {
     recordLoggedSet('s', { setId: 'set-1', oneRepMaxKg: null });
-    const view = await renderBottom([squatCard()]);
+    const view = await renderBottom([card({ id: 'se-squat', exerciseDefinitionId, rows: [row('set-1')] })]);
     const played = new Set<string>();
     // 100 s, well inside the 300 s before it sleeps.
     for (let frame = 0; frame < 1200; frame += 1) {
       act(() => { jest.advanceTimersByTime(Math.ceil(1000 / SPRITE_FPS)); });
       played.add(clip(view));
     }
-    expect([...played]).toEqual(expect.arrayContaining(['idle/breath', ...IDLE_CLIP_IDS]));
+    expect([...played]).toEqual(expect.arrayContaining(['standing', ...IDLE_CLIP_IDS]));
   });
 
   it('skips the reaction when the set has no estimated 1RM, as the logger does', async () => {
@@ -875,7 +877,7 @@ describe('the Bottom session sprite', () => {
     const view = await renderBottom([squatCard()]);
     for (let rep = 0; rep < 3; rep += 1) advanceSpriteClip('squat/rep');
     advanceSpriteClip('sunglasses');
-    expect(clip(view)).toBe('idle/breath');
+    expect(clip(view)).toBe('standing');
     replay();
     expect(view.UNSAFE_getByType(RoutineFrame).props).toMatchObject({ clip: 'squat/rep', repeat: 3 });
     for (let rep = 0; rep < 3; rep += 1) advanceSpriteClip('squat/rep');
@@ -886,18 +888,40 @@ describe('the Bottom session sprite', () => {
     jest.useFakeTimers({ now: T });
     recordActivity('s', T - 300_000);
     const view = renderWithTheme(bottom([squatCard([row('set-1', false)])]));
-    expect(view.UNSAFE_getByType(SpriteView).props.clip).toBe('asleep');
+    expect(view.UNSAFE_getByType(RoutineFrame).props).toMatchObject({ clip: 'asleep', bridge: false });
     replay();
-    expect(view.UNSAFE_queryByType(SpriteView)).toBeNull();
-    expect(view.UNSAFE_getByType(StandingIdle)).toBeTruthy();
+    // Gets up through a bridge to stand with nothing in hand.
+    expect(view.UNSAFE_getByType(RoutineFrame).props).toMatchObject({ clip: 'standing', bridge: true, repeat: 1 });
+    advanceBridge('asleep', 'standing');
+    expect(view.UNSAFE_getByType(RoutineFrame).props).toMatchObject({ clip: 'standing', bridge: false });
   });
 
   it('idles without playing when the logged exercise has no animation', async () => {
     recordLoggedSet('s', { setId: 'set-1', oneRepMaxKg: 100 });
     const view = await renderBottom([card({ id: 'se-row', exerciseDefinitionId: 'def-row', rows: [row('set-1')] })]);
-    expect(view.UNSAFE_getByType(StandingIdle)).toBeTruthy();
+    expect(clip(view)).toBe('standing');
     replay();
-    expect(view.UNSAFE_queryByType(SpriteView)).toBeNull();
+    act(() => { jest.advanceTimersByTime(5_000); });
+    expect(clip(view)).toBe('standing');
+  });
+
+  it('with no lift, falls asleep through a bridge too', async () => {
+    jest.useFakeTimers({ now: T });
+    recordActivity('s', T);
+    const view = renderWithTheme(bottom([squatCard([row('set-1', false)])]));
+    expect(clip(view)).toBe('standing');
+    act(() => { jest.advanceTimersByTime(300_000); });
+    expect(view.UNSAFE_getByType(RoutineFrame).props).toMatchObject({ clip: 'asleep', bridge: true });
+  });
+
+  it('drops a play its set\'s undo cut short, so the lift\'s return does not replay it', async () => {
+    recordLoggedSet('s', { setId: 'set-1', oneRepMaxKg: null });
+    const view = await renderBottom([squatCard()]);
+    expect(clip(view)).toBe('squat/rep');
+    view.rerender(bottom([squatCard([row('set-1', false)])]));
+    expect(clip(view)).toBe('standing');
+    view.rerender(bottom([squatCard()]));
+    expect(clip(view)).toBe('squat/waiting');
   });
 
   it('shows a still frame with Reduce Motion, playing nothing', async () => {

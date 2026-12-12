@@ -4,14 +4,12 @@ import { useReducedMotion } from 'react-native-reanimated';
 
 import { uiSpace } from '@/components/ui/tokens';
 import type { SessionViewExerciseCard } from '@/src/session-recorder/session-view-model';
+import { isBoGaAnimation } from '@/src/sprites/animations';
 import { lastLoggedSet, type LoggedSet } from '@/src/sprites/last-activity';
 import type { RestSleepState } from '@/src/sprites/mood';
 
 import { useDefinitionLifts, useRecentForm } from './card-sprite';
-import { SpriteStage, STANDING_SPRITE_SIZE, useSpriteSleep, type SpriteCue } from './sprite-set-playback';
-import { SpriteView } from './sprite-view';
-import { useSpriteSettings } from './use-sprite-settings';
-import { StandingIdle } from './workout-mini-idle';
+import { BoGaStage, SpriteStage, STANDING_SPRITE_SIZE, useSpriteSleep, type SpriteCue } from './sprite-set-playback';
 
 /** Every play of the Bottom sprite is this many reps, whatever the set logged ([[sprites.bottom-replay]]). */
 export const BOTTOM_SPRITE_REPS = 3;
@@ -71,6 +69,8 @@ function useBottomSpritePlayback(sessionId: string, cards: readonly BottomCard[]
     if (lift && !reduced) setCue({ id: ++nextId.current, reps: BOTTOM_SPRITE_REPS, result });
   };
   const end = (id: number) => setCue(current => (current?.id === id ? undefined : current));
+  // A set undone mid-play leaves no lift to play it: drop it, so it never replays when the lift returns.
+  if (!lift && cue) setCue(undefined);
   const recentBestsKg = form && target ? form.get(target.exerciseDefinitionId) ?? [] : null;
   return { asleep, cue, end, lift, recentBestsKg, replay, seed: target?.exerciseDefinitionId ?? '' };
 }
@@ -79,17 +79,17 @@ function useBottomSpritePlayback(sessionId: string, cards: readonly BottomCard[]
  * The overview's Bottom sprite ([[sprites.bottom-replay]]): one 64 pt sprite
  * standing on + Add exercise. It plays the last logged set's lift, 3 reps then
  * its recent-form reaction, idles, and sleeps by [[sprites.sleep]]; a tap
- * replays it and wakes it.
+ * replays it and wakes it. A BoGa lift, or no lift, plays through the routine
+ * player, so even standing with nothing in hand bridges into sleep and back;
+ * another lift, or none, is another character.
  */
 export function SessionBottomSprite({ cards, rest, sessionId }: {
   cards: readonly BottomCard[];
   rest: RestSleepState;
   sessionId: string;
 }) {
-  const { character } = useSpriteSettings();
   const { asleep, cue, end, lift, recentBestsKg, replay, seed } = useBottomSpritePlayback(sessionId, cards, rest);
-  const artwork = { character, size: STANDING_SPRITE_SIZE, testID: SPRITE_ID };
-  const idle = asleep ? <SpriteView {...artwork} clip="asleep" /> : <StandingIdle {...artwork} />;
+  const stage = { asleep, cue, end, recentBestsKg, seed, testID: SPRITE_ID };
   return (
     <Pressable
       accessibilityLabel="Replay last exercise"
@@ -97,9 +97,9 @@ export function SessionBottomSprite({ cards, rest, sessionId }: {
       onPress={replay}
       style={styles.slot}
       testID={`${SPRITE_ID}-replay`}>
-      {lift
-        ? <SpriteStage asleep={asleep} cue={cue} end={end} key={lift} lift={lift} recentBestsKg={recentBestsKg} seed={seed} testID={SPRITE_ID} />
-        : idle}
+      {lift !== null && !isBoGaAnimation(lift)
+        ? <SpriteStage {...stage} key={lift} lift={lift} />
+        : <BoGaStage {...stage} key={lift ?? 'none'} lift={lift} />}
     </Pressable>
   );
 }

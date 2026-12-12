@@ -66,14 +66,17 @@ export type IdleClipId = keyof typeof IDLE_CLIPS;
 
 export const IDLE_CLIP_IDS = Object.keys(IDLE_CLIPS) as IdleClipId[];
 
-// Standing and breathing, as long as the longest pause; a pause plays its start.
+/** BoGa standing and breathing with nothing in hand. */
+export const STANDING_CLIP_ID = 'standing';
+
+// As long as the longest pause; a pause plays its start.
 const breath = () => {
   const loop = idleLoop({ pose: REST_STAND, fx: { tick: 0 } }, 'above');
   return [...loop, ...loop].slice(0, MAX_PAUSE_FRAMES);
 };
 
 /** Every standing clip the rig draws: the rotation's, and the breath between them. */
-export const STANDING_CLIPS = { ...IDLE_CLIPS, 'idle/breath': breath } as const;
+export const STANDING_CLIPS = { ...IDLE_CLIPS, [STANDING_CLIP_ID]: breath } as const;
 
 export type StandingClipId = keyof typeof STANDING_CLIPS;
 

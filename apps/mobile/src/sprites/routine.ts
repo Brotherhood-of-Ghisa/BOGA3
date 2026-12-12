@@ -58,6 +58,12 @@ export const clipSegment = (id: ClipId, repeat = 1, lift?: BoGaAnimation): Segme
   return { clip: id, keyframes, loop: clip.loop, still: clip.still };
 };
 
+/** A one-shot segment that holds its last frame `frames` frames more (Geezer's pause after the reps). */
+export const withHold = (segment: Segment, frames: number): Segment => {
+  const last = segment.keyframes[segment.keyframes.length - 1];
+  return frames > 0 ? { ...segment, keyframes: [...segment.keyframes, ...Array.from({ length: frames }, () => last)] } : segment;
+};
+
 const lying = (pose: Pose) => pose.head[1] >= LYING_HEAD_Y;
 const standing = (keyframe: Keyframe) => !keyframe.fx.scene || keyframe.off === 1;
 

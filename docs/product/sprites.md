@@ -31,13 +31,13 @@ Customise saves Celebration and Tough Day per library, and Idle for Exercise
 Sprites only, per account on this device: None or a clip. Cards and logger use
 the exercise animation's library. None skips the reaction. Back Squat waits
 loaded without an idle, else racked. Geezer holds a set's final pose before its
-reaction. After Complete exercise saves, it plays Tough Day if the best
+reaction. After Complete exercise saves, Geezer plays Tough Day if the best
 estimated 1RM is Way below your usual ([[mood.card-mood]]), else Celebration;
 None returns at once.
-BoGa on the Default logger and Bottom never cuts, and leaves equipment for standing clips.
-It waits on it once when shown, or after unreacted reps; then stands until the
-next rep, breathing between Phone scroll, Fidget and Thinking: all rotate,
-seeded by exercise, none twice running.
+Within a lift, BoGa on cards, loggers and Bottom never cuts or fades, and
+leaves equipment for standing clips. It waits on it once when shown, or after
+unreacted reps; then stands until the next rep, breathing between Phone scroll,
+Fidget and Thinking: all rotate, seeded by exercise, none twice running.
 
 Why: lifters choose how their character waits and reacts.
 Code: `apps/mobile/components/sprites/sprites-settings.tsx`;
@@ -54,11 +54,11 @@ Code: `apps/mobile/components/sprites/sprites-settings.tsx`;
 | Place | Rule |
 | --- | --- |
 | Timer | Its bar and fullscreen, never Tools' timers. Rest timers sleep per [[sprites.sleep]]. |
-| Session cards | Right after the exercise's name: Small, Medium or Large (32, 48 or 64 pt), Medium by default. |
-| Platform | Starts at the gym summary. Between cards, three cartwheels on the departure edge precede an aerial to the next edge. Landings play the assigned lift from either library. Only missing or unknown assignments get a generic move. |
+| Session cards | Right after the exercise's name: Small, Medium or Large (32, 48 or 64 pt), Medium by default. Reps: [[mood.card-mood]]. |
+| Platform | Starts at the gym summary. Between cards, three cartwheels on the departure edge precede an aerial to the next edge. Landings play the assigned lift from either library. Missing or unknown assignments get a generic move. |
 | Bottom | On + Add exercise, active sessions only: [[sprites.bottom-replay]] |
 | Default exercise logger | 64 pt above Complete exercise. Tapping demos one rep or five kettlebell swings. Sleep: [[sprites.sleep]]. A confirmed rep set plays its reps, then any recent-form reaction ([[sprites.workout-reactions]]). |
-| Reduce Motion | Sprites display still frames. |
+| Reduce Motion | Still frames only. |
 | Never | The set logger's rows, or a finished session's cards and exercise page |
 
 Why: decorative movement keeps workout controls and figures readable.

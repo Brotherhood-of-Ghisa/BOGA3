@@ -60,17 +60,17 @@ it('bridges into waiting from mid-reaction when the surface drops the cue', () =
   const onScreen = keyframes('fist-pump')[6];
   expect(shown().frame).toEqual(drawn(onScreen));
   update({});
-  expect(shown()).toMatchObject({ clip: 'idle/breath', bridge: true });
-  expect(shown().frame).toEqual(drawn(bridge(onScreen, keyframes('idle/breath')[0])[0]));
+  expect(shown()).toMatchObject({ clip: 'standing', bridge: true });
+  expect(shown().frame).toEqual(drawn(bridge(onScreen, keyframes('standing')[0])[0]));
 });
 
 it('wakes into a standing breath through a bridge when no set follows', () => {
   const { shown, update } = renderPlayer({ rest: 'asleep' });
   expect(shown()).toMatchObject({ clip: 'asleep', bridge: false });
   update({ rest: 'waiting' });
-  expect(shown()).toMatchObject({ clip: 'idle/breath', bridge: true });
-  frames(bridge(keyframes('asleep')[0], keyframes('idle/breath')[0]).length);
-  expect(shown()).toMatchObject({ clip: 'idle/breath', bridge: false });
+  expect(shown()).toMatchObject({ clip: 'standing', bridge: true });
+  frames(bridge(keyframes('asleep')[0], keyframes('standing')[0]).length);
+  expect(shown()).toMatchObject({ clip: 'standing', bridge: false });
 });
 
 // A surface as the logger and Bottom sprite are: it drops a cue when told it ended.
@@ -148,7 +148,7 @@ describe('the idle rotation', () => {
     for (let frame = 0; clips.length < count && frame < 3000; frame += 1) {
       frames(1);
       const { clip } = shown();
-      if (clip !== previous && clip !== 'idle/breath') clips.push(clip);
+      if (clip !== previous && clip !== 'standing') clips.push(clip);
       previous = clip;
     }
     return clips;
@@ -166,7 +166,7 @@ describe('the idle rotation', () => {
     const { shown } = renderPlayer({});
     expect(shown()).toMatchObject({ clip: 'squat/waiting', bridge: false });
     frames(keyframes('squat/waiting').length);
-    expect(shown().clip).toBe('idle/breath');
+    expect(shown().clip).toBe('standing');
     expect(drawnClips(shown, 5)).toEqual(expected('exercise-1', 5));
   });
 

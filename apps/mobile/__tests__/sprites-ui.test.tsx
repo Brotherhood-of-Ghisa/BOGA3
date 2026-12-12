@@ -24,7 +24,7 @@ import SettingsSpritesColourRoute from '@/app/settings-sprites-colour';
 import { AnimationRow } from '@/components/sprites/animation-picker';
 import { ExerciseRepSprite, ImportedSpriteArtwork } from '@/components/sprites/exercise-rep-sprite';
 import { KettlebellSwingSprite } from '@/components/sprites/kettlebell-swing-sprite';
-import { CardSprite, useCardSpriteForm } from '@/components/sprites/card-sprite';
+import { __resetCardSpritesForTests, CardSprite, useCardSpriteForm } from '@/components/sprites/card-sprite';
 import { CharacterColourScreen, CharacterSettingsScreen } from '@/components/sprites/character-settings';
 import { ReactionSprite, WorkoutReactionSprite } from '@/components/sprites/reaction-sprite';
 import { SpriteView, useSpriteFrame } from '@/components/sprites/sprite-view';
@@ -75,6 +75,7 @@ beforeEach(async () => {
   jest.useRealTimers();
   __resetAccountLocalPreferencesForTests();
   __resetRestTimerForTests();
+  __resetCardSpritesForTests();
   setAccountLocalPreferenceAccount('A', true);
   await ensureAccountLocalPreferencesLoaded();
   updatePreferences({
@@ -512,10 +513,10 @@ describe('the session card sprite', () => {
     expect(screen.getByTestId('session-view-exercise-se-1-sprite', { includeHiddenElements: true })).toBeTruthy();
   });
 
+  // A BoGa card plays through the routine player (`sprites-card-routine.test.tsx`).
   it.each([
-    ['squat', null, clipById('squat/rep').keyframes.length * 1000 / SPRITE_FPS],
     ['barbell-back-squat', 'mirror-check', backSquat.frames.at(-1)!.atMs],
-  ] as const)('plays a %s rep before its idle even when a PR has no Celebration; BoGa has no idle choice', (lift, idle, repMs) => {
+  ] as const)('plays a %s rep before its named idle even when a PR has no Celebration', (lift, idle, repMs) => {
     jest.useFakeTimers();
     updatePreferences({ spriteReactions: {
       boga: { celebration: null, toughDay: null, idle: 'resting' },
@@ -601,19 +602,14 @@ describe('the session card sprite', () => {
       'exercise-sprites': { celebration: 'medal', toughDay: null, idle: 'mirror-check' },
     } as const;
     updatePreferences({ spriteReactions: reactions });
-    const renderCard = (lift: 'seated-leg-extension-machine' | 'seated-leg-extension-machine-exercise-sprites', score: number) => (
+    // A BoGa card plays its reaction after the completing set's reps (`sprites-card-routine.test.tsx`).
+    const renderCard = (score: number) => (
       <CardSprite card={card({ doneCount: 3, sessionBestE1rmKg: score })} character={DEFAULT_SPRITE_CHARACTER}
-        lift={lift} recentBestsKg={[100]} size={48} />
+        lift="seated-leg-extension-machine-exercise-sprites" recentBestsKg={[100]} size={48} />
     );
-    const { rerender } = renderWithTheme(renderCard('seated-leg-extension-machine', 95));
-    expect(screen.UNSAFE_getByType(SpriteView).props.clip).toBe('wipeout');
-    rerender(renderCard('seated-leg-extension-machine', 70));
-    expect(screen.UNSAFE_getByType(SpriteView).props.clip).toBe('wipeout');
-    rerender(renderCard('seated-leg-extension-machine', 110));
-    expect(screen.UNSAFE_getByType(SpriteView).props.clip).toBe('sunglasses');
-    rerender(renderCard('seated-leg-extension-machine-exercise-sprites', 110));
+    const { rerender } = renderWithTheme(renderCard(110));
     expect(screen.UNSAFE_getByType(ReactionSprite).props.clip).toBe('medal');
-    rerender(renderCard('seated-leg-extension-machine-exercise-sprites', 70));
+    rerender(renderCard(70));
     expect(screen.UNSAFE_getByType(ReactionSprite).props.clip).toBe('mirror-check');
   });
 

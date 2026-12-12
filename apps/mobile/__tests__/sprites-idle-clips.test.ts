@@ -44,7 +44,7 @@ describe('the seeded rotation', () => {
     expect(new Set(firsts).size).toBeGreaterThan(30);
     expect([MIN_PAUSE_FRAMES, PAUSE_FRAMES, MAX_PAUSE_FRAMES].map(frames => frames / SPRITE_FPS)).toEqual([3, 4, 8]);
     expect(pauseFrames(nextIdleClip(idleRotation('bench-id')).rotation)).toBe(PAUSE_FRAMES);
-    expect(keyframes('idle/breath')).toHaveLength(MAX_PAUSE_FRAMES);
+    expect(keyframes('standing')).toHaveLength(MAX_PAUSE_FRAMES);
   });
 
   it('takes a new seed\'s order, keeping the clip just played out of the next draw', () => {
@@ -125,7 +125,7 @@ describe('the thought bubble', () => {
 // Every BoGa lift: from any idle clip, breath or rep to any other, every bridge,
 // exit and entry keeps the 3 px rule, from the end of one or cut short anywhere.
 describe.each(LIFTS)('%s transitions', (lift) => {
-  const states: ClipId[] = [...IDLE_CLIP_IDS, 'idle/breath', cardClipId(lift, 'waiting'), cardClipId(lift, 'rep')];
+  const states: ClipId[] = [...IDLE_CLIP_IDS, 'standing', cardClipId(lift, 'waiting'), cardClipId(lift, 'rep')];
   const segments = new Map([...states, 'asleep' as const].map(id => [id, clipSegment(id, 1, lift)]));
 
   /** The largest step from the frame on screen through to the next segment's first frame. */
@@ -145,7 +145,7 @@ describe.each(LIFTS)('%s transitions', (lift) => {
 
   it('cut short at any frame of an idle clip or the breath', () => {
     const next: ClipId[] = [cardClipId(lift, 'rep'), 'asleep'];
-    for (const from of [...IDLE_CLIP_IDS, 'idle/breath' as const]) {
+    for (const from of [...IDLE_CLIP_IDS, 'standing' as const]) {
       for (const onScreen of segments.get(from)!.keyframes) {
         for (const to of next) expect(largestStep(onScreen, to)).toBeLessThanOrEqual(MAX_STEP_PX);
       }
@@ -154,7 +154,7 @@ describe.each(LIFTS)('%s transitions', (lift) => {
 
   it('keeps a lift on equipment off it for every idle clip', () => {
     if (!LIFT_EXITS[lift]) return;
-    for (const id of [...IDLE_CLIP_IDS, 'idle/breath' as const]) {
+    for (const id of [...IDLE_CLIP_IDS, 'standing' as const]) {
       expect(segments.get(id)!.keyframes.every(frame => frame.off === 1 && frame.fx.scene === LIFT_EXITS[lift]!.scene)).toBe(true);
     }
   });
