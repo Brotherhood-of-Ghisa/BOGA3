@@ -633,11 +633,15 @@ const drawSceneEffects = (canvas: Canvas, pose: Pose, fx: Effects & { tick: numb
 };
 
 // Row 30 is the ground: nothing sinks into it. A shoe's sole, a lying body or a
-// ball resting on row 29 would otherwise spill a pixel into it, and so would
-// their outline; only the floor line, when shown, is drawn there.
+// ball resting on row 29 would otherwise spill a pixel into it. With the floor
+// line shown, it alone is drawn there; without it, row 30 keeps the outline
+// under whatever rests on the ground, so the silhouette still has its edge.
 const FLOOR_ROW = 30;
-const clearGround = (grid: Grid): Grid =>
-  grid.map((row, y) => (y < FLOOR_ROW ? row : row.map((cell) => (cell?.m === 'floor' ? cell : null))));
+const isOutline = (cell: Cell) => cell.fixed && cell.l === 3;
+const keptOnGround = (cell: Cell | null, y: number, floor: boolean) =>
+  cell !== null && (cell.m === 'floor' || (!floor && y === FLOOR_ROW && isOutline(cell)));
+const clearGround = (grid: Grid, look: SpriteLook): Grid =>
+  grid.map((row, y) => (y < FLOOR_ROW ? row : row.map((cell) => (keptOnGround(cell, y, look.floor) ? cell : null))));
 const drawGround = (canvas: Canvas, look: SpriteLook) => {
   for (let y = FLOOR_ROW; y < N; y += 1) canvas.grid[y].fill(null);
   if (look.floor) for (let x = 3; x < 29; x += 1) canvas.set(x, FLOOR_ROW, paint('floor', 1, true));
@@ -665,7 +669,7 @@ export const drawPose = (source: Pose, fx: Effects & { tick: number }, look: Spr
   if (fx.balls) drawBalls(canvas, pose, fx.balls, fx.tick);
   if (fx.thought) drawThought(canvas, hx, hy, fx.thought);
   drawGround(canvas, look);
-  const pixels = toRuns(clearGround(shadeGrid(canvas.grid)));
+  const pixels = toRuns(clearGround(shadeGrid(canvas.grid), look));
   drawHeadEffects(canvas, face, hx, hy, fx);
   drawSceneEffects(canvas, pose, fx);
   return { pixels, overlay: canvas.overlay.filter(inside) };
