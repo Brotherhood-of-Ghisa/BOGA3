@@ -2,6 +2,7 @@ import { SPRITE_LIBRARIES, type BoGaAnimation } from '@/src/sprites/animations';
 import { cardClipId, clipById, type ClipId } from '@/src/sprites/clips';
 import { COMPLETION_CLIPS } from '@/src/sprites/completion-clips';
 import { CROUCH, FLOOR_SIT, poseStep, REST_ASLEEP, REST_STAND, STAND, type Keyframe, type Pose } from '@/src/sprites/rig';
+import { entryFrames, exitFrames, LIFT_EXITS } from '@/src/sprites/exits';
 import { bridge, clipSegment, MAX_STEP_PX, MIN_BRIDGE_FRAMES, routine, tweenFrames } from '@/src/sprites/routine';
 
 // The BoGa routine: bridges between segments keep every joint, plate and
@@ -86,9 +87,11 @@ describe('a bridge', () => {
     expect(largestStep(first('bench/waiting'), first('bench/rep'))).toBeLessThanOrEqual(MAX_STEP_PX);
   });
 
-  it('keeps today\'s cut across a change of scene (exits and entries are authored)', () => {
+  it('never tweens across a change of scene: a lift on equipment plays standing clips in its own scene', () => {
     expect(bridge(last('bench/rep'), first('sunglasses'))).toEqual([]);
     expect(bridge(last('pushdown/waiting'), first('asleep'))).toEqual([]);
+    expect(clipSegment('sunglasses', 1, 'bench').keyframes.every(frame => frame.fx.scene === 'bench')).toBe(true);
+    expect(clipSegment('sunglasses', 1, 'squat').keyframes).toEqual(clipById('sunglasses').keyframes);
   });
 
   it('keeps the scenery, switches the face halfway and leaves the Zzz to sleep', () => {
@@ -152,17 +155,21 @@ describe('every state change the logger plays', () => {
     }
   });
 
-  it.each(OTHER_LIFTS)('passes for every %s pair that shares a scene, and cuts the others', (lift) => {
-    for (const from of states(lift)) {
-      for (const onScreen of clipById(from).keyframes) {
-        for (const to of states(lift)) {
-          if (onScreen.fx.scene !== first(to).fx.scene) {
-            expect(bridge(onScreen, first(to))).toEqual([]);
-            continue;
-          }
-          const step = largestStep(onScreen, first(to));
-          if (step > MAX_STEP_PX) throw new Error(`${from} → ${to}: ${step.toFixed(2)} px`);
-        }
+  // A lift on equipment: standing states play beside it, reached by its exit
+  // and left by its entry, so no pair cuts; exit and entry frames are states too.
+  it.each(OTHER_LIFTS)('passes for every %s state pair, through its exit and entry, from every frame', (lift) => {
+    const exit = LIFT_EXITS[lift]!;
+    const onScreen = [
+      ...states(lift).flatMap(from => clipSegment(from, 1, lift).keyframes.map(frame => [from, frame] as const)),
+      ...exitFrames(exit).map(frame => ['exit', frame] as const), ...entryFrames(exit).map(frame => ['entry', frame] as const),
+    ];
+    for (const [from, frame] of onScreen) {
+      for (const to of states(lift)) {
+        const played = routine(frame, [clipSegment(to, 1, lift)]);
+        const frames = [frame, ...played.frames.slice(0, played.starts[0] + 1)];
+        const step = Math.max(...frames.slice(1).map((next, index) => poseStep(frames[index].pose, next.pose)));
+        if (step > MAX_STEP_PX) throw new Error(`${from} → ${to}: ${step.toFixed(2)} px`);
+        expect(frames.every(next => next.fx.scene === frame.fx.scene)).toBe(true);
       }
     }
   });

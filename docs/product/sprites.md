@@ -36,8 +36,8 @@ holds the final pose before its set reaction. After Complete exercise saves,
 Geezer plays Tough Day if the best estimated 1RM is Way below your usual
 ([[mood.card-mood]]), else Celebration. With None, it returns as soon as the
 save finishes.
-On the Default logger and Bottom sprite, BoGa lifts change state without
-cuts, except between scenes.
+Default logger and Bottom BoGa sprites change state without cuts, stepping off
+equipment for standing clips and back on to lift or wait.
 
 Why: lifters choose how their character waits and reacts.
 Code: `apps/mobile/components/sprites/sprites-settings.tsx`;

@@ -503,7 +503,7 @@ describe('the exercise page sprite', () => {
     expect(playback()).toMatchObject({ animation, still: true });
   });
 
-  it('plays the logged Arnold reps, shows the named Tough Day clip once and returns to BoGa waiting', async () => {
+  it('plays the logged Arnold reps, gets up for the named Tough Day clip once and sits back down to wait', async () => {
     updatePreferences({ spriteReactions: {
       ...DEFAULT_SPRITE_REACTIONS, boga: { celebration: null, toughDay: 'slump', idle: null },
     } });
@@ -519,9 +519,23 @@ describe('the exercise page sprite', () => {
     advanceSpriteClip(rep);
     expect(sprite().clip).toBe(rep);
     advanceSpriteClip(rep);
-    expect(sprite()).toMatchObject({ clip: reaction });
+    // Off the seat first: the slump is a standing clip. `leadIn` plays a clip's
+    // lead-in frames and says which were an exit's or entry's.
+    const leadIn = () => {
+      const transits = new Set<string | null>();
+      for (let frame = 0; sprite().bridge && frame < 200; frame += 1) {
+        transits.add(sprite().transit);
+        act(() => jest.advanceTimersByTime(1000 / SPRITE_FPS));
+      }
+      return transits;
+    };
+    expect(sprite()).toMatchObject({ clip: reaction, bridge: true });
+    expect(leadIn()).toContain('exit');
+    expect(sprite()).toMatchObject({ clip: reaction, bridge: false });
     advanceSpriteClip(reaction);
-    expect(sprite().clip).toBe('dumbbell-arnold-press/waiting');
+    expect(sprite()).toMatchObject({ clip: 'dumbbell-arnold-press/waiting', bridge: true });
+    expect(leadIn()).toContain('entry');
+    expect(sprite()).toMatchObject({ clip: 'dumbbell-arnold-press/waiting', bridge: false });
   });
 
   it('holds imported squat reps while blurred and finishes both reps after focus returns', () => {
@@ -604,6 +618,45 @@ describe('the logger\'s BoGa routine', () => {
     expect(frameOf(view)).toMatchObject({ clip: 'curl/rep', repeat: 2 });
     expect(playRuns(view, 'resting')).toEqual([
       ['curl/rep', true], ['curl/rep', false], ['fist-pump', true], ['fist-pump', false], ['resting', true], ['resting', false],
+    ]);
+  });
+
+  // A lift on equipment: what plays as runs of [clip, exit | entry | bridge | own frames].
+  const playParts = (view: ReturnType<typeof renderWithTheme>, until: ClipId) => {
+    const runs: [ClipId, string][] = [];
+    tickUntil(view, ({ clip, bridge: bridging, transit }) => {
+      const part = transit ?? (bridging ? 'bridge' : 'own');
+      const previous = runs.at(-1);
+      if (!previous || previous[0] !== clip || previous[1] !== part) runs.push([clip, part]);
+      return runs.length > 1 && clip === until && part === 'own';
+    });
+    return runs.filter(([, part]) => part !== 'bridge');
+  };
+
+  it('gets off the bench before a standing clip and back on it before the next rep', async () => {
+    choose({ celebration: 'fist-pump', idle: 'resting' });
+    const view = renderWithTheme(<ExerciseSpriteFixture lift="bench" confirmed={{ reps: 1, oneRepMax: 107 }} />);
+    await act(async () => {});
+    jest.useFakeTimers();
+    // Idling beside the bench, the bar on the rack.
+    expect(frameOf(view)).toMatchObject({ clip: 'resting', bridge: false, transit: null });
+    fireEvent.press(screen.getByTestId('confirm-fixture-set'));
+    expect(playParts(view, 'resting')).toEqual([
+      ['bench/rep', 'entry'], ['bench/rep', 'own'], ['fist-pump', 'exit'], ['fist-pump', 'own'], ['resting', 'own'],
+    ]);
+    // A new set while idling: back onto the bench first.
+    fireEvent.press(screen.getByTestId('confirm-fixture-set'));
+    expect(playParts(view, 'bench/rep')).toEqual([['bench/rep', 'entry'], ['bench/rep', 'own']]);
+  });
+
+  it('without a standing idle, lies back down on the bench to wait after the reaction', async () => {
+    choose({ celebration: 'fist-pump', idle: null });
+    const view = renderWithTheme(<ExerciseSpriteFixture lift="bench" confirmed={{ reps: 1, oneRepMax: 107 }} />);
+    await act(async () => {});
+    jest.useFakeTimers();
+    fireEvent.press(screen.getByTestId('confirm-fixture-set'));
+    expect(playParts(view, 'bench/waiting')).toEqual([
+      ['bench/rep', 'own'], ['fist-pump', 'exit'], ['fist-pump', 'own'], ['bench/waiting', 'entry'], ['bench/waiting', 'own'],
     ]);
   });
 

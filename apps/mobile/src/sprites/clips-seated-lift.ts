@@ -1,7 +1,7 @@
 import { flattenedFx, grinding, type LiftClips } from './lift-clips';
 import { easeOut, Timeline, type Effects, type Pose, type SeatedScene } from './rig';
 
-type SeatedLift = {
+export type SeatedLift = {
   scene: SeatedScene;
   start: Pose;
   midpoint: Pose;

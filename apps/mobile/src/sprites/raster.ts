@@ -1,6 +1,6 @@
 import type { Accessory, HairStyle } from './character';
 import { SPRITE_EFFECT_COLOURS, type Material, type RampStep } from './palette';
-import { ARNOLD_DUMBBELL_REST, FLOOR_DUMBBELL_REST, lerp, type Effects, type LegMachineScene, type Point, type Pose } from './rig';
+import { ARNOLD_DUMBBELL_REST, FLOOR_DUMBBELL_REST, lerp, PREACHER_LEDGE, type Effects, type LegMachineScene, type Point, type Pose } from './rig';
 
 /**
  * Rasterises a pose to a 32×32 pixel frame. Body parts are drawn as material
@@ -191,7 +191,15 @@ const legRoller = ({ knee, ankle }: Pose, scene: LegMachineScene): Point => {
   return [ankle[0] + dy * offset, ankle[1] - dx * offset];
 };
 
-const drawLegMachine = (canvas: Canvas, pose: Pose, scene: LegMachineScene) => {
+// Where a leg machine's arm rests once the legs are out of it: its rep's start.
+const PARKED_LEG: Readonly<Record<LegMachineScene, Pick<Pose, 'knee' | 'ankle'>>> = {
+  'leg-curl': { knee: [19, 20], ankle: [26, 21] },
+  'leg-extension': { knee: [19, 20], ankle: [20, 27] },
+};
+const machineLeg = (pose: Pose, fx: Effects, scene: LegMachineScene): Pose => (fx.parked ? { ...pose, ...PARKED_LEG[scene] } : pose);
+
+const drawLegMachine = (canvas: Canvas, legs: Pose, fx: Effects, scene: LegMachineScene) => {
+  const pose = machineLeg(legs, fx, scene);
   const frame = paint('bar', 2, true);
   const travel = scene === 'leg-curl' ? pose.ankle[1] - 21 : 27 - pose.ankle[1];
   const stack = 22 - Math.min(5, Math.round(travel));
@@ -207,7 +215,8 @@ const drawLegMachine = (canvas: Canvas, pose: Pose, scene: LegMachineScene) => {
   canvas.limb(pose.knee, legRoller(pose, scene), 1, frame);
 };
 
-const drawLegMachinePads = (canvas: Canvas, pose: Pose, fx: Effects, scene: LegMachineScene) => {
+const drawLegMachinePads = (canvas: Canvas, legs: Pose, fx: Effects, scene: LegMachineScene) => {
+  const pose = machineLeg(legs, fx, scene);
   const pad = paint('bench');
   if (scene === 'leg-curl') canvas.limb([15, 19], [19, 19], 2, pad);
   canvas.disc(...legRoller(pose, scene), 1.45, fx.gold ? paint('gold') : pad);
@@ -224,7 +233,7 @@ const drawScene = (canvas: Canvas, pose: Pose, fx: Effects) => {
     case 'preacher': return drawPreacherBench(canvas, true);
     case 'dumbbell-preacher': return drawPreacherBench(canvas, false);
     case 'leg-curl':
-    case 'leg-extension': return drawLegMachine(canvas, pose, fx.scene);
+    case 'leg-extension': return drawLegMachine(canvas, pose, fx, fx.scene);
     case 'arnold-press': return drawUprightSeat(canvas);
   }
 };
@@ -304,7 +313,8 @@ const drawFarPressArm = (canvas: Canvas, pose: Pose, fx: Effects) => {
 
 const drawHeldEquipment = (canvas: Canvas, pose: Pose, fx: Effects) => {
   if (fx.scene === 'dumbbell-preacher') {
-    drawDumbbell(canvas, fx.dumbbellsDown ? FLOOR_DUMBBELL_REST : pose.hand, fx.gold ? 'gold' : 'plate', false);
+    const at = fx.dumbbellsDown ? FLOOR_DUMBBELL_REST : fx.parked ? PREACHER_LEDGE : pose.hand;
+    drawDumbbell(canvas, at, fx.gold ? 'gold' : 'plate', false);
   }
   if (fx.scene === 'arnold-press' || fx.scene === 'dumbbell-bench') {
     if (fx.dumbbellsDown) drawDumbbell(canvas, pressRest(fx.scene), 'plate', false);

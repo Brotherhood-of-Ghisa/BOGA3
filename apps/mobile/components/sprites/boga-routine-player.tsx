@@ -19,7 +19,10 @@ import { useSpriteActive } from './use-sprite-active';
  *
  * Props:
  * - `lift`: the BoGa lift; its `waiting` and `rep` clips. Key the player by
- *   lift: another lift is another character.
+ *   lift: another lift is another character. A lift on equipment (bench,
+ *   bar, cable, seat) plays standing clips (idle, reactions, asleep) at its
+ *   spot beside the equipment, reached through its exit and left through its
+ *   entry before the next rep (`src/sprites/exits.ts`, [[sprites.workout-reactions]]).
  * - `rest`: what it settles into with no cue: `'waiting'` (the lift's waiting
  *   loop, or `idle` when given, such as the Phone scroll clip) or `'asleep'`.
  * - `cue`: a set to perform, `{ id, reps, reaction }`: `reps` reps, then the
@@ -55,7 +58,7 @@ type Playing = Routine & {
 };
 
 /** What a routine plays: the part of the request, its clip and the reps of a set. */
-type Plan = { key: string; part: Part; clip: ClipId; repeat?: number };
+type Plan = { key: string; lift: BoGaAnimation; part: Part; clip: ClipId; repeat?: number };
 
 const rasterCache = new WeakMap<Keyframe, Map<string, SpriteFrame>>();
 
@@ -71,8 +74,8 @@ function rasterise(keyframe: Keyframe, look: SpriteLook): SpriteFrame {
   return frame;
 }
 
-function play(previous: Playing | null, onScreen: Keyframe | null, { key, part, clip, repeat = 1 }: Plan): Playing {
-  const planned = routine(onScreen, [clipSegment(clip, repeat)]);
+function play(previous: Playing | null, onScreen: Keyframe | null, { key, lift, part, clip, repeat = 1 }: Plan): Playing {
+  const planned = routine(onScreen, [clipSegment(clip, repeat, lift)]);
   // A one-shot under Reduce Motion shows its last frame, so it ends at once.
   const still = planned.loopFrom === null ? planned.frames.length - 1 : planned.still;
   return { ...planned, still, id: (previous?.id ?? 0) + 1, key, part, clip, repeat };
@@ -85,12 +88,14 @@ const restClip = (lift: BoGaAnimation, rest: BoGaRest, idle: ClipId | null): Cli
 
 /**
  * One frame of the routine. `clip` names what it belongs to (for a bridge,
- * the clip it leads into), `bridge` marks a bridge frame and `repeat` the
- * reps of a set: they say what is playing, for tests and the inspector.
+ * the clip it leads into), `bridge` marks a frame before that clip's own
+ * (a bridge, an exit or an entry), `transit` an exit's or entry's frame and
+ * `repeat` the reps of a set: they say what is playing, for tests and the
+ * inspector.
  */
 export function RoutineFrame({ character, frame, size, testID }: {
   bridge: boolean; character: SpriteCharacter; clip: ClipId; frame: SpriteFrame;
-  paused: boolean; repeat: number; size: number; testID?: string;
+  paused: boolean; repeat: number; size: number; testID?: string; transit: 'exit' | 'entry' | null;
 }) {
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none">
@@ -105,9 +110,9 @@ type Request = { key: string; cue: BoGaCue | undefined; lift: BoGaAnimation; set
 /** The routine for a changed request, from the frame on screen; a rest already playing just takes the new key. */
 function follow(playing: Playing, onScreen: Keyframe, request: Request): Playing {
   const { cue, key, lift, settle } = request;
-  if (cue) return play(playing, onScreen, { key, part: 'reps', clip: cardClipId(lift, 'rep'), repeat: cue.reps });
+  if (cue) return play(playing, onScreen, { key, lift, part: 'reps', clip: cardClipId(lift, 'rep'), repeat: cue.reps });
   if (playing.part === 'rest' && playing.clip === settle) return { ...playing, key };
-  return play(playing, onScreen, { key, part: 'rest', clip: settle });
+  return play(playing, onScreen, { key, lift, part: 'rest', clip: settle });
 }
 
 /**
@@ -120,9 +125,10 @@ function afterPart(playing: Playing, request: Request): Playing {
   if (playing.reported) return playing;
   const onScreen = playing.frames[playing.frames.length - 1];
   const reaction = request.cue?.reaction;
-  if (playing.part === 'reps' && reaction) return play(playing, onScreen, { key: playing.key, part: 'reaction', clip: reaction });
+  const { lift } = request;
+  if (playing.part === 'reps' && reaction) return play(playing, onScreen, { key: playing.key, lift, part: 'reaction', clip: reaction });
   if (request.reports) return { ...playing, reported: true };
-  return play(playing, onScreen, { key: playing.key, part: 'rest', clip: request.settle });
+  return play(playing, onScreen, { key: playing.key, lift, part: 'rest', clip: request.settle });
 }
 
 export function BoGaRoutinePlayer({ character, cue, idle = null, lift, onCueEnd, rest, size, testID }: {
@@ -139,8 +145,8 @@ export function BoGaRoutinePlayer({ character, cue, idle = null, lift, onCueEnd,
   const key = cue ? `cue:${cue.id}` : `rest:${settle}`;
   const request: Request = { key, cue, lift, settle, reports: onCueEnd !== undefined };
   const [playing, setPlaying] = useState<Playing>(() => play(null, null, cue
-    ? { key, part: 'reps', clip: cardClipId(lift, 'rep'), repeat: cue.reps }
-    : { key, part: 'rest', clip: settle }));
+    ? { key, lift, part: 'reps', clip: cardClipId(lift, 'rep'), repeat: cue.reps }
+    : { key, lift, part: 'rest', clip: settle }));
   const active = useSpriteActive();
   const index = useSpriteFrame(playing.frames.length, playing.loopFrom, playing.still, String(playing.id), !active);
   const last = playing.frames.length - 1;
@@ -162,6 +168,7 @@ export function BoGaRoutinePlayer({ character, cue, idle = null, lift, onCueEnd,
     <RoutineFrame
       bridge={shown < playing.starts[0]} character={character} clip={playing.clip}
       frame={rasterise(playing.frames[shown], look)} paused={!active} repeat={playing.repeat} size={size} testID={testID}
+      transit={playing.frames[shown].transit ?? null}
     />
   );
 }
