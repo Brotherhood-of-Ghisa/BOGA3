@@ -42,6 +42,8 @@ export type Effects = {
   zzz?: boolean;
   ghost?: { dy: number; alpha: number; x?: number; y?: number };
   dumbbellsDown?: boolean;
+  // A leg machine's arm at rest, its pad where the legs left it.
+  parked?: boolean;
   // Scenery drawn behind the character.
   scene?: Scene;
 };
@@ -52,8 +54,13 @@ export type Scene = 'bench' | 'pullup' | 'cable' | 'v-bar-cable' | SeatedScene;
 
 export const FLOOR_DUMBBELL_REST: Point = [25, 28];
 export const ARNOLD_DUMBBELL_REST: Point = [23, 27];
+// The preacher pad's ledge, where the rep starts and a curl is left resting.
+export const PREACHER_LEDGE: Point = [21, 21];
 
-export type Keyframe = { pose: Pose; fx: Effects & { tick: number } };
+// `off`: how far along leaving its equipment a lift's frame is, from 0 (on it)
+// to 1 (standing at the lift's spot, `exits.ts`); none is on it. `transit`
+// marks a frame of an exit or an entry.
+export type Keyframe = { pose: Pose; fx: Effects & { tick: number }; off?: number; transit?: 'exit' | 'entry' };
 
 export const lerp = (from: number, to: number, t: number) => from + (to - from) * t;
 export const easeInOut = (t: number) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
@@ -190,4 +197,23 @@ export const poseStep = (from: Pose, to: Pose): number => {
   if (from.plate && to.plate) step = Math.max(step, distance(from.plate, to.plate));
   if (from.handle && to.handle) step = Math.max(step, distance(from.handle, to.handle));
   return step;
+};
+
+// The 3-pixel rule: no joint, plate or cable handle moves farther between
+// consecutive frames of a bridge, an exit or an entry.
+export const MAX_STEP_PX = 3;
+export const MIN_BRIDGE_FRAMES = 2;
+
+/** The farthest any joint moves between consecutive frames of a `count`-frame tween. */
+const tweenStep = (from: Pose, to: Pose, count: number): number => {
+  const frames = new Timeline().hold(from, 1).to(to, count).frames;
+  return frames.slice(1).reduce((step, frame, index) => Math.max(step, poseStep(frames[index].pose, frame.pose)), 0);
+};
+
+/** How many frames a tween from `from` to `to` needs so nothing moves more than `MAX_STEP_PX` a frame. */
+export const tweenFrames = (from: Pose, to: Pose): number => {
+  if (poseStep(from, to) === 0) return 0;
+  let count = MIN_BRIDGE_FRAMES;
+  while (tweenStep(from, to, count) > MAX_STEP_PX) count += 1;
+  return count;
 };

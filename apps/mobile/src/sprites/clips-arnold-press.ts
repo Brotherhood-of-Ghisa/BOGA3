@@ -1,4 +1,4 @@
-import { seatedLiftClips } from './clips-seated-lift';
+import { seatedLiftClips, type SeatedLift } from './clips-seated-lift';
 import { ARNOLD_DUMBBELL_REST, type Pose } from './rig';
 
 // The elbows open as the weights rotate out. The wrists finish above the
@@ -12,7 +12,8 @@ const OVERHEAD = { ...SHOULDERS, elb: [15, 8], hand: [15, 3] } satisfies Pose;
 const RACK = { ...SHOULDERS, head: [15, 12], neck: [15, 16], elb: [19, 22], hand: ARNOLD_DUMBBELL_REST } satisfies Pose;
 const REST = { ...SHOULDERS, elb: [13, 17], hand: [16, 21] } satisfies Pose;
 
-export const ARNOLD_PRESS_CLIPS = seatedLiftClips({
+export const ARNOLD_PRESS_LIFT: SeatedLift = {
   scene: 'arnold-press', start: SHOULDERS, midpoint: TURNED, peak: OVERHEAD, rack: RACK, rest: REST,
   unloaded: { dumbbellsDown: true },
-});
+};
+export const ARNOLD_PRESS_CLIPS = seatedLiftClips(ARNOLD_PRESS_LIFT);
