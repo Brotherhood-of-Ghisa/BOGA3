@@ -68,7 +68,7 @@ export function useCardSpriteForm(cards: readonly SessionViewExerciseCard[]) {
 
 export type MoodSpriteFacts = Omit<CardSpriteInput, 'recentBestsKg'>;
 
-/** A completed exercise's reps before its reaction ([[sprites.placement]]). */
+/** A completed exercise's reps before its reaction ([[mood.card-mood]]). */
 export const CARD_COMPLETION_REPS = 3;
 
 // The done sets each card last played, and whether it held a 1RM record then, so a remount never replays them.

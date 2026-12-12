@@ -16,8 +16,8 @@ last 6 completed sessions with an estimate, across all gyms:
 
 Before the last set, each done set plays a rep. A BoGa card's last set plays
 three, then its reaction, and idles; sets done while away play once. A BoGa
-tap plays one rep unless mid-play. A 1RM record requests Celebration (BoGa:
-after its set; gym-scoped when split, [[gym.split]]), as does Above your usual.
+tap plays one rep unless mid-play. A gym-scoped (when split, [[gym.split]])
+1RM record requests Celebration (BoGa: after its set), as does Above your usual.
 Both below-usual moods request Tough Day ([[sprites.workout-reactions]]).
 Comparison ignores History's look-back ([[comparison.allowed-periods]]) and gym split.
 
