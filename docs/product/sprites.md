@@ -5,16 +5,16 @@
 | Choice | Rule |
 | --- | --- |
 | Sprites | Off by default, per account on this device |
-| Session overview | Off, Cards, Platform or Bottom. Defaults to Cards. |
-| Exercise logger | Off, Default or Geezer. Defaults to Default. |
+| Session overview | Off, Cards (default), Platform or Bottom. |
+| Exercise logger | Off, Default (default) or Geezer. |
 | Timer | Independent switch. |
 | Assignment | With Sprites on, the editor assigns the animation every placement plays. |
 | Animations | Picker groups lifts by library; duplicates name theirs. |
-| Geezer | Plays a confirmed set's reps per Reps. Timed holds keep the idle pose. Reactions follow the set and exercise completion ([[sprites.workout-reactions]]). |
-| Routine | Four sliders, shown with Sprites on. Reps: As logged (default) or 1–10, for BoGa on the Default logger and Geezer. On equipment: 0–60 s in 5 s steps, default 10 s. Idle: 1–15 min, default 5. Sleep: 1–30 min or Until woken (default). [[sprites.sleep]] |
-| Umarell | Separate opt-in for every active logger. Customise saves one of three designs. |
-| Floating controls | Umarell starts left, Geezer right. Drag either; double-tap cycles its saved size. |
-| Character | Colours, hair and accessory apply to both libraries; the preview follows you across Sprites, Customise and custom colour. |
+| Geezer | Plays Reps; timed holds keep the idle pose; reacts per [[sprites.workout-reactions]]. |
+| Routine | Reps, On equipment, Idle and Sleep sliders, with Sprites on ([[sprites.sleep]]). Reps (default As logged): BoGa on Default logger and Geezer only. |
+| Umarell | Opt-in for every active logger; Customise saves one of three designs. |
+| Floating controls | Umarell starts left, Geezer right; drag either, double-tap cycles its saved size. |
+| Character | Colours, hair and accessory apply to both libraries; the preview follows across Sprites, Customise and custom colour. |
 
 Why: an experiment the lifter opts into, so it shows only where asked for.
 Code: `apps/mobile/src/preferences/model.ts`;
@@ -37,9 +37,9 @@ estimated 1RM is Way below your usual ([[mood.card-mood]]), else Celebration;
 None returns at once.
 Within a lift, BoGa on cards, loggers and Bottom never cuts or fades, and
 leaves equipment for standing clips. It waits on it once when shown, or for On
-equipment after unreacted reps; then stands through the long idle
-([[sprites.sleep]]), breathing between Phone scroll, Fidget and Thinking: all
-rotate, seeded by exercise, none twice running.
+equipment after unreacted reps; then idles ([[sprites.sleep]]), breathing
+between Phone scroll, Fidget and Thinking: all rotate, seeded by exercise,
+none twice running.
 
 Why: lifters choose how their character waits and reacts.
 Code: `apps/mobile/components/sprites/sprites-settings.tsx`;
@@ -90,20 +90,20 @@ Code: `apps/mobile/components/sprites/session-bottom-sprite.tsx`;
 ### sprites.sleep · calculation · accepted
 
 BoGa on session cards, the Default logger, Geezer and Bottom shares one clock
-per session. It runs from the latest set or wake, or the end of a play plus On
-equipment; before any, from when the sprites first show. With Idle time T:
+per session, from the latest set or wake, or a play's end plus On equipment
+(default 10 s); before any, from first showing. With Idle time T (default 5
+min):
 
 | From | Stage |
 | --- | --- |
-| 0 | The idle clips |
-| T/3 | Bored: sighs, checks a watch, taps a foot |
-| 2T/3 | Sits on the floor, nodding off |
+| 0 | Idle clips |
+| T/3 | Bored |
+| 2T/3 | Sitting on the floor |
 | T | Asleep |
-| T + Sleep | Gets up, stretches; the cycle restarts |
+| T + Sleep | Gets up; the cycle restarts. Until woken (default): never |
 
-Until woken, it stays asleep. A logged set, a tap or a new cue wakes every
-surface: up to standing, onto the equipment, then the rep. Stages come from
-the clock, so a returning screen shows its stage at once; nothing ticks away.
+A logged set, a tap or a new cue wakes every surface: standing, onto the
+equipment, then the rep. A returning screen shows its stage at once.
 
 The timer's sprite keeps its rule: never while a rest runs; once it ends, Over
 for one rest length (the set's, however adjusted), then asleep. Repeating
