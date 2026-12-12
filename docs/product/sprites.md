@@ -32,7 +32,7 @@ Code: `apps/mobile/src/preferences/model.ts`;
 
 Customise saves Celebration and Tough Day per library, and Idle for Exercise
 Sprites only, per account on this device: None or a clip. Cards and logger use
-the exercise animation's library. None skips the reaction. Back Squat waits
+the animation's library. None skips the reaction. Back Squat waits
 loaded without an idle, else racked. Geezer holds a set's final pose before its
 reaction. After Complete exercise saves, Geezer plays Tough Day if the best
 estimated 1RM is Way below your usual ([[mood.card-mood]]), else Celebration;
@@ -40,8 +40,8 @@ None returns at once.
 Within a lift, BoGa on cards, loggers and Bottom never cuts or fades, and
 leaves equipment for standing clips. It waits on it once when shown, or for On
 equipment after unreacted reps; then idles ([[sprites.sleep]]), breathing
-between Phone scroll, Fidget and Thinking: all rotate, seeded by exercise,
-none twice running.
+between Phone scroll, Fidget, Thinking, keepy-uppies, juggling, dancing and
+scratching: all rotate, exercise-seeded, none twice running.
 
 Why: lifters choose how their character waits and reacts.
 Code: `apps/mobile/components/sprites/sprites-settings.tsx`;

@@ -14,7 +14,7 @@ import type { SessionViewExerciseCard } from '@/src/session-recorder/session-vie
 import type { BoGaAnimation } from '@/src/sprites/animations';
 import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
 import { clipById, SPRITE_FPS, type ClipId } from '@/src/sprites/clips';
-import { IDLE_CLIP_IDS, idleRotation, nextIdleClip } from '@/src/sprites/idle-clips';
+import { idleRotation, nextIdleClip } from '@/src/sprites/idle-clips';
 import { drawPose } from '@/src/sprites/raster';
 import { DEFAULT_SPRITE_REACTIONS } from '@/src/sprites/reactions';
 import type { Keyframe } from '@/src/sprites/rig';
@@ -186,8 +186,13 @@ it('rotates the idle clips while it waits, never one twice running', () => {
     tick();
   }
   const idles = clips.filter(clip => clip !== 'standing' && clip !== 'squat/waiting');
-  expect(idles[0]).toBe(FIRST_IDLE);
-  expect(new Set(idles)).toEqual(new Set(IDLE_CLIP_IDS));
+  let rotation = idleRotation('def-squat');
+  expect(idles.length).toBeGreaterThan(5);
+  expect(idles).toEqual(idles.map(() => {
+    const next = nextIdleClip(rotation);
+    rotation = next.rotation;
+    return next.clip;
+  }));
   idles.forEach((clip, index) => { expect(clip).not.toBe(idles[index - 1]); });
 });
 

@@ -45,6 +45,7 @@ export const shiftPose = (pose: Pose, dx: number): Pose => ({
   ...pose,
   head: shift(pose.head, dx), neck: shift(pose.neck, dx), hip: shift(pose.hip, dx), knee: shift(pose.knee, dx),
   ankle: shift(pose.ankle, dx), toe: shift(pose.toe, dx), elb: shift(pose.elb, dx), hand: shift(pose.hand, dx),
+  ...(pose.far ? { far: Object.fromEntries(Object.entries(pose.far).map(([joint, point]) => [joint, shift(point, dx)])) } : {}),
 });
 
 const parkedPose = (pose: Pose, parked: LiftExit['spot']['parked']): Pose => {

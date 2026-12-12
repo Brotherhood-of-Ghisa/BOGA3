@@ -1,14 +1,15 @@
 import { SPRITE_LIBRARIES, type BoGaAnimation } from '@/src/sprites/animations';
 import { cardClipId, clipById, isClipId, SPRITE_FPS, type ClipId } from '@/src/sprites/clips';
-import { ACCESSORIES, HAIR_STYLES } from '@/src/sprites/character';
-import { LIFT_EXITS, shiftPose } from '@/src/sprites/exits';
+import { ACCESSORIES, DEFAULT_SPRITE_CHARACTER, HAIR_STYLES } from '@/src/sprites/character';
+import { LIFT_EXITS, placedAtSpot, shiftPose } from '@/src/sprites/exits';
+import { buildRamps } from '@/src/sprites/palette';
 import {
   IDLE_CLIP_IDS, idleRotation, MAX_PAUSE_FRAMES, MIN_PAUSE_FRAMES, nextIdleClip, PAUSE_FRAMES, pauseFrames, reseeded, type IdleRotation,
 } from '@/src/sprites/idle-clips';
 import { BORED_CLIP_ID, GETTING_UP_CLIP_ID, SITTING_CLIP_ID } from '@/src/sprites/long-idle';
-import { drawPose } from '@/src/sprites/raster';
-import { MAX_STEP_PX, poseStep, REST_STAND, type Keyframe, type Thought } from '@/src/sprites/rig';
-import { clipSegment, routine } from '@/src/sprites/routine';
+import { drawPose, SPRITE_GRID } from '@/src/sprites/raster';
+import { FAR_JOINTS, farPoint, MAX_STEP_PX, mixPose, poseStep, REST_STAND, type Ball, type Keyframe, type Pose, type Thought } from '@/src/sprites/rig';
+import { bridge, clipSegment, routine } from '@/src/sprites/routine';
 
 // BoGa's idle clips and the seeded order it plays them in.
 
@@ -28,6 +29,13 @@ describe('the seeded rotation', () => {
   it('gives the same order for the same seed, and another for another exercise', () => {
     expect(order('bench-id', 50)).toEqual(order('bench-id', 50));
     expect(order('bench-id', 50)).not.toEqual(order('squat-id', 50));
+  });
+
+  it('draws from all seven clips', () => {
+    expect(IDLE_CLIP_IDS).toEqual([
+      'idle/phone-scroll', 'idle/fidget', 'idle/thinking',
+      'idle/keepy-uppies', 'idle/juggling', 'idle/dancing', 'idle/scratching',
+    ]);
   });
 
   it('never plays a clip twice in a row, and plays every clip', () => {
@@ -151,6 +159,110 @@ describe('the thought bubble', () => {
     expect(behind.size).toBeGreaterThan(0);
     expect(cells(handle, { size: 3 }, 'cable').overlay.filter(pixel => behind.has(`${pixel.x},${pixel.y}`) && pixel.colour === '#9aa0ae')).toEqual([]);
     expect(cells(handle, undefined, 'cable').overlay.some(pixel => behind.has(`${pixel.x},${pixel.y}`))).toBe(true);
+  });
+});
+
+// The joints of a pose, near and far.
+const joints = (pose: Pose) => [
+  pose.head, pose.neck, pose.hip, pose.knee, pose.ankle, pose.toe, pose.elb, pose.hand,
+  ...FAR_JOINTS.map((joint) => farPoint(pose, joint)),
+];
+const BALL_REACH: Record<Ball[2], number> = { football: 2, accent: 1, gold: 1, white: 1 };
+
+describe.each(LIFTS)('%s props', (lift) => {
+  it('keeps every ball and limb of the idle clips inside the frame', () => {
+    for (const id of IDLE_CLIP_IDS) {
+      for (const { pose, fx } of clipSegment(id, 1, lift).keyframes) {
+        const balls = (fx.balls ?? []).flatMap(([dx, y, kind]) => {
+          const [x, reach] = [pose.hip[0] + dx, BALL_REACH[kind]];
+          return [[x - reach, y - reach], [x + reach, y + reach]];
+        });
+        const outside = [...joints(pose), ...balls].filter(([x, y]) => Math.min(x, y) < 0 || Math.max(x, y) > SPRITE_GRID - 1);
+        expect([id, outside]).toEqual([id, []]);
+      }
+    }
+  });
+});
+
+describe('the balls', () => {
+  const look = { hairStyle: 'short', accessory: 'none', floor: false } as const;
+  const cells = (balls?: readonly Ball[]) => drawPose(REST_STAND, { tick: 0, balls }, look).pixels
+    .flatMap((run) => Array.from({ length: run.w }, (_, dx) => ({ at: `${run.x + dx},${run.y}`, m: run.m })));
+  // Clear of BoGa, in front of the face.
+  const added = (kind: Ball[2]) => {
+    const bare = new Set(cells().map((cell) => cell.at));
+    return new Set(cells([[11, 8, kind]]).filter((cell) => !bare.has(cell.at)).map((cell) => cell.m));
+  };
+
+  it.each([
+    ['football', ['paper', 'phone']],
+    ['accent', ['acc']],
+    ['gold', ['gold']],
+    ['white', ['paper']],
+  ] as const)('draws a %s ball in the materials %j', (kind, materials) => {
+    expect([...added(kind)].sort()).toEqual([...materials].sort());
+  });
+
+  it('draws the accent ball in the character\'s own colour', () => {
+    const custom = buildRamps({ ...DEFAULT_SPRITE_CHARACTER, acc: '#10c060' });
+    const colours = drawPose(REST_STAND, { tick: 0, balls: [[11, 8, 'accent']] }, look).pixels
+      .filter((run) => run.x >= REST_STAND.hip[0] + 9 && run.y <= 10).map((run) => custom[run.m][run.l]);
+    expect(colours).toContain('#10c060');
+  });
+
+  it.each([['idle/keepy-uppies', 6], ['idle/juggling', 4]] as const)('never jump in %s', (id, fastest) => {
+    const at = keyframes(id).map(({ pose, fx }) => new Map((fx.balls ?? []).map(([dx, y, kind]) => [kind, [pose.hip[0] + dx, y] as const])));
+    at.slice(1).forEach((balls, index) => balls.forEach(([x, y], kind) => {
+      const before = at[index].get(kind);
+      if (before) expect([index, kind, Math.hypot(x - before[0], y - before[1]) <= fastest]).toEqual([index, kind, true]);
+    }));
+  });
+
+  it('are dropped by a bridge when a clip is cut short', () => {
+    for (const id of ['idle/keepy-uppies', 'idle/juggling'] as const) {
+      const rep = clipById(cardClipId('squat', 'rep')).keyframes[0];
+      const inFlight = keyframes(id).filter(({ fx }) => fx.balls?.length);
+      expect(inFlight.length).toBeGreaterThan(30);
+      for (const onScreen of inFlight) {
+        const scene = { ...onScreen, fx: { ...onScreen.fx, scene: rep.fx.scene } };
+        expect(bridge(scene, rep).filter(({ fx }) => fx.balls)).toEqual([]);
+      }
+    }
+  });
+});
+
+describe('the far limbs', () => {
+  it('keeps the back leg on the floor while the front one kicks', () => {
+    const kicks = keyframes('idle/keepy-uppies').filter(({ pose }) => pose.ankle[1] < 28);
+    expect(kicks.length).toBeGreaterThan(20);
+    for (const { pose } of kicks) expect(farPoint(pose, 'ankle')[1]).toBe(29);
+  });
+
+  it('move to and from behind the near ones, under the same 3 px rule', () => {
+    const out: Pose = { ...REST_STAND, far: { hand: [21, 3] } };
+    expect(farPoint(mixPose(REST_STAND, out, 0.5), 'hand')).toEqual([16, 6.5]);
+    expect(mixPose(out, REST_STAND, 1).far).toBeUndefined();
+    expect(poseStep(REST_STAND, out)).toBeCloseTo(Math.hypot(10, 7));
+  });
+
+  it('stand with the character at a lift\'s spot', () => {
+    const [frame] = placedAtSpot(LIFT_EXITS.bench!, [{ pose: { ...REST_STAND, far: { hand: [21, 3] } }, fx: { tick: 0 } }]);
+    expect(frame.pose.far).toEqual({ hand: [21 + LIFT_EXITS.bench!.spot.dx, 3] });
+  });
+});
+
+describe('scratching', () => {
+  it('rubs the top of the head with the hand in front of it, then reaches down the back', () => {
+    const clip = keyframes('idle/scratching');
+    const onHead = clip.filter(({ fx, pose }) => fx.armFront && pose.hand[1] < pose.head[1]);
+    const onBack = clip.filter(({ pose }) => pose.hand[1] > pose.neck[1] && pose.hand[0] < pose.neck[0] - 3);
+    expect(onHead.length).toBeGreaterThan(8);
+    expect(onBack.length).toBeGreaterThan(12);
+    expect(clip.indexOf(onHead.at(-1)!)).toBeLessThan(clip.indexOf(onBack[0]));
+    const { pose, fx } = onHead.at(-1)!;
+    const skin = (armFront: boolean) => drawPose(pose, { ...fx, armFront }, { hairStyle: 'ponytail', accessory: 'cap', floor: false })
+      .pixels.filter((run) => run.m === 'skin').reduce((sum, run) => sum + run.w, 0);
+    expect(skin(true)).toBeGreaterThan(skin(false));
   });
 });
 

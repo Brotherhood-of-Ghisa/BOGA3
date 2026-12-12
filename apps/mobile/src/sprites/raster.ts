@@ -1,6 +1,9 @@
 import type { Accessory, HairStyle } from './character';
 import { SPRITE_EFFECT_COLOURS, type Material, type RampStep } from './palette';
-import { ARNOLD_DUMBBELL_REST, FLOOR_DUMBBELL_REST, lerp, PREACHER_LEDGE, type Effects, type LegMachineScene, type Point, type Pose, type Thought } from './rig';
+import {
+  ARNOLD_DUMBBELL_REST, farPoint, FLOOR_DUMBBELL_REST, lerp, PREACHER_LEDGE,
+  type Ball, type Effects, type LegMachineScene, type Point, type Pose, type Thought,
+} from './rig';
 
 /**
  * Rasterises a pose to a 32×32 pixel frame. Body parts are drawn as material
@@ -96,6 +99,12 @@ const shaken = (pose: Pose, dx: number): Pose => {
     elb: shifted(pose.elb, dx), hand: shifted(pose.hand, dx),
     ...(pose.plate ? { plate: [pose.plate[0] + dx, pose.plate[1], pose.plate[2]] as const } : {}),
     ...(pose.handle ? { handle: shifted(pose.handle, dx) } : {}),
+    // The far arm is upper body too; the far leg stays planted.
+    ...(pose.far ? { far: {
+      ...pose.far,
+      ...(pose.far.elb ? { elb: shifted(pose.far.elb, dx) } : {}),
+      ...(pose.far.hand ? { hand: shifted(pose.far.hand, dx) } : {}),
+    } } : {}),
   };
 };
 
@@ -255,11 +264,22 @@ const drawHandle = (canvas: Canvas, pose: Pose, fx: Effects) => {
   } else canvas.limb([hx - 1, hy], [hx + 1, hy], 1, handle);
 };
 
+/** The far leg, in shadow (a pixel behind unless it moves on its own), and the far arm when it is out. */
+const drawFarLimbs = (canvas: Canvas, pose: Pose) => {
+  const knee = farPoint(pose, 'knee');
+  const ankle = farPoint(pose, 'ankle');
+  canvas.limb(shifted(pose.hip, -1), knee, 3, paint('bottoms', 2, true));
+  canvas.limb(knee, ankle, 2, paint('skin', 2, true));
+  if (pose.far?.ankle || pose.far?.toe) canvas.limb(ankle, farPoint(pose, 'toe'), 2, paint('shoe', 2, true));
+  if (!pose.far?.elb && !pose.far?.hand) return;
+  const elbow = farPoint(pose, 'elb');
+  canvas.limb(shifted(pose.neck, -1), elbow, 2, paint('skin', 2, true));
+  canvas.limb(elbow, farPoint(pose, 'hand'), 2, paint('skin', 2, true));
+};
+
 const drawBody = (canvas: Canvas, pose: Pose, look: SpriteLook) => {
   if (look.floor) for (let x = 3; x < 29; x += 1) canvas.set(x, 30, paint('floor', 1, true));
-  // The far leg, a pixel behind and in shadow.
-  canvas.limb(shifted(pose.hip, -1), shifted(pose.knee, -1), 3, paint('bottoms', 2, true));
-  canvas.limb(shifted(pose.knee, -1), shifted(pose.ankle, -1), 2, paint('skin', 2, true));
+  drawFarLimbs(canvas, pose);
   canvas.limb(pose.hip, pose.knee, 3, paint('bottoms'));
   canvas.limb(pose.knee, pose.ankle, 2, paint('skin'));
   canvas.limb(pose.ankle, pose.toe, 2, paint('shoe'));
@@ -350,6 +370,25 @@ const drawHead = (canvas: Painter, pose: Pose, fx: Effects, look: SpriteLook) =>
   canvas.set(hx + 3, hy, paint(face));
   for (const [x, y] of HAIR[look.hairStyle]) canvas.set(hx + x, hy + y, paint('hair'));
   drawHeadwear(canvas, hx, hy, look.accessory);
+};
+
+const BALL_MATERIALS = { accent: 'acc', gold: 'gold', white: 'paper' } as const;
+// The football's dark patch turns as it flies.
+const PATCH: readonly Point[] = [[0, 0], [1, 0], [0, 1], [-1, 0], [0, -1]];
+
+/** A football, or juggling balls, in front of everything else. */
+const drawBalls = (canvas: Canvas, pose: Pose, balls: readonly Ball[], tick: number) => {
+  for (const [dx, y, kind] of balls) {
+    const x = pose.hip[0] + dx;
+    if (kind === 'football') {
+      canvas.disc(x, y, 1.8, paint('paper', 1, true));
+      const [px, py] = PATCH[Math.floor(tick / 2) % PATCH.length];
+      canvas.set(x + px, y + py, paint('phone', 1, true));
+    } else {
+      canvas.disc(x, y, 1.2, paint(BALL_MATERIALS[kind], 1, true));
+      canvas.set(x, y - 1, paint(BALL_MATERIALS[kind], 0, true));
+    }
+  }
 };
 
 const drawProps = (canvas: Canvas, pose: Pose, fx: Effects, look: SpriteLook) => {
@@ -596,7 +635,12 @@ export const drawPose = (source: Pose, fx: Effects & { tick: number }, look: Spr
   const hy = Math.round(pose.head[1]);
   const face = headPainter(canvas, pose, hx, hy);
   drawHead(face, pose, fx, look);
+  if (fx.armFront) {
+    canvas.limb(pose.elb, pose.hand, 2, paint('skin'));
+    canvas.disc(pose.hand[0], pose.hand[1], 1, paint('skin', 0, true));
+  }
   drawProps(canvas, pose, fx, look);
+  if (fx.balls) drawBalls(canvas, pose, fx.balls, fx.tick);
   if (fx.thought) drawThought(canvas, hx, hy, fx.thought);
   const pixels = toRuns(shadeGrid(canvas.grid));
   drawHeadEffects(canvas, face, hx, hy, fx);
