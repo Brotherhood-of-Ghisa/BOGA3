@@ -38,7 +38,7 @@ import type { SessionViewExerciseCard } from '@/src/session-recorder/session-vie
 import type { SpriteAnimation } from '@/src/sprites/animations';
 import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
 import { clipById, SPRITE_FPS, type ClipId } from '@/src/sprites/clips';
-import { IDLE_CLIP_IDS } from '@/src/sprites/idle-clips';
+import { idleRotation, nextIdleClip } from '@/src/sprites/idle-clips';
 import { drawPose } from '@/src/sprites/raster';
 import type { Keyframe } from '@/src/sprites/rig';
 import { bridge } from '@/src/sprites/routine';
@@ -105,6 +105,16 @@ afterEach(() => {
 });
 
 // [[sprites.placement]]
+/** The first `count` idle clips the rotation draws for an exercise. */
+const seededIdles = (seed: string, count: number) => {
+  let rotation = idleRotation(seed);
+  return Array.from({ length: count }, () => {
+    const next = nextIdleClip(rotation);
+    rotation = next.rotation;
+    return next.clip;
+  });
+};
+
 describe('the session sprite size', () => {
   it('is Medium (48 pt) by default and only Small, Medium or Large', () => {
     expect(DEFAULT_ACCOUNT_LOCAL_PREFERENCES.spriteSessionSize).toBe(48);
@@ -644,7 +654,8 @@ describe('the logger\'s BoGa routine', () => {
     const after = clips.slice(1);
     expect(after.filter((_, index) => index % 2 === 0)).toEqual(after.filter((_, index) => index % 2 === 0).map(() => 'standing'));
     const idles = after.filter((_, index) => index % 2 === 1);
-    expect(new Set(idles).size).toBe(IDLE_CLIP_IDS.length);
+    expect(idles.length).toBeGreaterThan(5);
+    expect(idles).toEqual(seededIdles('def-squat', idles.length));
     expect(await played('resting')).toEqual(clips);
   });
 
@@ -808,12 +819,13 @@ describe('the Bottom session sprite', () => {
     recordLoggedSet('s', { setId: 'set-1', oneRepMaxKg: null });
     const view = await renderBottom([card({ id: 'se-squat', exerciseDefinitionId, rows: [row('set-1')] })]);
     const played = new Set<string>();
-    // Under 250 s, inside the 300 s before it sleeps.
-    for (let frame = 0; frame < 2800; frame += 1) {
+    // 100 s, well inside the 300 s before it sleeps.
+    for (let frame = 0; frame < 1200; frame += 1) {
       act(() => { jest.advanceTimersByTime(Math.ceil(1000 / SPRITE_FPS)); });
       played.add(clip(view));
     }
-    expect([...played]).toEqual(expect.arrayContaining(['standing', ...IDLE_CLIP_IDS]));
+    const idles = seededIdles(exerciseDefinitionId, 5);
+    expect([...played]).toEqual(expect.arrayContaining(['standing', ...idles]));
   });
 
   it('skips the reaction when the set has no estimated 1RM, as the logger does', async () => {

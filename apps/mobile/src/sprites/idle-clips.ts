@@ -1,5 +1,5 @@
 import { idleLoop } from './idle';
-import { keepyUppies } from './idle-balls';
+import { keepyUppies, threeBallJuggling } from './idle-balls';
 import { dancing, scratching } from './idle-moves';
 import {
   REST_CHALK, REST_CHALK_LOW, REST_PHONE, REST_STAND, REST_TAP, REST_WATCH, Timeline,
@@ -63,7 +63,8 @@ export const IDLE_CLIPS = {
   'idle/phone-scroll': phoneScroll,
   'idle/fidget': fidget,
   'idle/thinking': thinking,
-  'idle/ball-juggling': keepyUppies,
+  'idle/keepy-uppies': keepyUppies,
+  'idle/juggling': threeBallJuggling,
   'idle/dancing': dancing,
   'idle/scratching': scratching,
 } as const satisfies Record<string, () => Keyframe[]>;

@@ -22,8 +22,10 @@ const withBalls = (frames: readonly Keyframe[], at: (index: number, frame: Keyfr
 
 // The arm swung back for balance, clear of the ball.
 const READY: Pose = { ...REST_STAND, elb: [11, 14], hand: [9, 17] };
-const FOOT: Pose = { ...READY, knee: [17, 22], ankle: [18.5, 26.5], toe: [21.5, 26] };
-const KNEE: Pose = { ...READY, knee: [19.5, 19.5], ankle: [17.5, 25], toe: [20, 26.5], elb: [10, 13], hand: [7.5, 15] };
+// The back leg stays planted while the front one kicks.
+const PLANTED = { knee: [13, 23], ankle: [12, 29], toe: [15, 29] } as const;
+const FOOT: Pose = { ...READY, knee: [17, 22], ankle: [18.5, 26.5], toe: [21.5, 26], far: PLANTED };
+const KNEE: Pose = { ...READY, knee: [19.5, 19.5], ankle: [17.5, 25], toe: [20, 26.5], elb: [10, 13], hand: [7.5, 15], far: PLANTED };
 const HEADER: Pose = {
   head: [17, 9], neck: [15, 13], hip: [13, 20], knee: [16, 24], ankle: [14, 29], toe: [17, 29],
   elb: [10, 16], hand: [8, 19],
