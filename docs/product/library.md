@@ -4,10 +4,10 @@
 
 Active Group exercises define the comparisons eligible for Boards, CoW and
 Meet challenges. A member explicitly links a personal exercise to participate
-under the event's eligibility rules. Shared exercises are catalogue snapshots.
-Add copies into the personal catalogue. Stream also offers Customize. In the
-Shared table, Add opens the editor when the snapshot needs local setup. A share’s author
-and group managers can delete it and review deleted entries.
+under the event's eligibility rules. Shared exercises are catalogue snapshots. Add copies into the personal catalogue
+from Stream or Shared (row, menu, details), opening the editor when local setup
+is needed; Stream, menu and details also offer Customize. Authors and managers
+can delete shares and review deleted entries.
 
 Owners and admins can Adopt a share into a separate Group exercise. Adoption
 copies the name and weight entry, uses zero bodyweight contribution, and

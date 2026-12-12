@@ -4,7 +4,7 @@ import type { Ref } from 'react';
 import {
   StatsTable, StatsTableHeader, StatsTableRow, StatsTableSortHeader, statsTableStyles,
 } from '@/components/stats/stats-table';
-import { IconButton, Tag, uiGeometry, useUiText, useUiTextTone } from '@/components/ui';
+import { ActionButton, IconButton, Tag, makeStyles, uiGeometry, uiSpace, useUiText, useUiTextTone } from '@/components/ui';
 import type { GroupExerciseVoteTally } from '@/src/groups/exercise-vote-wire';
 import { exerciseRating, sortLibraryRows, type LibrarySort } from '@/src/groups/library-sort';
 
@@ -19,6 +19,14 @@ export type LibraryListOptions = {
   registerRefresh: (refresh: (() => Promise<void>) | null) => void;
 };
 
+export type LibraryRowQuickAction = {
+  label: string;
+  accessibilityLabel: string;
+  onPress: () => void;
+  disabled?: boolean;
+  testID: string;
+};
+
 export type LibraryTableRow = {
   id: string;
   name: string;
@@ -29,10 +37,12 @@ export type LibraryTableRow = {
   open: () => void;
   focusRef?: Ref<ViewInstance>;
   disabled?: boolean;
+  quickAction?: LibraryRowQuickAction;
   options: () => void;
 };
 
 const ratingWidth = 76;
+const quickActionWidth = 56;
 
 export function GroupLibraryTable({ rows, sort, onSort, testID }: {
   rows: readonly LibraryTableRow[];
@@ -40,14 +50,18 @@ export function GroupLibraryTable({ rows, sort, onSort, testID }: {
   onSort: (sort: LibrarySort) => void;
   testID: string;
 }) {
+  const showQuickActionColumn = rows.some(row => Boolean(row.quickAction));
   return (
     <StatsTable testID={testID}>
       <StatsTableHeader compact>
         <LibrarySortHeader field="name" sort={sort} onSort={onSort} />
         <LibrarySortHeader field="rating" sort={sort} onSort={onSort} />
+        {showQuickActionColumn ? <View style={{ width: quickActionWidth }} /> : null}
         <View style={{ width: uiGeometry.tapTarget }} />
       </StatsTableHeader>
-      {sortLibraryRows(rows, sort).map(row => <LibraryRow key={row.id} row={row} />)}
+      {sortLibraryRows(rows, sort).map(row => (
+        <LibraryRow key={row.id} row={row} showQuickActionColumn={showQuickActionColumn} />
+      ))}
     </StatsTable>
   );
 }
@@ -67,17 +81,38 @@ function LibrarySortHeader({ field, sort, onSort }: {
     style={rating ? { width: ratingWidth } : statsTableStyles.nameCell} testID={`group-library-sort-${field}`} />;
 }
 
-function LibraryRow({ row }: { row: LibraryTableRow }) {
+function LibraryRow({ row, showQuickActionColumn }: { row: LibraryTableRow; showQuickActionColumn: boolean }) {
+  const styles = useStyles();
   const text = useUiText();
   const tone = useUiTextTone();
   const score = exerciseRating(row.tally);
   const rating = score === null ? '—' : score > 0 ? `+${score}` : String(score);
+  const ratingText = (
+    <Text allowFontScaling={false} style={[text.figure, statsTableStyles.figure, { width: ratingWidth },
+      (row.inactive || score === null) && tone.muted]}>{rating}</Text>
+  );
   return (
     <StatsTableRow disabled={row.disabled}
       contentAction={{ accessibilityLabel: [row.name, row.status, row.description,
         score === null ? 'No rating' : `Rating ${score}`].filter(Boolean).join(', '), onPress: row.open, ref: row.focusRef, testID: `${row.id}-open` }}
-      meta={<Text allowFontScaling={false} style={[text.figure, statsTableStyles.figure, { width: ratingWidth },
-        (row.inactive || score === null) && tone.muted]}>{rating}</Text>}
+      meta={showQuickActionColumn ? (
+        <View style={styles.meta}>
+          {ratingText}
+          <View style={styles.quickAction}>
+            {row.quickAction ? (
+              <ActionButton
+                accessibilityLabel={row.quickAction.accessibilityLabel}
+                disabled={row.quickAction.disabled}
+                label={row.quickAction.label}
+                onPress={row.quickAction.onPress}
+                size="compact"
+                testID={row.quickAction.testID}
+                variant="outline"
+              />
+            ) : null}
+          </View>
+        </View>
+      ) : ratingText}
       testID={row.id}
       trailing={<IconButton accessibilityLabel={`${row.name} options`} name="more-vertical" onPress={row.options}
         size="sm" testID={`${row.id}-options`} tone="muted" />}>
@@ -87,3 +122,8 @@ function LibraryRow({ row }: { row: LibraryTableRow }) {
     </StatsTableRow>
   );
 }
+
+const useStyles = makeStyles(() => ({
+  meta: { flexDirection: 'row', alignItems: 'center', gap: uiSpace.sm },
+  quickAction: { width: quickActionWidth, alignItems: 'flex-end' },
+}));

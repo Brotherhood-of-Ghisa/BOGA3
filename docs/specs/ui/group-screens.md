@@ -16,7 +16,7 @@
 | `/group/[groupId]` | The group's settings, edited in place: Name and Description (owner/admin, saved on leaving the field), Members, Your membership (role, Leave), notifications, owner/admin Predictions and Bodyweight calculations, Time zone (owner/admin pick from a list). Exercises, Stream, leaderboards, CoWs and meets live on `/groups` | `group/[groupId]/index.tsx` |
 | `/group/[groupId]/exercises` | Compatibility link to the Group view in Exercises | `group/[groupId]/exercises/index.tsx` |
 | `/group/[groupId]/shared` | Compatibility link to the Shared view in Exercises | `group/[groupId]/shared.tsx` |
-| `/group/[groupId]/shared/[exerciseId]` | Shared details: author, exercise setup, rating tally, related Group entry and Technique videos. Deleted entries show read-only metadata ([[library.exercise-scope]]) | `group/[groupId]/shared/[exerciseId].tsx` |
+| `/group/[groupId]/shared/[exerciseId]` | Shared details: author, exercise setup, personal Add / Customize, rating tally, related Group entry and Technique videos. Deleted entries show read-only metadata ([[library.exercise-scope]]) | `group/[groupId]/shared/[exerciseId].tsx` |
 | `/group/[groupId]/meets` | Cached upcoming/past meets, online history paging and admin schedule entry | `group/[groupId]/meets/index.tsx` |
 | `/group/[groupId]/meets/[meetId]` | The meet's title in the native header beside ⋮; swiped pages (UX pattern 15) `Overview` (a details card: device-time window [[meets.local-time]], venue with a Maps square, message; Join until joined, Leave in ⋮; Going), `Challenges` (search by exercise, a pill ordering A–Z or by the latest ranked set; one card per challenge with framed edit/remove and a standings box), `Records`, `Sessions`, and `Voting` for meets with a ballot ([[meets.exercise-selection]]); admin pre-start cancel | `group/[groupId]/meets/[meetId].tsx` |
 | `/group/[groupId]/meets/schedule` | Admin schedule/edit grouped as the meet page (When: one date, start–end in the named group zone [[meets.single-day]]; Where with a Maps square once the address resolves; Message; one Challenges card), permission-free address check and retained-input conflict recovery; ended metadata locked | `group/[groupId]/meets/schedule.tsx` |
@@ -55,7 +55,7 @@
 - One personal exercise links to **at most one exercise per group**, and
   archived group exercises are never offered as link targets.
 - Exercises after Home has Group and Shared views of one compact sortable
-  table. The name opens details. Each row's menu holds its actions, including
+  table. The name opens details; active unowned Shared rows also offer inline Add. Each row's menu holds its actions, including
   direct thumbs on active entries ([[library.exercise-vote]]). Filters reveal
   archived Group or deleted Shared rows ([[library.exercise-scope]]). The toolbar plus opens the creation
   choices for managers and the personal exercise picker for members.
