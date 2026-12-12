@@ -11,7 +11,7 @@
 | Assignment | With Sprites on, the editor assigns the animation every placement plays. |
 | Animations | Picker groups lifts by library; duplicates name theirs. |
 | Geezer | Timed holds keep the idle pose; reacts per [[sprites.workout-reactions]]. |
-| Routine | Reps, On equipment, Idle and Sleep sliders, with Sprites on ([[sprites.sleep]]). Reps (default As logged): BoGa on Default logger and Geezer; others play logged reps. |
+| Routine | Reps, On equipment, Idle and Sleep sliders, with Sprites on ([[sprites.sleep]]). Reps (default As logged): only BoGa on Default logger and Geezer. |
 | Umarell | Opt-in for every active logger; Customise saves one of three designs. |
 | Floating controls | Umarell starts left, Geezer right; drag either, double-tap cycles its saved size. |
 | Character | Colours, hair and accessory apply to both libraries; the preview follows across Sprites, Customise and custom colour. |

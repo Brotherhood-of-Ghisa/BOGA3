@@ -196,6 +196,44 @@ it('rotates the idle clips while it waits, never one twice running', () => {
   idles.forEach((clip, index) => { expect(clip).not.toBe(idles[index - 1]); });
 });
 
+// [[sprites.workout-reactions]]: two cards on one screen, two exercises, two orders.
+it('keeps two cards on one screen out of step, each in its own exercise\'s order', () => {
+  renderWithTheme(<>
+    {sprite()}
+    <CardSprite card={card({ id: 'se-2', exerciseDefinitionId: 'def-squat-2' })} character={DEFAULT_SPRITE_CHARACTER} lift="squat" recentBestsKg={[100]} sessionId="s" size={48} />
+  </>);
+  const both = () => screen.UNSAFE_getAllByType(RoutineFrame).map(frame => frame.props.clip as ClipId);
+  const changes: [number[], number[]] = [[], []];
+  const idles: [ClipId[], ClipId[]] = [[], []];
+  let previous = both();
+  for (let frame = 0; frame < 1200; frame += 1) {
+    tick();
+    const now = both();
+    now.forEach((clip, index) => {
+      if (clip === previous[index]) return;
+      changes[index].push(frame);
+      if (clip.startsWith('idle/')) idles[index].push(clip);
+    });
+    previous = now;
+  }
+  // Both step off their first wait on the lift together; from then on neither changes clip
+  // on the same frame as the other, and each draws its own exercise's order.
+  expect(changes[0][0]).toBe(changes[1][0]);
+  expect(changes[0].slice(1).filter(frame => changes[1].includes(frame))).toEqual([]);
+  const order = (seed: string) => {
+    let rotation = idleRotation(seed);
+    return idles[0].map(() => {
+      const next = nextIdleClip(rotation);
+      rotation = next.rotation;
+      return next.clip;
+    });
+  };
+  expect(idles[0].length).toBeGreaterThan(3);
+  expect(idles[0]).toEqual(order('def-squat'));
+  expect(idles[1]).toEqual(order('def-squat-2').slice(0, idles[1].length));
+  expect(idles[0]).not.toEqual(idles[1].slice(0, idles[0].length));
+});
+
 it.each([32, 48, 64])('draws at %i pt', (size) => {
   renderWithTheme(sprite({}, { size }));
   expect(screen.getByTestId('session-view-exercise-se-1-sprite', hidden).props.width).toBe(size);
