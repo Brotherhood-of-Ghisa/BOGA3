@@ -20,7 +20,13 @@ export type Pose = {
   handle?: Point;
   // Lying on the back: the head is turned so the face looks up.
   face?: 'up';
+  // The far limbs where they move on their own. A far leg joint left out is the
+  // near one a pixel behind; the far arm is drawn only when it is given.
+  far?: Partial<Record<FarJoint, Point>>;
 };
+
+export type FarJoint = 'knee' | 'ankle' | 'toe' | 'elb' | 'hand';
+export const FAR_JOINTS: readonly FarJoint[] = ['knee', 'ankle', 'toe', 'elb', 'hand'];
 
 export type Effects = {
   gold?: boolean;
@@ -41,6 +47,9 @@ export type Effects = {
   chalk?: boolean;
   zzz?: boolean;
   thought?: Thought;
+  balls?: readonly Ball[];
+  // The forearm and hand in front of the head (scratching it).
+  armFront?: boolean;
   ghost?: { dy: number; alpha: number; x?: number; y?: number };
   dumbbellsDown?: boolean;
   // A leg machine's arm at rest, its pad where the legs left it.
@@ -52,6 +61,10 @@ export type Effects = {
 // A thought bubble beside the head: a puff (1), two (2), or the cloud (3) with
 // one to three dots or a barbell in it.
 export type Thought = { size: 1 | 2 | 3; mark?: 1 | 2 | 3 | 'barbell' };
+
+// A ball in the air or in the hand: `dx` px in front of the hip, so it goes
+// wherever the character stands, at height `y`.
+export type Ball = readonly [dx: number, y: number, kind: 'football' | 'accent' | 'gold' | 'white'];
 
 export type LegMachineScene = 'leg-curl' | 'leg-extension';
 export type SeatedScene = 'preacher' | LegMachineScene | 'arnold-press' | 'dumbbell-preacher' | 'dumbbell-bench' | 'smith-incline';
@@ -88,6 +101,18 @@ const mixHandle = (from: Point | undefined, to: Point | undefined, t: number): P
   return a && b ? lerpPoint(a, b, t) : undefined;
 };
 
+/** Where a far joint is: its own place, or a pixel behind the near one. */
+export const farPoint = (pose: Pose, joint: FarJoint): Point => pose.far?.[joint] ?? [pose[joint][0] - 1, pose[joint][1]];
+
+/** The far joints either pose places, so a far limb moves to and from the near one. */
+const movingFar = (from: Pose, to: Pose) => FAR_JOINTS.filter((joint) => from.far?.[joint] || to.far?.[joint]);
+
+const mixFar = (from: Pose, to: Pose, t: number): Pose['far'] => {
+  if (t >= 1) return to.far;
+  const joints = movingFar(from, to);
+  return joints.length ? Object.fromEntries(joints.map((joint) => [joint, lerpPoint(farPoint(from, joint), farPoint(to, joint), t)])) : undefined;
+};
+
 /**
  * The pose `t` of the way from `from` to `to`; a plate or handle only one side
  * has stays put, and the head turns at the halfway point.
@@ -101,6 +126,9 @@ export const mixPose = (from: Pose, to: Pose, t: number): Pose => {
   const handle = mixHandle(from.handle, to.handle, t);
   if (handle) pose.handle = handle;
   else delete pose.handle;
+  const far = mixFar(from, to, t);
+  if (far) pose.far = far;
+  else delete pose.far;
   // The head turns over at the halfway point.
   const face = t < 0.5 ? from.face : to.face;
   if (face) pose.face = face;
@@ -192,7 +220,7 @@ export const FLOOR_SIT: Pose = {
 const distance = (from: readonly number[], to: readonly number[]) => Math.hypot(to[0] - from[0], to[1] - from[1]);
 
 /**
- * The step check: the farthest any joint, the plate or the cable handle moves
+ * The step check: the farthest any joint (near or far), the plate or the cable handle moves
  * from one keyframe's pose to the next, in sprite pixels. A plate or handle
  * only one pose has is picked up or set down, not moved, so it is not measured.
  */
@@ -201,6 +229,7 @@ export const poseStep = (from: Pose, to: Pose): number => {
   for (const joint of JOINTS) step = Math.max(step, distance(from[joint], to[joint]));
   if (from.plate && to.plate) step = Math.max(step, distance(from.plate, to.plate));
   if (from.handle && to.handle) step = Math.max(step, distance(from.handle, to.handle));
+  for (const joint of movingFar(from, to)) step = Math.max(step, distance(farPoint(from, joint), farPoint(to, joint)));
   return step;
 };
 
