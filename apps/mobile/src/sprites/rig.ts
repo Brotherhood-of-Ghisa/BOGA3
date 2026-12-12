@@ -18,8 +18,8 @@ export type Pose = {
   plate?: readonly [number, number, number];
   // The cable's handle, on the pushdown's stack.
   handle?: Point;
-  // Lying on the back: the head is turned so the face looks up.
-  face?: 'up';
+  // The head turned a quarter: lying on the back, the face looks up; hung, at the floor.
+  face?: 'up' | 'down';
   // The far limbs where they move on their own. A far leg joint left out is the
   // near one a pixel behind; the far arm is drawn only when it is given.
   far?: Partial<Record<FarJoint, Point>>;
@@ -191,11 +191,11 @@ export const SIT: Pose = {
 // in front (right); lying, it has fallen back, head behind (left), face up,
 // knees up in front.
 const LYING: Pose = {
-  head: [6, 27], neck: [9, 28], hip: [16, 28], knee: [20, 25], ankle: [22, 29], toe: [25, 29],
-  elb: [12, 28], hand: [15, 27], face: 'up',
+  head: [8, 27], neck: [11, 28], hip: [18, 28], knee: [22, 25], ankle: [24, 29], toe: [27, 29],
+  elb: [14, 28], hand: [17, 27], face: 'up',
 };
 // Flat on the back under the bar, the plate on the chest.
-export const PINNED: Pose = { ...LYING, elb: [8, 24], hand: [11, 24], plate: [11, 24, 3.5] };
+export const PINNED: Pose = { ...LYING, elb: [11, 24], hand: [15, 24], plate: [15, 24, 3.5] };
 export const SELFIE: Pose = { ...STAND, elb: [17, 13], hand: [20, 9] };
 export const READING: Pose = { ...STAND, elb: [17, 14], hand: [20, 12] };
 export const QUARTER: Pose = mixPose(STAND, BOTTOM, 0.3);

@@ -84,8 +84,19 @@ const turnedUp = (canvas: Canvas, hx: number, hy: number): Painter => {
   };
 };
 
+/** Paints a right-facing head turned a quarter to face down: right becomes down, up becomes right. */
+const turnedDown = (canvas: Canvas, hx: number, hy: number): Painter => {
+  const at = (x: number, y: number): Point => [hx - (y - hy), hy + (x - hx)];
+  return {
+    at,
+    set: (x, y, cell) => canvas.set(...at(x, y), cell),
+    disc: (x, y, r, cell) => canvas.disc(...at(x, y), r, cell),
+    fx: (x, y, colour, alpha) => canvas.fx(...at(x, y), colour, alpha),
+  };
+};
+
 const headPainter = (canvas: Canvas, pose: Pose, hx: number, hy: number): Painter =>
-  (pose.face === 'up' ? turnedUp(canvas, hx, hy) : canvas);
+  (pose.face === 'up' ? turnedUp(canvas, hx, hy) : pose.face === 'down' ? turnedDown(canvas, hx, hy) : canvas);
 
 const along = (from: Point, to: Point, t: number): Point => [lerp(from[0], to[0], t), lerp(from[1], to[1], t)];
 const shifted = (point: Point, dx: number): Point => [point[0] + dx, point[1]];

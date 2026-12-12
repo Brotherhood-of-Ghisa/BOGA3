@@ -28,8 +28,8 @@ import { CROUCH, FLOOR_SIT, MAX_STEP_PX, poseStep, REST_STAND, Timeline, tweenFr
 
 export { MAX_STEP_PX, MIN_BRIDGE_FRAMES, tweenFrames } from './rig';
 // A head this low is lying on the floor; hips this low, not lying, sit on it.
-const LYING_HEAD_Y = 20;
-const FLOOR_HIP_Y = 27;
+export const LYING_HEAD_Y = 20;
+export const FLOOR_HIP_Y = 27;
 // Effects a bridge never carries: the flash is one frame, the Zzz belongs to sleep,
 // the thought bubble to thinking, the balls and the arm over the head to their clips.
 const STATE_ONLY: readonly (keyof Effects)[] = ['flash', 'zzz', 'thought', 'balls', 'armFront'];
