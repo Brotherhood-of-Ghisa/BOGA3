@@ -123,7 +123,7 @@ it('watches an active workout through the client and sends the clown cheer to it
     sent_at_ms: expect.any(Number) }]);
   const audience = await as(member, () => getWorkoutAudience(sessionId));
   expect(audience.viewers).toEqual([expect.objectContaining({ id: owner.userId })]);
-  expect(audience.cheers).toEqual([expect.objectContaining({ emoji: '🤡' })]);
+  expect(audience.cheers).toEqual([expect.objectContaining({ emoji: '🤡', group_name: null })]);
 
   await as(owner, () => updateWorkoutWatch(scope, 'leave', watch.watch_id));
   expect(await as(owner, () => updateWorkoutWatch(scope, 'refresh', watch.watch_id))).toBeNull();
