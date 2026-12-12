@@ -281,7 +281,7 @@ const drawFarLimbs = (canvas: Canvas, pose: Pose) => {
   const ankle = farPoint(pose, 'ankle');
   canvas.limb(shifted(pose.hip, -1), knee, 3, paint('bottoms', 2, true));
   canvas.limb(knee, ankle, 2, paint('skin', 2, true));
-  if (pose.far?.ankle || pose.far?.toe) canvas.limb(ankle, farPoint(pose, 'toe'), 2, paint('shoe', 2, true));
+  canvas.limb(ankle, farPoint(pose, 'toe'), 2, paint('shoe', 2, true));
   if (!pose.far?.elb && !pose.far?.hand) return;
   const elbow = farPoint(pose, 'elb');
   canvas.limb(shifted(pose.neck, -1), elbow, 2, paint('skin', 2, true));
@@ -289,7 +289,6 @@ const drawFarLimbs = (canvas: Canvas, pose: Pose) => {
 };
 
 const drawBody = (canvas: Canvas, pose: Pose, look: SpriteLook) => {
-  if (look.floor) for (let x = 3; x < 29; x += 1) canvas.set(x, 30, paint('floor', 1, true));
   drawFarLimbs(canvas, pose);
   canvas.limb(pose.hip, pose.knee, 3, paint('bottoms'));
   canvas.limb(pose.knee, pose.ankle, 2, paint('skin'));
@@ -633,6 +632,17 @@ const drawSceneEffects = (canvas: Canvas, pose: Pose, fx: Effects & { tick: numb
   if (fx.flash) drawFlash(canvas);
 };
 
+// Row 30 is the ground: nothing sinks into it. A shoe's sole, a lying body or a
+// ball resting on row 29 would otherwise spill a pixel into it, and so would
+// their outline; only the floor line, when shown, is drawn there.
+const FLOOR_ROW = 30;
+const clearGround = (grid: Grid): Grid =>
+  grid.map((row, y) => (y < FLOOR_ROW ? row : row.map((cell) => (cell?.m === 'floor' ? cell : null))));
+const drawGround = (canvas: Canvas, look: SpriteLook) => {
+  for (let y = FLOOR_ROW; y < N; y += 1) canvas.grid[y].fill(null);
+  if (look.floor) for (let x = 3; x < 29; x += 1) canvas.set(x, FLOOR_ROW, paint('floor', 1, true));
+};
+
 const inside = (pixel: OverlayPixel) => pixel.x >= 0 && pixel.y >= 0 && pixel.x < N && pixel.y < N && pixel.alpha > 0;
 
 export const drawPose = (source: Pose, fx: Effects & { tick: number }, look: SpriteLook): SpriteFrame => {
@@ -654,7 +664,8 @@ export const drawPose = (source: Pose, fx: Effects & { tick: number }, look: Spr
   drawProps(canvas, pose, fx, look);
   if (fx.balls) drawBalls(canvas, pose, fx.balls, fx.tick);
   if (fx.thought) drawThought(canvas, hx, hy, fx.thought);
-  const pixels = toRuns(shadeGrid(canvas.grid));
+  drawGround(canvas, look);
+  const pixels = toRuns(clearGround(shadeGrid(canvas.grid)));
   drawHeadEffects(canvas, face, hx, hy, fx);
   drawSceneEffects(canvas, pose, fx);
   return { pixels, overlay: canvas.overlay.filter(inside) };
