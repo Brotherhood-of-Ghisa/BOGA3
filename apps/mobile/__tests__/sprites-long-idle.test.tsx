@@ -31,6 +31,7 @@ import {
 } from '@/src/sprites/last-activity';
 import { BORED_CLIP_ID, GETTING_UP_CLIP_ID, GETTING_UP_FRAMES, SITTING_CLIP_ID } from '@/src/sprites/long-idle';
 import { GETTING_UP_MS, longIdleAt, timerClip } from '@/src/sprites/mood';
+import type { SpriteFrame } from '@/src/sprites/raster';
 import { bridge } from '@/src/sprites/routine';
 import {
   DEFAULT_IDLE_MIN, DEFAULT_ON_EQUIPMENT_SEC, DEFAULT_SLEEP_MIN, DEFAULT_SPRITE_REPS, playedReps, sleepMinutes, SLEEP_UNTIL_WOKEN,
@@ -143,7 +144,7 @@ describe('the session\'s step-off clock', () => {
     // After a reaction it stepped off for it: no time on the equipment follows.
     recordCueEnd('s', false, T0 + 3 * MIN);
     expect(steppedOffAtMs('s', 60)).toBe(T0 + 3 * MIN);
-    // A reacted end soon after another surface's unreacted one leaves that hold be.
+    // A reacted end soon after another surface's unreacted one does not cut that surface's hold short.
     recordCueEnd('s', true, T0 + 4 * MIN);
     recordCueEnd('s', false, T0 + 4 * MIN + 3_000);
     expect(steppedOffAtMs('s', 60)).toBe(T0 + 5 * MIN);
@@ -446,15 +447,20 @@ it('wakes a bench card from asleep through its entry before the rep', async () =
   const shown = () => view.UNSAFE_getByType(RoutineFrame).props;
   expect(shown()).toMatchObject({ clip: 'asleep', bridge: false });
   fireEvent.press(screen.getByTestId('session-view-exercise-se-1-sprite-replay', hidden));
-  const parts: string[] = [];
+  // The top of the character's head in each frame before the rep's own: it plays as the bench's entry.
+  const tops: number[] = [];
   for (let frame = 0; frame < 200 && !(shown().clip === 'bench/rep' && !shown().bridge); frame += 1) {
-    const part = `${shown().clip}:${shown().transit ?? (shown().bridge ? 'bridge' : 'own')}`;
-    if (parts.at(-1) !== part) parts.push(part);
+    expect(shown()).toMatchObject({ clip: 'bench/rep', transit: 'entry' });
+    tops.push(Math.min(...(shown().frame as SpriteFrame).pixels.filter(pixel => pixel.m === 'skin' || pixel.m === 'hair').map(pixel => pixel.y)));
     frames(1);
   }
-  expect(parts).toContain('bench/rep:entry');
-  expect(parts.indexOf('bench/rep:entry')).toBeGreaterThan(parts.indexOf('bench/rep:bridge'));
   expect(shown()).toMatchObject({ clip: 'bench/rep', bridge: false });
+  // Up from lying to standing beside the bench, then down onto it.
+  const standing = tops.indexOf(Math.min(...tops));
+  expect(tops[0] - tops[standing]).toBeGreaterThanOrEqual(10);
+  expect(standing).toBeGreaterThan(0);
+  expect(standing).toBeLessThan(tops.length - 1);
+  expect(tops.at(-1)!).toBeGreaterThan(tops[standing]);
 });
 
 // [[sprites.settings]]: Reps is the Default logger's and Geezer's; a card plays
