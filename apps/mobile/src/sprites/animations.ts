@@ -5,7 +5,7 @@ export const KETTLEBELL_SWING_ANIMATION = 'kettlebell-swing';
 export const LYING_FACE_PULL_ANIMATION = 'lying-face-pull';
 export const SPRITE_LIBRARIES = [
   {
-    id: 'boga', label: 'BoGa', animations: [
+    id: 'boga', label: 'BoGa Sprites', animations: [
       'squat', 'deadlift', 'bench', 'pullup', 'curl', 'pushdown', 'preacher-curl',
       'dumbbell-bench-press', 'dumbbell-preacher-curl', 'smith-incline-bench-press-60', 'triceps-pushdown-v-bar',
       'seated-leg-curl-machine', 'seated-leg-extension-machine', 'dumbbell-arnold-press',

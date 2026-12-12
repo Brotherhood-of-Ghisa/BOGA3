@@ -934,12 +934,12 @@ describe('the exercise editor\'s Animation', () => {
   it('offers every lift and picks Bench press', () => {
     renderWithTheme(<Editor initial={null} />);
     fireEvent.press(screen.getByTestId('exercise-editor-animation'));
-    expect(screen.getByRole('header', { name: 'BoGa' })).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'BoGa Sprites' })).toBeTruthy();
     expect(screen.getByRole('header', { name: 'Exercise Sprites' })).toBeTruthy();
     const options = ['none', 'squat', 'barbell-back-squat', 'deadlift', 'bench', 'pullup', 'curl', 'pushdown'];
     for (const option of options) expect(screen.getByTestId(`exercise-editor-animation-${option}`)).toBeTruthy();
-    expect(screen.getByTestId('exercise-editor-animation-deadlift')).toHaveProp('accessibilityLabel', 'Animation BoGa · Barbell Deadlift');
-    expect(screen.getByTestId('exercise-editor-animation-pullup')).toHaveProp('accessibilityLabel', 'Animation BoGa · Pull-up');
+    expect(screen.getByTestId('exercise-editor-animation-deadlift')).toHaveProp('accessibilityLabel', 'Animation BoGa Sprites · Barbell Deadlift');
+    expect(screen.getByTestId('exercise-editor-animation-pullup')).toHaveProp('accessibilityLabel', 'Animation BoGa Sprites · Pull-up');
     expect(screen.getByTestId('exercise-editor-animation-curl')).toHaveProp('accessibilityLabel', 'Animation Bicep curl');
     expect(screen.getByTestId('exercise-editor-animation-pushdown')).toHaveProp('accessibilityLabel', 'Animation Tricep pushdown');
     fireEvent.press(screen.getByTestId('exercise-editor-animation-bench'));
@@ -962,7 +962,7 @@ describe('the exercise editor\'s Animation', () => {
     for (const [boga, imported, label] of pairs) {
       const bogaRow = screen.getByTestId(`exercise-editor-animation-${boga}`);
       const importedRow = screen.getByTestId(`exercise-editor-animation-${imported}`);
-      expect(bogaRow).toHaveProp('accessibilityLabel', `Animation BoGa · ${label}`);
+      expect(bogaRow).toHaveProp('accessibilityLabel', `Animation BoGa Sprites · ${label}`);
       expect(importedRow).toHaveProp('accessibilityLabel', `Animation Exercise Sprites · ${label}`);
       expect(within(bogaRow).UNSAFE_getByType(SpriteView).props.clip).toBe(`${boga}/rep`);
       expect(within(importedRow).UNSAFE_getByType(ExerciseRepSprite).props.animation).toBe(imported);
@@ -1018,7 +1018,7 @@ describe('the exercise editor\'s Animation', () => {
     renderWithTheme(<Editor initial={lift} />);
     fireEvent.press(screen.getByTestId('exercise-editor-animation'));
     const option = screen.getByTestId(`exercise-editor-animation-${lift}`);
-    expect(option).toHaveProp('accessibilityLabel', `Animation BoGa · ${SPRITE_ANIMATION_LABELS[lift]}`);
+    expect(option).toHaveProp('accessibilityLabel', `Animation BoGa Sprites · ${SPRITE_ANIMATION_LABELS[lift]}`);
     expect(option).toHaveProp('accessibilityState', expect.objectContaining({ checked: true }));
     const preview = within(option).UNSAFE_getByType(SpriteView);
     expect(preview.props).toMatchObject({ character, clip: `${lift}/rep`, size: 64 });

@@ -2,7 +2,7 @@ import { Stack, useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
 
 import { SubPage } from '@/components/settings/sub-page';
-import { ActionButton, ChoiceRow, FormSection, Notice, SegmentRow, SliderRow, SwitchRow } from '@/components/ui';
+import { ActionButton, ActionRow, ChoiceRow, FormSection, Notice, SegmentRow, SliderRow, SwitchRow } from '@/components/ui';
 import { SETTINGS_SUB_PAGES } from '@/src/navigation/routes';
 import { updatePreferences, useAccountLocalPreferenceState } from '@/src/preferences/hooks';
 import type { AccountLocalPreferences, ExerciseSpriteMode, SessionSpriteMode, SpriteSessionSize } from '@/src/preferences/model';
@@ -170,6 +170,12 @@ export function SpritesSettingsScreen() {
           onPress={() => router.push(SETTINGS_SUB_PAGES.spritesCharacter as Href)}
           testID="settings-sprites-character-row"
           value={characterSummary(current.spriteCharacter)}
+        />
+        <ActionRow
+          divider
+          label="Animation showcase"
+          onPress={() => router.push(SETTINGS_SUB_PAGES.spritesShowcase as Href)}
+          testID="settings-sprites-showcase-row"
         />
       </FormSection>
     </SubPage>

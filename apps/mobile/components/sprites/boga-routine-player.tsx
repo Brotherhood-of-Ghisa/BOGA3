@@ -13,7 +13,7 @@ import type { Keyframe } from '@/src/sprites/rig';
 import { clipSegment, routine, withHold, type Routine, type Segment } from '@/src/sprites/routine';
 import { DEFAULT_ON_EQUIPMENT_SEC } from '@/src/sprites/routine-settings';
 
-import { SpriteArtwork, useSpriteFrame } from './sprite-view';
+import { SpriteArtwork, useSpriteFrame, type SpriteClock } from './sprite-view';
 import { useSpriteActive } from './use-sprite-active';
 
 /**
@@ -58,10 +58,17 @@ import { useSpriteActive } from './use-sprite-active';
  * screen is away (`useSpriteActive`) and, under Reduce Motion, shows the
  * still frame of what it settles into. Decorative: hidden from assistive
  * technology.
+ *
+ * For the animation showcase only: `clock` pauses, steps and slows it, and
+ * `onShown` hears what each frame shown belongs to.
  */
 
 export type BoGaRest = LongIdleStage;
 export type BoGaCue = { id: number; reps: number; reaction: ClipId | null; hold?: number };
+/** The frame on screen: its clip, its place in the routine (`RoutineFrame`) and its index. */
+export type BoGaShown = {
+  clip: ClipId; bridge: boolean; transit: 'exit' | 'entry' | null; repeat: number; frame: number; frames: number;
+};
 
 type Part = 'reps' | 'reaction' | 'rest';
 
@@ -241,12 +248,16 @@ function afterPart(playing: Playing, request: Request): Playing {
   return settle(playing, onScreen, request);
 }
 
-export function BoGaRoutinePlayer({ character, cue: given, lift, onCueEnd, onEquipmentSec = DEFAULT_ON_EQUIPMENT_SEC, rest, seed, size, testID }: {
+export function BoGaRoutinePlayer({
+  character, clock, cue: given, lift, onCueEnd, onEquipmentSec = DEFAULT_ON_EQUIPMENT_SEC, onShown, rest, seed, size, testID,
+}: {
   character: SpriteCharacter;
+  clock?: SpriteClock;
   cue?: BoGaCue;
   lift: BoGaAnimation | null;
   onCueEnd?: (id: number, onEquipment: boolean) => void;
   onEquipmentSec?: number;
+  onShown?: (shown: BoGaShown) => void;
   rest: BoGaRest;
   seed: string;
   size: number;
@@ -258,7 +269,9 @@ export function BoGaRoutinePlayer({ character, cue: given, lift, onCueEnd, onEqu
   const request: Request = { key, cue, lift, rest, seed, reduced, reports: onCueEnd !== undefined, onEquipmentSec };
   const [playing, setPlaying] = useState<Playing>(() => (cue && lift ? startCue(null, null, lift, cue, request) : settle(null, null, request)));
   const active = useSpriteActive();
-  const index = useSpriteFrame(playing.frames.length, playing.loopFrom, playing.still, String(playing.id), !active);
+  const index = useSpriteFrame(
+    playing.frames.length, playing.loopFrom, playing.still, String(playing.id), clock ? { ...clock, paused: clock.paused || !active } : !active,
+  );
   const last = playing.frames.length - 1;
   const atEnd = active && playing.loopFrom === null && index >= last;
   // Derived from the props and the clock: a new request, or the next part once a one-shot ends.
@@ -273,12 +286,18 @@ export function BoGaRoutinePlayer({ character, cue: given, lift, onCueEnd, onEqu
   }, [ended, playing.id]);
 
   const shown = Math.min(index, last);
+  const bridge = shown < playing.starts[0];
+  const transit = playing.frames[shown].transit ?? null;
+  useEffect(() => {
+    onShown?.({ clip: playing.clip, bridge, transit, repeat: playing.repeat, frame: shown, frames: playing.frames.length });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playing.id, shown]);
   const look = { hairStyle: character.hairStyle, accessory: character.accessory, floor: false };
   return (
     <RoutineFrame
-      bridge={shown < playing.starts[0]} character={character} clip={playing.clip}
+      bridge={bridge} character={character} clip={playing.clip}
       frame={rasterise(playing.frames[shown], look)} paused={!active} repeat={playing.repeat} size={size} testID={testID}
-      transit={playing.frames[shown].transit ?? null}
+      transit={transit}
     />
   );
 }

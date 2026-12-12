@@ -31,16 +31,32 @@ type SpriteViewProps = {
 };
 
 /**
+ * A clock a caller drives (the animation showcase): `paused` holds the frame,
+ * each new `step` moves one frame on while paused, and `speed` scales the
+ * 12 fps (0.5: half speed).
+ */
+export type SpriteClock = { paused: boolean; step: number; speed: number };
+
+const RUNNING: SpriteClock = { paused: false, step: 0, speed: 1 };
+
+/**
  * The step through a clip's frames at 12 fps. After the last frame it goes
  * back to `loopFrom`, or with `null` stops there (a one-shot). Reduced motion
- * shows the clip's still frame only; while paused the frame holds.
+ * shows the clip's still frame only; while paused the frame holds. `clock` is
+ * `true` for paused, or a `SpriteClock`.
  */
 export function useSpriteFrame(
-  frameCount: number, loopFrom: number | null, still: number, restartKey: string, paused = false,
+  frameCount: number, loopFrom: number | null, still: number, restartKey: string, clock: boolean | SpriteClock = false,
 ): number {
   const reduced = useReducedMotion();
-  const [step, setStep] = useState({ key: restartKey, index: 0 });
+  const { paused, step: steps, speed } = typeof clock === 'boolean' ? { ...RUNNING, paused: clock } : clock;
+  const [step, setStep] = useState({ key: restartKey, index: 0, taken: steps });
   const current = step.key === restartKey ? step.index : 0;
+  // One frame on (or round to `loopFrom`) for each step taken while paused.
+  if (step.taken !== steps) {
+    const next = current + 1 < frameCount ? current + 1 : loopFrom ?? current;
+    setStep({ key: restartKey, index: paused && !reduced ? next : current, taken: steps });
+  }
   useEffect(() => {
     if (reduced || paused) return undefined;
     let index = current;
@@ -52,12 +68,12 @@ export function useSpriteFrame(
         clearInterval(timer);
         return;
       }
-      setStep({ key: restartKey, index });
-    }, 1000 / SPRITE_FPS);
+      setStep(({ taken }) => ({ key: restartKey, index, taken }));
+    }, 1000 / (SPRITE_FPS * speed));
     return () => clearInterval(timer);
     // `current` only seeds a resumed clock; a step must not restart it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [frameCount, loopFrom, reduced, restartKey, paused]);
+  }, [frameCount, loopFrom, reduced, restartKey, paused, speed]);
   if (reduced) return Math.min(still, frameCount - 1);
   return Math.min(current, frameCount - 1);
 }
