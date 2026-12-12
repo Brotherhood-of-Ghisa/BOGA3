@@ -380,13 +380,16 @@ const drawThought = (canvas: Canvas, hx: number, hy: number, { size, mark }: Tho
   const paper = paint('paper', 1, true);
   canvas.set(hx + 4, hy - 1, paper);
   if (size === 1) return;
-  canvas.disc(hx + 6, hy - 2, 0.9, paper);
-  if (size === 2) return;
+  if (size === 2) {
+    canvas.disc(hx + 6, hy - 2, 0.9, paper);
+    return;
+  }
   const left = Math.min(hx + 5, N - CLOUD[0].length - 1);
   const top = Math.max(0, hy - 5);
   stamp(canvas, CLOUD, [left, top], paper);
-  // The cloud is in front of the pushdown's cable, a thin overlay line.
-  const behind = (pixel: OverlayPixel) => CLOUD[pixel.y - top]?.[pixel.x - left] === '#';
+  // The cloud and its outline are in front of the pushdown's cable, a thin overlay line.
+  const inCloud = (x: number, y: number) => CLOUD[y - top]?.[x - left] === '#';
+  const behind = ({ x, y }: OverlayPixel) => inCloud(x, y) || NEIGHBOURS.some(([dx, dy]) => inCloud(x + dx, y + dy));
   canvas.overlay.splice(0, canvas.overlay.length, ...canvas.overlay.filter((pixel) => !behind(pixel)));
   const ink = paint('phone', 1, true);
   if (mark === 'barbell') stamp(canvas, BARBELL_MARK, [left + 2, top + 2], ink);

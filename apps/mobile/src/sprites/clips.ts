@@ -4,7 +4,7 @@ import { BENCH_CLIPS } from './clips-bench';
 import { DUMBBELL_BENCH_CLIPS, SMITH_INCLINE_CLIPS } from './clips-press-variants';
 import { COMPLETION_CLIPS, type CompletionClipId } from './completion-clips';
 import { idleLoop } from './idle';
-import { IDLE_CLIPS, type IdleClipId } from './idle-clips';
+import { STANDING_CLIPS, type StandingClipId } from './idle-clips';
 import { CURL_CLIPS } from './clips-curl';
 import { DEADLIFT_CLIPS } from './clips-deadlift';
 import { LEG_CURL_CLIPS, LEG_EXTENSION_CLIPS } from './clips-leg-machines';
@@ -32,7 +32,7 @@ export const SPRITE_FPS = 12;
 
 export type CardClipId = `${BoGaAnimation}/${CardMood}`;
 export type TimerClipId = 'resting' | 'ready' | 'over' | 'asleep' | 'round';
-export type ClipId = CardClipId | TimerClipId | CompletionClipId | IdleClipId;
+export type ClipId = CardClipId | TimerClipId | CompletionClipId | StandingClipId;
 
 // `keyframes` play first; then `loop` repeats them, else a `tail` repeats, else the clip stops.
 export type Clip = { id: ClipId; keyframes: Keyframe[]; loop: boolean; tail: Keyframe[]; still: number };
@@ -101,23 +101,23 @@ const isCompletionClip = (id: ClipId): id is CompletionClipId => id in COMPLETIO
 
 /** True for a clip this app draws with the BoGa rig (a reaction choice may name an imported one). */
 export const isClipId = (value: string): value is ClipId =>
-  Object.hasOwn(TIMERS, value) || Object.hasOwn(COMPLETION_CLIPS, value) || Object.hasOwn(IDLE_CLIPS, value) || (CARD_CLIP_IDS as readonly string[]).includes(value);
+  Object.hasOwn(TIMERS, value) || Object.hasOwn(COMPLETION_CLIPS, value) || Object.hasOwn(STANDING_CLIPS, value) || (CARD_CLIP_IDS as readonly string[]).includes(value);
 
 const completion = (id: CompletionClipId): Clip => {
   const keyframes = COMPLETION_CLIPS[id]();
   return { id, keyframes, loop: false, tail: [], still: lastIndex(keyframes) };
 };
 
-const isIdleClip = (id: ClipId): id is IdleClipId => id in IDLE_CLIPS;
+const isStandingClip = (id: ClipId): id is StandingClipId => id in STANDING_CLIPS;
 
-const idle = (id: IdleClipId): Clip => ({ id, keyframes: IDLE_CLIPS[id](), loop: false, tail: [], still: 0 });
+const standingClip = (id: StandingClipId): Clip => ({ id, keyframes: STANDING_CLIPS[id](), loop: false, tail: [], still: 0 });
 
 const clipCache = new Map<ClipId, Clip>();
 
 export const clipById = (id: ClipId): Clip => {
   const cached = clipCache.get(id);
   if (cached) return cached;
-  const clip = isTimerClip(id) ? TIMERS[id]() : isCompletionClip(id) ? completion(id) : isIdleClip(id) ? idle(id) : card(id);
+  const clip = isTimerClip(id) ? TIMERS[id]() : isCompletionClip(id) ? completion(id) : isStandingClip(id) ? standingClip(id) : card(id);
   clipCache.set(id, clip);
   return clip;
 };

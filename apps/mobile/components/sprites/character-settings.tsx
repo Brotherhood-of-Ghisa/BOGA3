@@ -7,7 +7,7 @@ import { SETTINGS_SUB_PAGES, spritesColourHref } from '@/src/navigation/routes';
 import { updatePreferences, useAccountLocalPreferenceState } from '@/src/preferences/hooks';
 import { CHARACTER_SWATCHES, type Accessory, type HairStyle, type SpriteCharacter } from '@/src/sprites/character';
 import { hexToHsl, hslToHex, type CharacterMaterial } from '@/src/sprites/palette';
-import { SPRITE_REACTION_PICKERS } from '@/src/sprites/reactions';
+import { reactionPickers } from '@/src/sprites/reactions';
 import { UMARELL_OPTIONS, type UmarellStyle } from '@/src/sprites/umarell';
 
 import { SpritePreview, useSpriteLibrary } from './sprite-preview';
@@ -50,7 +50,7 @@ export function CharacterSettingsScreen() {
         <SpritePreview character={character} clips={PREVIEW_CLIPS} libraryLabel="Library" testID="settings-sprites-character-preview" />
       </FormSection>
       <FormSection title="Workout reactions">
-        {SPRITE_REACTION_PICKERS.map(({ key, label, options }, index) => (
+        {reactionPickers(library).map(({ key, label, options }, index) => (
           <ChoiceRow
             divider={index > 0}
             key={key}

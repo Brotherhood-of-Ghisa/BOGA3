@@ -6,6 +6,7 @@ import { AppState } from 'react-native';
 import { BoGaRoutinePlayer, RoutineFrame, type BoGaCue, type BoGaRest } from '@/components/sprites/boga-routine-player';
 import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
 import { clipById, SPRITE_FPS, type ClipId } from '@/src/sprites/clips';
+import { IDLE_CLIP_IDS, idleRotation, nextIdleClip, type IdleClipId } from '@/src/sprites/idle-clips';
 import { drawPose } from '@/src/sprites/raster';
 import type { Keyframe } from '@/src/sprites/rig';
 import { bridge } from '@/src/sprites/routine';
@@ -20,7 +21,7 @@ const frames = (count: number) => act(() => { jest.advanceTimersByTime((count * 
 
 function renderPlayer(props: { cue?: BoGaCue; rest?: BoGaRest; onCueEnd?: (id: number) => void }) {
   const player = (next: typeof props) => (
-    <BoGaRoutinePlayer character={DEFAULT_SPRITE_CHARACTER} lift="squat" rest="waiting" size={64} testID="player" {...next} />
+    <BoGaRoutinePlayer character={DEFAULT_SPRITE_CHARACTER} lift="squat" rest="waiting" seed="exercise-1" size={64} testID="player" {...next} />
   );
   const view = render(player(props));
   return {
@@ -59,17 +60,17 @@ it('bridges into waiting from mid-reaction when the surface drops the cue', () =
   const onScreen = keyframes('fist-pump')[6];
   expect(shown().frame).toEqual(drawn(onScreen));
   update({});
-  expect(shown()).toMatchObject({ clip: 'squat/waiting', bridge: true });
-  expect(shown().frame).toEqual(drawn(bridge(onScreen, keyframes('squat/waiting')[0])[0]));
+  expect(shown()).toMatchObject({ clip: 'idle/breath', bridge: true });
+  expect(shown().frame).toEqual(drawn(bridge(onScreen, keyframes('idle/breath')[0])[0]));
 });
 
-it('wakes into waiting through a bridge when no set follows', () => {
+it('wakes into a standing breath through a bridge when no set follows', () => {
   const { shown, update } = renderPlayer({ rest: 'asleep' });
   expect(shown()).toMatchObject({ clip: 'asleep', bridge: false });
   update({ rest: 'waiting' });
-  expect(shown()).toMatchObject({ clip: 'squat/waiting', bridge: true });
-  frames(bridge(keyframes('asleep')[0], keyframes('squat/waiting')[0]).length);
-  expect(shown()).toMatchObject({ clip: 'squat/waiting', bridge: false });
+  expect(shown()).toMatchObject({ clip: 'idle/breath', bridge: true });
+  frames(bridge(keyframes('asleep')[0], keyframes('idle/breath')[0]).length);
+  expect(shown()).toMatchObject({ clip: 'idle/breath', bridge: false });
 });
 
 // A surface as the logger and Bottom sprite are: it drops a cue when told it ended.
@@ -79,7 +80,7 @@ function Surface({ cue: first, ended }: { cue: BoGaCue; ended: (id: number) => v
     ended(id);
     setCue(current => (current?.id === id ? undefined : current));
   };
-  return <BoGaRoutinePlayer character={DEFAULT_SPRITE_CHARACTER} cue={cue} lift="squat" onCueEnd={onCueEnd} rest="waiting" size={64} />;
+  return <BoGaRoutinePlayer character={DEFAULT_SPRITE_CHARACTER} cue={cue} lift="squat" onCueEnd={onCueEnd} rest="waiting" seed="exercise-1" size={64} />;
 }
 
 it('reports a cue\'s end once, from its last frame, and settles when the surface drops it', () => {
@@ -89,8 +90,9 @@ it('reports a cue\'s end once, from its last frame, and settles when the surface
   frames(keyframes('squat/rep').length * 2);
   expect(ended).toHaveBeenCalledTimes(1);
   expect(ended).toHaveBeenCalledWith(1);
-  frames(60);
+  frames(10);
   expect(shown().clip).toBe('squat/waiting');
+  frames(60);
   expect(ended).toHaveBeenCalledTimes(1);
 });
 
@@ -136,3 +138,70 @@ it('under Reduce Motion ends a cue at once and shows the still frame of what it 
   frames(60);
   expect(shown().frame).toEqual(drawn(waiting.keyframes[waiting.still]));
 });
+
+// Waiting: one pass on the equipment, then a standing breath and an idle clip in turn.
+describe('the idle rotation', () => {
+  /** The clips the next `count` changes of clip lead to, each with the pause before it left out. */
+  const drawnClips = (shown: ReturnType<typeof renderPlayer>['shown'], count: number) => {
+    const clips: ClipId[] = [];
+    let previous = shown().clip;
+    for (let frame = 0; clips.length < count && frame < 3000; frame += 1) {
+      frames(1);
+      const { clip } = shown();
+      if (clip !== previous && clip !== 'idle/breath') clips.push(clip);
+      previous = clip;
+    }
+    return clips;
+  };
+  const expected = (seed: string, count: number) => {
+    let rotation = idleRotation(seed);
+    return Array.from({ length: count }, () => {
+      const next = nextIdleClip(rotation);
+      rotation = next.rotation;
+      return next.clip;
+    });
+  };
+
+  it('waits once on the bar, then pauses and plays the seed\'s clips, a standing breath between them', () => {
+    const { shown } = renderPlayer({});
+    expect(shown()).toMatchObject({ clip: 'squat/waiting', bridge: false });
+    frames(keyframes('squat/waiting').length);
+    expect(shown().clip).toBe('idle/breath');
+    expect(drawnClips(shown, 5)).toEqual(expected('exercise-1', 5));
+  });
+
+  it('carries on where it was after a set, instead of starting over', () => {
+    const { shown, update } = renderPlayer({});
+    const [first, second] = expected('exercise-1', 2);
+    expect(drawnClips(shown, 1)).toEqual([first]);
+    update({ cue: { id: 1, reps: 1, reaction: null } });
+    frames(1);
+    expect(shown().clip).toBe('squat/rep');
+    update({});
+    expect(shown().clip).toBe('squat/waiting');
+    expect(drawnClips(shown, 1)).toEqual([second]);
+  });
+
+  it('takes another exercise\'s order when the seed changes, never the same clip twice', () => {
+    const view = render(<Seeded seed="exercise-1" />);
+    const shown = () => view.UNSAFE_getByType(RoutineFrame).props;
+    const [first] = drawnClips(shown, 1);
+    view.rerender(<Seeded seed="exercise-2" />);
+    frames(keyframes(first).length);
+    const [next] = drawnClips(shown, 1);
+    expect(next).toBe(nextIdleClip({ ...idleRotation('exercise-2'), last: IDLE_CLIP_IDS.indexOf(first as IdleClipId) }).clip);
+    expect(next).not.toBe(first);
+  });
+
+  it('under Reduce Motion never leaves the lift\'s still frame', () => {
+    jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
+    const { shown } = renderPlayer({});
+    const still = shown().frame;
+    frames(600);
+    expect(shown()).toMatchObject({ clip: 'squat/waiting', frame: still });
+  });
+});
+
+function Seeded({ seed }: { seed: string }) {
+  return <BoGaRoutinePlayer character={DEFAULT_SPRITE_CHARACTER} lift="squat" rest="waiting" seed={seed} size={64} />;
+}

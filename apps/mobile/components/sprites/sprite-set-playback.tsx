@@ -119,26 +119,31 @@ function SpriteWaiting({ bar, idle, lift, ...artwork }: {
 }
 
 /** A BoGa lift's set, wait and sleep, bridged by the routine player. */
-function BoGaStage({ asleep, character, cue, end, lift, reactions, recentBestsKg, testID }: {
+function BoGaStage({ asleep, character, cue, end, lift, reactions, recentBestsKg, seed, testID }: {
   asleep: boolean; character: SpriteCharacter; cue: SpriteCue | undefined; end: (id: number) => void;
-  lift: BoGaAnimation; reactions: SpriteReactions; recentBestsKg: readonly number[] | null; testID: string;
+  lift: BoGaAnimation; reactions: SpriteReactions; recentBestsKg: readonly number[] | null; seed: string; testID: string;
 }) {
   const routineCue = cue && { id: cue.id, reps: cue.reps, reaction: bogaClip(setReaction(cue, lift, reactions, recentBestsKg)) };
   return (
     <BoGaRoutinePlayer
-      character={character} cue={routineCue} idle={bogaClip(spriteReaction(reactions, lift, 'idle'))} key={lift} lift={lift}
-      onCueEnd={end} rest={asleep ? 'asleep' : 'waiting'} size={STANDING_SPRITE_SIZE} testID={testID}
+      character={character} cue={routineCue} key={lift} lift={lift}
+      onCueEnd={end} rest={asleep ? 'asleep' : 'waiting'} seed={seed} size={STANDING_SPRITE_SIZE} testID={testID}
     />
   );
 }
 
-/** A 64 pt sprite performing `cue` for `lift`, else idling or asleep; the squat bar goes back up between sets. */
-export function SpriteStage({ asleep, cue, end, lift, recentBestsKg, testID }: {
+/**
+ * A 64 pt sprite performing `cue` for `lift`, else idling or asleep; the squat
+ * bar goes back up between sets. `seed` is the exercise id, which orders BoGa's
+ * idle clips.
+ */
+export function SpriteStage({ asleep, cue, end, lift, recentBestsKg, seed, testID }: {
   asleep: boolean;
   cue: SpriteCue | undefined;
   end: (id: number) => void;
   lift: SpriteAnimation;
   recentBestsKg: readonly number[] | null;
+  seed: string;
   testID: string;
 }) {
   const { character, reactions } = useSpriteSettings();
@@ -146,7 +151,7 @@ export function SpriteStage({ asleep, cue, end, lift, recentBestsKg, testID }: {
   if (isBoGaAnimation(lift)) {
     return (
       <BoGaStage asleep={asleep} character={character} cue={cue} end={end} lift={lift}
-        reactions={reactions} recentBestsKg={recentBestsKg} testID={testID} />
+        reactions={reactions} recentBestsKg={recentBestsKg} seed={seed} testID={testID} />
     );
   }
   const bar = lift === BACK_SQUAT_ANIMATION ? { position: barPosition, setPosition: setBarPosition } : undefined;

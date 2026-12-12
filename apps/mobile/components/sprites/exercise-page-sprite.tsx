@@ -67,6 +67,7 @@ export function useExercisePageSpritePlayback(
     end,
     cue: queue.scope === scope ? queue.cues[0] : undefined,
     asleep,
+    seed: exerciseDefinitionId ?? '',
     recentBestsKg: form && exerciseDefinitionId ? form.get(exerciseDefinitionId) ?? [] : null,
   };
 }
@@ -77,7 +78,7 @@ export function ExercisePageSprite({ lift, playback }: {
   playback: ReturnType<typeof useExercisePageSpritePlayback>;
 }) {
   if (lift === null) return null;
-  const { asleep, cue, demo, end, recentBestsKg } = playback;
+  const { asleep, cue, demo, end, recentBestsKg, seed } = playback;
   return (
     <Pressable
       accessibilityLabel={lift === KETTLEBELL_SWING_ANIMATION ? 'Play five demo swings' : 'Play a demo rep'}
@@ -85,7 +86,7 @@ export function ExercisePageSprite({ lift, playback }: {
       onPress={demo}
       style={styles.slot}
       testID={`${SPRITE_ID}-replay`}>
-      <SpriteStage asleep={asleep} cue={cue} end={end} lift={lift} recentBestsKg={recentBestsKg} testID={SPRITE_ID} />
+      <SpriteStage asleep={asleep} cue={cue} end={end} lift={lift} recentBestsKg={recentBestsKg} seed={seed} testID={SPRITE_ID} />
     </Pressable>
   );
 }

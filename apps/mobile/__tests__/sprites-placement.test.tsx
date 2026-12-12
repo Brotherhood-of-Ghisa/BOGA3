@@ -39,6 +39,7 @@ import type { SessionViewExerciseCard } from '@/src/session-recorder/session-vie
 import type { SpriteAnimation } from '@/src/sprites/animations';
 import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
 import { clipById, SPRITE_FPS, type ClipId } from '@/src/sprites/clips';
+import { IDLE_CLIP_IDS } from '@/src/sprites/idle-clips';
 import { drawPose } from '@/src/sprites/raster';
 import type { Keyframe } from '@/src/sprites/rig';
 import { bridge } from '@/src/sprites/routine';
@@ -308,7 +309,7 @@ describe('the exercise page sprite', () => {
       const { clip } = await renderAt(T + 1_000, afterRest());
       expect(clip()).toBe('squat/waiting');
       advance(88_000);
-      expect(clip()).toBe('squat/waiting');
+      expect(clip()).not.toBe('asleep');
       advance(1_000);
       expect(clip()).toBe('asleep');
     });
@@ -322,13 +323,13 @@ describe('the exercise page sprite', () => {
       const { clip } = await renderAt(T, sleepInput({ status: 'running' }, T - 3_600_000));
       expect(clip()).toBe('squat/waiting');
       advance(3_600_000);
-      expect(clip()).toBe('squat/waiting');
+      expect(clip()).not.toBe('asleep');
     });
 
     it('sleeps 300 s after the last set with no countdown', async () => {
       const { clip } = await renderAt(T + 1_000, sleepInput(null, T));
       advance(298_000);
-      expect(clip()).toBe('squat/waiting');
+      expect(clip()).not.toBe('asleep');
       advance(1_000);
       expect(clip()).toBe('asleep');
     });
@@ -343,7 +344,7 @@ describe('the exercise page sprite', () => {
       advanceSpriteClip('squat/rep');
       expect(clip()).toBe('squat/waiting');
       advance(tappedAt + 299_999 - Date.now());
-      expect(clip()).toBe('squat/waiting');
+      expect(clip()).not.toBe('asleep');
       advance(1);
       expect(clip()).toBe('asleep');
     });
@@ -401,7 +402,6 @@ describe('the exercise page sprite', () => {
       fireEvent.press(screen.getByLabelText('Play a demo rep'));
       advanceSpriteClip('squat/rep');
       advance(D * 1000);
-      expect(view.UNSAFE_getByType(RoutineFrame).props.clip).toBe('squat/waiting');
       expect(clip()).not.toBe('asleep');
     });
   });
@@ -503,7 +503,7 @@ describe('the exercise page sprite', () => {
     expect(playback()).toMatchObject({ animation, still: true });
   });
 
-  it('plays the logged Arnold reps, gets up for the named Tough Day clip once and sits back down to wait', async () => {
+  it('plays the logged Arnold reps, gets up for the named Tough Day clip once and stays up to wait', async () => {
     updatePreferences({ spriteReactions: {
       ...DEFAULT_SPRITE_REACTIONS, boga: { celebration: null, toughDay: 'slump', idle: null },
     } });
@@ -533,9 +533,10 @@ describe('the exercise page sprite', () => {
     expect(leadIn()).toContain('exit');
     expect(sprite()).toMatchObject({ clip: reaction, bridge: false });
     advanceSpriteClip(reaction);
-    expect(sprite()).toMatchObject({ clip: 'dumbbell-arnold-press/waiting', bridge: true });
+    expect(sprite()).toMatchObject({ clip: 'idle/breath', transit: null });
+    fireEvent.press(screen.getByTestId('confirm-fixture-set'));
     expect(leadIn()).toContain('entry');
-    expect(sprite()).toMatchObject({ clip: 'dumbbell-arnold-press/waiting', bridge: false });
+    expect(sprite()).toMatchObject({ clip: rep, bridge: false });
   });
 
   it('holds imported squat reps while blurred and finishes both reps after focus returns', () => {
@@ -607,18 +608,45 @@ describe('the logger\'s BoGa routine', () => {
   };
   const choose = (boga: { celebration: 'fist-pump' | null; idle: 'resting' | null }) =>
     updatePreferences({ spriteReactions: { ...DEFAULT_SPRITE_REACTIONS, boga: { ...boga, toughDay: null } } });
+  /** Waits until it is standing and breathing. */
+  const standUp = (view: ReturnType<typeof renderWithTheme>) =>
+    tickUntil(view, ({ clip, bridge: bridging }) => clip === 'idle/breath' && !bridging);
 
-  it('plays a confirmed set as bridge, reps, bridge, reaction, bridge, waiting', async () => {
-    choose({ celebration: 'fist-pump', idle: 'resting' });
+  it('plays a confirmed set as bridge, reps, bridge, reaction, bridge, standing breath', async () => {
+    choose({ celebration: 'fist-pump', idle: null });
+    jest.useFakeTimers();
     const view = renderWithTheme(<ExerciseSpriteFixture lift="curl" confirmed={{ reps: 2, oneRepMax: 107 }} />);
     await act(async () => {});
-    jest.useFakeTimers();
-    expect(frameOf(view)).toMatchObject({ clip: 'resting', bridge: false });
+    standUp(view);
     fireEvent.press(screen.getByTestId('confirm-fixture-set'));
     expect(frameOf(view)).toMatchObject({ clip: 'curl/rep', repeat: 2 });
-    expect(playRuns(view, 'resting')).toEqual([
-      ['curl/rep', true], ['curl/rep', false], ['fist-pump', true], ['fist-pump', false], ['resting', true], ['resting', false],
+    expect(playRuns(view, 'idle/breath')).toEqual([
+      ['curl/rep', true], ['curl/rep', false], ['fist-pump', true], ['fist-pump', false], ['idle/breath', true], ['idle/breath', false],
     ]);
+  });
+
+  it('rotates the idle clips while waiting, standing still between them, whatever Idle choice is stored', async () => {
+    const played = async (idle: 'resting' | null) => {
+      choose({ celebration: null, idle });
+      jest.useFakeTimers();
+      const view = renderWithTheme(<ExerciseSpriteFixture />);
+      await act(async () => {});
+      const clips: ClipId[] = [];
+      for (let frame = 0; frame < 1200; frame += 1) {
+        if (frameOf(view).clip !== clips.at(-1)) clips.push(frameOf(view).clip);
+        tick();
+      }
+      view.unmount();
+      jest.useRealTimers();
+      return clips;
+    };
+    const clips = await played(null);
+    expect(clips[0]).toBe('squat/waiting');
+    const after = clips.slice(1);
+    expect(after.filter((_, index) => index % 2 === 0)).toEqual(after.filter((_, index) => index % 2 === 0).map(() => 'idle/breath'));
+    const idles = after.filter((_, index) => index % 2 === 1);
+    expect(new Set(idles).size).toBe(IDLE_CLIP_IDS.length);
+    expect(await played('resting')).toEqual(clips);
   });
 
   // A lift on equipment: what plays as runs of [clip, exit | entry | bridge | own frames].
@@ -634,29 +662,30 @@ describe('the logger\'s BoGa routine', () => {
   };
 
   it('gets off the bench before a standing clip and back on it before the next rep', async () => {
-    choose({ celebration: 'fist-pump', idle: 'resting' });
+    choose({ celebration: 'fist-pump', idle: null });
+    jest.useFakeTimers();
     const view = renderWithTheme(<ExerciseSpriteFixture lift="bench" confirmed={{ reps: 1, oneRepMax: 107 }} />);
     await act(async () => {});
-    jest.useFakeTimers();
-    // Idling beside the bench, the bar on the rack.
-    expect(frameOf(view)).toMatchObject({ clip: 'resting', bridge: false, transit: null });
+    // On the bench at first, then up beside it.
+    expect(frameOf(view)).toMatchObject({ clip: 'bench/waiting', bridge: false, transit: null });
+    expect(playParts(view, 'idle/breath')).toEqual([['bench/waiting', 'own'], ['idle/breath', 'exit'], ['idle/breath', 'own']]);
     fireEvent.press(screen.getByTestId('confirm-fixture-set'));
-    expect(playParts(view, 'resting')).toEqual([
-      ['bench/rep', 'entry'], ['bench/rep', 'own'], ['fist-pump', 'exit'], ['fist-pump', 'own'], ['resting', 'own'],
+    expect(playParts(view, 'idle/breath')).toEqual([
+      ['bench/rep', 'entry'], ['bench/rep', 'own'], ['fist-pump', 'exit'], ['fist-pump', 'own'], ['idle/breath', 'own'],
     ]);
     // A new set while idling: back onto the bench first.
     fireEvent.press(screen.getByTestId('confirm-fixture-set'));
     expect(playParts(view, 'bench/rep')).toEqual([['bench/rep', 'entry'], ['bench/rep', 'own']]);
   });
 
-  it('without a standing idle, lies back down on the bench to wait after the reaction', async () => {
-    choose({ celebration: 'fist-pump', idle: null });
+  it('without a reaction, waits once on the bench after the reps, then gets up beside it', async () => {
+    choose({ celebration: null, idle: null });
+    jest.useFakeTimers();
     const view = renderWithTheme(<ExerciseSpriteFixture lift="bench" confirmed={{ reps: 1, oneRepMax: 107 }} />);
     await act(async () => {});
-    jest.useFakeTimers();
     fireEvent.press(screen.getByTestId('confirm-fixture-set'));
-    expect(playParts(view, 'bench/waiting')).toEqual([
-      ['bench/rep', 'own'], ['fist-pump', 'exit'], ['fist-pump', 'own'], ['bench/waiting', 'entry'], ['bench/waiting', 'own'],
+    expect(playParts(view, 'idle/breath')).toEqual([
+      ['bench/rep', 'own'], ['bench/waiting', 'own'], ['idle/breath', 'exit'], ['idle/breath', 'own'],
     ]);
   });
 
@@ -769,7 +798,8 @@ describe('the Bottom session sprite', () => {
     advanceSpriteClip('squat/rep');
     expect(clip(view)).toBe('sunglasses');
     advanceSpriteClip('sunglasses');
-    expect(clip(view)).toBe('squat/waiting');
+    // Up after its reaction: it breathes where it stands.
+    expect(clip(view)).toBe('idle/breath');
   });
 
   it('skips the reaction when the set has no estimated 1RM, as the logger does', async () => {
@@ -822,7 +852,7 @@ describe('the Bottom session sprite', () => {
     for (let rep = 0; rep < 3; rep += 1) advanceSpriteClip('squat/rep');
     expect(clip(view)).toBe('squat/waiting');
     act(() => { jest.advanceTimersByTime(tappedAt + 299_999 - Date.now()); });
-    expect(clip(view)).toBe('squat/waiting');
+    expect(clip(view)).not.toBe('asleep');
     act(() => { jest.advanceTimersByTime(1); });
     expect(clip(view)).toBe('asleep');
   });
@@ -833,7 +863,7 @@ describe('the Bottom session sprite', () => {
     const view = await renderBottom([squatCard()]);
     for (let rep = 0; rep < 3; rep += 1) advanceSpriteClip('squat/rep');
     advanceSpriteClip('sunglasses');
-    expect(clip(view)).toBe('squat/waiting');
+    expect(clip(view)).toBe('idle/breath');
     replay();
     expect(view.UNSAFE_getByType(RoutineFrame).props).toMatchObject({ clip: 'squat/rep', repeat: 3 });
     for (let rep = 0; rep < 3; rep += 1) advanceSpriteClip('squat/rep');
@@ -904,8 +934,11 @@ describe('one sleep rule across the timer, logger and Bottom sprites', () => {
   const clipOf = (view: ReturnType<typeof renderWithTheme>, testID: string) =>
     [...view.UNSAFE_queryAllByType(SpriteView), ...view.UNSAFE_queryAllByType(RoutineFrame)]
       .find(sprite => sprite.props.testID === testID)?.props.clip;
-  const clips = (view: ReturnType<typeof renderWithTheme>) =>
-    ['timer-sprite', 'exercise-page-sprite', 'session-bottom-sprite'].map(testID => clipOf(view, testID));
+  // The logger and Bottom sprites are awake in any waiting or idle clip.
+  const awake = (clip: string | undefined) => (clip === undefined || clip === 'asleep' ? clip : 'awake');
+  const clips = (view: ReturnType<typeof renderWithTheme>) => [
+    clipOf(view, 'timer-sprite'), awake(clipOf(view, 'exercise-page-sprite')), awake(clipOf(view, 'session-bottom-sprite')),
+  ];
   const advanceTo = (atMs: number) => act(() => { jest.advanceTimersByTime(atMs - Date.now()); });
 
   it.each([['as set', 0], ['lengthened by 30 s', 30]])(
@@ -922,11 +955,11 @@ describe('one sleep rule across the timer, logger and Bottom sprites', () => {
       const asleepAtMs = endsAtMs + D * 1000;
 
       advanceTo(endsAtMs - 1);
-      expect(clips(view)).toEqual(['ready', 'squat/waiting', 'squat/waiting']);
+      expect(clips(view)).toEqual(['ready', 'awake', 'awake']);
       advanceTo(endsAtMs);
-      expect(clips(view)).toEqual(['over', 'squat/waiting', 'squat/waiting']);
+      expect(clips(view)).toEqual(['over', 'awake', 'awake']);
       advanceTo(asleepAtMs - 1);
-      expect(clips(view)).toEqual(['over', 'squat/waiting', 'squat/waiting']);
+      expect(clips(view)).toEqual(['over', 'awake', 'awake']);
       advanceTo(asleepAtMs);
       expect(clips(view)).toEqual(['asleep', 'asleep', 'asleep']);
     },
@@ -939,7 +972,7 @@ describe('one sleep rule across the timer, logger and Bottom sprites', () => {
     const view = renderWithTheme(<>{page}<Overview cards={[squatCard([row('set-1'), row('set-2', false)])]} /></>);
     await act(async () => {});
     advanceTo(T + 299_999);
-    expect(clips(view)).toEqual([undefined, 'squat/waiting', 'squat/waiting']);
+    expect(clips(view)).toEqual([undefined, 'awake', 'awake']);
     advanceTo(T + 300_000);
     expect(clips(view)).toEqual([undefined, 'asleep', 'asleep']);
 
@@ -951,7 +984,7 @@ describe('one sleep rule across the timer, logger and Bottom sprites', () => {
     expect(view.UNSAFE_getAllByType(RoutineFrame).find(sprite => sprite.props.testID === 'session-bottom-sprite')?.props)
       .toMatchObject({ clip: 'squat/rep', repeat: BOTTOM_SPRITE_REPS });
     advanceTo(loggedAtMs + 299_999);
-    expect(clips(view)).toEqual([undefined, 'squat/waiting', 'squat/waiting']);
+    expect(clips(view)).toEqual([undefined, 'awake', 'awake']);
     advanceTo(loggedAtMs + 300_000);
     expect(clips(view)).toEqual([undefined, 'asleep', 'asleep']);
   });
@@ -987,9 +1020,9 @@ describe('one sleep rule across the timer, logger and Bottom sprites', () => {
     fireEvent.press(screen.getByLabelText('Play a demo rep'));
     advanceSpriteClip('squat/rep');
     act(() => { focused = true; emit('focus'); });
-    expect(clipOf(view, 'session-bottom-sprite')).toBe('squat/waiting');
+    expect(awake(clipOf(view, 'session-bottom-sprite'))).toBe('awake');
     advanceTo(T + 699_999);
-    expect(clipOf(view, 'session-bottom-sprite')).toBe('squat/waiting');
+    expect(awake(clipOf(view, 'session-bottom-sprite'))).toBe('awake');
     advanceTo(T + 700_000);
     expect(clipOf(view, 'session-bottom-sprite')).toBe('asleep');
   });

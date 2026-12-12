@@ -72,7 +72,7 @@ function useBottomSpritePlayback(sessionId: string, cards: readonly BottomCard[]
   };
   const end = (id: number) => setCue(current => (current?.id === id ? undefined : current));
   const recentBestsKg = form && target ? form.get(target.exerciseDefinitionId) ?? [] : null;
-  return { asleep, cue, end, lift, recentBestsKg, replay };
+  return { asleep, cue, end, lift, recentBestsKg, replay, seed: target?.exerciseDefinitionId ?? '' };
 }
 
 /**
@@ -87,7 +87,7 @@ export function SessionBottomSprite({ cards, rest, sessionId }: {
   sessionId: string;
 }) {
   const { character } = useSpriteSettings();
-  const { asleep, cue, end, lift, recentBestsKg, replay } = useBottomSpritePlayback(sessionId, cards, rest);
+  const { asleep, cue, end, lift, recentBestsKg, replay, seed } = useBottomSpritePlayback(sessionId, cards, rest);
   const artwork = { character, size: STANDING_SPRITE_SIZE, testID: SPRITE_ID };
   const idle = asleep ? <SpriteView {...artwork} clip="asleep" /> : <StandingIdle {...artwork} />;
   return (
@@ -98,7 +98,7 @@ export function SessionBottomSprite({ cards, rest, sessionId }: {
       style={styles.slot}
       testID={`${SPRITE_ID}-replay`}>
       {lift
-        ? <SpriteStage asleep={asleep} cue={cue} end={end} key={lift} lift={lift} recentBestsKg={recentBestsKg} testID={SPRITE_ID} />
+        ? <SpriteStage asleep={asleep} cue={cue} end={end} key={lift} lift={lift} recentBestsKg={recentBestsKg} seed={seed} testID={SPRITE_ID} />
         : idle}
     </Pressable>
   );

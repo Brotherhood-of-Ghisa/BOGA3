@@ -126,7 +126,8 @@ const SQUAT = EXERCISE_PAGE_FIXTURE.squatSessionExerciseId;
 const BENCH_DEF = EXERCISE_PAGE_FIXTURE.benchExerciseId;
 const loggerPath = (exerciseId: string = BENCH) => `/session/${SESSION}/exercise/${exerciseId}`;
 const miniIdle = () => screen.queryByTestId('workout-mini-idle', { includeHiddenElements: true });
-const phoneIdle = () => screen.queryByTestId('workout-mini-idle-phone', { includeHiddenElements: true });
+// Geezer standing and breathing: BoGa ignores a stored Idle choice.
+const standingIdle = () => screen.queryByTestId('workout-mini-idle', { includeHiddenElements: true });
 const miniKeyboard = (shown: boolean) => act(() => {
   DeviceEventEmitter.emit(shown ? 'keyboardWillShow' : 'keyboardDidHide');
 });
@@ -355,7 +356,7 @@ describe('ExercisePageScreen', () => {
     </>);
     await screen.findByLabelText('Geezer, Barbell Bench Press');
     await act(async () => {});
-    expect(phoneIdle()).toBeTruthy();
+    expect(standingIdle()).toBeTruthy();
 
     miniKeyboard(true);
     fireEvent.changeText(screen.getByTestId('exercise-set-logger-weight'), '120');
@@ -365,7 +366,7 @@ describe('ExercisePageScreen', () => {
     miniKeyboard(false);
     const rep = () => within(screen.getByTestId('workout-mini')).UNSAFE_getByType(SpriteView).props;
     expect(rep()).toMatchObject({ clip: 'bench/rep', repeat: 3, paused: false });
-    expect(phoneIdle()).toBeNull();
+    expect(standingIdle()).toBeNull();
     const repMs = clipById('bench/rep').keyframes.length * 1000 / SPRITE_FPS;
     act(() => jest.advanceTimersByTime(repMs * 2));
     expect(rep().paused).toBe(false);
@@ -376,7 +377,7 @@ describe('ExercisePageScreen', () => {
     act(() => jest.advanceTimersByTime(1));
     expect(rep().clip).toBe('sunglasses');
     act(() => jest.advanceTimersByTime(clipById('sunglasses').keyframes.length * 1000 / SPRITE_FPS));
-    expect(phoneIdle()).toBeTruthy();
+    expect(standingIdle()).toBeTruthy();
   });
 
   it('replaces the swing count on the next set and returns to idle when a hold is confirmed', async () => {
@@ -618,14 +619,14 @@ describe('ExercisePageScreen', () => {
     mockPathname = loggerPath();
     renderWithTheme(<><ExercisePageScreen sessionExerciseId={BENCH} sessionId={SESSION} /><WorkoutMiniHost /></>);
     await screen.findByTestId('workout-mini');
-    expect(phoneIdle()).toBeTruthy();
+    expect(standingIdle()).toBeTruthy();
 
     jest.useFakeTimers();
     await act(async () => {
       fireEvent.press(screen.getByTestId('exercise-complete'));
       pressAlertButton('Complete');
     });
-    expect(phoneIdle()).toBeTruthy();
+    expect(standingIdle()).toBeTruthy();
     expect(screen.queryByTestId(/workout-mini-celebration-/, { includeHiddenElements: true })).toBeNull();
     expect(mockRouter.back).toHaveBeenCalledTimes(1);
   });
@@ -696,7 +697,7 @@ describe('ExercisePageScreen', () => {
     expect(mockRouter.back).toHaveBeenCalledTimes(1);
   });
 
-  it('plays the seated leg curl with the saved BoGa idle and celebration in Geezer', async () => {
+  it('plays the seated leg curl in Geezer with the saved celebration, ignoring a saved BoGa idle', async () => {
     jest.replaceProperty(AppState, 'currentState', 'active');
     await seedMiniBench(false, 'seated-leg-curl-machine');
     act(() => updatePreferences({
@@ -707,7 +708,7 @@ describe('ExercisePageScreen', () => {
     renderWithTheme(<><ExercisePageScreen sessionExerciseId={BENCH} sessionId={SESSION} /><WorkoutMiniHost /></>);
     await screen.findByTestId('workout-mini');
     const mini = () => within(screen.getByTestId('workout-mini'));
-    expect(mini().UNSAFE_getByType(SpriteView).props.clip).toBe('resting');
+    expect(standingIdle()).toBeTruthy();
     jest.useFakeTimers();
     fireEvent.press(screen.getByTestId('exercise-set-logger-commit'));
     expect(mini().UNSAFE_getByType(SpriteView).props.clip).toBe('seated-leg-curl-machine/rep');
@@ -969,7 +970,8 @@ describe('ExercisePageScreen', () => {
     act(() => startRestTimer(SESSION, 90, Date.now() - 181_000));
     expect(screen.UNSAFE_getByType(RoutineFrame).props.clip).toBe('asleep');
     fireEvent(screen.getByTestId('exercise-page-scroll'), 'touchStart');
-    expect(screen.UNSAFE_getByType(RoutineFrame).props.clip).toBe('bench/waiting');
+    // Awake, and up beside the bench until the next rep.
+    expect(screen.UNSAFE_getByType(RoutineFrame).props.clip).toBe('idle/breath');
   });
 
   it('highlights only records: today\'s top set stays plain, a record weight and 1RM take `record`', async () => {

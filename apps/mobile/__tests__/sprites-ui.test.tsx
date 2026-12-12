@@ -513,9 +513,9 @@ describe('the session card sprite', () => {
   });
 
   it.each([
-    ['squat', 'resting', clipById('squat/rep').keyframes.length * 1000 / SPRITE_FPS],
+    ['squat', null, clipById('squat/rep').keyframes.length * 1000 / SPRITE_FPS],
     ['barbell-back-squat', 'mirror-check', backSquat.frames.at(-1)!.atMs],
-  ] as const)('plays a %s rep before its named idle even when a PR has no Celebration', (lift, idle, repMs) => {
+  ] as const)('plays a %s rep before its idle even when a PR has no Celebration; BoGa has no idle choice', (lift, idle, repMs) => {
     jest.useFakeTimers();
     updatePreferences({ spriteReactions: {
       boga: { celebration: null, toughDay: null, idle: 'resting' },
@@ -529,11 +529,11 @@ describe('the session card sprite', () => {
     const reaction = () => view.UNSAFE_queryByType(WorkoutReactionSprite);
     expect(reaction()).toBeNull();
     act(() => jest.advanceTimersByTime(repMs));
-    expect(reaction()?.props.clip).toBe(idle);
+    expect(reaction()?.props.clip ?? null).toBe(idle);
     view.rerender(renderCard(2));
     expect(reaction()).toBeNull();
     act(() => jest.advanceTimersByTime(repMs));
-    expect(reaction()?.props.clip).toBe(idle);
+    expect(reaction()?.props.clip ?? null).toBe(idle);
     fireEvent.press(screen.getByTestId('session-view-exercise-se-1-sprite-replay', { includeHiddenElements: true }));
     expect(reaction()).toBeNull();
   });
@@ -740,7 +740,7 @@ describe('Settings → Sprites', () => {
     expect(row('celebration')).toHaveProp('accessibilityLabel', 'Celebration: None');
     pick('celebration', 'sunglasses', 'medal');
     pick('toughDay', 'wipeout', 'defeat');
-    pick('idle', 'resting', 'mirror-check');
+    expect(screen.queryByTestId('settings-sprites-idle')).toBeNull();
 
     library('exercise-sprites');
     expect(row('celebration')).toHaveProp('accessibilityLabel', 'Celebration: None');
@@ -751,7 +751,7 @@ describe('Settings → Sprites', () => {
     expect(row('celebration')).toHaveProp('accessibilityLabel', 'Celebration: Medal');
 
     const selected = {
-      boga: { celebration: 'sunglasses', toughDay: 'wipeout', idle: 'resting' },
+      boga: { celebration: 'sunglasses', toughDay: 'wipeout', idle: null },
       'exercise-sprites': { celebration: 'medal', toughDay: 'defeat', idle: 'mirror-check' },
     };
     expect(readScopedPreferences('account:A').values.spriteReactions).toEqual(selected);

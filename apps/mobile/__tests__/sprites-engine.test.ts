@@ -208,7 +208,8 @@ describe('sprite clips', () => {
     } as const;
     expect(spriteReaction(saved, 'bench', 'celebration')).toBe('victory-selfie');
     expect(spriteReaction(saved, 'preacher-curl', 'toughDay')).toBe('seeing-ghosts');
-    expect(spriteReaction(saved, 'bench', 'idle')).toBe('resting');
+    // BoGa's idle clips rotate by themselves: a stored choice is ignored.
+    expect(spriteReaction(saved, 'bench', 'idle')).toBeNull();
     expect(spriteReaction(saved, 'barbell-back-squat', 'celebration')).toBe('medal');
     expect(spriteReaction(saved, 'barbell-back-squat', 'toughDay')).toBeNull();
     expect(spriteReaction(saved, 'barbell-back-squat', 'idle')).toBe('mirror-check');

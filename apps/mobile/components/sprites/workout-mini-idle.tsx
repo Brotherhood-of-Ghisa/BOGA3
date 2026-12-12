@@ -21,8 +21,7 @@ export function WorkoutMiniIdle({ animation, bar, character, clip, paused, size 
   animation: SpriteAnimation; bar?: SquatBar; clip: ReactionClip | null; paused?: boolean;
 }) {
   if (clip) {
-    const name = clip === 'resting' ? 'phone' : clip;
-    return <WorkoutReactionSprite animation={animation} bar={bar} character={character} clip={clip} paused={paused} size={size} testID={`workout-mini-idle-${name}`} />;
+    return <WorkoutReactionSprite animation={animation} bar={bar} character={character} clip={clip} paused={paused} size={size} testID={`workout-mini-idle-${clip}`} />;
   }
   if (bar && bar.position > 0) {
     return <PickUpBarSprite bar={bar} character={character} paused={paused} size={size} />;
