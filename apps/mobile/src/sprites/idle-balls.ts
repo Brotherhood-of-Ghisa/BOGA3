@@ -1,4 +1,4 @@
-import { REST_STAND, Timeline, type Ball, type Keyframe, type Point, type Pose } from './rig';
+import { farPoint, REST_STAND, Timeline, type Ball, type Keyframe, type Point, type Pose } from './rig';
 
 /**
  * The idle clips with balls. The pose timeline is authored first; the balls are
@@ -56,8 +56,10 @@ export const keepyUppies = (): Keyframe[] => {
   // The ball rolls in.
   touch([25, 28]);
   clip.to(READY, 7);
-  touch([21, 28]);
-  clip.to(FOOT, 4, watching).to(READY, 4, watching).to(FOOT, 4, watching);
+  touch([22, 28]);
+  clip.to(FOOT, 4, watching);
+  touch([22, 28]);
+  clip.to(READY, 4, watching).to(FOOT, 4, watching);
   touch(FOOT_TOUCH, 8);
   clip.to(READY, 4, watching).to(FOOT, 4, watching);
   touch(FOOT_TOUCH, 8);
@@ -89,24 +91,44 @@ const SET: Pose = { ...REST_STAND, elb: [14, 16], hand: [18, 16], far: { elb: [1
 const THROW: Pose = { ...SET, head: [15.5, 4.5], elb: [14, 15], hand: [18, 14], far: { elb: [17, 13], hand: [21, 13] } };
 const CATCH: Pose = { ...SET, head: [15.5, 4.5], elb: [14, 16.5], hand: [18, 17], far: { elb: [17, 11], hand: [21, 11] } };
 
+// Where a ball leaves or lands, from the hand holding it.
+const NEAR_GRIP: Point = [2, -2];
+const FAR_GRIP: Point = [3, -2];
 const NEAR_HAND: Point = [20, 14];
 const FAR_HAND: Point = [24, 10];
 const KINDS = ['accent', 'gold', 'white'] as const;
 // Each ball: 12 frames in the air, 6 passed back low. They leave 6 frames apart.
 const FLIGHT = 12;
 const CYCLE = 18;
+// The balls come out of the pocket, start going round, and stop being thrown.
+const OUT = 9;
 const START = 15;
 const STOP = 66;
+// How long the far hand takes to gather them into the near one, and where the near hand pockets them.
+const GATHER = 4;
+const AWAY = 73;
 
-/** Ball `number` at `index`: in the near hand before its first throw, then round; caught in the far hand at the end. */
-const juggled = (index: number, number: number): Point | null => {
+/** A ball held in a hand, the three side by side. */
+const held = ([x, y]: Point, [dx, dy]: Point, number: number): Point => [x + dx + number - 1, y + dy - (number === 1 ? 1 : 0)];
+
+/** Ball `number` at `index`: in the near hand before its first throw, then round, then caught in the far hand. */
+const juggled = (index: number, number: number, pose: Pose): Point => {
   const first = START + number * (CYCLE / KINDS.length);
-  if (index < 10 || index >= 76) return null;
-  if (index < first) return [NEAR_HAND[0] + number - 1, NEAR_HAND[1] - (number === 1 ? 1 : 0)];
+  if (index < first) return held(pose.hand, NEAR_GRIP, number);
   const cycle = Math.floor((index - first) / CYCLE);
   const phase = (index - first) % CYCLE;
-  if (first + cycle * CYCLE + FLIGHT > STOP) return [FAR_HAND[0] - number, FAR_HAND[1] - (number === 1 ? 1 : 0)];
+  // The last throw that lands before the hands stop.
+  const last = Math.floor((STOP - FLIGHT - first) / CYCLE);
+  if (cycle > last || (cycle === last && phase > FLIGHT)) return held(farPoint(pose, 'hand'), FAR_GRIP, number);
   return phase <= FLIGHT ? arc(NEAR_HAND, FAR_HAND, phase / FLIGHT, 10) : arc(FAR_HAND, NEAR_HAND, (phase - FLIGHT) / (CYCLE - FLIGHT), -3);
+};
+
+/** Juggled until the hands stop, then gathered into the near hand and pocketed. */
+const jugglingAt = (index: number, number: number, pose: Pose): Point | null => {
+  if (index < OUT || index >= AWAY) return null;
+  if (index < STOP) return juggled(index, number, pose);
+  const near = held(pose.hand, NEAR_GRIP, number);
+  return index < STOP + GATHER ? arc(juggled(STOP, number, pose), near, (index - STOP + 1) / GATHER, 0) : near;
 };
 
 export const threeBallJuggling = (): Keyframe[] => {
@@ -117,9 +139,7 @@ export const threeBallJuggling = (): Keyframe[] => {
   }
   clip.to(SET, 3).to(POCKET, 6, { mouth: 'smirk' }).to(REST_STAND, 6).hold(REST_STAND, 2);
   return withBalls(clip.frames, (index, frame) => KINDS.flatMap((kind, number) => {
-    // Pocketed at the end, the balls go down with the hand.
-    if (index >= 66) return index < 72 ? [ball(frame, [frame.pose.hand[0] + number - 1, frame.pose.hand[1] - 1], kind)] : [];
-    const at = juggled(index, number);
+    const at = jugglingAt(index, number, frame.pose);
     return at ? [ball(frame, at, kind)] : [];
   }));
 };

@@ -171,9 +171,19 @@ describe('the balls', () => {
     expect([...added(kind)].sort()).toEqual([...materials].sort());
   });
 
-  it('takes the character\'s own accent colour', () => {
-    const custom = { ...DEFAULT_SPRITE_CHARACTER, acc: '#10c060' };
-    expect(buildRamps(custom).acc[1]).toBe('#10c060');
+  it('draws the accent ball in the character\'s own colour', () => {
+    const custom = buildRamps({ ...DEFAULT_SPRITE_CHARACTER, acc: '#10c060' });
+    const colours = drawPose(REST_STAND, { tick: 0, balls: [[11, 8, 'accent']] }, look).pixels
+      .filter((run) => run.x >= REST_STAND.hip[0] + 9 && run.y <= 10).map((run) => custom[run.m][run.l]);
+    expect(colours).toContain('#10c060');
+  });
+
+  it.each([['idle/keepy-uppies', 6], ['idle/juggling', 4]] as const)('never jump in %s', (id, fastest) => {
+    const at = keyframes(id).map(({ pose, fx }) => new Map((fx.balls ?? []).map(([dx, y, kind]) => [kind, [pose.hip[0] + dx, y] as const])));
+    at.slice(1).forEach((balls, index) => balls.forEach(([x, y], kind) => {
+      const before = at[index].get(kind);
+      if (before) expect([index, kind, Math.hypot(x - before[0], y - before[1]) <= fastest]).toEqual([index, kind, true]);
+    }));
   });
 
   it('are dropped by a bridge when a clip is cut short', () => {

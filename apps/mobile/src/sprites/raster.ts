@@ -99,6 +99,12 @@ const shaken = (pose: Pose, dx: number): Pose => {
     elb: shifted(pose.elb, dx), hand: shifted(pose.hand, dx),
     ...(pose.plate ? { plate: [pose.plate[0] + dx, pose.plate[1], pose.plate[2]] as const } : {}),
     ...(pose.handle ? { handle: shifted(pose.handle, dx) } : {}),
+    // The far arm is upper body too; the far leg stays planted.
+    ...(pose.far ? { far: {
+      ...pose.far,
+      ...(pose.far.elb ? { elb: shifted(pose.far.elb, dx) } : {}),
+      ...(pose.far.hand ? { hand: shifted(pose.far.hand, dx) } : {}),
+    } } : {}),
   };
 };
 
