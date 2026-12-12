@@ -802,6 +802,18 @@ describe('the Bottom session sprite', () => {
     expect(clip(view)).toBe('idle/breath');
   });
 
+  it('rotates the idle clips while waiting after its play', async () => {
+    recordLoggedSet('s', { setId: 'set-1', oneRepMaxKg: null });
+    const view = await renderBottom([squatCard()]);
+    const played = new Set<string>();
+    // 100 s, well inside the 300 s before it sleeps.
+    for (let frame = 0; frame < 1200; frame += 1) {
+      act(() => { jest.advanceTimersByTime(Math.ceil(1000 / SPRITE_FPS)); });
+      played.add(clip(view));
+    }
+    expect([...played]).toEqual(expect.arrayContaining(['idle/breath', ...IDLE_CLIP_IDS]));
+  });
+
   it('skips the reaction when the set has no estimated 1RM, as the logger does', async () => {
     celebrate();
     recordLoggedSet('s', { setId: 'set-1', oneRepMaxKg: null });
