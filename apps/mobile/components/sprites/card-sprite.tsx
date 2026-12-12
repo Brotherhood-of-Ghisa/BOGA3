@@ -129,8 +129,8 @@ function useCardCues(id: string, sessionId: string, { doneCount, oneRepMaxRecord
     wake();
     if (!cue && !reduced) setCue({ id: ++nextId.current, reps: 1, kind: 'tap' });
   };
-  const end = (ended: number) => {
-    if (cue?.id === ended) cueEnded();
+  const end = (ended: number, onEquipment: boolean) => {
+    if (cue?.id === ended) cueEnded(onEquipment);
     setCue(current => (current?.id === ended ? undefined : current));
   };
   return { cue, tap, end, rest: stage };

@@ -67,8 +67,8 @@ function useBottomSpritePlayback(sessionId: string, cards: readonly BottomCard[]
     wake();
     if (lift && !reduced) setCue({ id: ++nextId.current, reps: BOTTOM_SPRITE_REPS, result });
   };
-  const end = (id: number) => {
-    if (cue?.id === id) cueEnded();
+  const end = (id: number, onEquipment = false) => {
+    if (cue?.id === id) cueEnded(onEquipment);
     setCue(current => (current?.id === id ? undefined : current));
   };
   // A set undone mid-play leaves no lift to play it: drop it, so it never replays when the lift returns.

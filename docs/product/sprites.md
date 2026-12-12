@@ -10,8 +10,8 @@
 | Timer | Independent switch. |
 | Assignment | With Sprites on, the editor assigns the animation every placement plays. |
 | Animations | Picker groups lifts by library; duplicates name theirs. |
-| Geezer | Plays Reps; timed holds keep the idle pose; reacts per [[sprites.workout-reactions]]. |
-| Routine | Reps, On equipment, Idle and Sleep sliders, with Sprites on ([[sprites.sleep]]). Reps (default As logged): BoGa on Default logger and Geezer only. |
+| Geezer | Timed holds keep the idle pose; reacts per [[sprites.workout-reactions]]. |
+| Routine | Reps, On equipment, Idle and Sleep sliders, with Sprites on ([[sprites.sleep]]). Reps (default As logged): BoGa on Default logger and Geezer; others play logged reps. |
 | Umarell | Opt-in for every active logger; Customise saves one of three designs. |
 | Floating controls | Umarell starts left, Geezer right; drag either, double-tap cycles its saved size. |
 | Character | Colours, hair and accessory apply to both libraries; the preview follows across Sprites, Customise and custom colour. |
@@ -19,6 +19,7 @@
 Why: an experiment the lifter opts into, so it shows only where asked for.
 Code: `apps/mobile/src/preferences/model.ts`;
 `apps/mobile/src/sprites/routine-settings.ts`;
+`apps/mobile/components/sprites/sprites-settings.tsx`;
 `apps/mobile/components/sprites/use-sprite-settings.ts`;
 `apps/mobile/components/sprites/workout-mini-host.tsx`;
 `apps/mobile/components/sprites/character-settings.tsx`;
@@ -91,9 +92,9 @@ Code: `apps/mobile/components/sprites/session-bottom-sprite.tsx`;
 ### sprites.sleep · calculation · accepted
 
 BoGa on session cards, the Default logger, Geezer and Bottom shares one clock
-per session, from the latest set or wake, or a play's end plus On equipment
-(default 10 s); before any, from first showing. With Idle time T (default 5
-min):
+per session, from the latest set or wake, or a play's end (plus On equipment,
+default 10 s, after unreacted reps); before any, from first showing. With
+Idle time T (default 5 min):
 
 | From | Stage |
 | --- | --- |
@@ -103,12 +104,13 @@ min):
 | T | Asleep |
 | T + Sleep | Gets up; the cycle restarts. Until woken (default): never |
 
-A logged set, a tap, a logger touch or a new cue wakes every surface: standing, onto the
-equipment, then the rep. A returning screen shows its stage at once.
+A logged set, a tap, a logger touch or a new cue wakes every surface:
+standing, onto the equipment, then the rep. A returning screen shows its
+stage at once.
 
-The timer's sprite keeps its rule: never while a rest runs; once it ends, Over
-for one rest length (the set's, however adjusted), then asleep. Repeating
-timers never sleep.
+The timer's sprite never sleeps while a rest runs; once it ends, Over for one
+rest length (the set's, however adjusted), then asleep. Repeating timers never
+sleep.
 
 Why: lifters choose how long their character waits; waiting as long again as
 you rested means you have drifted off.

@@ -6,7 +6,7 @@
  * not in a screen's state; every surface of a session reads the same clock.
  */
 const lastActivityMsBySession = new Map<string, number>();
-const cueEndMsBySession = new Map<string, number>();
+const cueEndBySession = new Map<string, { atMs: number; onEquipment: boolean }>();
 const shownMsBySession = new Map<string, number>();
 const listeners = new Set<() => void>();
 
@@ -27,10 +27,14 @@ export const recordActivity = (sessionId: string | null, atMs: number = Date.now
 export const lastActivityLoggedMs = (sessionId: string | null): number | null =>
   sessionId === null ? null : lastActivityMsBySession.get(sessionId) ?? null;
 
-/** A sprite finished playing a set (its reps, hold and reaction): it waits on its equipment from here. */
-export const recordCueEnd = (sessionId: string | null, atMs: number = Date.now()): void => {
+/**
+ * A sprite finished playing a set (its reps, hold and any reaction);
+ * `onEquipment` when it waits on its equipment from here (unreacted reps),
+ * else it is already off.
+ */
+export const recordCueEnd = (sessionId: string | null, onEquipment: boolean, atMs: number = Date.now()): void => {
   if (sessionId === null) return;
-  cueEndMsBySession.set(sessionId, atMs);
+  cueEndBySession.set(sessionId, { atMs, onEquipment });
   changed();
 };
 
@@ -45,13 +49,14 @@ export const recordSpritesShown = (sessionId: string | null, atMs: number = Date
 
 /**
  * When a session's sprites stepped off their equipment, for the long idle:
- * the last set or wake, a set's end plus `onEquipmentSec` waiting on the
- * equipment, or when they first showed, whichever is latest. Null before any.
+ * the last set or wake, a set's end (plus `onEquipmentSec` if it waits on the
+ * equipment), or when they first showed, whichever is latest. Null before any.
  */
 export function steppedOffAtMs(sessionId: string | null, onEquipmentSec: number): number | null {
   if (sessionId === null) return null;
-  const cueEnd = cueEndMsBySession.get(sessionId);
-  const times = [lastActivityMsBySession.get(sessionId), shownMsBySession.get(sessionId), cueEnd === undefined ? undefined : cueEnd + onEquipmentSec * 1000]
+  const cueEnd = cueEndBySession.get(sessionId);
+  const offAt = cueEnd && cueEnd.atMs + (cueEnd.onEquipment ? onEquipmentSec * 1000 : 0);
+  const times = [lastActivityMsBySession.get(sessionId), shownMsBySession.get(sessionId), offAt]
     .filter((time): time is number => time !== undefined);
   return times.length === 0 ? null : Math.max(...times);
 }
@@ -78,7 +83,7 @@ export const lastLoggedSet = (sessionId: string | null): LoggedSet | null =>
 
 export const __resetLastActivityForTests = (): void => {
   lastActivityMsBySession.clear();
-  cueEndMsBySession.clear();
+  cueEndBySession.clear();
   shownMsBySession.clear();
   lastLoggedSetBySession.clear();
 };

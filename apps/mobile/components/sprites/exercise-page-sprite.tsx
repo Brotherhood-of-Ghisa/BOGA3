@@ -61,8 +61,8 @@ export function useExercisePageSpritePlayback(
     // The Reps setting is BoGa's; Exercise Sprites play the logged reps.
     enqueue(lift !== null && isBoGaAnimation(lift) ? playedReps(reps, routine.reps) : reps, oneRepMax);
   };
-  const end = (id: number) => {
-    if (queue.cues[0]?.id === id) cueEnded();
+  const end = (id: number, onEquipment = false) => {
+    if (queue.cues[0]?.id === id) cueEnded(onEquipment);
     setQueue(current => current.cues[0]?.id === id ? { ...current, cues: current.cues.slice(1) } : current);
   };
 

@@ -15,7 +15,7 @@ export const ABOVE_RATIO = 1.025;
 export const USUAL_RATIO = 0.975;
 export const BELOW_RATIO = 0.9;
 export const READY_SEC = 10;
-/** With no rest countdown, a sprite sleeps this long after the last logged set or wake (`sleepAtMs`). */
+/** `sleepAtMs`'s idle time. No sprite reads `sleepAtMs` now: BoGa follows `longIdleAt`, the timer's sprite `timerClip`. */
 export const IDLE_SLEEP_SEC = 300;
 
 export type OneRmMood = Extract<CardMood, 'first' | 'above' | 'usual' | 'below' | 'way-below'>;
@@ -77,8 +77,9 @@ export type RestSleepState =
   | null;
 
 /**
- * When a sprite falls asleep, or null while it never does
- * ([[sprites.sleep]]). A wake counts only if it came after the rest ended.
+ * The rest rule's sleep time, or null while it never sleeps: a wake counts
+ * only if it came after the rest ended. Kept with its tests; no sprite reads
+ * it since the long idle.
  */
 export const sleepAtMs = (rest: RestSleepState, lastActivityMs: number | null): number | null => {
   if (rest?.status === 'running') return null;
@@ -106,7 +107,7 @@ export const GETTING_UP_MS = Math.ceil((GETTING_UP_FRAMES * 1000) / SPRITE_FPS);
  * from T/3, sitting from 2T/3, asleep at T. After the Sleep setting's time it
  * gets up and the cycle starts again; Until woken, it stays asleep. Before
  * it steps off, and with no clock, it waits. This is the exercise surfaces'
- * one reading of their sleep time; the rest timer keeps `sleepAtMs`.
+ * one reading of their sleep time; the timer's sprite keeps `timerClip`.
  */
 export const longIdleAt = (
   steppedOffAtMs: number | null, nowMs: number, { idleMin, sleepMin }: LongIdleTiming,

@@ -180,9 +180,9 @@ function GeezerRoutine({ animation, character, cue, seed, sessionId, size }: Gee
   const routineCue: BoGaCue | undefined = cue?.kind === 'rep'
     ? { id: cue.id, reps: cue.reps, hold: SET_FINISH_HOLD_FRAMES, reaction }
     : cue && reaction ? { id: cue.id, reps: 0, reaction } : undefined;
-  const end = (id: number) => {
+  const end = (id: number, onEquipment: boolean) => {
     if (cue?.id !== id) return;
-    cueEnded();
+    cueEnded(onEquipment);
     if (cue.kind === 'rep') stopWorkoutMiniCue(cue);
     else if (!reduced) cue.onEnd();
   };

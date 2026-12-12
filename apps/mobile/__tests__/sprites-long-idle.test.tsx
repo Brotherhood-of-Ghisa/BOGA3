@@ -30,7 +30,7 @@ import {
   steppedOffAtMs, subscribeToSpriteActivity,
 } from '@/src/sprites/last-activity';
 import { BORED_CLIP_ID, GETTING_UP_CLIP_ID, GETTING_UP_FRAMES, SITTING_CLIP_ID } from '@/src/sprites/long-idle';
-import { GETTING_UP_MS, longIdleAt, sleepAtMs } from '@/src/sprites/mood';
+import { GETTING_UP_MS, longIdleAt, timerClip } from '@/src/sprites/mood';
 import { bridge } from '@/src/sprites/routine';
 import {
   DEFAULT_IDLE_MIN, DEFAULT_ON_EQUIPMENT_SEC, DEFAULT_SLEEP_MIN, DEFAULT_SPRITE_REPS, playedReps, sleepMinutes, SLEEP_UNTIL_WOKEN,
@@ -116,8 +116,11 @@ describe('the long-idle clock', () => {
     expect(longIdleAt(T0 + MIN, T0, { idleMin: 3, sleepMin: null })).toEqual({ stage: 'waiting', nextAtMs: T0 + 2 * MIN });
   });
 
-  it('leaves the rest timer\'s rule as it was', () => {
-    expect(sleepAtMs({ status: 'completed', completedAtMs: T0, durationSec: 90 }, null)).toBe(T0 + 90_000);
+  // The timer's sprite keeps its own rule (`timerClip`), whatever Idle and Sleep say.
+  it('leaves the timer\'s sprite asleep one rest length after the rest ends', () => {
+    const over = (overSec: number) => timerClip({ mode: 'rest', status: 'completed', remainingSec: 0, overSec, durationSec: 90 }).clip;
+    expect([over(89), over(90)]).toEqual(['over', 'asleep']);
+    expect(timerClip({ mode: 'rest', status: 'running', remainingSec: 60, overSec: 0, durationSec: 90 }).clip).toBe('resting');
   });
 });
 
@@ -131,12 +134,15 @@ describe('the session\'s step-off clock', () => {
     expect(steppedOffAtMs('s', 10)).toBe(T0);
     recordActivity('s', T0 + MIN);
     expect(steppedOffAtMs('s', 10)).toBe(T0 + MIN);
-    recordCueEnd('s', T0 + MIN + 5_000);
+    recordCueEnd('s', true, T0 + MIN + 5_000);
     expect(steppedOffAtMs('s', 10)).toBe(T0 + MIN + 15_000);
     expect(steppedOffAtMs('s', 0)).toBe(T0 + MIN + 5_000);
     expect(steppedOffAtMs('s', 60)).toBe(T0 + MIN + 65_000);
     recordActivity('s', T0 + 2 * MIN);
     expect(steppedOffAtMs('s', 10)).toBe(T0 + 2 * MIN);
+    // After a reaction it stepped off for it: no time on the equipment follows.
+    recordCueEnd('s', false, T0 + 3 * MIN);
+    expect(steppedOffAtMs('s', 60)).toBe(T0 + 3 * MIN);
     // Another session keeps its own.
     expect(steppedOffAtMs('t', 10)).toBeNull();
     expect(steppedOffAtMs(null, 10)).toBeNull();
@@ -149,7 +155,7 @@ describe('the session\'s step-off clock', () => {
     expect(listener).not.toHaveBeenCalled();
     recordLoggedSet('s', { setId: 'set-1', oneRepMaxKg: null }, T0);
     recordActivity('s', T0);
-    recordCueEnd('s', T0);
+    recordCueEnd('s', false, T0);
     expect(listener).toHaveBeenCalledTimes(3);
     stop();
     recordActivity('s', T0);
@@ -381,6 +387,14 @@ describe.each(Object.keys(SURFACES) as Surface[])('long idle on the %s', (surfac
     expect(back.UNSAFE_getByType(RoutineFrame).props.clip).toBe(SITTING_CLIP_ID);
   });
 
+  it('shows bored at once on a return during it, not the wait on the equipment', async () => {
+    const { view } = await renderSurface();
+    view.unmount();
+    advanceTo(T0 + 1.5 * MIN);
+    const back = renderWithTheme(SURFACES[surface]());
+    expect(back.UNSAFE_getByType(RoutineFrame).props.clip).toBe(BORED_CLIP_ID);
+  });
+
   it('wakes on a logged set and plays it from the floor through a bridge', async () => {
     const { view, shown } = await renderSurface();
     advanceTo(T0 + 3 * MIN);
@@ -412,6 +426,66 @@ describe.each(Object.keys(SURFACES) as Surface[])('long idle on the %s', (surfac
       expect(shown().clip).toBe('asleep');
     });
   }
+});
+
+// [[sprites.settings]]: Reps is the Default logger's and Geezer's; a card plays
+// one rep a set and three on completion, the Bottom sprite three, whatever it says.
+it('ignores the Reps setting on cards and the Bottom sprite', async () => {
+  jest.useFakeTimers({ now: T0 });
+  updatePreferences({ spriteReps: 10 });
+  const cardAt = (doneCount: number) => (
+    <CardSprite card={card({ doneCount })} character={DEFAULT_SPRITE_CHARACTER} lift="squat" recentBestsKg={[100]} sessionId="s" size={48} />
+  );
+  const cards = renderWithTheme(cardAt(1));
+  await act(async () => {});
+  cards.rerender(cardAt(2));
+  expect(cards.UNSAFE_getByType(RoutineFrame).props).toMatchObject({ clip: 'squat/rep', repeat: 1 });
+  frames(200);
+  cards.rerender(cardAt(3));
+  expect(cards.UNSAFE_getByType(RoutineFrame).props).toMatchObject({ clip: 'squat/rep', repeat: 3 });
+  cards.unmount();
+
+  const bottom = renderWithTheme(SURFACES.bottom());
+  await act(async () => {});
+  fireEvent.press(screen.getByLabelText('Replay last exercise'));
+  expect(bottom.UNSAFE_getByType(RoutineFrame).props).toMatchObject({ clip: 'squat/rep', repeat: 3 });
+  act(() => recordLoggedSet('s', { setId: 'set-2', oneRepMaxKg: null }));
+  frames(400);
+  bottom.rerender(<SessionBottomSprite cards={[card({ rows: [row('set-1'), row('set-2')] })]} sessionId="s" />);
+  expect(bottom.UNSAFE_getByType(RoutineFrame).props).toMatchObject({ clip: 'squat/rep', repeat: 3 });
+});
+
+// [[sprites.settings]]: On equipment, on every surface, from the end of unreacted reps.
+const PLAYS: Record<Surface, (view: ReturnType<typeof renderWithTheme>) => void> = {
+  card: () => fireEvent.press(screen.getByTestId('session-view-exercise-se-1-sprite-replay', hidden)),
+  logger: () => fireEvent.press(screen.getByLabelText('Play a demo rep')),
+  geezer: (view) => view.rerender(geezer({ kind: 'rep', animation: 'squat', id: 1, reps: 1, clip: null })),
+  bottom: () => fireEvent.press(screen.getByLabelText('Replay last exercise')),
+};
+describe.each(Object.keys(SURFACES) as Surface[])('On equipment on the %s', (surface) => {
+  it.each([0, 60])('waits %i s on the equipment after a rep, and the clock runs from its step-off', async (onEquipmentSec) => {
+    jest.useFakeTimers({ now: T0 });
+    updatePreferences({ spriteOnEquipmentSec: onEquipmentSec, spriteIdleMin: 3 });
+    const view = renderWithTheme(SURFACES[surface]());
+    await act(async () => {});
+    const shown = () => view.UNSAFE_getByType(RoutineFrame).props;
+    PLAYS[surface](view);
+    expect(shown().clip).toBe('squat/rep');
+    // Until the surface records the rep's end on the clock.
+    let ended = false;
+    const stop = subscribeToSpriteActivity(() => { ended = true; });
+    for (let guard = 0; !ended && guard < 400; guard += 1) frames(1);
+    stop();
+    expect(ended).toBe(true);
+    const repEnd = Date.now();
+    // The logger hands Geezer no cue once it ends.
+    if (surface === 'geezer') view.rerender(geezer(null));
+    frames(onEquipmentSec === 0 ? 3 : 12 * 50);
+    expect(shown().clip === 'squat/waiting').toBe(onEquipmentSec > 0);
+    // The clock starts its Idle time when it steps off.
+    expect(steppedOffAtMs('s', onEquipmentSec)! - repEnd).toBeGreaterThanOrEqual(onEquipmentSec * 1000 - 200);
+    expect(steppedOffAtMs('s', onEquipmentSec)! - repEnd).toBeLessThanOrEqual(onEquipmentSec * 1000 + 200);
+  });
 });
 
 // Geezer has no tap to play: a touch on it, or on the logger page under it, wakes it.

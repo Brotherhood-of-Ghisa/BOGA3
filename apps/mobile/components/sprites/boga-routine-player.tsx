@@ -48,7 +48,8 @@ import { useSpriteActive } from './use-sprite-active';
  *   alone. A new `id` starts it from the frame on screen, even mid-clip.
  *   `reaction` is read when the reps end, so it may arrive late (recent form
  *   still loading).
- * - `onCueEnd(id)`: called once the cue's last clip has played, which then
+ * - `onCueEnd(id, onEquipment)`: called once the cue's last clip has played
+ *   (`onEquipment`: its reps, unreacted, so it waits on the equipment next), which then
  *   holds until the surface drops the cue (the player bridges into `rest`) or
  *   hands the next one (it bridges into that), from that last frame. Without
  *   `onCueEnd` the player goes on into `rest` by itself.
@@ -165,9 +166,10 @@ const stageFor = (playing: Playing | null, rest: BoGaRest): BoGaRest =>
 
 /**
  * The rest, from the frame on screen. Sitting and asleep loop; getting up
- * plays once. Waiting and bored: a character on its equipment first shown
- * waits there one pass, and one just off its reps for `onEquipmentSec`, before
- * it steps off; bored goes straight to its clip; else it breathes, standing.
+ * plays once; bored goes straight to its clip, even when first shown, unless
+ * just off its reps. Waiting: a character on its equipment first shown waits
+ * there one pass, and one just off its reps for `onEquipmentSec`, before it
+ * steps off; else it breathes, standing.
  * Under Reduce Motion it waits on the equipment unless it sits or sleeps.
  */
 function settle(playing: Playing | null, onScreen: Keyframe | null, request: Request): Playing {
@@ -176,12 +178,13 @@ function settle(playing: Playing | null, onScreen: Keyframe | null, request: Req
   const rotation = playing ? reseeded(playing.rotation, seed) : idleRotation(seed);
   const loop = LOOPS[stage];
   if (loop) return play(playing, onScreen, rotation, { key, lift, part: 'rest', stage, clip: loop });
-  if (reduced || !playing) return onEquipment(playing, onScreen, rotation, request);
+  if (reduced) return onEquipment(playing, onScreen, rotation, request);
+  if (stage === 'bored' && playing?.part !== 'reps') return play(playing, onScreen, rotation, { key, lift, part: 'rest', stage, clip: BORED_CLIP_ID });
+  if (!playing) return onEquipment(playing, onScreen, rotation, request);
   if (stage === 'getting-up') return play(playing, onScreen, rotation, { key, lift, part: 'rest', stage, clip: GETTING_UP_CLIP_ID });
   if (playing.part === 'reps' && lift && request.onEquipmentSec > 0) {
     return onEquipment(playing, onScreen, rotation, request, Math.round(request.onEquipmentSec * SPRITE_FPS));
   }
-  if (stage === 'bored' && playing.part === 'rest') return play(playing, onScreen, rotation, { key, lift, part: 'rest', stage, clip: BORED_CLIP_ID });
   return pause(playing, onScreen, rotation, request, awake(stage));
 }
 
@@ -242,7 +245,7 @@ export function BoGaRoutinePlayer({ character, cue: given, lift, onCueEnd, onEqu
   character: SpriteCharacter;
   cue?: BoGaCue;
   lift: BoGaAnimation | null;
-  onCueEnd?: (id: number) => void;
+  onCueEnd?: (id: number, onEquipment: boolean) => void;
   onEquipmentSec?: number;
   rest: BoGaRest;
   seed: string;
@@ -265,7 +268,7 @@ export function BoGaRoutinePlayer({ character, cue: given, lift, onCueEnd, onEqu
   // From the state, so a pause and resume (or a new `onCueEnd` identity) never reports it again.
   const ended = playing.reported && cue !== undefined && playing.key === key ? cue.id : null;
   useEffect(() => {
-    if (ended !== null) onCueEnd?.(ended);
+    if (ended !== null) onCueEnd?.(ended, playing.part === 'reps' && lift !== null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ended, playing.id]);
 

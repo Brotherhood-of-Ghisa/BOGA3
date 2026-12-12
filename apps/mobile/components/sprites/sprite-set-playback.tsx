@@ -44,8 +44,9 @@ export type SpriteCue = { id: number; reps: number; result: number | null | 'dem
  * - `wake()`: a tap or touch, or a cue the surface starts. Touches within
  *   `WAKE_REFRESH_MS` of the last set or wake change nothing, so touching the
  *   page never re-renders it needlessly.
- * - `cueEnded()`: the surface's set finished playing; it waits on its
- *   equipment for the On equipment setting, then steps off.
+ * - `cueEnded(onEquipment)`: the surface's set finished playing; after
+ *   unreacted reps it waits on its equipment for the On equipment setting,
+ *   else it is off already.
  *
  * Every surface of a session shares the clock: a set, a wake or a cue's end on
  * one moves all of them. Before any, the clock starts when they first show.
@@ -80,7 +81,7 @@ export function useLongIdle(sessionId: string | null, enabled: boolean) {
     if (last !== null && now - last < WAKE_REFRESH_MS) return;
     recordActivity(sessionId, now);
   };
-  const cueEnded = () => recordCueEnd(sessionId);
+  const cueEnded = (onEquipment = false) => recordCueEnd(sessionId, onEquipment);
   return { stage, wake, cueEnded, onEquipmentSec };
 }
 
@@ -134,7 +135,7 @@ function SpriteWaiting({ bar, idle, lift, ...artwork }: {
  * lift (`null`) the character waits standing, or sleeps.
  */
 export function BoGaStage({ cue, end, lift, recentBestsKg, rest, seed, testID }: {
-  cue: SpriteCue | undefined; end: (id: number) => void;
+  cue: SpriteCue | undefined; end: (id: number, onEquipment?: boolean) => void;
   lift: BoGaAnimation | null; recentBestsKg: readonly number[] | null; rest: BoGaRest; seed: string; testID: string;
 }) {
   const { character, reactions, routine } = useSpriteSettings();

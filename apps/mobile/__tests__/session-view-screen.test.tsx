@@ -460,7 +460,8 @@ describe('Session view', () => {
     updatePreferences({ spritesEnabled: true, sessionSpriteMode: 'bottom', spritesInTimer: false, spriteIdleMin: 1 });
     const clip = () => screen.UNSAFE_queryAllByType(RoutineFrame).find(sprite => sprite.props.testID === 'session-bottom-sprite')?.props.clip;
     try {
-      recordActivity(SESSION, Date.now() - 30_000);
+      // Well inside the first third of a 1-minute Idle, so it still waits.
+      recordActivity(SESSION, Date.now() - 5_000);
       await renderReady();
       act(() => startRestTimer(SESSION, 90));
       // The sprite stands with the exercise's lift once the catalog has loaded.
