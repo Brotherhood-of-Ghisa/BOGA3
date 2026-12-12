@@ -6,7 +6,9 @@
  * not in a screen's state; every surface of a session reads the same clock.
  */
 const lastActivityMsBySession = new Map<string, number>();
-const cueEndBySession = new Map<string, { atMs: number; onEquipment: boolean }>();
+// The latest end of a play left on its equipment, and of one already off it:
+// a later reacted end never cuts short an earlier hold on the equipment.
+const cueEndBySession = new Map<string, { onEquipmentMs?: number; offMs?: number }>();
 const shownMsBySession = new Map<string, number>();
 const listeners = new Set<() => void>();
 
@@ -34,7 +36,7 @@ export const lastActivityLoggedMs = (sessionId: string | null): number | null =>
  */
 export const recordCueEnd = (sessionId: string | null, onEquipment: boolean, atMs: number = Date.now()): void => {
   if (sessionId === null) return;
-  cueEndBySession.set(sessionId, { atMs, onEquipment });
+  cueEndBySession.set(sessionId, { ...cueEndBySession.get(sessionId), [onEquipment ? 'onEquipmentMs' : 'offMs']: atMs });
   changed();
 };
 
@@ -55,8 +57,8 @@ export const recordSpritesShown = (sessionId: string | null, atMs: number = Date
 export function steppedOffAtMs(sessionId: string | null, onEquipmentSec: number): number | null {
   if (sessionId === null) return null;
   const cueEnd = cueEndBySession.get(sessionId);
-  const offAt = cueEnd && cueEnd.atMs + (cueEnd.onEquipment ? onEquipmentSec * 1000 : 0);
-  const times = [lastActivityMsBySession.get(sessionId), shownMsBySession.get(sessionId), offAt]
+  const held = cueEnd?.onEquipmentMs === undefined ? undefined : cueEnd.onEquipmentMs + onEquipmentSec * 1000;
+  const times = [lastActivityMsBySession.get(sessionId), shownMsBySession.get(sessionId), held, cueEnd?.offMs]
     .filter((time): time is number => time !== undefined);
   return times.length === 0 ? null : Math.max(...times);
 }

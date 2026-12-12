@@ -143,6 +143,10 @@ describe('the session\'s step-off clock', () => {
     // After a reaction it stepped off for it: no time on the equipment follows.
     recordCueEnd('s', false, T0 + 3 * MIN);
     expect(steppedOffAtMs('s', 60)).toBe(T0 + 3 * MIN);
+    // A reacted end soon after another surface's unreacted one leaves that hold be.
+    recordCueEnd('s', true, T0 + 4 * MIN);
+    recordCueEnd('s', false, T0 + 4 * MIN + 3_000);
+    expect(steppedOffAtMs('s', 60)).toBe(T0 + 5 * MIN);
     // Another session keeps its own.
     expect(steppedOffAtMs('t', 10)).toBeNull();
     expect(steppedOffAtMs(null, 10)).toBeNull();
@@ -426,6 +430,31 @@ describe.each(Object.keys(SURFACES) as Surface[])('long idle on the %s', (surfac
       expect(shown().clip).toBe('asleep');
     });
   }
+});
+
+// A lift off its equipment while asleep wakes up, walks back on, then lifts.
+it('wakes a bench card from asleep through its entry before the rep', async () => {
+  jest.useFakeTimers({ now: T0 });
+  updatePreferences({ spriteIdleMin: 3 });
+  recordActivity('s', T0);
+  const view = renderWithTheme(
+    <CardSprite card={card()} character={DEFAULT_SPRITE_CHARACTER} lift="bench" recentBestsKg={[100]} sessionId="s" size={48} />,
+  );
+  await act(async () => {});
+  advanceTo(T0 + 3 * MIN);
+  frames(200);
+  const shown = () => view.UNSAFE_getByType(RoutineFrame).props;
+  expect(shown()).toMatchObject({ clip: 'asleep', bridge: false });
+  fireEvent.press(screen.getByTestId('session-view-exercise-se-1-sprite-replay', hidden));
+  const parts: string[] = [];
+  for (let frame = 0; frame < 200 && !(shown().clip === 'bench/rep' && !shown().bridge); frame += 1) {
+    const part = `${shown().clip}:${shown().transit ?? (shown().bridge ? 'bridge' : 'own')}`;
+    if (parts.at(-1) !== part) parts.push(part);
+    frames(1);
+  }
+  expect(parts).toContain('bench/rep:entry');
+  expect(parts.indexOf('bench/rep:entry')).toBeGreaterThan(parts.indexOf('bench/rep:bridge'));
+  expect(shown()).toMatchObject({ clip: 'bench/rep', bridge: false });
 });
 
 // [[sprites.settings]]: Reps is the Default logger's and Geezer's; a card plays

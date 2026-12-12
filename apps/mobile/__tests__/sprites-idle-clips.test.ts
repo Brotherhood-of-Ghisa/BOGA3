@@ -178,7 +178,9 @@ describe.each(LIFTS)('%s transitions', (lift) => {
   });
 
   it('cut short at any frame of an idle clip, long-idle stage or the breath', () => {
-    const next: ClipId[] = [cardClipId(lift, 'rep'), 'asleep', 'standing', SITTING_CLIP_ID, BORED_CLIP_ID];
+    const next: ClipId[] = [
+      cardClipId(lift, 'rep'), cardClipId(lift, 'waiting'), 'asleep', 'standing', SITTING_CLIP_ID, BORED_CLIP_ID, GETTING_UP_CLIP_ID,
+    ];
     for (const from of [...IDLE_CLIP_IDS, ...LONG_IDLE, 'standing' as const]) {
       for (const onScreen of segments.get(from)!.keyframes) {
         for (const to of next) expect(largestStep(onScreen, to)).toBeLessThanOrEqual(MAX_STEP_PX);
