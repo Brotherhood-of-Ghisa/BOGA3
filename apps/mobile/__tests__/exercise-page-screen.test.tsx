@@ -94,7 +94,7 @@ import { updatePreferences } from '@/src/preferences/hooks';
 import { setAccountLocalPreferenceAccount, ensureAccountLocalPreferencesLoaded } from '@/src/preferences/account-local';
 import { __resetRestTimerForTests, startRestTimer } from '@/src/session-recorder/rest-timer';
 import { idleRotation, nextIdleClip } from '@/src/sprites/idle-clips';
-import { __resetLastActivityForTests, lastLoggedSet } from '@/src/sprites/last-activity';
+import { __resetLastActivityForTests, lastLoggedSet, recordActivity } from '@/src/sprites/last-activity';
 import type { SpriteAnimation } from '@/src/sprites/animations';
 import { clipById, SPRITE_FPS } from '@/src/sprites/clips';
 import { bridge } from '@/src/sprites/routine';
@@ -249,6 +249,7 @@ describe('ExercisePageScreen', () => {
   afterEach(() => {
     __resetRestTimerForTests();
     __resetLastActivityForTests();
+    updatePreferences({ spriteReps: 0 });
     jest.useRealTimers();
     jest.restoreAllMocks();
     closeLocalData();
@@ -1013,16 +1014,51 @@ describe('ExercisePageScreen', () => {
     expect(screen.getByTestId('rest-timer-sprite', hidden)).toBeTruthy();
   });
 
-  it('sleeps one rest length after the title-bar rest timer expires and wakes when the logger is touched', async () => {
+  // [[sprites.settings]]: the Reps slider sets how many reps BoGa plays on the
+  // Default logger and on Geezer; As logged plays the set's own.
+  it.each([[0, 6], [1, 1], [10, 10]])('plays a confirmed 6-rep set on the Default logger as %i reps → %i', async (setting, played) => {
+    await seedPage(async () => {
+      await saveExerciseCatalogExercise({ id: BENCH_DEF, name: 'Barbell Bench Press', loadInputMode: 'total_load',
+        spriteAnimation: 'bench', mappings: [{ muscleGroupId: 'chest', weight: 1, role: 'primary' }] });
+    });
+    act(() => updatePreferences({ spritesEnabled: true, exerciseSpriteMode: 'default', spriteReps: setting }));
+    await renderPage();
+    jest.useFakeTimers();
+    fireEvent(screen.getByTestId('exercise-set-logger-header'), 'accessibilityAction', { nativeEvent: { actionName: 'confirm' } });
+    await screen.findByTestId('rest-timer-countdown');
+    expect(screen.UNSAFE_getByType(RoutineFrame).props).toMatchObject({ clip: 'bench/rep', repeat: played });
+  });
+
+  it.each([[0, 3], [1, 1], [10, 10]])('plays a confirmed 3-rep set on Geezer as %i reps → %i', async (setting, played) => {
+    jest.replaceProperty(AppState, 'currentState', 'active');
+    jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(false);
+    await seedMiniBench();
+    act(() => updatePreferences({ spritesEnabled: true, exerciseSpriteMode: 'mini', spriteReps: setting }));
+    mockPathname = loggerPath();
+    jest.useFakeTimers();
+    renderWithTheme(<><ExercisePageScreen sessionExerciseId={BENCH} sessionId={SESSION} /><WorkoutMiniHost /></>);
+    await screen.findByLabelText('Geezer, Barbell Bench Press');
+    await act(async () => {});
+    fireEvent.changeText(screen.getByTestId('exercise-set-logger-reps'), '3');
+    fireEvent.press(screen.getByTestId('exercise-set-logger-commit'));
+    await act(async () => {});
+    expect(geezerFrame()).toMatchObject({ clip: 'bench/rep', repeat: played });
+  });
+
+  it('sleeps the Idle setting\'s time after the last set whatever the title-bar rest timer does, and wakes when the logger is touched', async () => {
     await seedMiniBench();
     act(() => updatePreferences({ spritesEnabled: true, exerciseSpriteMode: 'default', spritesInTimer: false, timerInTitleBar: true }));
+    recordActivity(SESSION, Date.now() - 60_000);
     await renderPage();
 
     act(() => startRestTimer(SESSION, 90));
     expect(screen.UNSAFE_getByType(RoutineFrame).props.clip).toBe('bench/waiting');
     expect(screen.queryByTestId('rest-timer-countdown')).toBeNull();
-    act(() => startRestTimer(SESSION, 90, Date.now() - 91_000));
-    expect(screen.UNSAFE_getByType(RoutineFrame).props.clip).toBe('bench/waiting');
+    // The default Idle: asleep 5 minutes after the last set, the rest running or not.
+    act(() => recordActivity(SESSION, Date.now() - 299_000));
+    expect(screen.UNSAFE_getByType(RoutineFrame).props.clip).not.toBe('asleep');
+    act(() => recordActivity(SESSION, Date.now() - 300_000));
+    expect(screen.UNSAFE_getByType(RoutineFrame).props.clip).toBe('asleep');
     act(() => startRestTimer(SESSION, 90, Date.now() - 181_000));
     expect(screen.UNSAFE_getByType(RoutineFrame).props.clip).toBe('asleep');
     fireEvent(screen.getByTestId('exercise-page-scroll'), 'touchStart');

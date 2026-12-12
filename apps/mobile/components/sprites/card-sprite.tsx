@@ -16,7 +16,7 @@ import { BoGaRoutinePlayer } from './boga-routine-player';
 import { ExerciseRepSprite } from './exercise-rep-sprite';
 import { KettlebellSwingSprite } from './kettlebell-swing-sprite';
 import { WorkoutReactionSprite } from './reaction-sprite';
-import { bogaClip } from './sprite-set-playback';
+import { bogaClip, useLongIdle } from './sprite-set-playback';
 import { useSpriteSettings } from './use-sprite-settings';
 
 /** Each definition's lift, for exercises given an animation this app lists ([[sprites.settings]]). */
@@ -82,6 +82,8 @@ type MoodSpriteProps = {
   lift: SpriteAnimation;
   // The exercise (definition) id, which orders its idle clips.
   seed: string;
+  // The session, whose clock the card's long idle follows ([[sprites.sleep]]).
+  sessionId: string;
   character: SpriteCharacter;
   recentBestsKg: readonly number[] | null;
   size: number;
@@ -106,37 +108,45 @@ type CardCue = { id: number; reps: number; kind: 'set' | 'complete' | 'tap'; rec
  * A card's cues: one rep for each newly done set, and the completion's reps
  * when the last set is done, from changes to its done count since this card
  * last played (none on its first mount); a tap plays one rep unless a cue is
- * playing. Reduce Motion plays nothing.
+ * playing. Each wakes the session's sprites; a tap always does, even when it
+ * plays nothing. Reduce Motion plays nothing.
  */
-function useCardCues(id: string, { doneCount, oneRepMaxRecord, totalCount }: MoodSpriteFacts, reduced: boolean) {
+function useCardCues(id: string, sessionId: string, { doneCount, oneRepMaxRecord, totalCount }: MoodSpriteFacts, reduced: boolean) {
   const nextId = useRef(0);
   const [cue, setCue] = useState<CardCue | undefined>(undefined);
+  const { stage, wake, cueEnded } = useLongIdle(sessionId, true);
   useEffect(() => {
     const played = playedByCard.get(id);
     playedByCard.set(id, { done: doneCount, record: oneRepMaxRecord });
     if (played === undefined || doneCount <= played.done || reduced) return;
     const completes = totalCount > 0 && doneCount >= totalCount;
     const record = oneRepMaxRecord && !played.record;
+    wake();
     setCue({ id: ++nextId.current, reps: completes ? CARD_COMPLETION_REPS : 1, kind: completes ? 'complete' : 'set', record });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doneCount, id, oneRepMaxRecord, reduced, totalCount]);
   const tap = () => {
+    wake();
     if (!cue && !reduced) setCue({ id: ++nextId.current, reps: 1, kind: 'tap' });
   };
-  const end = (ended: number) => setCue(current => (current?.id === ended ? undefined : current));
-  return { cue, tap, end };
+  const end = (ended: number, onEquipment: boolean) => {
+    if (cue?.id === ended) cueEnded(onEquipment);
+    setCue(current => (current?.id === ended ? undefined : current));
+  };
+  return { cue, tap, end, rest: stage };
 }
 
 /**
  * A BoGa card ([[sprites.placement]], [[mood.card-mood]]): it waits through the
- * routine player's idle clips; each newly done set plays one rep,
+ * session's long idle ([[sprites.sleep]]); each newly done set plays one rep,
  * the exercise's last set three and then the card's reaction; a 1RM record's
  * Celebration follows the rep of the set that took it. A tap while idling plays one rep; a tap
  * during a cue changes nothing.
  */
-function BoGaMoodSprite({ id, facts, lift, seed, character, recentBestsKg, size, testID, style }: MoodSpriteProps & { lift: BoGaAnimation }) {
-  const { reactions } = useSpriteSettings();
+function BoGaMoodSprite({ id, facts, lift, seed, sessionId, character, recentBestsKg, size, testID, style }: MoodSpriteProps & { lift: BoGaAnimation }) {
+  const { reactions, routine } = useSpriteSettings();
   const reduced = useReducedMotion();
-  const { cue, tap, end } = useCardCues(id, facts, reduced);
+  const { cue, tap, end, rest } = useCardCues(id, sessionId, facts, reduced);
   const mood = cardMood({ ...facts, recentBestsKg });
   const outcome = reactionOutcome(mood);
   const reaction = outcome ? bogaClip(spriteReaction(reactions, lift, outcome)) : null;
@@ -151,8 +161,8 @@ function BoGaMoodSprite({ id, facts, lift, seed, character, recentBestsKg, size,
       style={style}
       testID={`${testID}-replay`}>
       <BoGaRoutinePlayer
-        character={character} cue={routineCue} key={lift} lift={lift}
-        onCueEnd={end} rest="waiting" seed={seed} size={size} testID={testID}
+        character={character} cue={routineCue} key={lift} lift={lift} onCueEnd={end}
+        onEquipmentSec={routine.onEquipmentSec} rest={rest} seed={seed} size={size} testID={testID}
       />
     </Pressable>
   );
@@ -204,11 +214,12 @@ function ImportedCardSprite({ animation, onEnd, rep, replayed, ...artwork }: {
  * overhangs the header by an eighth of its size above and below, so a larger
  * sprite grows the header rather than covering the first set row.
  */
-export function CardSprite({ card, lift, character, recentBestsKg, size }: {
+export function CardSprite({ card, lift, character, recentBestsKg, sessionId, size }: {
   card: SessionViewExerciseCard;
   lift: SpriteAnimation;
   character: SpriteCharacter;
   recentBestsKg: readonly number[] | null;
+  sessionId: string;
   size: number;
 }) {
   return (
@@ -219,6 +230,7 @@ export function CardSprite({ card, lift, character, recentBestsKg, size }: {
       lift={lift}
       recentBestsKg={recentBestsKg}
       seed={card.exerciseDefinitionId}
+      sessionId={sessionId}
       size={size}
       style={{ marginVertical: -size / 8 }}
       testID={`session-view-exercise-${card.id}-sprite`}

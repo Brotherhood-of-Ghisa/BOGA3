@@ -1,6 +1,7 @@
 import { idleLoop } from './idle';
 import { keepyUppies, threeBallJuggling } from './idle-balls';
 import { dancing, scratching } from './idle-moves';
+import { LONG_IDLE_CLIPS, SITTING_CLIP_ID } from './long-idle';
 import {
   REST_CHALK, REST_CHALK_LOW, REST_PHONE, REST_STAND, REST_TAP, REST_WATCH, Timeline,
   type Keyframe, type Pose, type Thought,
@@ -82,10 +83,16 @@ const breath = () => {
   return [...loop, ...loop].slice(0, MAX_PAUSE_FRAMES);
 };
 
-/** Every standing clip the rig draws: the rotation's, and the breath between them. */
-export const STANDING_CLIPS = { ...IDLE_CLIPS, [STANDING_CLIP_ID]: breath } as const;
+/**
+ * Every standing clip the rig draws: the rotation's, the breath between them
+ * and the long-idle stages' (`long-idle.ts`), which play beside equipment too.
+ */
+export const STANDING_CLIPS = { ...IDLE_CLIPS, ...LONG_IDLE_CLIPS, [STANDING_CLIP_ID]: breath } as const;
 
 export type StandingClipId = keyof typeof STANDING_CLIPS;
+
+/** The standing clips that loop: the breath, and sitting until the next stage. */
+export const LOOPING_STANDING_CLIPS: readonly StandingClipId[] = [STANDING_CLIP_ID, SITTING_CLIP_ID];
 
 // ---- the rotation ----
 

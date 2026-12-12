@@ -5,6 +5,9 @@ import { isRestTimerSec, MAX_REST_TIMER_SECONDS, MIN_REST_TIMER_SECONDS, REST_TI
 import { isMuscleTargetOverrides, type MuscleTargetMode, type MuscleTargetOverrides } from './muscle-targets.ts';
 import { DEFAULT_SPRITE_CHARACTER, isSpriteCharacter, type SpriteCharacter } from '../sprites/character.ts';
 import { DEFAULT_SPRITE_REACTIONS, isSpriteReactions, type SpriteReactions } from '../sprites/reactions.ts';
+import {
+  DEFAULT_IDLE_MIN, DEFAULT_ON_EQUIPMENT_SEC, DEFAULT_SLEEP_MIN, DEFAULT_SPRITE_REPS, isIdleMin, isOnEquipmentSec, isSleepMin, isSpriteReps,
+} from '../sprites/routine-settings.ts';
 import { UMARELL_OPTIONS, type UmarellStyle } from '../sprites/umarell.ts';
 
 export { MAX_REST_TIMER_SECONDS, MIN_REST_TIMER_SECONDS };
@@ -30,8 +33,9 @@ export type WorkoutMiniSize = (typeof WORKOUT_MINI_SIZES)[number];
 // bars show the running timer as a countdown pill; tap starts or stops it,
 // long press opens the timer card (`components/session-recorder/title-bar-timer.tsx`).
 // Settings › Sprites ([[sprites.settings]]): the master switch, where sprites
-// show, the session cards' sprite size in points, the character's look and
-// which exercises play which animation.
+// show, the session cards' sprite size in points, the character's look,
+// which exercises play which animation and the BoGa routine's four sliders
+// (`src/sprites/routine-settings.ts`).
 export const SPRITE_SESSION_SIZES = [32, 48, 64] as const;
 export type SpriteSessionSize = (typeof SPRITE_SESSION_SIZES)[number];
 export type SessionSpriteMode = 'off' | 'cards' | 'platform' | 'bottom';
@@ -82,6 +86,10 @@ export type AccountLocalPreferences = {
   umarellStyle: UmarellStyle;
   spriteCharacter: SpriteCharacter;
   spriteReactions: SpriteReactions;
+  spriteReps: number;
+  spriteOnEquipmentSec: number;
+  spriteIdleMin: number;
+  spriteSleepMin: number;
 };
 export type ExerciseListPreferences = Pick<AccountLocalPreferences, 'sort' | 'showNeverDone' | 'dateFormat' | 'pastRecordsGymScope'>;
 
@@ -130,6 +138,10 @@ export const DEFAULT_ACCOUNT_LOCAL_PREFERENCES: AccountLocalPreferences = {
   umarellStyle: UMARELL_OPTIONS[0].value,
   spriteCharacter: DEFAULT_SPRITE_CHARACTER,
   spriteReactions: DEFAULT_SPRITE_REACTIONS,
+  spriteReps: DEFAULT_SPRITE_REPS,
+  spriteOnEquipmentSec: DEFAULT_ON_EQUIPMENT_SEC,
+  spriteIdleMin: DEFAULT_IDLE_MIN,
+  spriteSleepMin: DEFAULT_SLEEP_MIN,
 };
 
 export const browsingPreferenceFields = Object.keys(DEFAULT_EXERCISE_LIST_PREFERENCES) as (keyof ExerciseListPreferences)[];
@@ -188,6 +200,10 @@ export const preferenceValidationMessages: Record<keyof AccountLocalPreferences,
   umarellStyle: 'Choose a listed Umarell.',
   spriteCharacter: 'Choose a colour for each part and a listed hair style and accessory.',
   spriteReactions: 'Choose a listed sprite for each reaction.',
+  spriteReps: 'Choose As logged or 1 to 10 reps.',
+  spriteOnEquipmentSec: 'Choose 0 to 60 seconds on equipment, in steps of 5.',
+  spriteIdleMin: 'Choose 1 to 15 minutes idle.',
+  spriteSleepMin: 'Choose 1 to 30 minutes asleep, or Until woken.',
   repeatingTimerIntervalSec: `Repeating interval must be a whole number of seconds from ${MIN_REPEATING_TIMER_INTERVAL_SECONDS} to ${MAX_REPEATING_TIMER_INTERVAL_SECONDS}.`,
 };
 
@@ -215,6 +231,10 @@ export function isPreferenceValue<K extends keyof AccountLocalPreferences>(
     case 'spriteCharacter': return isSpriteCharacter(value);
     case 'spriteReactions': return isSpriteReactions(value);
     case 'spriteSessionSize': return (SPRITE_SESSION_SIZES as readonly unknown[]).includes(value);
+    case 'spriteReps': return isSpriteReps(value);
+    case 'spriteOnEquipmentSec': return isOnEquipmentSec(value);
+    case 'spriteIdleMin': return isIdleMin(value);
+    case 'spriteSleepMin': return isSleepMin(value);
     case 'dateFormat': return value === 'DD-MM-YYYY' || value === 'MM-DD-YYYY' || value === 'YYYY-MM-DD';
     case 'pastRecordsGymScope': return value === 'all' || value === 'current-gym';
     case 'weeklyWorkingSetTarget': return isPositiveSafeInteger(value);

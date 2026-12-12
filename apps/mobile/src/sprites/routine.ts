@@ -13,9 +13,10 @@ import { CROUCH, FLOOR_SIT, MAX_STEP_PX, poseStep, REST_STAND, Timeline, tweenFr
  *
  * - A bridge is as short as that allows: none when the poses already match,
  *   else 2 frames and up, sized by the farthest joint move.
- * - Between standing and lying on the floor (asleep, wiped out) it passes
- *   through two waypoints, `CROUCH` and `FLOOR_SIT`, so the character sits
- *   down and lies back instead of sliding there; each leg is sized the same way.
+ * - Between standing, sitting on the floor and lying there (asleep, wiped
+ *   out) it passes through the waypoints between them, `CROUCH` and
+ *   `FLOOR_SIT`, so the character sits down and lies back instead of sliding
+ *   there; each leg is sized the same way.
  * - A lift whose rep is not standing (`exits.ts`) plays its standing clips at
  *   its spot beside the equipment, and gets there through its authored exit
  *   and back through its entry, never a tween between unrelated poses. Either
@@ -26,8 +27,9 @@ import { CROUCH, FLOOR_SIT, MAX_STEP_PX, poseStep, REST_STAND, Timeline, tweenFr
  */
 
 export { MAX_STEP_PX, MIN_BRIDGE_FRAMES, tweenFrames } from './rig';
-// A head this low is lying on the floor.
+// A head this low is lying on the floor; hips this low, not lying, sit on it.
 const LYING_HEAD_Y = 20;
+const FLOOR_HIP_Y = 27;
 // Effects a bridge never carries: the flash is one frame, the Zzz belongs to sleep,
 // the thought bubble to thinking, the balls and the arm over the head to their clips.
 const STATE_ONLY: readonly (keyof Effects)[] = ['flash', 'zzz', 'thought', 'balls', 'armFront'];
@@ -64,14 +66,23 @@ export const withHold = (segment: Segment, frames: number): Segment => {
   return frames > 0 ? { ...segment, keyframes: [...segment.keyframes, ...Array.from({ length: frames }, () => last)] } : segment;
 };
 
-const lying = (pose: Pose) => pose.head[1] >= LYING_HEAD_Y;
 const standing = (keyframe: Keyframe) => !keyframe.fx.scene || keyframe.off === 1;
 
-/** The poses a bridge passes through between standing and lying on the floor, at the lift's spot if it has one. */
+// The rungs between up (0), sitting on the floor (1) and lying (2): a crouch
+// between up and sitting, sitting itself between sitting and lying.
+const LADDER: readonly Pose[] = [CROUCH, FLOOR_SIT];
+const level = (pose: Pose) => (pose.head[1] >= LYING_HEAD_Y ? 2 : pose.hip[1] >= FLOOR_HIP_Y ? 1 : 0);
+
+/**
+ * The poses a bridge passes through between up, sitting on the floor and
+ * lying, at the lift's spot if it has one: the rungs between the two levels,
+ * in the order it climbs or descends them.
+ */
 const waypoints = (from: Keyframe, to: Keyframe, start: Pose, end: Pose): Pose[] => {
-  if (!standing(from) || !standing(to) || lying(start) === lying(end)) return [];
+  const [down, up] = [level(start), level(end)];
+  if (!standing(from) || !standing(to) || down === up) return [];
   const exit = exitForScene(to.fx.scene);
-  const path = lying(end) ? [CROUCH, FLOOR_SIT] : [FLOOR_SIT, CROUCH];
+  const path = down < up ? LADDER.slice(down, up) : LADDER.slice(up, down).reverse();
   // At a lift's spot, with what it left on the equipment (the racked bar, the handle) still drawn.
   return exit ? path.map((pose) => standingAt(exit.spot, pose)) : path;
 };

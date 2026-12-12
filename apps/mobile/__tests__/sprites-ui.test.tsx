@@ -278,7 +278,7 @@ it('replays kettlebell swings on tap and celebrates a card record', () => {
     ...DEFAULT_SPRITE_REACTIONS, 'exercise-sprites': { ...DEFAULT_SPRITE_REACTIONS['exercise-sprites'], celebration: 'medal' },
   } });
   const sprite = (record: boolean, doneCount = 0) => <CardSprite card={card({ oneRepMaxRecord: record, doneCount })} lift="kettlebell-swing"
-    character={DEFAULT_SPRITE_CHARACTER} recentBestsKg={[100]} size={48} />;
+    character={DEFAULT_SPRITE_CHARACTER} recentBestsKg={[100]} sessionId="s" size={48} />;
   const view = renderWithTheme(sprite(false));
   expect(view.UNSAFE_getByType(KettlebellSwingSprite).props.standing).toBe(true);
   fireEvent.press(screen.getByTestId('session-view-exercise-se-1-sprite-replay', { includeHiddenElements: true }));
@@ -483,13 +483,13 @@ describe('the session card sprite', () => {
   it('draws in the card only when given, right after the name', () => {
     const { rerender } = renderWithTheme(<SessionExerciseCard card={card()} />);
     expect(screen.queryByTestId('session-view-exercise-se-1-sprite', { includeHiddenElements: true })).toBeNull();
-    rerender(<SessionExerciseCard card={card()} sprite={<CardSprite card={card()} character={DEFAULT_SPRITE_CHARACTER} lift="squat" recentBestsKg={[100]} size={48} />} />);
+    rerender(<SessionExerciseCard card={card()} sprite={<CardSprite card={card()} character={DEFAULT_SPRITE_CHARACTER} lift="squat" recentBestsKg={[100]} sessionId="s" size={48} />} />);
     expect(screen.getByTestId('session-view-exercise-se-1-sprite', { includeHiddenElements: true })).toBeTruthy();
   });
 
   it('plays the clips of the lift the exercise is given', () => {
     const rects = (lift: 'squat' | 'bench') => {
-      const view = renderWithTheme(<CardSprite card={card()} character={DEFAULT_SPRITE_CHARACTER} lift={lift} recentBestsKg={[100]} size={48} />);
+      const view = renderWithTheme(<CardSprite card={card()} character={DEFAULT_SPRITE_CHARACTER} lift={lift} recentBestsKg={[100]} sessionId="s" size={48} />);
       const count = view.UNSAFE_getAllByType(Rect).length;
       view.unmount();
       return count;
@@ -506,7 +506,7 @@ describe('the session card sprite', () => {
 
   it('replays on a tap', () => {
     jest.useFakeTimers();
-    renderWithTheme(<CardSprite card={card({ doneCount: 1 })} character={DEFAULT_SPRITE_CHARACTER} lift="squat" recentBestsKg={[100]} size={48} />);
+    renderWithTheme(<CardSprite card={card({ doneCount: 1 })} character={DEFAULT_SPRITE_CHARACTER} lift="squat" recentBestsKg={[100]} sessionId="s" size={48} />);
     const frames = clipById('squat/rep').keyframes.length;
     act(() => { jest.advanceTimersByTime((frames * 1000) / 12 + 200); });
     fireEvent.press(screen.getByTestId('session-view-exercise-se-1-sprite-replay', { includeHiddenElements: true }));
@@ -524,7 +524,7 @@ describe('the session card sprite', () => {
     } });
     const renderCard = (doneCount: number) => (
       <CardSprite card={card({ doneCount, oneRepMaxRecord: true })} character={DEFAULT_SPRITE_CHARACTER}
-        lift={lift} recentBestsKg={[100]} size={32} />
+        lift={lift} recentBestsKg={[100]} sessionId="s" size={32} />
     );
     const view = renderWithTheme(renderCard(1));
     const reaction = () => view.UNSAFE_queryByType(WorkoutReactionSprite);
@@ -545,7 +545,7 @@ describe('the session card sprite', () => {
       ...DEFAULT_SPRITE_CHARACTER, top: '#556677', hairStyle: 'ponytail', accessory: 'cap',
     } as const;
     const renderCard = (lift: 'squat' | 'barbell-back-squat', overrides: Partial<SessionViewExerciseCard>) =>
-      <CardSprite card={card({ doneCount: 1, ...overrides })} character={character} lift={lift} recentBestsKg={[100]} size={32} />;
+      <CardSprite card={card({ doneCount: 1, ...overrides })} character={character} lift={lift} recentBestsKg={[100]} sessionId="s" size={32} />;
     const { rerender } = renderWithTheme(renderCard('barbell-back-squat', {}));
     const sprite = screen.getByTestId('session-view-exercise-se-1-sprite', { includeHiddenElements: true });
     expect(sprite).toHaveProp('width', 32);
@@ -573,7 +573,7 @@ describe('the session card sprite', () => {
   ] as const)('plays one %s rep per set or tap, then the lifter waits', (animation, asset) => {
     jest.useFakeTimers();
     const renderCard = (doneCount: number) => (
-      <CardSprite card={card({ doneCount })} character={DEFAULT_SPRITE_CHARACTER} lift={animation} recentBestsKg={[100]} size={32} />
+      <CardSprite card={card({ doneCount })} character={DEFAULT_SPRITE_CHARACTER} lift={animation} recentBestsKg={[100]} sessionId="s" size={32} />
     );
     const { rerender } = renderWithTheme(renderCard(1));
     const posePaths = () => screen.UNSAFE_getAllByType(Path).map(path => path.props.d);
@@ -605,7 +605,7 @@ describe('the session card sprite', () => {
     // A BoGa card plays its reaction after the completing set's reps (`sprites-card-routine.test.tsx`).
     const renderCard = (score: number) => (
       <CardSprite card={card({ doneCount: 3, sessionBestE1rmKg: score })} character={DEFAULT_SPRITE_CHARACTER}
-        lift="seated-leg-extension-machine-exercise-sprites" recentBestsKg={[100]} size={48} />
+        lift="seated-leg-extension-machine-exercise-sprites" recentBestsKg={[100]} sessionId="s" size={48} />
     );
     const { rerender } = renderWithTheme(renderCard(110));
     expect(screen.UNSAFE_getByType(ReactionSprite).props.clip).toBe('medal');

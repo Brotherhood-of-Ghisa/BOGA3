@@ -16,8 +16,10 @@ export type SliderRowProps = {
   min?: number;
   max: number;
   step?: number;
-  // What the row shows, and VoiceOver hears, for a value.
+  // What the row shows, and VoiceOver hears, for a value; `spoken`, when
+  // given, is what VoiceOver hears instead (units in full: `10 seconds`).
   format: (value: number) => string;
+  spoken?: (value: number) => string;
   onChange: (value: number) => void;
   // The value the slider was let go at: the end of a drag or a tap, or one
   // VoiceOver step. A touch that turns into a page scroll reports nothing.
@@ -29,6 +31,9 @@ export type SliderRowProps = {
   // Drawn in place of the value (a swatch of the colour chosen); VoiceOver
   // still hears `format`.
   trailing?: ReactNode;
+  // The value's width, for words longer than `White` (`Until woken`); give
+  // every row of a section the same, so their tracks are one length.
+  valueWidth?: number;
   testID: string;
 };
 
@@ -58,7 +63,10 @@ const onStep = (value: number): number => Math.round(value * 1e6) / 1e6;
 const within = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 
 /** A Settings row for a number from `min` (default 0) to `max` in steps of `step` (default 1): the label, then a track to drag or tap and the value beside it (or `trailing`). Reports every move, so the caller can repaint a preview live, and the value it is let go at. */
-export function SliderRow({ label, value, min = 0, max, step = 1, format, onChange, onChangeEnd, divider = false, trackColours, trailing, testID }: SliderRowProps) {
+export function SliderRow({
+  label, value, min = 0, max, step = 1, format, spoken = format, onChange, onChangeEnd, divider = false, trackColours, trailing,
+  valueWidth = VALUE_WIDTH, testID,
+}: SliderRowProps) {
   const styles = useStyles();
   const textRoles = useUiText();
   const textTones = useUiTextTone();
@@ -93,7 +101,7 @@ export function SliderRow({ label, value, min = 0, max, step = 1, format, onChan
             accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
             accessibilityLabel={label}
             accessibilityRole="adjustable"
-            accessibilityValue={{ text: format(value) }}
+            accessibilityValue={{ text: spoken(value) }}
             onAccessibilityAction={(event) => {
               const delta = event.nativeEvent.actionName === 'increment' ? accessibilityStep : -accessibilityStep;
               const next = onStep(within(value + delta, min, max));
@@ -118,9 +126,9 @@ export function SliderRow({ label, value, min = 0, max, step = 1, format, onChan
           </View>
         </GestureDetector>
         {trailing !== undefined ? (
-          <View style={styles.trailing}>{trailing}</View>
+          <View style={[styles.trailing, { width: valueWidth }]}>{trailing}</View>
         ) : (
-          <Text allowFontScaling={false} style={[textRoles.meta, textTones.muted, styles.value]} testID={`${testID}-value`}>
+          <Text allowFontScaling={false} style={[textRoles.meta, textTones.muted, styles.value, { width: valueWidth }]} testID={`${testID}-value`}>
             {format(value)}
           </Text>
         )}
@@ -170,11 +178,9 @@ const useStyles = makeStyles((roles, mode) => ({
     backgroundColor: roles.surface,
   },
   value: {
-    width: VALUE_WIDTH,
     textAlign: 'right',
   },
   trailing: {
-    width: VALUE_WIDTH,
     alignItems: 'flex-end',
   },
 }));

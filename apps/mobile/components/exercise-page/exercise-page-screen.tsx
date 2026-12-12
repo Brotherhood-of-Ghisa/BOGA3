@@ -329,7 +329,7 @@ export function ExercisePageScreen({
   const spriteLift = usePageSpriteLift(exercise?.exerciseDefinitionId ?? null, !isCompletedSession);
   const spritePlayback = useExercisePageSpritePlayback(
     spriteLift, exercise?.exerciseDefinitionId ?? null,
-    { rest: restTimer.restSleep, sessionId }, miniExercise.trackRecentForm,
+    sessionId, miniExercise.trackRecentForm,
   );
   const isFilteredByGym = isGymFiltered(listPreferences.pastRecordsGymScope, currentGymId);
   const records = useExerciseRecords(
