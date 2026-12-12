@@ -447,6 +447,35 @@ describe('ExercisePageScreen', () => {
     expect(miniIdle()).toBeTruthy();
   });
 
+  it('keeps an Exercise Sprites set on its own sprites: reps, the held finish pose, then the set reaction', async () => {
+    jest.replaceProperty(AppState, 'currentState', 'active');
+    jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(false);
+    await seedMiniBench(false, 'incline-dumbbell-bench-press');
+    act(() => updatePreferences({
+      spritesEnabled: true, exerciseSpriteMode: 'mini',
+      spriteReactions: { ...DEFAULT_SPRITE_REACTIONS, 'exercise-sprites': { idle: null, celebration: 'medal', toughDay: null } },
+    }));
+    mockPathname = loggerPath();
+    renderWithTheme(<><ExercisePageScreen sessionExerciseId={BENCH} sessionId={SESSION} /><WorkoutMiniHost /></>);
+    await screen.findByTestId('workout-mini');
+    await act(async () => {});
+    jest.useFakeTimers();
+
+    fireEvent.changeText(screen.getByTestId('exercise-set-logger-weight'), '120');
+    fireEvent.changeText(screen.getByTestId('exercise-set-logger-reps'), '3');
+    fireEvent.press(screen.getByTestId('exercise-set-logger-commit'));
+    const mini = () => within(screen.getByTestId('workout-mini'));
+    expect(mini().UNSAFE_queryByType(RoutineFrame)).toBeNull();
+    act(() => jest.advanceTimersByTime(inclineBench.frames.at(-1)!.atMs * 3));
+    expect(mini().UNSAFE_getByType(ExerciseRepSprite).props.paused).toBe(true);
+    act(() => jest.advanceTimersByTime(1000));
+    const reaction = () => screen.queryByTestId('workout-mini-set-reaction-medal', { includeHiddenElements: true });
+    expect(reaction()).toBeTruthy();
+    act(() => jest.advanceTimersByTime(REACTION_ARTWORK.medal.frames.length * 1000 / SPRITE_FPS));
+    expect(reaction()).toBeNull();
+    expect(miniIdle()).toBeTruthy();
+  });
+
   it.each([
     ['barbell-back-squat', backSquat], ['lying-face-pull', facePull],
     ['dumbbell-biceps-curl', bicepsCurl], ['dumbbell-arnold-press-exercise-sprites', arnoldPress],
