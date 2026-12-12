@@ -14,6 +14,7 @@ import type { SessionViewExerciseCard } from '@/src/session-recorder/session-vie
 import type { BoGaAnimation } from '@/src/sprites/animations';
 import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
 import { clipById, SPRITE_FPS, type ClipId } from '@/src/sprites/clips';
+import { IDLE_CLIP_IDS, idleRotation, nextIdleClip } from '@/src/sprites/idle-clips';
 import { drawPose } from '@/src/sprites/raster';
 import { DEFAULT_SPRITE_REACTIONS } from '@/src/sprites/reactions';
 import type { Keyframe } from '@/src/sprites/rig';
@@ -58,6 +59,9 @@ const playRuns = (until: ClipId, limit = 400) => {
   throw new Error(`still ${shown().clip} after ${limit} frames`);
 };
 
+// The first idle clip this card's exercise draws.
+const FIRST_IDLE: ClipId = nextIdleClip(idleRotation('def-squat')).clip;
+
 beforeEach(async () => {
   jest.useRealTimers();
   __resetCardSpritesForTests();
@@ -76,12 +80,14 @@ afterEach(() => {
 it('plays one rep for a done set, bridged from the idle on screen, then idles again', () => {
   choose({ idle: 'resting' });
   const view = renderWithTheme(sprite());
-  expect(shown()).toMatchObject({ clip: 'resting', bridge: false });
-  tick(6);
+  // The stored BoGa idle is ignored: it waits, then plays the clips in turn.
+  expect(shown()).toMatchObject({ clip: 'squat/waiting', bridge: false });
+  playRuns(FIRST_IDLE);
+  tick(9);
   view.rerender(sprite({ doneCount: 1 }));
   expect(shown()).toMatchObject({ clip: 'squat/rep', repeat: 1, bridge: true });
-  expect(shown().frame).toEqual(drawn(bridge(keyframes('resting')[6], keyframes('squat/rep')[0])[0]));
-  expect(playRuns('resting')).toEqual([['squat/rep', 'bridge'], ['squat/rep', 'own'], ['resting', 'bridge'], ['resting', 'own']]);
+  expect(shown().frame).toEqual(drawn(bridge(keyframes(FIRST_IDLE)[9], keyframes('squat/rep')[0])[0]));
+  expect(playRuns('squat/waiting').filter(([, part]) => part === 'own').map(([clip]) => clip)).toEqual(['squat/rep', 'squat/waiting']);
 });
 
 it('plays three reps when the exercise completes, then its reaction, then idles', () => {
@@ -95,7 +101,7 @@ it('plays three reps when the exercise completes, then its reaction, then idles'
   // A tap during the reaction is ignored like one during the reps; idling, it plays one rep.
   tap();
   expect(shown().clip).toBe('sunglasses');
-  expect(own(playRuns('squat/waiting'))).toEqual(['sunglasses', 'squat/waiting']);
+  expect(own(playRuns('standing'))).toEqual(['sunglasses', 'standing']);
   tap();
   expect(shown()).toMatchObject({ clip: 'squat/rep', repeat: 1 });
 });
@@ -121,8 +127,8 @@ it('follows a set that takes a 1RM record with its rep, then Celebration', () =>
   const view = renderWithTheme(sprite({ doneCount: 1 }));
   view.rerender(sprite({ doneCount: 2, oneRepMaxRecord: true }));
   expect(shown()).toMatchObject({ clip: 'squat/rep', repeat: 1 });
-  expect(playRuns('squat/waiting').filter(([, part]) => part === 'own').map(([clip]) => clip))
-    .toEqual(['squat/rep', 'sunglasses', 'squat/waiting']);
+  expect(playRuns('standing').filter(([, part]) => part === 'own').map(([clip]) => clip))
+    .toEqual(['squat/rep', 'sunglasses', 'standing']);
   // A later set and a tap on the record card play the rep alone.
   view.rerender(sprite({ doneCount: 3, totalCount: 4, oneRepMaxRecord: true }));
   expect(playRuns('squat/waiting').filter(([, part]) => part === 'own').map(([clip]) => clip)).toEqual(['squat/rep', 'squat/waiting']);
@@ -133,15 +139,16 @@ it('follows a set that takes a 1RM record with its rep, then Celebration', () =>
 it('plays one rep from a bridge on a tap while idling, and ignores a tap during the rep', () => {
   choose({ idle: 'resting' });
   renderWithTheme(sprite());
+  playRuns(FIRST_IDLE);
   tick(9);
   tap();
   expect(shown()).toMatchObject({ clip: 'squat/rep', repeat: 1, bridge: true });
-  expect(shown().frame).toEqual(drawn(bridge(keyframes('resting')[9], keyframes('squat/rep')[0])[0]));
+  expect(shown().frame).toEqual(drawn(bridge(keyframes(FIRST_IDLE)[9], keyframes('squat/rep')[0])[0]));
   tick(8);
   const before = shown();
   tap();
   expect(shown()).toEqual(before);
-  expect(playRuns('resting').filter(([, part]) => part === 'own').map(([clip]) => clip)).toEqual(['squat/rep', 'resting']);
+  expect(playRuns('squat/waiting').filter(([, part]) => part === 'own').map(([clip]) => clip)).toEqual(['squat/rep', 'squat/waiting']);
 });
 
 it('idles on its first mount, whatever is done, and a remount plays nothing it already played', () => {
@@ -151,8 +158,9 @@ it('idles on its first mount, whatever is done, and a remount plays nothing it a
   expect(shown().clip).toBe('squat/rep');
   first.unmount();
   const second = renderWithTheme(sprite({ doneCount: 2 }));
-  tick(60);
   expect(shown().clip).toBe('squat/waiting');
+  tick(60);
+  expect(shown().clip).not.toBe('squat/rep');
   second.unmount();
   // A set done while the card was away plays once on its return.
   renderWithTheme(sprite({ doneCount: 3, totalCount: 4 }));
@@ -162,11 +170,25 @@ it('idles on its first mount, whatever is done, and a remount plays nothing it a
 it('steps onto the bench for each rep and off it to idle beside it', () => {
   choose({ idle: 'resting' });
   const view = renderWithTheme(sprite({}, { lift: 'bench' }));
-  expect(shown()).toMatchObject({ clip: 'resting', transit: null });
+  expect(shown()).toMatchObject({ clip: 'bench/waiting', transit: null });
+  playRuns('standing');
   view.rerender(sprite({ doneCount: 1 }, { lift: 'bench' }));
-  expect(playRuns('resting').filter(([, part]) => part !== 'bridge')).toEqual([
-    ['bench/rep', 'entry'], ['bench/rep', 'own'], ['resting', 'exit'], ['resting', 'own'],
+  expect(playRuns('standing').filter(([, part]) => part !== 'bridge')).toEqual([
+    ['bench/rep', 'entry'], ['bench/rep', 'own'], ['bench/waiting', 'own'], ['standing', 'exit'], ['standing', 'own'],
   ]);
+});
+
+it('rotates the idle clips while it waits, never one twice running', () => {
+  renderWithTheme(sprite());
+  const clips: ClipId[] = [];
+  for (let frame = 0; frame < 1200; frame += 1) {
+    if (shown().clip !== clips.at(-1)) clips.push(shown().clip);
+    tick();
+  }
+  const idles = clips.filter(clip => clip !== 'standing' && clip !== 'squat/waiting');
+  expect(idles[0]).toBe(FIRST_IDLE);
+  expect(new Set(idles)).toEqual(new Set(IDLE_CLIP_IDS));
+  idles.forEach((clip, index) => { expect(clip).not.toBe(idles[index - 1]); });
 });
 
 it.each([32, 48, 64])('draws at %i pt', (size) => {

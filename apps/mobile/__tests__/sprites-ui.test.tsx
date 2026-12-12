@@ -530,11 +530,11 @@ describe('the session card sprite', () => {
     const reaction = () => view.UNSAFE_queryByType(WorkoutReactionSprite);
     expect(reaction()).toBeNull();
     act(() => jest.advanceTimersByTime(repMs));
-    expect(reaction()?.props.clip).toBe(idle);
+    expect(reaction()?.props.clip ?? null).toBe(idle);
     view.rerender(renderCard(2));
     expect(reaction()).toBeNull();
     act(() => jest.advanceTimersByTime(repMs));
-    expect(reaction()?.props.clip).toBe(idle);
+    expect(reaction()?.props.clip ?? null).toBe(idle);
     fireEvent.press(screen.getByTestId('session-view-exercise-se-1-sprite-replay', { includeHiddenElements: true }));
     expect(reaction()).toBeNull();
   });
@@ -736,7 +736,10 @@ describe('Settings → Sprites', () => {
     expect(row('celebration')).toHaveProp('accessibilityLabel', 'Celebration: None');
     pick('celebration', 'sunglasses', 'medal');
     pick('toughDay', 'wipeout', 'defeat');
-    pick('idle', 'resting', 'mirror-check');
+    expect(screen.queryByTestId('settings-sprites-idle')).toBeNull();
+    showPicker('idle');
+    expect(screen.queryByTestId('settings-sprite-reaction-screen')).toBeNull();
+    showCustomise();
 
     library('exercise-sprites');
     expect(row('celebration')).toHaveProp('accessibilityLabel', 'Celebration: None');
@@ -747,7 +750,7 @@ describe('Settings → Sprites', () => {
     expect(row('celebration')).toHaveProp('accessibilityLabel', 'Celebration: Medal');
 
     const selected = {
-      boga: { celebration: 'sunglasses', toughDay: 'wipeout', idle: 'resting' },
+      boga: { celebration: 'sunglasses', toughDay: 'wipeout', idle: null },
       'exercise-sprites': { celebration: 'medal', toughDay: 'defeat', idle: 'mirror-check' },
     };
     expect(readScopedPreferences('account:A').values.spriteReactions).toEqual(selected);

@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 
 import type { BoGaAnimation } from '@/src/sprites/animations';
 import type { SpriteCharacter } from '@/src/sprites/character';
-import { cardClipId, STANDING_CLIP_ID, type ClipId } from '@/src/sprites/clips';
+import { cardClipId, type ClipId } from '@/src/sprites/clips';
+import { idleRotation, nextIdleClip, pauseFrames, reseeded, STANDING_CLIP_ID, type IdleRotation } from '@/src/sprites/idle-clips';
 import { drawPose, type SpriteFrame, type SpriteLook } from '@/src/sprites/raster';
 import type { Keyframe } from '@/src/sprites/rig';
-import { clipSegment, routine, withHold, type Routine } from '@/src/sprites/routine';
+import { clipSegment, routine, withHold, type Routine, type Segment } from '@/src/sprites/routine';
 
 import { SpriteArtwork, useSpriteFrame } from './sprite-view';
 import { useSpriteActive } from './use-sprite-active';
@@ -23,10 +25,15 @@ import { useSpriteActive } from './use-sprite-active';
  *   bar, cable, seat) plays standing clips (idle, reactions, asleep) at its
  *   spot beside the equipment, reached through its exit and left through its
  *   entry before the next rep (`src/sprites/exits.ts`, [[sprites.workout-reactions]]).
- *   `null` is the character with nothing in hand: it stands and breathes
- *   (`standing`) or sleeps, and ignores cues.
- * - `rest`: what it settles into with no cue: `'waiting'` (the lift's waiting
- *   loop, or `idle` when given, such as the Phone scroll clip) or `'asleep'`.
+ *   `null` is the character with nothing in hand: it waits standing, or
+ *   sleeps, and ignores cues.
+ * - `rest`: what it settles into with no cue: `'waiting'` or `'asleep'`.
+ *   Waiting alternates a standing breath (`standing`) with the idle clips
+ *   (`src/sprites/idle-clips.ts`). It starts with one pass of the lift's own
+ *   waiting loop when the character is on its equipment (first shown, or just
+ *   off its reps), then stands off it until the next rep.
+ * - `seed`: the exercise (definition) id, which fixes the order of the idle
+ *   clips and how long the first pause lasts.
  * - `cue`: a set to perform, `{ id, reps, reaction, hold }`: `reps` reps, the
  *   last rep's frame held `hold` frames more, then the `reaction` clip if
  *   any, then `rest`. With `reps` 0 and a reaction, the cue is the reaction
@@ -52,17 +59,26 @@ type Part = 'reps' | 'reaction' | 'rest';
 type Playing = Routine & {
   // Restarts the clock: a new routine starts at its first frame.
   id: number;
-  // What the props asked for when it started: `cue:<id>` or `rest:<clip>`.
+  // What the props asked for when it started: `cue:<id>` or `rest:<rest>`.
   key: string;
   part: Part;
   clip: ClipId;
   repeat: number;
+  // Where the character is in its idle clips.
+  rotation: IdleRotation;
   // The cue's end has been reported: hold its last frame, whatever arrives late.
   reported?: boolean;
 };
 
-/** What a routine plays: the part of the request, its clip, the reps of a set and the frames held after them. */
-type Plan = { key: string; lift: BoGaAnimation | null; part: Part; clip: ClipId; repeat?: number; hold?: number };
+/**
+ * What a routine plays: the part of the request, its clip, the reps of a set
+ * and the frames held after them. `once` stops a looping clip after one pass;
+ * `length` cuts it short.
+ */
+type Plan = {
+  key: string; lift: BoGaAnimation | null; part: Part; clip: ClipId;
+  repeat?: number; hold?: number; once?: boolean; length?: number;
+};
 
 const rasterCache = new WeakMap<Keyframe, Map<string, SpriteFrame>>();
 
@@ -78,18 +94,19 @@ function rasterise(keyframe: Keyframe, look: SpriteLook): SpriteFrame {
   return frame;
 }
 
-function play(previous: Playing | null, onScreen: Keyframe | null, { key, lift, part, clip, repeat = 1, hold = 0 }: Plan): Playing {
-  const planned = routine(onScreen, [withHold(clipSegment(clip, repeat, lift ?? undefined), hold)]);
+const segmentOf = ({ lift, clip, repeat = 1, hold = 0, once, length }: Plan): Segment => {
+  const segment = clipSegment(clip, repeat, lift ?? undefined);
+  const keyframes = length === undefined ? segment.keyframes : segment.keyframes.slice(0, length);
+  return withHold({ ...segment, keyframes, loop: segment.loop && !once }, hold);
+};
+
+function play(previous: Playing | null, onScreen: Keyframe | null, rotation: IdleRotation, plan: Plan): Playing {
+  const { key, part, clip, repeat = 1 } = plan;
+  const planned = routine(onScreen, [segmentOf(plan)]);
   // A one-shot under Reduce Motion shows its last frame, so it ends at once.
   const still = planned.loopFrom === null ? planned.frames.length - 1 : planned.still;
-  return { ...planned, still, id: (previous?.id ?? 0) + 1, key, part, clip, repeat };
+  return { ...planned, still, id: (previous?.id ?? 0) + 1, key, part, clip, repeat, rotation };
 }
-
-const restClip = (lift: BoGaAnimation | null, rest: BoGaRest, idle: ClipId | null): ClipId => {
-  if (rest === 'asleep') return 'asleep';
-  if (lift === null) return STANDING_CLIP_ID;
-  return idle ?? cardClipId(lift, 'waiting');
-};
 
 /**
  * One frame of the routine. `clip` names what it belongs to (for a bridge,
@@ -110,55 +127,88 @@ export function RoutineFrame({ character, frame, size, testID }: {
 }
 
 /** What the props ask for: a cue to perform (a lift's only), else the rest to settle into. */
-type Request = { key: string; cue: BoGaCue | undefined; lift: BoGaAnimation | null; settle: ClipId; reports: boolean };
+type Request = {
+  key: string; cue: BoGaCue | undefined; lift: BoGaAnimation | null; rest: BoGaRest; seed: string; reduced: boolean; reports: boolean;
+};
 
-/** A cue's first part: its reps, or its reaction when it has no reps. */
-function cuePlan(lift: BoGaAnimation, key: string, cue: BoGaCue): Plan {
-  if (cue.reps === 0 && cue.reaction) return { key, lift, part: 'reaction', clip: cue.reaction };
-  return { key, lift, part: 'reps', clip: cardClipId(lift, 'rep'), repeat: cue.reps, hold: cue.hold };
+/** A standing breath before the next idle clip. */
+const pause = (playing: Playing | null, onScreen: Keyframe | null, rotation: IdleRotation, { key, lift }: Request) =>
+  play(playing, onScreen, rotation, { key, lift, part: 'rest', clip: STANDING_CLIP_ID, once: true, length: pauseFrames(rotation) });
+
+/**
+ * The rest, from the frame on screen: asleep; else waiting. A character on its
+ * equipment (first shown, or just off its reps) waits there once before it
+ * steps off; one already standing stays off and breathes. Under Reduce Motion
+ * it only ever waits on the equipment.
+ */
+function settle(playing: Playing | null, onScreen: Keyframe | null, request: Request): Playing {
+  const { key, lift, rest, seed, reduced } = request;
+  const rotation = playing ? reseeded(playing.rotation, seed) : idleRotation(seed);
+  if (rest === 'asleep') return play(playing, onScreen, rotation, { key, lift, part: 'rest', clip: 'asleep' });
+  if (playing && playing.part !== 'reps' && !reduced) return pause(playing, onScreen, rotation, request);
+  const clip = lift ? cardClipId(lift, 'waiting') : STANDING_CLIP_ID;
+  return play(playing, onScreen, rotation, { key, lift, part: 'rest', clip, once: !reduced });
 }
 
-const requestPlan = ({ cue, key, lift, settle }: Request): Plan =>
-  (cue && lift ? cuePlan(lift, key, cue) : { key, lift, part: 'rest', clip: settle });
+/** After a pass of waiting or an idle clip, a pause; after a pause, the next clip. */
+function nextRest(playing: Playing, request: Request): Playing {
+  const onScreen = playing.frames[playing.frames.length - 1];
+  if (request.reduced) return settle(playing, onScreen, request);
+  const rotation = reseeded(playing.rotation, request.seed);
+  if (playing.clip !== STANDING_CLIP_ID) return pause(playing, onScreen, rotation, request);
+  const drawn = nextIdleClip(rotation);
+  return play(playing, onScreen, drawn.rotation, { key: playing.key, lift: request.lift, part: 'rest', clip: drawn.clip });
+}
+
+/** A cue's first part: its reps, or its reaction when it has no reps. */
+function startCue(playing: Playing | null, onScreen: Keyframe | null, lift: BoGaAnimation, cue: BoGaCue, { key, seed }: Request): Playing {
+  const rotation = playing?.rotation ?? idleRotation(seed);
+  if (cue.reps === 0 && cue.reaction) return play(playing, onScreen, rotation, { key, lift, part: 'reaction', clip: cue.reaction });
+  return play(playing, onScreen, rotation, { key, lift, part: 'reps', clip: cardClipId(lift, 'rep'), repeat: cue.reps, hold: cue.hold });
+}
 
 /** The routine for a changed request, from the frame on screen; a rest already playing just takes the new key. */
 function follow(playing: Playing, onScreen: Keyframe, request: Request): Playing {
-  const plan = requestPlan(request);
-  if (plan.part === 'rest' && playing.part === 'rest' && playing.clip === plan.clip) return { ...playing, key: request.key };
-  return play(playing, onScreen, plan);
+  const { cue, key, lift, rest } = request;
+  if (cue && lift) return startCue(playing, onScreen, lift, cue, request);
+  if (playing.part === 'rest' && (playing.clip === 'asleep') === (rest === 'asleep')) return { ...playing, key };
+  return settle(playing, onScreen, request);
 }
 
 /**
- * After a one-shot part, from its last frame: the cue's reaction; else, with
- * nobody to report the end to, the rest. A reported cue holds its last frame
- * until the surface drops it or hands the next one; a reaction that arrives
- * after the end was reported is not played.
+ * After a one-shot part, from its last frame: the next step of the waiting
+ * rotation; or the cue's reaction; else, with nobody to report the end to, the
+ * rest. A reported cue holds its last frame until the surface drops it or hands
+ * the next one; a reaction that arrives after the end was reported is not played.
  */
 function afterPart(playing: Playing, request: Request): Playing {
+  if (playing.part === 'rest') return nextRest(playing, request);
   if (playing.reported) return playing;
   const onScreen = playing.frames[playing.frames.length - 1];
   const reaction = request.cue?.reaction;
   const { lift } = request;
-  if (playing.part === 'reps' && reaction) return play(playing, onScreen, { key: playing.key, lift, part: 'reaction', clip: reaction });
+  if (playing.part === 'reps' && reaction) {
+    return play(playing, onScreen, playing.rotation, { key: playing.key, lift, part: 'reaction', clip: reaction });
+  }
   if (request.reports) return { ...playing, reported: true };
-  return play(playing, onScreen, { key: playing.key, lift, part: 'rest', clip: request.settle });
+  return settle(playing, onScreen, request);
 }
 
-export function BoGaRoutinePlayer({ character, cue: given, idle = null, lift, onCueEnd, rest, size, testID }: {
+export function BoGaRoutinePlayer({ character, cue: given, lift, onCueEnd, rest, seed, size, testID }: {
   character: SpriteCharacter;
   cue?: BoGaCue;
-  idle?: ClipId | null;
   lift: BoGaAnimation | null;
   onCueEnd?: (id: number) => void;
   rest: BoGaRest;
+  seed: string;
   size: number;
   testID?: string;
 }) {
+  const reduced = useReducedMotion();
   const cue = lift ? given : undefined;
-  const settle = restClip(lift, rest, idle);
-  const key = cue ? `cue:${cue.id}` : `rest:${settle}`;
-  const request: Request = { key, cue, lift, settle, reports: onCueEnd !== undefined };
-  const [playing, setPlaying] = useState<Playing>(() => play(null, null, requestPlan(request)));
+  const key = cue ? `cue:${cue.id}` : `rest:${rest}`;
+  const request: Request = { key, cue, lift, rest, seed, reduced, reports: onCueEnd !== undefined };
+  const [playing, setPlaying] = useState<Playing>(() => (cue && lift ? startCue(null, null, lift, cue, request) : settle(null, null, request)));
   const active = useSpriteActive();
   const index = useSpriteFrame(playing.frames.length, playing.loopFrom, playing.still, String(playing.id), !active);
   const last = playing.frames.length - 1;

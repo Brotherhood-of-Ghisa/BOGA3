@@ -80,6 +80,8 @@ type MoodSpriteProps = {
   id: string;
   facts: MoodSpriteFacts;
   lift: SpriteAnimation;
+  // The exercise (definition) id, which orders its idle clips.
+  seed: string;
   character: SpriteCharacter;
   recentBestsKg: readonly number[] | null;
   size: number;
@@ -125,13 +127,13 @@ function useCardCues(id: string, { doneCount, oneRepMaxRecord, totalCount }: Moo
 }
 
 /**
- * A BoGa card ([[sprites.placement]], [[mood.card-mood]]): it idles in the
- * lift's waiting loop or the chosen idle; each newly done set plays one rep,
+ * A BoGa card ([[sprites.placement]], [[mood.card-mood]]): it waits through the
+ * routine player's idle clips; each newly done set plays one rep,
  * the exercise's last set three and then the card's reaction; a 1RM record's
  * Celebration follows the rep of the set that took it. A tap while idling plays one rep; a tap
  * during a cue changes nothing.
  */
-function BoGaMoodSprite({ id, facts, lift, character, recentBestsKg, size, testID, style }: MoodSpriteProps & { lift: BoGaAnimation }) {
+function BoGaMoodSprite({ id, facts, lift, seed, character, recentBestsKg, size, testID, style }: MoodSpriteProps & { lift: BoGaAnimation }) {
   const { reactions } = useSpriteSettings();
   const reduced = useReducedMotion();
   const { cue, tap, end } = useCardCues(id, facts, reduced);
@@ -149,8 +151,8 @@ function BoGaMoodSprite({ id, facts, lift, character, recentBestsKg, size, testI
       style={style}
       testID={`${testID}-replay`}>
       <BoGaRoutinePlayer
-        character={character} cue={routineCue} idle={bogaClip(spriteReaction(reactions, lift, 'idle'))} key={lift} lift={lift}
-        onCueEnd={end} rest="waiting" size={size} testID={testID}
+        character={character} cue={routineCue} key={lift} lift={lift}
+        onCueEnd={end} rest="waiting" seed={seed} size={size} testID={testID}
       />
     </Pressable>
   );
@@ -216,6 +218,7 @@ export function CardSprite({ card, lift, character, recentBestsKg, size }: {
       id={card.id}
       lift={lift}
       recentBestsKg={recentBestsKg}
+      seed={card.exerciseDefinitionId}
       size={size}
       style={{ marginVertical: -size / 8 }}
       testID={`session-view-exercise-${card.id}-sprite`}

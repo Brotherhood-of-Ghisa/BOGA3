@@ -121,6 +121,7 @@ function SelectedWorkoutMini({ selection, settings }: {
           exerciseName={exerciseName}
           visible={geezerAvailable && !keyboard}
           cue={matchingCue}
+          seed={exercise?.definitionId ?? ''}
           size={settings.miniSize}
         />
       )}

@@ -52,7 +52,7 @@ export function WorkoutMiniOverlay(props: {
   visible: boolean;
   size: WorkoutMiniSize;
 } & (
-  { kind: 'geezer'; animation: SpriteAnimation; character: SpriteCharacter; cue: WorkoutMiniCue | null } |
+  { kind: 'geezer'; animation: SpriteAnimation; character: SpriteCharacter; cue: WorkoutMiniCue | null; seed: string } |
   { kind: 'umarell'; variant: UmarellStyle }
 )) {
   const { exerciseName, visible, size } = props;
@@ -134,7 +134,7 @@ export function WorkoutMiniOverlay(props: {
           testID={testID}>
           {isUmarell
             ? <UmarellSprite size={size} testID="workout-umarell-sprite" variant={props.variant} />
-            : <Geezer animation={props.animation} character={props.character} cue={props.cue} size={size} />}
+            : <Geezer animation={props.animation} character={props.character} cue={props.cue} seed={props.seed} size={size} />}
         </View>
       </GestureDetector>
     </Animated.View>
@@ -142,7 +142,7 @@ export function WorkoutMiniOverlay(props: {
 }
 
 type GeezerProps<Animation extends SpriteAnimation> = {
-  animation: Animation; character: SpriteCharacter; cue: WorkoutMiniCue | null; size: WorkoutMiniSize;
+  animation: Animation; character: SpriteCharacter; cue: WorkoutMiniCue | null; seed: string; size: WorkoutMiniSize;
 };
 
 function Geezer({ animation, ...props }: GeezerProps<SpriteAnimation>) {
@@ -151,26 +151,22 @@ function Geezer({ animation, ...props }: GeezerProps<SpriteAnimation>) {
     : <GeezerArtwork key={animation} animation={animation} {...props} />;
 }
 
-/** What Geezer is playing, for tests: the completion, a set, or waiting with or without the idle clip. */
-const geezerTestId = (cue: WorkoutMiniCue | null, idle: ReactionClip | null) => {
+/** What Geezer is playing, for tests: the completion, a set, or waiting. */
+const geezerTestId = (cue: WorkoutMiniCue | null) => {
   if (cue?.kind === 'complete') return `workout-mini-${cue.outcome}-${cue.clip}`;
-  if (cue) return 'workout-mini-set';
-  if (!idle) return 'workout-mini-idle';
-  return `workout-mini-idle-${idle === 'resting' ? 'phone' : idle}`;
+  return cue ? 'workout-mini-set' : 'workout-mini-idle';
 };
 
 /**
  * A BoGa Geezer through the routine player ([[sprites.workout-reactions]]):
  * a set's reps, the held final pose and the set reaction, or the completion
  * reaction, each bridged from the frame on screen; between sets it waits in
- * the lift's scene, stepping off equipment for a standing idle. A set's end
+ * the lift's scene, stepping off equipment for its idle clips. A set's end
  * stops its cue; the completion's end returns from the logger (with Reduce
  * Motion the logger's own timeout does, after the still).
  */
-function GeezerRoutine({ animation, character, cue, size }: GeezerProps<BoGaAnimation>) {
-  const { reactions } = useSpriteSettings();
+function GeezerRoutine({ animation, character, cue, seed, size }: GeezerProps<BoGaAnimation>) {
   const reduced = useReducedMotion();
-  const idle = spriteReaction(reactions, animation, 'idle');
   const reaction = cue && bogaClip(cue.clip);
   // A completion is its reaction alone; without a BoGa clip there is nothing to play.
   const routineCue: BoGaCue | undefined = cue?.kind === 'rep'
@@ -183,8 +179,8 @@ function GeezerRoutine({ animation, character, cue, size }: GeezerProps<BoGaAnim
   };
   return (
     <BoGaRoutinePlayer
-      character={character} cue={routineCue} idle={bogaClip(idle)} lift={animation}
-      onCueEnd={end} rest="waiting" size={size} testID={geezerTestId(cue, idle)}
+      character={character} cue={routineCue} lift={animation}
+      onCueEnd={end} rest="waiting" seed={seed} size={size} testID={geezerTestId(cue)}
     />
   );
 }

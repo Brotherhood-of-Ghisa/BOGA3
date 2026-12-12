@@ -1,6 +1,6 @@
 import type { Accessory, HairStyle } from './character';
 import { SPRITE_EFFECT_COLOURS, type Material, type RampStep } from './palette';
-import { ARNOLD_DUMBBELL_REST, FLOOR_DUMBBELL_REST, lerp, PREACHER_LEDGE, type Effects, type LegMachineScene, type Point, type Pose } from './rig';
+import { ARNOLD_DUMBBELL_REST, FLOOR_DUMBBELL_REST, lerp, PREACHER_LEDGE, type Effects, type LegMachineScene, type Point, type Pose, type Thought } from './rig';
 
 /**
  * Rasterises a pose to a 32×32 pixel frame. Body parts are drawn as material
@@ -363,6 +363,47 @@ const drawProps = (canvas: Canvas, pose: Pose, fx: Effects, look: SpriteLook) =>
   canvas.set(hx + (fx.paper === 2 ? 2 : 0), hy - 2, paint('paper', 3, true));
 };
 
+// The thought bubble's cloud, its puffs leading up to it from the head, and the
+// barbell that lands in it.
+const CLOUD = ['..#######..', '.#########.', '###########', '###########', '###########', '.#########.', '..#######..'];
+// Where BoGa stands forward, at a lift's spot, the full cloud would cover its face.
+const SMALL_CLOUD = ['..#####..', '.#######.', '#########', '#########', '#########', '.#######.', '..#####..'];
+const BARBELL_MARK = ['#.....#', '#######', '#.....#'];
+
+const stamp = (canvas: Canvas, rows: readonly string[], [left, top]: Point, cell: Cell) => {
+  rows.forEach((row, dy) => [...row].forEach((char, dx) => {
+    if (char === '#') canvas.set(left + dx, top + dy, cell);
+  }));
+};
+
+/** The cloud, in front of the head and whole inside the frame, smaller where there is less room. */
+const thoughtCloud = (hx: number) => {
+  const front = hx + 5;
+  if (front + CLOUD[0].length < N) return { rows: CLOUD, left: front, dots: [2, 5, 8] };
+  return { rows: SMALL_CLOUD, left: Math.min(front, N - SMALL_CLOUD[0].length), dots: [2, 4, 6] };
+};
+
+/** The bubble sits up and in front of the head. */
+const drawThought = (canvas: Canvas, hx: number, hy: number, { size, mark }: Thought) => {
+  const paper = paint('paper', 1, true);
+  canvas.set(hx + 4, hy - 1, paper);
+  if (size === 1) return;
+  if (size === 2) {
+    canvas.disc(hx + 6, hy - 2, 0.9, paper);
+    return;
+  }
+  const { rows, left, dots } = thoughtCloud(hx);
+  const top = Math.max(0, hy - 5);
+  stamp(canvas, rows, [left, top], paper);
+  // The cloud and its outline are in front of the pushdown's cable, a thin overlay line.
+  const inCloud = (x: number, y: number) => rows[y - top]?.[x - left] === '#';
+  const behind = ({ x, y }: OverlayPixel) => inCloud(x, y) || NEIGHBOURS.some(([dx, dy]) => inCloud(x + dx, y + dy));
+  canvas.overlay.splice(0, canvas.overlay.length, ...canvas.overlay.filter((pixel) => !behind(pixel)));
+  const ink = paint('phone', 1, true);
+  if (mark === 'barbell') stamp(canvas, BARBELL_MARK, [left + (rows[0].length - BARBELL_MARK[0].length) / 2, top + 2], ink);
+  else for (const x of dots.slice(0, mark ?? 0)) canvas.set(left + x, top + 3, ink);
+};
+
 // ---- shading ----
 
 const NEIGHBOURS: readonly Point[] = [[0, 1], [-1, 0], [1, 0], [0, -1]];
@@ -556,6 +597,7 @@ export const drawPose = (source: Pose, fx: Effects & { tick: number }, look: Spr
   const face = headPainter(canvas, pose, hx, hy);
   drawHead(face, pose, fx, look);
   drawProps(canvas, pose, fx, look);
+  if (fx.thought) drawThought(canvas, hx, hy, fx.thought);
   const pixels = toRuns(shadeGrid(canvas.grid));
   drawHeadEffects(canvas, face, hx, hy, fx);
   drawSceneEffects(canvas, pose, fx);

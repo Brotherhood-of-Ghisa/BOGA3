@@ -27,17 +27,17 @@ Code: `apps/mobile/src/preferences/model.ts`;
 
 ### sprites.workout-reactions · definition · accepted
 
-Customise saves Celebration, Tough Day and Idle separately for BoGa and
-Exercise Sprites, per account on this device. Each choice is None or a named
-clip. Cards and the logger use the exercise animation's library. None skips the
-reaction. Back Squat waits loaded without a selected idle. With an idle clip,
-the logger racks the bar to wait and picks it up before a set. After reps, Geezer
-holds the final pose before its set reaction. After Complete exercise saves,
-Geezer plays Tough Day if the best estimated 1RM is Way below your usual
-([[mood.card-mood]]), else Celebration. With None, it returns as soon as the
-save finishes.
-Within a lift, BoGa on cards, loggers and Bottom changes state without cuts or
-fades, stepping off equipment for standing clips.
+Customise saves Celebration and Tough Day per library, and Idle for Exercise
+Sprites only, per account on this device: None or a clip. Cards and logger use
+the exercise animation's library. None skips the reaction. Back Squat waits
+loaded without an idle, else racked. Geezer holds a set's final pose before its
+reaction. After Complete exercise saves, Geezer plays Tough Day if the best
+estimated 1RM is Way below your usual ([[mood.card-mood]]), else Celebration;
+None returns at once.
+Within a lift, BoGa on cards, loggers and Bottom never cuts or fades, and
+leaves equipment for standing clips. It waits on it once when shown, or after
+unreacted reps; then stands until the next rep, breathing between Phone scroll,
+Fidget and Thinking: all rotate, seeded by exercise, none twice running.
 
 Why: lifters choose how their character waits and reacts.
 Code: `apps/mobile/components/sprites/sprites-settings.tsx`;
@@ -46,7 +46,8 @@ Code: `apps/mobile/components/sprites/sprites-settings.tsx`;
 `apps/mobile/components/sprites/workout-mini-overlay.tsx`;
 `apps/mobile/components/sprites/card-sprite.tsx`;
 `apps/mobile/components/sprites/exercise-page-sprite.tsx`;
-`apps/mobile/components/sprites/boga-routine-player.tsx`.
+`apps/mobile/components/sprites/boga-routine-player.tsx`;
+`apps/mobile/src/sprites/idle-clips.ts`.
 
 ### sprites.placement · presentation · accepted
 

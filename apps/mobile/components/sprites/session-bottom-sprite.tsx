@@ -72,7 +72,7 @@ function useBottomSpritePlayback(sessionId: string, cards: readonly BottomCard[]
   // A set undone mid-play leaves no lift to play it: drop it, so it never replays when the lift returns.
   if (!lift && cue) setCue(undefined);
   const recentBestsKg = form && target ? form.get(target.exerciseDefinitionId) ?? [] : null;
-  return { asleep, cue, end, lift, recentBestsKg, replay };
+  return { asleep, cue, end, lift, recentBestsKg, replay, seed: target?.exerciseDefinitionId ?? '' };
 }
 
 /**
@@ -88,8 +88,8 @@ export function SessionBottomSprite({ cards, rest, sessionId }: {
   rest: RestSleepState;
   sessionId: string;
 }) {
-  const { asleep, cue, end, lift, recentBestsKg, replay } = useBottomSpritePlayback(sessionId, cards, rest);
-  const stage = { asleep, cue, end, recentBestsKg, testID: SPRITE_ID };
+  const { asleep, cue, end, lift, recentBestsKg, replay, seed } = useBottomSpritePlayback(sessionId, cards, rest);
+  const stage = { asleep, cue, end, recentBestsKg, seed, testID: SPRITE_ID };
   return (
     <Pressable
       accessibilityLabel="Replay last exercise"

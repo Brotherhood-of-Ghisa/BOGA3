@@ -93,6 +93,7 @@ import { EXERCISE_PAGE_FIXTURE } from '@/src/maestro/exercise-page-fixture';
 import { updatePreferences } from '@/src/preferences/hooks';
 import { setAccountLocalPreferenceAccount, ensureAccountLocalPreferencesLoaded } from '@/src/preferences/account-local';
 import { __resetRestTimerForTests, startRestTimer } from '@/src/session-recorder/rest-timer';
+import { idleRotation, nextIdleClip } from '@/src/sprites/idle-clips';
 import { __resetLastActivityForTests, lastLoggedSet } from '@/src/sprites/last-activity';
 import type { SpriteAnimation } from '@/src/sprites/animations';
 import { clipById, SPRITE_FPS } from '@/src/sprites/clips';
@@ -126,7 +127,6 @@ const SQUAT = EXERCISE_PAGE_FIXTURE.squatSessionExerciseId;
 const BENCH_DEF = EXERCISE_PAGE_FIXTURE.benchExerciseId;
 const loggerPath = (exerciseId: string = BENCH) => `/session/${SESSION}/exercise/${exerciseId}`;
 const miniIdle = () => screen.queryByTestId('workout-mini-idle', { includeHiddenElements: true });
-const phoneIdle = () => screen.queryByTestId('workout-mini-idle-phone', { includeHiddenElements: true });
 // A BoGa Geezer's routine player: the frame on screen, and what plays as runs of
 // [clip, exit | entry | own frames] (bridges left out) until `done` holds.
 const geezerFrame = () => within(screen.getByTestId('workout-mini')).UNSAFE_getByType(RoutineFrame).props;
@@ -372,7 +372,7 @@ describe('ExercisePageScreen', () => {
     </>);
     await screen.findByLabelText('Geezer, Barbell Bench Press');
     await act(async () => {});
-    expect(phoneIdle()).toBeTruthy();
+    expect(miniIdle()).toBeTruthy();
 
     miniKeyboard(true);
     fireEvent.changeText(screen.getByTestId('exercise-set-logger-weight'), '120');
@@ -383,19 +383,22 @@ describe('ExercisePageScreen', () => {
     // Hidden behind the keyboard, Geezer reappears on the bench for the reps; the
     // final pose holds a second before stepping off for the reaction and the idle.
     expect(geezerFrame()).toMatchObject({ clip: 'bench/rep', repeat: 3, bridge: false });
-    expect(phoneIdle()).toBeNull();
+    expect(miniIdle()).toBeNull();
     const repFrames = clipById('bench/rep').keyframes.length;
-    const runs = geezerRuns(({ clip, bridge: bridging }) => clip === 'resting' && !bridging);
+    const runs = geezerRuns(({ clip, bridge: bridging }) => clip === 'standing' && !bridging);
     expect(runs.map(([clip, part]) => [clip, part])).toEqual([
-      ['bench/rep', 'own'], ['sunglasses', 'exit'], ['sunglasses', 'own'], ['resting', 'own'],
+      ['bench/rep', 'own'], ['sunglasses', 'exit'], ['sunglasses', 'own'], ['standing', 'own'],
     ]);
     // Three reps whose final pose shows 12 frames (1 s at 12 fps): the last rep
     // frame and 11 of its 12 held copies; the last copy hands over to the exit.
     expect(runs[0][2]).toBe(repFrames * 3 + 11);
     // The reaction plays whole; its last frame hands over to the bridge into the idle.
     expect(runs[2][2]).toBe(clipById('sunglasses').keyframes.length - 1);
-    expect(phoneIdle()).toBeTruthy();
+    expect(miniIdle()).toBeTruthy();
     expect(screen.queryByTestId('geezer-completion-fade')).toBeNull();
+    // Waiting on, it plays the first idle clip this exercise draws.
+    const firstIdle = nextIdleClip(idleRotation(BENCH_DEF)).clip;
+    geezerRuns(({ clip }) => clip === firstIdle);
   });
 
   it('replaces the swing count on the next set and returns to idle when a hold is confirmed', async () => {
@@ -666,14 +669,14 @@ describe('ExercisePageScreen', () => {
     mockPathname = loggerPath();
     renderWithTheme(<><ExercisePageScreen sessionExerciseId={BENCH} sessionId={SESSION} /><WorkoutMiniHost /></>);
     await screen.findByTestId('workout-mini');
-    expect(phoneIdle()).toBeTruthy();
+    expect(miniIdle()).toBeTruthy();
 
     jest.useFakeTimers();
     await act(async () => {
       fireEvent.press(screen.getByTestId('exercise-complete'));
       pressAlertButton('Complete');
     });
-    expect(phoneIdle()).toBeTruthy();
+    expect(miniIdle()).toBeTruthy();
     expect(screen.queryByTestId(/workout-mini-celebration-/, { includeHiddenElements: true })).toBeNull();
     expect(mockRouter.back).toHaveBeenCalledTimes(1);
   });
@@ -745,7 +748,7 @@ describe('ExercisePageScreen', () => {
     expect(mockRouter.back).toHaveBeenCalledTimes(1);
   });
 
-  it('plays the seated leg curl with the saved BoGa idle and celebration in Geezer', async () => {
+  it('plays the seated leg curl in Geezer with the saved celebration, ignoring a saved BoGa idle', async () => {
     jest.replaceProperty(AppState, 'currentState', 'active');
     await seedMiniBench(false, 'seated-leg-curl-machine');
     act(() => updatePreferences({
@@ -755,11 +758,11 @@ describe('ExercisePageScreen', () => {
     mockPathname = loggerPath();
     renderWithTheme(<><ExercisePageScreen sessionExerciseId={BENCH} sessionId={SESSION} /><WorkoutMiniHost /></>);
     await screen.findByTestId('workout-mini');
-    // Waits beside the machine, in its scene.
-    expect(geezerFrame()).toMatchObject({ clip: 'resting', transit: null });
+    // Waits on the machine at first.
+    expect(geezerFrame()).toMatchObject({ clip: 'seated-leg-curl-machine/waiting', transit: null });
     jest.useFakeTimers();
     fireEvent.press(screen.getByTestId('exercise-set-logger-commit'));
-    expect(geezerFrame()).toMatchObject({ clip: 'seated-leg-curl-machine/rep', transit: 'entry' });
+    expect(geezerFrame()).toMatchObject({ clip: 'seated-leg-curl-machine/rep', transit: null });
     await act(async () => {
       fireEvent.press(screen.getByTestId('exercise-complete'));
       pressAlertButton('Complete');
@@ -1023,7 +1026,8 @@ describe('ExercisePageScreen', () => {
     act(() => startRestTimer(SESSION, 90, Date.now() - 181_000));
     expect(screen.UNSAFE_getByType(RoutineFrame).props.clip).toBe('asleep');
     fireEvent(screen.getByTestId('exercise-page-scroll'), 'touchStart');
-    expect(screen.UNSAFE_getByType(RoutineFrame).props.clip).toBe('bench/waiting');
+    // Awake, and up beside the bench until the next rep.
+    expect(screen.UNSAFE_getByType(RoutineFrame).props.clip).toBe('standing');
   });
 
   it('highlights only records: today\'s top set stays plain, a record weight and 1RM take `record`', async () => {

@@ -4,6 +4,7 @@ import { BENCH_CLIPS } from './clips-bench';
 import { DUMBBELL_BENCH_CLIPS, SMITH_INCLINE_CLIPS } from './clips-press-variants';
 import { COMPLETION_CLIPS, type CompletionClipId } from './completion-clips';
 import { idleLoop } from './idle';
+import { STANDING_CLIP_ID, STANDING_CLIPS, type StandingClipId } from './idle-clips';
 import { CURL_CLIPS } from './clips-curl';
 import { DEADLIFT_CLIPS } from './clips-deadlift';
 import { LEG_CURL_CLIPS, LEG_EXTENSION_CLIPS } from './clips-leg-machines';
@@ -31,9 +32,7 @@ export const SPRITE_FPS = 12;
 
 export type CardClipId = `${BoGaAnimation}/${CardMood}`;
 export type TimerClipId = 'resting' | 'ready' | 'over' | 'asleep' | 'round';
-// BoGa standing and breathing with nothing in hand (the Bottom sprite with no lift).
-export const STANDING_CLIP_ID = 'standing';
-export type ClipId = CardClipId | TimerClipId | CompletionClipId | typeof STANDING_CLIP_ID;
+export type ClipId = CardClipId | TimerClipId | CompletionClipId | StandingClipId;
 
 // `keyframes` play first; then `loop` repeats them, else a `tail` repeats, else the clip stops.
 export type Clip = { id: ClipId; keyframes: Keyframe[]; loop: boolean; tail: Keyframe[]; still: number };
@@ -97,28 +96,30 @@ const TIMERS: Readonly<Record<TimerClipId, () => Clip>> = {
   round: () => ({ ...timer('round', roundClip()), still: 0 }),
 };
 
-const standingClip = (): Clip => ({
-  id: STANDING_CLIP_ID, keyframes: idleLoop({ pose: REST_STAND, fx: { tick: 0 } }, 'usual'), loop: true, tail: [], still: 0,
-});
-
 const isTimerClip = (id: ClipId): id is TimerClipId => id in TIMERS;
 const isCompletionClip = (id: ClipId): id is CompletionClipId => id in COMPLETION_CLIPS;
 
 /** True for a clip this app draws with the BoGa rig (a reaction choice may name an imported one). */
 export const isClipId = (value: string): value is ClipId =>
-  value === STANDING_CLIP_ID || Object.hasOwn(TIMERS, value) || Object.hasOwn(COMPLETION_CLIPS, value) || (CARD_CLIP_IDS as readonly string[]).includes(value);
+  Object.hasOwn(TIMERS, value) || Object.hasOwn(COMPLETION_CLIPS, value) || Object.hasOwn(STANDING_CLIPS, value) || (CARD_CLIP_IDS as readonly string[]).includes(value);
 
 const completion = (id: CompletionClipId): Clip => {
   const keyframes = COMPLETION_CLIPS[id]();
   return { id, keyframes, loop: false, tail: [], still: lastIndex(keyframes) };
 };
 
+const isStandingClip = (id: ClipId): id is StandingClipId => id in STANDING_CLIPS;
+
+// The breath between idle clips loops; an idle clip plays once.
+const standingClip = (id: StandingClipId): Clip =>
+  ({ id, keyframes: STANDING_CLIPS[id](), loop: id === STANDING_CLIP_ID, tail: [], still: 0 });
+
 const clipCache = new Map<ClipId, Clip>();
 
 export const clipById = (id: ClipId): Clip => {
   const cached = clipCache.get(id);
   if (cached) return cached;
-  const clip = id === STANDING_CLIP_ID ? standingClip() : isTimerClip(id) ? TIMERS[id]() : isCompletionClip(id) ? completion(id) : card(id);
+  const clip = isTimerClip(id) ? TIMERS[id]() : isCompletionClip(id) ? completion(id) : isStandingClip(id) ? standingClip(id) : card(id);
   clipCache.set(id, clip);
   return clip;
 };

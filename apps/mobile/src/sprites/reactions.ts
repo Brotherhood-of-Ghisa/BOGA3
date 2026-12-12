@@ -85,6 +85,13 @@ export function readLegacySpriteReactions(value: unknown): SpriteReactions | und
   return { boga: forLibrary('boga'), 'exercise-sprites': forLibrary('exercise-sprites') };
 }
 
+/** The reactions Customise offers a library ([[sprites.workout-reactions]]). */
+export const reactionPickers = (library: SpriteLibrary): readonly SpriteReactionPicker[] =>
+  SPRITE_REACTION_PICKERS.filter(({ key }) => library !== 'boga' || key !== 'idle');
+
+/** The chosen clip for `animation`'s library; a stored choice Customise does not offer is ignored. */
 export function spriteReaction(reactions: SpriteReactions, animation: SpriteAnimation, kind: ReactionKind): ReactionClip | null {
-  return reactions[isBoGaAnimation(animation) ? 'boga' : 'exercise-sprites'][kind];
+  const boga = isBoGaAnimation(animation);
+  if (boga && kind === 'idle') return null;
+  return reactions[boga ? 'boga' : 'exercise-sprites'][kind];
 }
