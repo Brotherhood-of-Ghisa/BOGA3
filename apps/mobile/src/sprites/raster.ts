@@ -633,18 +633,19 @@ const drawSceneEffects = (canvas: Canvas, pose: Pose, fx: Effects & { tick: numb
 };
 
 // Row 30 is the ground: nothing sinks into it. A shoe's sole, a lying body or a
-// ball resting on row 29 would otherwise spill a pixel into it. With the floor
-// line shown, it alone is drawn there; without it, row 30 keeps the outline
-// under whatever rests on the ground, so the silhouette still has its edge.
+// ball resting on row 29 would otherwise spill a pixel into it. Row 30 keeps
+// only the floor line, where it is shown, and elsewhere the outline under
+// whatever rests on the ground, so the silhouette keeps its bottom edge.
 const FLOOR_ROW = 30;
-const isOutline = (cell: Cell) => cell.fixed && cell.l === 3;
-const keptOnGround = (cell: Cell | null, y: number, floor: boolean) =>
-  cell !== null && (cell.m === 'floor' || (!floor && y === FLOOR_ROW && isOutline(cell)));
+const FLOOR_LINE = { from: 3, to: 28 } as const;
+const onFloorLine = (x: number, floor: boolean) => floor && x >= FLOOR_LINE.from && x <= FLOOR_LINE.to;
+const keptOnGround = (cell: Cell | null, x: number, y: number, floor: boolean) =>
+  cell !== null && y === FLOOR_ROW && (cell.m === 'floor' || !onFloorLine(x, floor));
 const clearGround = (grid: Grid, look: SpriteLook): Grid =>
-  grid.map((row, y) => (y < FLOOR_ROW ? row : row.map((cell) => (keptOnGround(cell, y, look.floor) ? cell : null))));
+  grid.map((row, y) => (y < FLOOR_ROW ? row : row.map((cell, x) => (keptOnGround(cell, x, y, look.floor) ? cell : null))));
 const drawGround = (canvas: Canvas, look: SpriteLook) => {
   for (let y = FLOOR_ROW; y < N; y += 1) canvas.grid[y].fill(null);
-  if (look.floor) for (let x = 3; x < 29; x += 1) canvas.set(x, FLOOR_ROW, paint('floor', 1, true));
+  if (look.floor) for (let x = FLOOR_LINE.from; x <= FLOOR_LINE.to; x += 1) canvas.set(x, FLOOR_ROW, paint('floor', 1, true));
 };
 
 const inside = (pixel: OverlayPixel) => pixel.x >= 0 && pixel.y >= 0 && pixel.x < N && pixel.y < N && pixel.alpha > 0;
