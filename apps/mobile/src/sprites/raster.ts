@@ -84,8 +84,19 @@ const turnedUp = (canvas: Canvas, hx: number, hy: number): Painter => {
   };
 };
 
+/** Paints a right-facing head turned a quarter to face down: right becomes down, up becomes right. */
+const turnedDown = (canvas: Canvas, hx: number, hy: number): Painter => {
+  const at = (x: number, y: number): Point => [hx - (y - hy), hy + (x - hx)];
+  return {
+    at,
+    set: (x, y, cell) => canvas.set(...at(x, y), cell),
+    disc: (x, y, r, cell) => canvas.disc(...at(x, y), r, cell),
+    fx: (x, y, colour, alpha) => canvas.fx(...at(x, y), colour, alpha),
+  };
+};
+
 const headPainter = (canvas: Canvas, pose: Pose, hx: number, hy: number): Painter =>
-  (pose.face === 'up' ? turnedUp(canvas, hx, hy) : canvas);
+  (pose.face === 'up' ? turnedUp(canvas, hx, hy) : pose.face === 'down' ? turnedDown(canvas, hx, hy) : canvas);
 
 const along = (from: Point, to: Point, t: number): Point => [lerp(from[0], to[0], t), lerp(from[1], to[1], t)];
 const shifted = (point: Point, dx: number): Point => [point[0] + dx, point[1]];
@@ -591,10 +602,11 @@ const drawChalk = (canvas: Canvas, pose: Pose, tick: number) => {
   }
 };
 
-const drawZzz = (canvas: Canvas, tick: number) => {
+// The Zs rise from above the sleeper's head, wherever it lies.
+const drawZzz = (canvas: Canvas, [hx, hy]: Point, tick: number) => {
   for (let z = 0; z < 3; z += 1) {
     const age = (tick + z * 6) % 18;
-    drawGlyph(canvas, age < 9 ? SMALL_Z : BIG_Z, [23 + Math.round(age * 0.25) + z, Math.round(16 - age * 0.7)], {
+    drawGlyph(canvas, age < 9 ? SMALL_Z : BIG_Z, [Math.round(hx) - 2 + Math.round(age * 0.25) + z, Math.round(hy - 11 - age * 0.7)], {
       colour: '#6f6a8a', alpha: Math.max(0, 1 - age / 18),
     });
   }
@@ -617,7 +629,7 @@ const drawHeadEffects = (canvas: Canvas, face: Painter, hx: number, hy: number, 
 const drawSceneEffects = (canvas: Canvas, pose: Pose, fx: Effects & { tick: number }) => {
   if (fx.sparkle) drawSparkles(canvas, fx.tick);
   if (fx.chalk) drawChalk(canvas, pose, fx.tick);
-  if (fx.zzz) drawZzz(canvas, fx.tick);
+  if (fx.zzz) drawZzz(canvas, pose.head, fx.tick);
   if (fx.flash) drawFlash(canvas);
 };
 

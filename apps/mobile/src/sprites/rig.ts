@@ -18,8 +18,8 @@ export type Pose = {
   plate?: readonly [number, number, number];
   // The cable's handle, on the pushdown's stack.
   handle?: Point;
-  // Lying on the back: the head is turned so the face looks up.
-  face?: 'up';
+  // The head turned a quarter: lying on the back, the face looks up; hung, at the floor.
+  face?: 'up' | 'down';
   // The far limbs where they move on their own. A far leg joint left out is the
   // near one a pixel behind; the far arm is drawn only when it is given.
   far?: Partial<Record<FarJoint, Point>>;
@@ -187,10 +187,15 @@ export const SIT: Pose = {
   head: [15, 15], neck: [14, 19], hip: [11, 27], knee: [17, 25], ankle: [20, 29], toe: [23, 29],
   elb: [17, 22], hand: [19, 24], plate: [7, 26, 3.5],
 };
-export const PINNED: Pose = {
-  head: [25, 27], neck: [22, 28], hip: [14, 28], knee: [9, 24], ankle: [6, 29], toe: [4, 29],
-  elb: [20, 24], hand: [19, 22], plate: [18, 25, 3.5],
+// On the floor the character keeps facing right: sitting, the legs reach out
+// in front (right); lying, it has fallen back, head behind (left), face up,
+// knees up in front.
+const LYING: Pose = {
+  head: [8, 27], neck: [11, 28], hip: [18, 28], knee: [22, 25], ankle: [24, 29], toe: [27, 29],
+  elb: [14, 28], hand: [17, 27], face: 'up',
 };
+// Flat on the back under the bar, the plate on the chest.
+export const PINNED: Pose = { ...LYING, elb: [11, 24], hand: [15, 24], plate: [15, 24, 3.5] };
 export const SELFIE: Pose = { ...STAND, elb: [17, 13], hand: [20, 9] };
 export const READING: Pose = { ...STAND, elb: [17, 14], hand: [20, 12] };
 export const QUARTER: Pose = mixPose(STAND, BOTTOM, 0.3);
@@ -203,18 +208,18 @@ export const REST_CHALK: Pose = { ...REST_STAND, elb: [17, 15], hand: [18, 13] }
 export const REST_CHALK_LOW: Pose = { ...REST_STAND, elb: [16, 16], hand: [18, 15] };
 export const REST_WATCH: Pose = { ...REST_STAND, elb: [18, 12], hand: [17, 9] };
 export const REST_TAP: Pose = { ...REST_STAND, toe: [17, 27] };
-export const REST_ASLEEP: Pose = withoutPlate({ ...PINNED, elb: [23, 26], hand: [19, 27] });
+export const REST_ASLEEP: Pose = LYING;
 
 // Waypoints a bridge passes through between standing and lying on the floor
 // (`routine.ts`): a crouch, hands on the knees, then sitting on the floor
-// with the knees up, leaning back on one hand.
+// with the knees up in front, leaning back on a hand behind.
 export const CROUCH: Pose = {
   head: [18, 13], neck: [16, 17], hip: [12, 22], knee: [17, 23], ankle: [14, 29], toe: [17, 29],
   elb: [15, 19], hand: [17, 22],
 };
 export const FLOOR_SIT: Pose = {
-  head: [17, 18], neck: [16, 22], hip: [13, 28], knee: [9, 24], ankle: [6, 29], toe: [4, 29],
-  elb: [18, 25], hand: [19, 28],
+  head: [12, 18], neck: [13, 22], hip: [14, 28], knee: [18, 24], ankle: [21, 29], toe: [24, 29],
+  elb: [10, 26], hand: [7, 29],
 };
 
 const distance = (from: readonly number[], to: readonly number[]) => Math.hypot(to[0] - from[0], to[1] - from[1]);
