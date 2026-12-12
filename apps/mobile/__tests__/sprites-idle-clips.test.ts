@@ -6,10 +6,10 @@ import { buildRamps } from '@/src/sprites/palette';
 import {
   IDLE_CLIP_IDS, idleRotation, MAX_PAUSE_FRAMES, MIN_PAUSE_FRAMES, nextIdleClip, PAUSE_FRAMES, pauseFrames, reseeded, type IdleRotation,
 } from '@/src/sprites/idle-clips';
-import { BORED_CLIP_ID, GETTING_UP_CLIP_ID, SITTING_CLIP_ID } from '@/src/sprites/long-idle';
+import { BORED_CLIP_ID, GETTING_UP_CLIP_ID, LONG_IDLE_CLIPS, SITTING_CLIP_ID } from '@/src/sprites/long-idle';
 import { drawPose, SPRITE_GRID } from '@/src/sprites/raster';
 import { FAR_JOINTS, farPoint, MAX_STEP_PX, mixPose, poseStep, REST_STAND, type Ball, type Keyframe, type Pose, type Thought } from '@/src/sprites/rig';
-import { bridge, clipSegment, routine } from '@/src/sprites/routine';
+import { bridge, clipSegment } from '@/src/sprites/routine';
 
 // BoGa's idle clips and the seeded order it plays them in.
 
@@ -266,44 +266,14 @@ describe('scratching', () => {
   });
 });
 
-// Every BoGa lift: from any idle clip, long-idle stage, breath, sleep or rep to
-// any other, every bridge, exit and entry keeps the 3 px rule, from the end of
-// one or cut short anywhere.
-const LONG_IDLE: ClipId[] = [BORED_CLIP_ID, SITTING_CLIP_ID, GETTING_UP_CLIP_ID, 'asleep'];
-describe.each(LIFTS)('%s transitions', (lift) => {
-  const states: ClipId[] = [...IDLE_CLIP_IDS, ...LONG_IDLE, 'standing', cardClipId(lift, 'waiting'), cardClipId(lift, 'rep')];
-  const segments = new Map(states.map(id => [id, clipSegment(id, 1, lift)]));
-
-  /** The largest step from the frame on screen through to the next segment's first frame. */
-  const largestStep = (onScreen: Keyframe, to: ClipId) => {
-    const played = routine(onScreen, [segments.get(to)!]);
-    const path = [onScreen, ...played.frames.slice(0, played.starts[0] + 1)];
-    return Math.max(...path.slice(1).map((frame, index) => poseStep(path[index].pose, frame.pose)));
-  };
-
-  it('from the end of each state to the start of each other', () => {
-    for (const from of states) {
-      for (const to of states) {
-        if (from !== to) expect([from, to, largestStep(segments.get(from)!.keyframes.at(-1)!, to) <= MAX_STEP_PX]).toEqual([from, to, true]);
-      }
-    }
-  });
-
-  it('cut short at any frame of an idle clip, long-idle stage or the breath', () => {
-    const next: ClipId[] = [
-      cardClipId(lift, 'rep'), cardClipId(lift, 'waiting'), 'asleep', 'standing', SITTING_CLIP_ID, BORED_CLIP_ID, GETTING_UP_CLIP_ID,
-    ];
-    for (const from of [...IDLE_CLIP_IDS, ...LONG_IDLE, 'standing' as const]) {
-      for (const onScreen of segments.get(from)!.keyframes) {
-        for (const to of next) expect(largestStep(onScreen, to)).toBeLessThanOrEqual(MAX_STEP_PX);
-      }
-    }
-  });
-
+// Every BoGa lift on equipment plays the idle clips and long-idle stages at its
+// spot. Bridges between every state are walked in sprites-routine-property.
+const LONG_IDLE: ClipId[] = [...(Object.keys(LONG_IDLE_CLIPS) as ClipId[]), 'asleep'];
+describe.each(LIFTS)('%s standing states', (lift) => {
   it('keeps a lift on equipment off it for every idle clip and long-idle stage', () => {
     if (!LIFT_EXITS[lift]) return;
     for (const id of [...IDLE_CLIP_IDS, ...LONG_IDLE, 'standing' as const]) {
-      expect(segments.get(id)!.keyframes.every(frame => frame.off === 1 && frame.fx.scene === LIFT_EXITS[lift]!.scene)).toBe(true);
+      expect(clipSegment(id, 1, lift).keyframes.every(frame => frame.off === 1 && frame.fx.scene === LIFT_EXITS[lift]!.scene)).toBe(true);
     }
   });
 });
