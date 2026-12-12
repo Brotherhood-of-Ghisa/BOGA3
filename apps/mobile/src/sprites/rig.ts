@@ -40,6 +40,7 @@ export type Effects = {
   fly?: number;
   chalk?: boolean;
   zzz?: boolean;
+  thought?: Thought;
   ghost?: { dy: number; alpha: number; x?: number; y?: number };
   dumbbellsDown?: boolean;
   // A leg machine's arm at rest, its pad where the legs left it.
@@ -47,6 +48,10 @@ export type Effects = {
   // Scenery drawn behind the character.
   scene?: Scene;
 };
+
+// A thought bubble beside the head: a puff (1), two (2), or the cloud (3) with
+// one to three dots or a barbell in it.
+export type Thought = { size: 1 | 2 | 3; mark?: 1 | 2 | 3 | 'barbell' };
 
 export type LegMachineScene = 'leg-curl' | 'leg-extension';
 export type SeatedScene = 'preacher' | LegMachineScene | 'arnold-press' | 'dumbbell-preacher' | 'dumbbell-bench' | 'smith-incline';
