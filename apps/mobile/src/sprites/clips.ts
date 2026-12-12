@@ -31,7 +31,9 @@ export const SPRITE_FPS = 12;
 
 export type CardClipId = `${BoGaAnimation}/${CardMood}`;
 export type TimerClipId = 'resting' | 'ready' | 'over' | 'asleep' | 'round';
-export type ClipId = CardClipId | TimerClipId | CompletionClipId;
+// BoGa standing and breathing with nothing in hand (the Bottom sprite with no lift).
+export const STANDING_CLIP_ID = 'standing';
+export type ClipId = CardClipId | TimerClipId | CompletionClipId | typeof STANDING_CLIP_ID;
 
 // `keyframes` play first; then `loop` repeats them, else a `tail` repeats, else the clip stops.
 export type Clip = { id: ClipId; keyframes: Keyframe[]; loop: boolean; tail: Keyframe[]; still: number };
@@ -95,12 +97,16 @@ const TIMERS: Readonly<Record<TimerClipId, () => Clip>> = {
   round: () => ({ ...timer('round', roundClip()), still: 0 }),
 };
 
+const standingClip = (): Clip => ({
+  id: STANDING_CLIP_ID, keyframes: idleLoop({ pose: REST_STAND, fx: { tick: 0 } }, 'usual'), loop: true, tail: [], still: 0,
+});
+
 const isTimerClip = (id: ClipId): id is TimerClipId => id in TIMERS;
 const isCompletionClip = (id: ClipId): id is CompletionClipId => id in COMPLETION_CLIPS;
 
 /** True for a clip this app draws with the BoGa rig (a reaction choice may name an imported one). */
 export const isClipId = (value: string): value is ClipId =>
-  Object.hasOwn(TIMERS, value) || Object.hasOwn(COMPLETION_CLIPS, value) || (CARD_CLIP_IDS as readonly string[]).includes(value);
+  value === STANDING_CLIP_ID || Object.hasOwn(TIMERS, value) || Object.hasOwn(COMPLETION_CLIPS, value) || (CARD_CLIP_IDS as readonly string[]).includes(value);
 
 const completion = (id: CompletionClipId): Clip => {
   const keyframes = COMPLETION_CLIPS[id]();
@@ -112,7 +118,7 @@ const clipCache = new Map<ClipId, Clip>();
 export const clipById = (id: ClipId): Clip => {
   const cached = clipCache.get(id);
   if (cached) return cached;
-  const clip = isTimerClip(id) ? TIMERS[id]() : isCompletionClip(id) ? completion(id) : card(id);
+  const clip = id === STANDING_CLIP_ID ? standingClip() : isTimerClip(id) ? TIMERS[id]() : isCompletionClip(id) ? completion(id) : card(id);
   clipCache.set(id, clip);
   return clip;
 };

@@ -3,7 +3,7 @@ import { cardClipId, clipById, type ClipId } from '@/src/sprites/clips';
 import { COMPLETION_CLIPS } from '@/src/sprites/completion-clips';
 import { CROUCH, FLOOR_SIT, poseStep, REST_ASLEEP, REST_STAND, STAND, type Keyframe, type Pose } from '@/src/sprites/rig';
 import { entryFrames, exitFrames, LIFT_EXITS } from '@/src/sprites/exits';
-import { bridge, clipSegment, MAX_STEP_PX, MIN_BRIDGE_FRAMES, routine, tweenFrames } from '@/src/sprites/routine';
+import { bridge, clipSegment, MAX_STEP_PX, MIN_BRIDGE_FRAMES, routine, tweenFrames, withHold, type Segment } from '@/src/sprites/routine';
 
 // The BoGa routine: bridges between segments keep every joint, plate and
 // cable handle within MAX_STEP_PX a frame, from whatever frame is on screen.
@@ -117,6 +117,14 @@ describe('a routine', () => {
     expect(played.frames).toHaveLength(played.starts[2] + clipById('resting').keyframes.length);
   });
 
+  it('holds a one-shot\'s last frame for the frames asked, and adds nothing for none', () => {
+    const rep = clipSegment('bench/rep', 2);
+    const held = withHold(rep, 12);
+    expect(held.keyframes).toHaveLength(rep.keyframes.length + 12);
+    expect(held.keyframes.slice(-13).every(frame => frame === rep.keyframes.at(-1))).toBe(true);
+    expect(withHold(rep, 0)).toBe(rep);
+  });
+
   it('plays a segment\'s clip at least once', () => {
     expect(clipSegment('squat/rep', 0).keyframes).toEqual(clipById('squat/rep').keyframes);
   });
@@ -172,5 +180,79 @@ describe('every state change the logger plays', () => {
         expect(frames.every(next => next.fx.scene === frame.fx.scene)).toBe(true);
       }
     }
+  });
+});
+
+// Each surface's cue sequences as its routine player chains them: every part
+// starts from the frame on screen, wherever a set, a tap, a completion or a
+// new rest arrives, and a part that ends hands its last frame to the next.
+// From every frame a surface can show, into every part it can play next,
+// consecutive frames pass the step check and the scene never changes.
+describe('every cue sequence the session cards, Geezer and the Bottom sprite play', () => {
+  const HOLD = 12;
+  type Parts = { rests: Segment[]; reactions: Segment[]; asleep: Segment; reps: (count: number, hold?: number) => Segment };
+  const built = new Map<BoGaAnimation, Parts>();
+  // Built once per lift, so the surfaces share keyframe objects and each pair is walked once.
+  const parts = (lift: BoGaAnimation): Parts => {
+    const cached = built.get(lift);
+    if (cached) return cached;
+    const rep = clipSegment(cardClipId(lift, 'rep'), 1, lift);
+    const made: Parts = {
+      rests: [clipSegment(cardClipId(lift, 'waiting'), 1, lift), clipSegment('resting', 1, lift)],
+      reactions: REACTIONS.map(id => clipSegment(id, 1, lift)),
+      asleep: clipSegment('asleep', 1, lift),
+      reps: (count, hold = 0) => withHold({ ...rep, keyframes: Array.from({ length: count }, () => rep.keyframes).flat() }, hold),
+    };
+    built.set(lift, made);
+    return made;
+  };
+  type Surface = { shows: (lift: Parts) => Segment[]; next: (lift: Parts) => Segment[] };
+  const SURFACES: Record<string, Surface> = {
+    // One rep per set or tap, three and a reaction on completion; idles between.
+    cards: {
+      shows: ({ rests, reactions, reps }) => [...rests, reps(3), ...reactions],
+      next: ({ rests, reactions, reps }) => [reps(1), reps(3), ...reactions, ...rests],
+    },
+    // A set's reps held a second before its reaction, or a completion's reaction alone.
+    geezer: {
+      shows: ({ rests, reactions, reps }) => [...rests, reps(2, HOLD), ...reactions],
+      next: ({ rests, reactions, reps }) => [reps(2, HOLD), ...reactions, ...rests],
+    },
+    // Three reps and a reaction for a log or a tap; asleep and awake.
+    bottom: {
+      shows: ({ rests, reactions, reps, asleep }) => [...rests, reps(3), ...reactions, asleep],
+      next: ({ rests, reactions, reps, asleep }) => [reps(3), ...reactions, ...rests, asleep],
+    },
+  };
+  const LIFTS = SPRITE_LIBRARIES[0].animations;
+
+  // Pairs already walked: from a frame into a part's first frame (all a check reads of the part).
+  const walked = new WeakMap<Keyframe, WeakSet<Keyframe>>();
+  const check = (onScreen: Keyframe, next: Segment, label: string) => {
+    const into = walked.get(onScreen) ?? new WeakSet<Keyframe>();
+    walked.set(onScreen, into);
+    if (into.has(next.keyframes[0])) return;
+    into.add(next.keyframes[0]);
+    const played = routine(onScreen, [next]);
+    const frames = [onScreen, ...played.frames.slice(0, played.starts[0] + 1)];
+    const step = Math.max(...frames.slice(1).map((frame, index) => poseStep(frames[index].pose, frame.pose)));
+    if (step > MAX_STEP_PX) throw new Error(`${label} → ${next.clip}: ${step.toFixed(2)} px`);
+    if (frames.some(frame => frame.fx.scene !== onScreen.fx.scene)) throw new Error(`${label} → ${next.clip}: scene cut`);
+  };
+
+  it.each(Object.keys(SURFACES))('%s: from every frame of every part, into every part it plays next', (name) => {
+    const surface = SURFACES[name];
+    for (const lift of LIFTS) {
+      const exit = LIFT_EXITS[lift];
+      const transits = exit ? [...exitFrames(exit), ...entryFrames(exit)] : [];
+      const onScreen = new Set([...surface.shows(parts(lift)).flatMap(part => part.keyframes), ...transits]);
+      for (const frame of onScreen) for (const next of surface.next(parts(lift))) check(frame, next, `${name} ${lift}`);
+    }
+  });
+
+  it('bottom with no lift: standing and asleep bridge both ways from every frame', () => {
+    const both = [clipSegment('standing'), clipSegment('asleep')];
+    for (const part of both) for (const frame of part.keyframes) for (const next of both) check(frame, next, `bottom ${part.clip}`);
+    expect(bridge(first('standing'), first('asleep')).length).toBeGreaterThan(0);
   });
 });
