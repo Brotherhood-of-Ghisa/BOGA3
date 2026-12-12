@@ -455,12 +455,14 @@ it('wakes a bench card from asleep through its entry before the rep', async () =
     frames(1);
   }
   expect(shown()).toMatchObject({ clip: 'bench/rep', bridge: false });
-  // Up from lying to standing beside the bench, then down onto it.
+  // Up from lying to standing beside the bench (well above lying on it), then
+  // down onto it, the head never jumping more than the 3 px rule allows.
   const standing = tops.indexOf(Math.min(...tops));
-  expect(tops[0] - tops[standing]).toBeGreaterThanOrEqual(10);
   expect(standing).toBeGreaterThan(0);
   expect(standing).toBeLessThan(tops.length - 1);
-  expect(tops.at(-1)!).toBeGreaterThan(tops[standing]);
+  expect(tops[standing]).toBeLessThanOrEqual(tops.at(-1)! - 8);
+  expect(tops[0] - tops[standing]).toBeGreaterThanOrEqual(15);
+  tops.slice(1).forEach((top, index) => expect(Math.abs(top - tops[index])).toBeLessThanOrEqual(3));
 });
 
 // [[sprites.settings]]: Reps is the Default logger's and Geezer's; a card plays
