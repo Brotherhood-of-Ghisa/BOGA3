@@ -171,9 +171,11 @@ function GeezerRoutine({ animation, character, cue, size }: GeezerProps<BoGaAnim
   const { reactions } = useSpriteSettings();
   const reduced = useReducedMotion();
   const idle = spriteReaction(reactions, animation, 'idle');
-  const routineCue: BoGaCue | undefined = cue === null ? undefined : cue.kind === 'rep'
-    ? { id: cue.id, reps: cue.reps, hold: SET_FINISH_HOLD_FRAMES, reaction: bogaClip(cue.clip) }
-    : { id: cue.id, reps: 0, reaction: bogaClip(cue.clip) };
+  const reaction = cue && bogaClip(cue.clip);
+  // A completion is its reaction alone; without a BoGa clip there is nothing to play.
+  const routineCue: BoGaCue | undefined = cue?.kind === 'rep'
+    ? { id: cue.id, reps: cue.reps, hold: SET_FINISH_HOLD_FRAMES, reaction }
+    : cue && reaction ? { id: cue.id, reps: 0, reaction } : undefined;
   const end = (id: number) => {
     if (cue?.id !== id) return;
     if (cue.kind === 'rep') stopWorkoutMiniCue(cue);

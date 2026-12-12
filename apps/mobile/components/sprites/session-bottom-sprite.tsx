@@ -4,7 +4,7 @@ import { useReducedMotion } from 'react-native-reanimated';
 
 import { uiSpace } from '@/components/ui/tokens';
 import type { SessionViewExerciseCard } from '@/src/session-recorder/session-view-model';
-import { isBoGaAnimation, type SpriteAnimation } from '@/src/sprites/animations';
+import { isBoGaAnimation } from '@/src/sprites/animations';
 import { lastLoggedSet, type LoggedSet } from '@/src/sprites/last-activity';
 import type { RestSleepState } from '@/src/sprites/mood';
 
@@ -69,20 +69,10 @@ function useBottomSpritePlayback(sessionId: string, cards: readonly BottomCard[]
     if (lift && !reduced) setCue({ id: ++nextId.current, reps: BOTTOM_SPRITE_REPS, result });
   };
   const end = (id: number) => setCue(current => (current?.id === id ? undefined : current));
+  // A set undone mid-play leaves no lift to play it: drop it, so it never replays when the lift returns.
+  if (!lift && cue) setCue(undefined);
   const recentBestsKg = form && target ? form.get(target.exerciseDefinitionId) ?? [] : null;
   return { asleep, cue, end, lift, recentBestsKg, replay };
-}
-
-/**
- * Which BoGa character plays: the same one from no lift into the first, so
- * that bridges too; another lift is another character.
- */
-function useCharacterKey(lift: SpriteAnimation | null): number {
-  const [character, setCharacter] = useState<{ lift: SpriteAnimation | null; key: number }>({ lift, key: 0 });
-  if (lift === null || lift === character.lift) return character.key;
-  const next = { lift, key: character.lift === null ? character.key : character.key + 1 };
-  setCharacter(next);
-  return next.key;
 }
 
 /**
@@ -90,7 +80,8 @@ function useCharacterKey(lift: SpriteAnimation | null): number {
  * standing on + Add exercise. It plays the last logged set's lift, 3 reps then
  * its recent-form reaction, idles, and sleeps by [[sprites.sleep]]; a tap
  * replays it and wakes it. A BoGa lift, or no lift, plays through the routine
- * player, so even standing with nothing in hand bridges into sleep and back.
+ * player, so even standing with nothing in hand bridges into sleep and back;
+ * another lift, or none, is another character.
  */
 export function SessionBottomSprite({ cards, rest, sessionId }: {
   cards: readonly BottomCard[];
@@ -98,7 +89,6 @@ export function SessionBottomSprite({ cards, rest, sessionId }: {
   sessionId: string;
 }) {
   const { asleep, cue, end, lift, recentBestsKg, replay } = useBottomSpritePlayback(sessionId, cards, rest);
-  const characterKey = useCharacterKey(lift);
   const stage = { asleep, cue, end, recentBestsKg, testID: SPRITE_ID };
   return (
     <Pressable
@@ -109,7 +99,7 @@ export function SessionBottomSprite({ cards, rest, sessionId }: {
       testID={`${SPRITE_ID}-replay`}>
       {lift !== null && !isBoGaAnimation(lift)
         ? <SpriteStage {...stage} key={lift} lift={lift} />
-        : <BoGaStage {...stage} key={characterKey} lift={lift} />}
+        : <BoGaStage {...stage} key={lift ?? 'none'} lift={lift} />}
     </Pressable>
   );
 }

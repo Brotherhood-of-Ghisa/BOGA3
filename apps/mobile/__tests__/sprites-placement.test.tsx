@@ -860,20 +860,23 @@ describe('the Bottom session sprite', () => {
     expect(clip(view)).toBe('standing');
   });
 
-  it('with no lift, falls asleep through a bridge too, and bridges from standing into the first logged lift', async () => {
+  it('with no lift, falls asleep through a bridge too', async () => {
     jest.useFakeTimers({ now: T });
     recordActivity('s', T);
     const view = renderWithTheme(bottom([squatCard([row('set-1', false)])]));
     expect(clip(view)).toBe('standing');
     act(() => { jest.advanceTimersByTime(300_000); });
     expect(view.UNSAFE_getByType(RoutineFrame).props).toMatchObject({ clip: 'asleep', bridge: true });
-    replay();
-    advanceBridge('asleep', 'standing');
+  });
+
+  it('drops a play its set\'s undo cut short, so the lift\'s return does not replay it', async () => {
     recordLoggedSet('s', { setId: 'set-1', oneRepMaxKg: null });
+    const view = await renderBottom([squatCard()]);
+    expect(clip(view)).toBe('squat/rep');
+    view.rerender(bottom([squatCard([row('set-1', false)])]));
+    expect(clip(view)).toBe('standing');
     view.rerender(bottom([squatCard()]));
-    await act(async () => {});
-    // The same character picks up the bar: a bridge, not a cut.
-    expect(view.UNSAFE_getByType(RoutineFrame).props).toMatchObject({ clip: 'squat/rep', repeat: 3, bridge: true });
+    expect(clip(view)).toBe('squat/waiting');
   });
 
   it('shows a still frame with Reduce Motion, playing nothing', async () => {

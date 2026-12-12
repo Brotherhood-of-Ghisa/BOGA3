@@ -100,6 +100,13 @@ it('plays three reps when the exercise completes, then its reaction, then idles'
   expect(shown()).toMatchObject({ clip: 'squat/rep', repeat: 1 });
 });
 
+it('plays Tough Day after the completion\'s reps when the best is below your usual', () => {
+  updatePreferences({ spriteReactions: { ...DEFAULT_SPRITE_REACTIONS, boga: { celebration: 'sunglasses', toughDay: 'wipeout', idle: null } } });
+  const view = renderWithTheme(sprite({ doneCount: 2 }));
+  view.rerender(sprite({ doneCount: 3, sessionBestE1rmKg: 70 }));
+  expect(playRuns('wipeout').filter(([, part]) => part === 'own').map(([clip]) => clip)).toEqual(['squat/rep', 'wipeout']);
+});
+
 it('takes the completion\'s reaction once recent form loads during the reps', () => {
   choose({ celebration: 'sunglasses' });
   const view = renderWithTheme(sprite({ doneCount: 2 }, { recentBestsKg: null }));
@@ -116,7 +123,9 @@ it('follows a set that takes a 1RM record with its rep, then Celebration', () =>
   expect(shown()).toMatchObject({ clip: 'squat/rep', repeat: 1 });
   expect(playRuns('squat/waiting').filter(([, part]) => part === 'own').map(([clip]) => clip))
     .toEqual(['squat/rep', 'sunglasses', 'squat/waiting']);
-  // A tap on the record card plays the rep alone.
+  // A later set and a tap on the record card play the rep alone.
+  view.rerender(sprite({ doneCount: 3, totalCount: 4, oneRepMaxRecord: true }));
+  expect(playRuns('squat/waiting').filter(([, part]) => part === 'own').map(([clip]) => clip)).toEqual(['squat/rep', 'squat/waiting']);
   tap();
   expect(playRuns('squat/waiting').filter(([, part]) => part === 'own').map(([clip]) => clip)).toEqual(['squat/rep', 'squat/waiting']);
 });

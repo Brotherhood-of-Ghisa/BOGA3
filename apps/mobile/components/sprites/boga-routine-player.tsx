@@ -24,7 +24,7 @@ import { useSpriteActive } from './use-sprite-active';
  *   spot beside the equipment, reached through its exit and left through its
  *   entry before the next rep (`src/sprites/exits.ts`, [[sprites.workout-reactions]]).
  *   `null` is the character with nothing in hand: it stands and breathes
- *   (`standing`) or sleeps, and ignores cues; a lift given later bridges in.
+ *   (`standing`) or sleeps, and ignores cues.
  * - `rest`: what it settles into with no cue: `'waiting'` (the lift's waiting
  *   loop, or `idle` when given, such as the Phone scroll clip) or `'asleep'`.
  * - `cue`: a set to perform, `{ id, reps, reaction, hold }`: `reps` reps, the

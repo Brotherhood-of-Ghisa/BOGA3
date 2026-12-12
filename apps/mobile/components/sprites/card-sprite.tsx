@@ -71,9 +71,9 @@ export type MoodSpriteFacts = Omit<CardSpriteInput, 'recentBestsKg'>;
 /** A completed exercise's reps before its reaction ([[sprites.placement]]). */
 export const CARD_COMPLETION_REPS = 3;
 
-// The done sets each card last played, so a remount never replays them.
-const playedDoneByCard = new Map<string, number>();
-export const __resetCardSpritesForTests = (): void => playedDoneByCard.clear();
+// The done sets each card last played, and whether it held a 1RM record then, so a remount never replays them.
+const playedByCard = new Map<string, { done: number; record: boolean }>();
+export const __resetCardSpritesForTests = (): void => playedByCard.clear();
 
 type MoodSpriteProps = {
   // Which card: a remount of the same card plays nothing it already played.
@@ -97,8 +97,8 @@ export function MoodSprite(props: MoodSpriteProps) {
   return isBoGaAnimation(lift) ? <BoGaMoodSprite {...props} lift={lift} /> : <ImportedMoodSprite {...props} lift={lift} />;
 }
 
-// What started a cue: a newly done set, the exercise's last set, or a tap.
-type CardCue = { id: number; reps: number; kind: 'set' | 'complete' | 'tap' };
+// What started a cue: a newly done set (`record` when it took the card's 1RM record), the exercise's last set, or a tap.
+type CardCue = { id: number; reps: number; kind: 'set' | 'complete' | 'tap'; record?: boolean };
 
 /**
  * A card's cues: one rep for each newly done set, and the completion's reps
@@ -106,16 +106,17 @@ type CardCue = { id: number; reps: number; kind: 'set' | 'complete' | 'tap' };
  * last played (none on its first mount); a tap plays one rep unless a cue is
  * playing. Reduce Motion plays nothing.
  */
-function useCardCues(id: string, { doneCount, totalCount }: MoodSpriteFacts, reduced: boolean) {
+function useCardCues(id: string, { doneCount, oneRepMaxRecord, totalCount }: MoodSpriteFacts, reduced: boolean) {
   const nextId = useRef(0);
   const [cue, setCue] = useState<CardCue | undefined>(undefined);
   useEffect(() => {
-    const played = playedDoneByCard.get(id);
-    playedDoneByCard.set(id, doneCount);
-    if (played === undefined || doneCount <= played || reduced) return;
+    const played = playedByCard.get(id);
+    playedByCard.set(id, { done: doneCount, record: oneRepMaxRecord });
+    if (played === undefined || doneCount <= played.done || reduced) return;
     const completes = totalCount > 0 && doneCount >= totalCount;
-    setCue({ id: ++nextId.current, reps: completes ? CARD_COMPLETION_REPS : 1, kind: completes ? 'complete' : 'set' });
-  }, [doneCount, id, reduced, totalCount]);
+    const record = oneRepMaxRecord && !played.record;
+    setCue({ id: ++nextId.current, reps: completes ? CARD_COMPLETION_REPS : 1, kind: completes ? 'complete' : 'set', record });
+  }, [doneCount, id, oneRepMaxRecord, reduced, totalCount]);
   const tap = () => {
     if (!cue && !reduced) setCue({ id: ++nextId.current, reps: 1, kind: 'tap' });
   };
@@ -127,7 +128,7 @@ function useCardCues(id: string, { doneCount, totalCount }: MoodSpriteFacts, red
  * A BoGa card ([[sprites.placement]], [[mood.card-mood]]): it idles in the
  * lift's waiting loop or the chosen idle; each newly done set plays one rep,
  * the exercise's last set three and then the card's reaction; a 1RM record's
- * Celebration follows its set's rep. A tap while idling plays one rep; a tap
+ * Celebration follows the rep of the set that took it. A tap while idling plays one rep; a tap
  * during a cue changes nothing.
  */
 function BoGaMoodSprite({ id, facts, lift, character, recentBestsKg, size, testID, style }: MoodSpriteProps & { lift: BoGaAnimation }) {
@@ -137,8 +138,8 @@ function BoGaMoodSprite({ id, facts, lift, character, recentBestsKg, size, testI
   const mood = cardMood({ ...facts, recentBestsKg });
   const outcome = reactionOutcome(mood);
   const reaction = outcome ? bogaClip(spriteReaction(reactions, lift, outcome)) : null;
-  // The completion's reaction, or a record set's Celebration; a tap plays the rep alone.
-  const reacts = cue?.kind === 'complete' || (cue?.kind === 'set' && mood === 'pr');
+  // The completion's reaction, or Celebration after the set that took the record; a tap plays the rep alone.
+  const reacts = cue?.kind === 'complete' || (cue?.record === true && mood === 'pr');
   const routineCue = cue && { id: cue.id, reps: cue.reps, reaction: reacts ? reaction : null };
   return (
     <Pressable
