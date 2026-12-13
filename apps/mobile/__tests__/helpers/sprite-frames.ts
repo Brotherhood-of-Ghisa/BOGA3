@@ -4,7 +4,7 @@ import type { Keyframe } from '@/src/sprites/rig';
 // Effects drawn only on the overlay: frames that differ in nothing else paint
 // the same pixels. `tick` paints only with balls in the air (the football's
 // patch turns).
-const OVERLAY_ONLY = new Set(['eyes', 'mouth', 'shades', 'cigar', 'sweat', 'qmark', 'fly', 'ghost', 'sparkle', 'chalk', 'zzz', 'flash']);
+export const OVERLAY_ONLY: ReadonlySet<string> = new Set(['eyes', 'mouth', 'shades', 'cigar', 'sweat', 'qmark', 'fly', 'ghost', 'sparkle', 'chalk', 'zzz', 'flash']);
 
 /** One frame for each distinct set of painted pixels in the clips, so a rule about them draws each once. */
 export const paintedFrames = (ids: readonly ClipId[]): { id: ClipId; index: number; frame: Keyframe }[] => {

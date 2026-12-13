@@ -199,6 +199,7 @@ describe('the strip export', () => {
   it('writes a clip as one frame after another at each scale, 1x and 4x unless told otherwise', async () => {
     // A sleeping clip, so the overlay (the Zzz) is in the pixels too.
     await run('--clip', 'asleep');
+    expect(readdirSync(outDir).sort()).toEqual(['asleep@1x.png', 'asleep@4x.png']);
     const frames = clipById('asleep').keyframes;
     checkStrip('asleep@1x.png', frames, 1);
     checkStrip('asleep@4x.png', frames, 4);

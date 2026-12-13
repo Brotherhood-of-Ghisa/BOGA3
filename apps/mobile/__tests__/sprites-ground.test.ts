@@ -1,9 +1,9 @@
-import { CARD_CLIP_IDS, type ClipId } from '@/src/sprites/clips';
+import { CARD_CLIP_IDS, clipById, type ClipId } from '@/src/sprites/clips';
 import { COMPLETION_CLIPS } from '@/src/sprites/completion-clips';
 import { STANDING_CLIPS } from '@/src/sprites/idle-clips';
 import { drawPose, type PixelRun, type SpriteFrame, type SpriteLook } from '@/src/sprites/raster';
 import { REST_STAND } from '@/src/sprites/rig';
-import { paintedFrames } from './helpers/sprite-frames';
+import { OVERLAY_ONLY, paintedFrames } from './helpers/sprite-frames';
 
 // Feet stand on the ground, not in it: row 30 is the floor line, and no body
 // part, equipment or prop spills into it or below. Row 30 holds the floor line
@@ -42,10 +42,32 @@ const checkedAt = (scale: number) => (scale === 1
     ? [{ id, index, frame, look: LOOKS[Math.floor(at / ABOVE_1X.length) % LOOKS.length] }]
     : [])));
 
-it('checks every distinct frame above 1× once, in both looks at each scale', () => {
+it('checks every distinct frame above 1× once, with both looks used at each scale', () => {
   const above = ABOVE_1X.map(checkedAt);
   expect(above.flat().map(({ id, index }) => `${id} ${index}`).sort()).toEqual(painted.map(({ id, index }) => `${id} ${index}`).sort());
   for (const frames of above) expect(new Set(frames.map(({ look }) => look))).toEqual(new Set(LOOKS));
+});
+
+// The distinct frames stand for the rest only while the overlay-only effects paint no pixels.
+it('paints the same pixels with the overlay-only effects as without them, in every clip that uses them', () => {
+  const seen = new Set<string>();
+  const differ: string[] = [];
+  for (const id of ALL_CLIPS) {
+    const { keyframes, tail } = clipById(id);
+    [...keyframes, ...tail].forEach(({ pose, fx }, index) => {
+      const overlay = Object.keys(fx).filter(name => OVERLAY_ONLY.has(name) || (name === 'tick' && !fx.balls)).sort();
+      const key = `${id} ${overlay.join()}`;
+      if (overlay.length === 0 || seen.has(key)) return;
+      seen.add(key);
+      const bare = { ...Object.fromEntries(Object.entries(fx).filter(([name]) => !overlay.includes(name))), tick: 0 } as typeof fx;
+      for (const scale of [1, 2]) {
+        const pixels = (effects: typeof fx) => JSON.stringify(drawPose(pose, effects, LOOKS[0], scale).pixels);
+        if (pixels(fx) !== pixels(bare)) differ.push(`${id} frame ${index} at ${scale}× (${overlay.join(', ')})`);
+      }
+    });
+  }
+  expect(seen.size).toBeGreaterThan(0);
+  expect(differ).toEqual([]);
 });
 
 describe.each(SCALES)('at scale %i', (scale) => {
