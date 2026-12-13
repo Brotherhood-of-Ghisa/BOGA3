@@ -41,8 +41,9 @@ are labels that track that one axis; when they seem to disagree, infra wins.
 
 "Fast" does not imply "in CI": the backend fast smoke needs Docker.
 
-Within a gate, cheap lanes run first and the first failure stops the gate: a
-docs or complexity failure costs seconds, not a Jest run and a Supabase boot.
+In `fast` and `all`, the static lanes run first and the first failure stops
+the gate: a docs or complexity failure costs seconds, not a Jest run and a
+Supabase boot.
 `AGENTS.md` sets the order across gates and review.
 
 ### Lane matrix (what runs where)
@@ -60,16 +61,16 @@ those, run `./boga docs gen`; `docs-check` fails if this table drifts.
 | complexity | `./boga test complexity` | `boga test static` (first in `fast`) | ❌ | ~21s |
 | dependencies | `./boga test dependencies` | `boga test static` (first in `fast`) | ❌ | ~1.4s |
 | docs-check | `./boga test docs-check` | `boga test static` (first in `fast`) | ✅ | ~2.8s |
-| jest-full | `./boga test jest-full` | `boga test fast` (frontend half) | ✅ | ~49s |
-| meta-tests | `./boga test meta-tests` | `boga test fast` (repo half) | ✅ | ~1.9m |
-| agent-auth-web | `./boga test agent-auth-web` | `boga test fast` (repo half) | ✅ | ~2.7s |
-| mcp-unit | `./boga test mcp-unit` | `boga test fast` (repo half) | ✅ | ~5.4s |
+| jest-full | `./boga test jest-full` | `boga test fast` (frontend stage) | ✅ | ~49s |
+| meta-tests | `./boga test meta-tests` | `boga test fast` (repo stage) | ✅ | ~1.9m |
+| agent-auth-web | `./boga test agent-auth-web` | `boga test fast` (repo stage) | ✅ | ~2.7s |
+| mcp-unit | `./boga test mcp-unit` | `boga test fast` (repo stage) | ✅ | ~5.4s |
 | handles | `./boga test handles` | — (run by name) | ❌ | ~5.4m |
 | jest-sync | `./boga test jest-sync` | — (run by name) | ❌ | N/A |
 | sprites | `./boga test sprites` | — (run by name) | ❌ | ~24s |
 | jest-coverage | `./boga test jest-coverage` | — (run by name) | ❌ | ~1.8m |
 | *Infra: local Supabase + Docker — CI-able, local-only today* | | | | |
-| backend-fast | `./boga test backend-fast` | `boga test fast` (backend half) | ❌ | ~32s |
+| backend-fast | `./boga test backend-fast` | `boga test fast` (backend stage) | ❌ | ~32s |
 | auth-authz | `./boga test auth-authz` | `boga test backend` | ❌ | ~16s |
 | groups-leaderboards | `./boga test groups-leaderboards` | `boga test backend` | ❌ | ~2.6m |
 | groups-contract | `./boga test groups-contract` | `boga test backend` | ❌ | ~24s |

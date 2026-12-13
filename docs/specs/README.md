@@ -35,14 +35,13 @@ and `docs/brainstorms/**`. `docs-check` (`scripts/gen-docs.sh`) enforces rules
 
 1. **Word budget.** An agent can load `AGENTS.md` and every doc reachable from
    it through a Markdown link or an inline-code `.md` path. Each of those docs
-   has a budget in `scripts/doc-budgets.tsv`: 2,000 words for `AGENTS.md`,
-   2,500 for each always-load spec, and 3,000 for the rest, counted as
-   `wc -w` counts.
+   has a budget in `scripts/doc-budgets.tsv` (a doc's own row, else its
+   directory's, else the `*` default), counted as `wc -w` counts.
    `./boga docs budgets` prints every doc's count, its budget, and the doc
    that first links to it. From 90% of its budget a doc is reported `near`
    and `docs-check` warns without failing: plan its split or cut in a
-   docs-only change, not mid-feature. A new or split doc's budget is about
-   115% of its words, so ordinary edits fit. `docs/product/` has tighter rows: its index is
+   docs-only change, not mid-feature. A doc row the operator agrees to sits
+   at about 115% of the doc's words, so ordinary edits fit. `docs/product/` has tighter rows: its index is
    always loaded, each subject file loads whole, and a `facts` row caps how
    many facts it holds.
 2. **Over budget: split or trim.** Ask of every section: does it repeat another

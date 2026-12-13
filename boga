@@ -8,6 +8,7 @@
 # with `boga timings`).
 #
 #   boga test fast|backend|frontend|slow|all   # gate aggregates
+#   boga test static                           # the seconds-long checks fast runs first
 #   boga test frontend-ui                      # frontend minus the Supabase-backed e2e lanes
 #   boga test frontend-android                 # the android-* Maestro lanes (infra: android)
 #   boga test <lane>                           # one lane by registry name

@@ -160,9 +160,9 @@ INFRA_SECTIONS = [
 ]
 GATE_DISPLAY = {
     "fast-static": "`boga test static` (first in `fast`)",
-    "fast-frontend": "`boga test fast` (frontend half)",
-    "fast-backend": "`boga test fast` (backend half)",
-    "fast-repo": "`boga test fast` (repo half)",
+    "fast-frontend": "`boga test fast` (frontend stage)",
+    "fast-backend": "`boga test fast` (backend stage)",
+    "fast-repo": "`boga test fast` (repo stage)",
     "slow-backend": "`boga test backend`",
     "slow-frontend": "`boga test frontend`",
     "slow-frontend-android": "`boga test frontend-android`",
