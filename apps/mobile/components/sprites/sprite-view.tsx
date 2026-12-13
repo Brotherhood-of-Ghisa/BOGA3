@@ -13,9 +13,9 @@ import { useSpriteActive } from './use-sprite-active';
 type SpriteViewProps = {
   clip: ClipId;
   character: SpriteCharacter;
-  // On-screen size in points. A multiple of 32 gives every sprite pixel the
-  // same width; any other size (48) is snapped to device pixels, so widths
-  // differ by one device pixel but no edge blurs.
+  // On-screen size in points. A multiple of 32, the grid of a scale 1 frame,
+  // gives every sprite pixel the same width; any other size (48) is snapped to
+  // device pixels, so widths differ by one device pixel but no edge blurs.
   size: number;
   // A change restarts the clip, so a card's rep replays on every logged set.
   playKey?: string | number;
@@ -78,14 +78,14 @@ export function useSpriteFrame(
   return Math.min(current, frameCount - 1);
 }
 
-/** Where a sprite pixel's edge lands, in points on a device pixel. */
-const snapper = (size: number) => {
+/** Where an edge of a pixel on a `grid`-wide frame lands, in points on a device pixel. */
+const snapper = (size: number, grid: number) => {
   const ratio = PixelRatio.get();
-  return (value: number) => Math.round((value * size * ratio) / SPRITE_GRID) / ratio;
+  return (value: number) => Math.round((value * size * ratio) / grid) / ratio;
 };
 
 function FramePixels({ frame, ramps, size }: { frame: SpriteFrame; ramps: ReturnType<typeof buildRamps>; size: number }) {
-  const at = snapper(size);
+  const at = snapper(size, frame.grid ?? SPRITE_GRID);
   const box = (x: number, y: number, w: number) => ({ x: at(x), y: at(y), width: at(x + w) - at(x), height: at(y + 1) - at(y) });
   return (
     <>
