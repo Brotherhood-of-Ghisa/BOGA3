@@ -11,7 +11,8 @@ import type { Point, Pose } from './rig';
 /** Where a point of a right-facing head goes when the head is turned. */
 export type Turn = (point: Point) => Point;
 
-const SAME: Turn = (point) => point;
+/** No turn: the head faces right, or a shape is already placed in the frame. */
+export const SAME: Turn = (point) => point;
 
 /** The quarter turn about the head's centre: face up, right becomes up; face down, right becomes down. */
 export const turnAbout = ([hx, hy]: Point, face: Pose['face']): Turn => {

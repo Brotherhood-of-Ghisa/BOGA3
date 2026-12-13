@@ -15,7 +15,7 @@ import type { Effects, Point } from './rig';
 
 export const FACE_INK = {
   ink: '#1a1015', lid: '#2a1a1a', white: '#ffffff', pupil: '#111111',
-  lens: '#0b0b0e', glint: '#e9f1ff', ash: '#4a2a18', leaf: '#6b3e22',
+  lens: '#0b0b0e', glint: '#e9f1ff', ash: '#4a2a18', leaf: '#6b3e22', smoke: '#b9bfcc',
 } as const;
 export const MOUTH_INK: Readonly<Record<NonNullable<Effects['mouth']>, string>> = {
   open: '#3a1414', grit: '#f4f4f4', smirk: '#5a2a2a',
@@ -23,7 +23,7 @@ export const MOUTH_INK: Readonly<Record<NonNullable<Effects['mouth']>, string>> 
 /** The cigar's tip, glowing on the first two ticks of four. */
 export const emberOf = (tick: number) => (tick % 4 < 2 ? '#ff6a3d' : '#ffb25c');
 
-type HeadLook = { hairStyle: HairStyle; accessory: Accessory };
+export type HeadLook = { hairStyle: HairStyle; accessory: Accessory };
 
 const solid = (m: Material): Tone => ({ m, lit: 0, core: 1, shade: 2 });
 
@@ -106,7 +106,7 @@ export const paintCigarShapes = (canvas: Canvas, place: Turn, tick: number, [tx,
   const smoke = new Sketch(canvas);
   for (let puff = 0; puff < 3; puff += 1) {
     const age = (tick + puff * 5) % 15;
-    smoke.ink([disc([tx + Math.sin(age * 0.7), ty - 2 - age * 0.8], 0.3 + age * 0.03)], '#b9bfcc', Math.max(0, 0.7 - age * 0.05));
+    smoke.ink([disc([tx + Math.sin(age * 0.7), ty - 2 - age * 0.8], 0.3 + age * 0.03)], FACE_INK.smoke, Math.max(0, 0.7 - age * 0.05));
   }
   smoke.done();
 };

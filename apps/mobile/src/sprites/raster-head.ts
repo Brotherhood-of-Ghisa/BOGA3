@@ -1,6 +1,8 @@
 import type { Accessory, HairStyle } from './character';
 import { paint, type Canvas } from './raster-canvas';
-import { emberOf, FACE_INK, MOUTH_INK, paintCigarShapes, paintFaceShapes, paintHeadShapes } from './raster-head-shapes';
+import {
+  emberOf, FACE_INK, MOUTH_INK, paintCigarShapes, paintFaceShapes, paintHeadShapes, type HeadLook,
+} from './raster-head-shapes';
 import { turnAbout, type Turn } from './raster-ink';
 import type { Effects, Point, Pose } from './rig';
 
@@ -13,7 +15,6 @@ import type { Effects, Point, Pose } from './rig';
 
 /** The head's centre in the frame, placed to the nearest pixel, and how it is turned. */
 export type Head = { at: Point; turn: Turn; turned: boolean };
-type HeadLook = { hairStyle: HairStyle; accessory: Accessory };
 
 export const headOf = (canvas: Canvas, pose: Pose): Head => {
   const at: Point = [canvas.snap(pose.head[0]), canvas.snap(pose.head[1])];
@@ -105,7 +106,7 @@ const drawCigar = (canvas: Canvas, face: Painter, hx: number, hy: number, tick: 
   const [tx, ty] = face.at(hx + 6, hy + 1);
   for (let puff = 0; puff < 3; puff += 1) {
     const age = (tick + puff * 5) % 15;
-    canvas.fx(tx + Math.round(Math.sin(age * 0.7)), ty - 2 - age * 0.8, '#b9bfcc', Math.max(0, 0.7 - age * 0.05));
+    canvas.fx(tx + Math.round(Math.sin(age * 0.7)), ty - 2 - age * 0.8, FACE_INK.smoke, Math.max(0, 0.7 - age * 0.05));
   }
 };
 

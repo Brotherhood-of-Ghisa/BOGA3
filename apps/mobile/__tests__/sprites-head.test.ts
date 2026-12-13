@@ -112,3 +112,18 @@ describe(`at ${SCALE}×`, () => {
     expect(differing / union.size).toBeGreaterThan(0.05);
   });
 });
+
+describe('the thought cloud above 1×', () => {
+  it('hides the ink behind it and its outline, and keeps the ink clear of it', () => {
+    const canvas = new Canvas(SCALE);
+    const at = headIn(canvas).at;
+    // The cloud's middle, in units; and a corner of the frame, far from it.
+    const middle: Point = [at[0] + 10, at[1] - 2];
+    canvas.fine.push({ x: middle[0] * SCALE, y: middle[1] * SCALE, colour: '#000000', alpha: 1 }, { x: 0, y: 0, colour: '#000000', alpha: 1 });
+    // A unit block over the cloud's top edge: its top row is clear of the cloud, its bottom row inside.
+    canvas.overlay.push({ x: middle[0], y: at[1] - 5.5, colour: '#000000', alpha: 1 }, { x: 0, y: 0, colour: '#000000', alpha: 1 });
+    drawThought(canvas, at, { size: 3 });
+    expect(canvas.fine.map(({ x, y }) => [x, y])).toEqual([[0, 0]]);
+    expect(canvas.overlay.map(({ x, y }) => [x, y])).toEqual([[0, 0]]);
+  });
+});
