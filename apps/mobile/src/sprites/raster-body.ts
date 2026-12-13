@@ -23,7 +23,7 @@ type BodyLook = { accessory: Accessory };
 const HEMS: Readonly<Partial<Record<BodyRegion, BodyRegion>>> = { thigh: 'shin' };
 
 export const along = (from: Point, to: Point, t: number): Point => [lerp(from[0], to[0], t), lerp(from[1], to[1], t)];
-const shifted = (point: Point, dx: number): Point => [point[0] + dx, point[1]];
+export const shifted = (point: Point, dx: number): Point => [point[0] + dx, point[1]];
 
 /** The upper body moves with a shake; the feet stay planted. */
 const shaken = (pose: Pose, dx: number): Pose => {

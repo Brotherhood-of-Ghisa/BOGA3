@@ -1,7 +1,7 @@
 import type { SpriteFrame } from '@/src/sprites/raster';
 import { drawPose } from '@/src/sprites/raster';
 import { bodyLayers, drawnPose, shadeBody, type BodyLayers } from '@/src/sprites/raster-body';
-import { DEEP_SHADE, framesByClip, HINGE_LOOKS, hingeProblems, hinges, NEIGHBOURS, seamPixels } from './helpers/sprite-hinges';
+import { DEEP_SHADE, framesByClip, HINGE_LOOKS, hingeProblems, hinges, seamPixels } from './helpers/sprite-hinges';
 
 // No hinges in the body at scales 1–4 (`helpers/sprite-hinges.ts` says what a
 // hinge is); `sprites-hinges-large.test.ts` takes 5–8.
@@ -56,14 +56,15 @@ describe('the hinge check', () => {
     expect(hinges(frame, layers).length).toBeGreaterThan(0);
   });
 
-  it('darkens the shorts hem by one ramp step, never to the deep shade', () => {
+  it('darkens the shorts hem by exactly one ramp step from its shape, never to the deep shade', () => {
     const layers = layersAt(4);
     const shaded = shadeBody(layers);
-    const hem = layers.trunk.flatMap((row, y) => row.flatMap((part, x) => (
-      part?.region === 'thigh' && !layers.arm[y][x] && NEIGHBOURS.some(([dx, dy]) => layers.trunk[y + dy]?.[x + dx]?.region === 'shin')
-        ? [shaded[y][x]!.l] : [])));
+    const hem = seamPixels(layers).filter((seam) => seam.hem);
     expect(hem.length).toBeGreaterThan(0);
-    expect(hem.every((step) => step === 1 || step === 2)).toBe(true);
+    for (const { x, y, lit, shaded: edge } of hem) {
+      const plain = lit ? 0 : edge ? 2 : 1;
+      expect(shaded[y][x]!.l).toBe(Math.min(2, plain + 1));
+    }
   });
 
   it('outlines the arm over the trunk above 1× only', () => {

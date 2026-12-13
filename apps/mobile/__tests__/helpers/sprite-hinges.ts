@@ -55,8 +55,10 @@ export type SeamPixel = {
   x: number; y: number;
   /** The materials either side: anything else drawn there covers the body (the head, what is held). */
   materials: ReadonlySet<string>;
-  /** Steps the shape allows here: lit near the top edge, shaded near the bottom or right edge or on the hem. */
+  /** Steps the shape allows here: lit near the top edge, shaded near the bottom or right edge. */
   lit: boolean; shaded: boolean;
+  /** On the shorts hem, which is one ramp step darker. */
+  hem: boolean;
 };
 
 /** Trunk pixels on a seam, clear of the arm and the outline it draws over the trunk. */
@@ -86,7 +88,8 @@ export const seamPixels = ({ scale, trunk, arm }: BodyLayers): SeamPixel[] => {
         x, y,
         materials: new Set([part.m, ...partners.map((other) => other.m)]),
         lit: nearEdge(x, y, [[0, -1]]),
-        shaded: hem || nearEdge(x, y, [[0, 1], [1, 0]]),
+        shaded: nearEdge(x, y, [[0, 1], [1, 0]]),
+        hem,
       });
     }
   }
@@ -107,7 +110,7 @@ export const hinges = (frame: SpriteFrame, layers: BodyLayers) => {
     for (let x = run.x; x < run.x + run.w; x += 1) {
       const seam = at.get(run.y * size + x);
       if (!seam || !seam.materials.has(run.m)) continue;
-      const wrong = run.l === DEEP_SHADE || (run.l === 0 && !seam.lit) || (run.l === 2 && !seam.shaded);
+      const wrong = run.l === DEEP_SHADE || (run.l === 0 && !seam.lit) || (run.l === 2 && !seam.shaded && !seam.hem);
       if (wrong) found.push({ x, y: run.y, l: run.l });
     }
   }

@@ -3,7 +3,7 @@ import { SPRITE_EFFECT_COLOURS, type Material, type RampStep } from './palette';
 import {
   Canvas, clearGround, drawGround, paint, scaleOverlay, SPRITE_GRID, type Cell, type Grid, type OverlayPixel,
 } from './raster-canvas';
-import { along, drawnPose, paintBody } from './raster-body';
+import { along, drawnPose, paintBody, shifted } from './raster-body';
 import {
   ARNOLD_DUMBBELL_REST, farPoint, FLOOR_DUMBBELL_REST, PREACHER_LEDGE,
   type Ball, type Effects, type LegMachineScene, type Point, type Pose, type Thought,
@@ -58,7 +58,6 @@ const turnedDown = (canvas: Canvas, hx: number, hy: number): Painter => {
 const headPainter = (canvas: Canvas, pose: Pose, hx: number, hy: number): Painter =>
   (pose.face === 'up' ? turnedUp(canvas, hx, hy) : pose.face === 'down' ? turnedDown(canvas, hx, hy) : canvas);
 
-const shifted = (point: Point, dx: number): Point => [point[0] + dx, point[1]];
 
 // The flat bench (x 3 to 21) and its rack's upright at x 2.
 const drawBench = (canvas: Canvas, rack: boolean) => {
