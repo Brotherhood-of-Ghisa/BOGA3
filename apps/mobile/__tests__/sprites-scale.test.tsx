@@ -4,6 +4,7 @@ import { Rect } from 'react-native-svg';
 import { SpriteArtwork } from '@/components/sprites/sprite-view';
 import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
 import { drawPose, type PixelRun, type SpriteFrame } from '@/src/sprites/raster';
+import { FACE_INK } from '@/src/sprites/raster-head-shapes';
 import { REST_STAND, STAND } from '@/src/sprites/rig';
 import { renderWithTheme } from './helpers/theme';
 
@@ -79,10 +80,12 @@ describe('drawing at a scale', () => {
     expect(shifted.overlay).toEqual(still.overlay.map(pixel => ({ ...pixel, x: pixel.x + 1 })));
   });
 
-  it('turns each effect pixel into a block of the scale', () => {
-    const fx = { tick: 0, eyes: 'wide', flash: false } as const;
-    const one = draw(1, fx).overlay;
-    const four = draw(4, fx).overlay;
+  it('turns each scene effect pixel into a block of the scale', () => {
+    // The face is drawn as shapes above 1× (`sprites-head.test.ts`); the sparkles stay blocks.
+    const fx = { tick: 0, sparkle: true } as const;
+    const sparkles = (scale: number) => draw(scale, fx).overlay.filter(pixel => pixel.colour !== FACE_INK.ink);
+    const one = sparkles(1);
+    const four = sparkles(4);
     expect(one.length).toBeGreaterThan(0);
     expect(four).toHaveLength(one.length * 16);
     expect(four.slice(0, 16)).toEqual(Array.from({ length: 16 }, (_, index) => ({

@@ -15,6 +15,9 @@ export type Cell = { m: Material; l: RampStep; fixed: boolean };
 export type OverlayPixel = { x: number; y: number; colour: string; alpha: number };
 export type Grid = (Cell | null)[][];
 
+/** The four sides of a pixel or a unit. */
+export const NEIGHBOURS: readonly Point[] = [[0, 1], [-1, 0], [1, 0], [0, -1]];
+
 /** A cell of `m` at ramp step `l`; a fixed cell keeps its step through shading. */
 export const paint = (m: Material, l: RampStep = 1, fixed = false): Cell => ({ m, l, fixed });
 

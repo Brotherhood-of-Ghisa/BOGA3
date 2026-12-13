@@ -32,7 +32,7 @@ export const flat = (m: Material, step: RampStep): Tone => ({ m, lit: step, core
 
 type Box = { left: number; top: number; right: number; bottom: number };
 /** A shape at a scale: the pixels it may cover, and whether it covers one. */
-type Raster = Box & { has: (px: number, py: number) => boolean };
+export type Raster = Box & { has: (px: number, py: number) => boolean };
 
 /** Where a point falls among the pixels at `s`, placed to the nearest pixel as the canvas does. */
 const placed = (s: number) => ([x, y]: Point): Point => [Math.round(x * s) + (s - 1) / 2, Math.round(y * s) + (s - 1) / 2];
@@ -44,17 +44,24 @@ const boxOf = (points: readonly Point[], reach = 0): Box => ({
   bottom: Math.ceil(Math.max(...points.map(([, y]) => y)) + reach),
 });
 
-/** The square of the distance from a pixel to the segment `a`–`b`. */
-const distance2 = ([ax, ay]: Point, [bx, by]: Point, px: number, py: number) => {
-  const [dx, dy] = [bx - ax, by - ay];
+/**
+ * Whether a pixel lies within `reach` of the segment `from`–`to`. It runs for
+ * every pixel of every shape, so the segment is read once, not per pixel.
+ */
+const stroke = (from: Point, to: Point, reach: number): Raster => {
+  const ax = from[0];
+  const ay = from[1];
+  const dx = to[0] - ax;
+  const dy = to[1] - ay;
   const length2 = dx * dx + dy * dy;
-  const t = length2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / length2)) : 0;
-  return (px - ax - t * dx) ** 2 + (py - ay - t * dy) ** 2;
+  return {
+    ...boxOf([from, to], reach),
+    has: (px, py) => {
+      const t = length2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / length2)) : 0;
+      return (px - ax - t * dx) ** 2 + (py - ay - t * dy) ** 2 <= reach * reach;
+    },
+  };
 };
-
-const stroke = (from: Point, to: Point, reach: number): Raster => ({
-  ...boxOf([from, to], reach), has: (px, py) => distance2(from, to, px, py) <= reach * reach,
-});
 
 const roundedRect = ([left, top]: Point, [right, bottom]: Point, radius: number): Raster => ({
   ...boxOf([[left, top], [right, bottom]]),
@@ -66,14 +73,18 @@ const roundedRect = ([left, top]: Point, [right, bottom]: Point, radius: number)
   },
 });
 
-/** Even-odd: a pixel is inside when a ray to its right crosses an odd number of edges. */
-const insidePolygon = (points: readonly Point[], px: number, py: number) => points.reduce((inside, [ax, ay], index) => {
-  const [bx, by] = points[(index + points.length - 1) % points.length];
-  const crosses = (ay > py) !== (by > py) && px < ax + ((py - ay) * (bx - ax)) / (by - ay);
-  return crosses ? !inside : inside;
-}, false);
+/** Even-odd: a pixel is inside when a ray to its right crosses an odd number of edges. An indexed loop: it runs per pixel. */
+const insidePolygon = (points: readonly Point[], px: number, py: number) => {
+  let inside = false;
+  for (let index = 0; index < points.length; index += 1) {
+    const a = points[index];
+    const b = points[(index + points.length - 1) % points.length];
+    if ((a[1] > py) !== (b[1] > py) && px < a[0] + ((py - a[1]) * (b[0] - a[0])) / (b[1] - a[1])) inside = !inside;
+  }
+  return inside;
+};
 
-const rasterise = (shape: Shape, s: number): Raster => {
+export const rasterise = (shape: Shape, s: number): Raster => {
   const at = placed(s);
   if (shape.kind === 'capsule') return stroke(at(shape.from), at(shape.to), (shape.width * s) / 2);
   if (shape.kind === 'disc') return stroke(at(shape.at), at(shape.at), shape.r * s);
@@ -95,10 +106,15 @@ const stepAt = (inside: Inside, px: number, py: number, s: number, tone: Tone): 
   return tone.core;
 };
 
-export const paintLayer = (canvas: Canvas, { shapes, tone }: Layer) => {
+/**
+ * Paints a layer as one solid. `over`: where it lies over what is already
+ * painted, its edge is a flat change of colour, neither lit nor shaded, as the
+ * body's regions meet.
+ */
+export const paintLayer = (canvas: Canvas, { shapes, tone }: Layer, over = false) => {
   const s = canvas.scale;
   const rasters = shapes.map((shape) => rasterise(shape, s));
-  const inside: Inside = (px, py) => rasters.some((raster) => raster.has(px, py));
+  const inside: Inside = (px, py) => rasters.some((raster) => raster.has(px, py)) || (over && !!canvas.grid[py]?.[px]);
   for (const { left, top, right, bottom, has } of rasters) {
     for (let py = top; py <= bottom; py += 1) {
       for (let px = left; px <= right; px += 1) {
