@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BoGa sprites gallery</title>
+  <style>
+    body { margin: 0 auto; max-width: 60rem; padding: 0 16px 48px; background: #f4f2ee; color: #1a1015; font: 14px/1.4 system-ui, sans-serif; }
+    h1 { font-size: 18px; }
+    h2 { margin: 16px 0 6px; font-size: 12px; text-transform: uppercase; color: #6b6470; }
+    .row, .frames { display: flex; flex-wrap: wrap; gap: 6px; }
+    .stage { top: 0; z-index: 1; display: flex; flex-direction: column; align-items: center; padding: 8px 0; background: #f4f2ee; border-bottom: 1px solid #d8d3dc; }
+    @media (min-height: 700px) { .stage { position: sticky; } }
+    .stage section h2 { display: none; }
+    .stage p { margin: 4px 0 8px; font-variant-numeric: tabular-nums; }
+    figure { margin: 0; text-align: center; }
+    canvas { display: block; max-width: 100%; aspect-ratio: 1; image-rendering: pixelated; }
+    figcaption { font-size: 11px; color: #6b6470; }
+    button { padding: 6px 10px; border: 1px solid #c9c3cf; border-radius: 6px; background: #fff; color: inherit; font: inherit; cursor: pointer; }
+    button[aria-pressed="true"] { border-color: #1a1015; background: #1a1015; color: #fff; }
+    button:disabled { opacity: 0.4; cursor: default; }
+    input[type="number"] { width: 4rem; }
+    .swatch { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 2px; }
+  </style>
+</head>
+<body>
+  <div id="gallery">Building…</div>
+  <script src="/gallery.js"></script>
+</body>
+</html>
