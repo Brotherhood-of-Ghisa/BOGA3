@@ -30,8 +30,8 @@ import { renderWithTheme } from './helpers/theme';
 // timer's sprite and its clip rule draw what they drew before the routine.
 // Each digest was taken on the commit before the routine's first change and
 // matches this code, except where a deliberate redraw has since moved it (the
-// timer's asleep pose, the feet on the ground); Platform's frames are pinned in
-// sprites-clip-pins.
+// timer's asleep pose, the feet on the ground, the body drawn as one shape);
+// Platform's frames are pinned in sprites-clip-pins.
 
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 16);
 const hidden = { includeHiddenElements: true };
@@ -154,9 +154,9 @@ it('plays an Exercise Sprites lift on a session card as before, waiting and for 
 });
 
 const PINNED = {
-  timer: { frames: 'a5faa2b7182be906', choices: 'ff51019f44120a0d' },
-  timerSprite: '82b07c8e67923c73',
-  picker: '8f25b1921d1ff1fb',
+  timer: { frames: 'c620049918a169d6', choices: 'ff51019f44120a0d' },
+  timerSprite: '5bd91257f6bd45d5',
+  picker: '52c35912c7f48d45',
   umarell: 'c5cfe44ee8764a5f',
   reactions: 'a97ec8b191bca16d',
   exerciseSpritesCards: 'aeaa4afd4d2fdc13',

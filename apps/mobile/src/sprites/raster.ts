@@ -3,18 +3,20 @@ import { SPRITE_EFFECT_COLOURS, type Material, type RampStep } from './palette';
 import {
   Canvas, clearGround, drawGround, paint, scaleOverlay, SPRITE_GRID, type Cell, type Grid, type OverlayPixel,
 } from './raster-canvas';
+import { along, drawnPose, paintBody, shifted } from './raster-body';
 import {
-  ARNOLD_DUMBBELL_REST, farPoint, FLOOR_DUMBBELL_REST, lerp, PREACHER_LEDGE,
+  ARNOLD_DUMBBELL_REST, farPoint, FLOOR_DUMBBELL_REST, PREACHER_LEDGE,
   type Ball, type Effects, type LegMachineScene, type Point, type Pose, type Thought,
 } from './rig';
 
 /**
  * Rasterises a pose to a square pixel frame, 32 across at scale 1 and 32·s at
- * scale `s`. Body parts are drawn as material cells; a shading pass lights them
- * from the top-left and gives the silhouette a selective outline, one pixel wide
- * at every scale (each material's own deep shade). Effects that should not be
- * outlined — eyes, smoke, sweat, the ghost — are overlay pixels with their own
- * colour and alpha. Everything here is placed in units (`raster-canvas.ts`).
+ * scale `s`. The near body is one shaded shape (`raster-body.ts`); the rest is
+ * drawn as material cells that a shading pass lights from the top-left. That
+ * pass gives the silhouette a selective outline, one pixel wide at every scale
+ * (each material's own deep shade). Effects that should not be outlined — eyes,
+ * smoke, sweat, the ghost — are overlay pixels with their own colour and alpha.
+ * Everything here is placed in units (`raster-canvas.ts`).
  */
 
 export { SPRITE_GRID, type Cell, type OverlayPixel };
@@ -56,26 +58,6 @@ const turnedDown = (canvas: Canvas, hx: number, hy: number): Painter => {
 const headPainter = (canvas: Canvas, pose: Pose, hx: number, hy: number): Painter =>
   (pose.face === 'up' ? turnedUp(canvas, hx, hy) : pose.face === 'down' ? turnedDown(canvas, hx, hy) : canvas);
 
-const along = (from: Point, to: Point, t: number): Point => [lerp(from[0], to[0], t), lerp(from[1], to[1], t)];
-const shifted = (point: Point, dx: number): Point => [point[0] + dx, point[1]];
-
-/** The upper body moves with a shake; the feet stay planted. */
-const shaken = (pose: Pose, dx: number): Pose => {
-  if (!dx) return pose;
-  return {
-    ...pose,
-    head: shifted(pose.head, dx), neck: shifted(pose.neck, dx), hip: shifted(pose.hip, dx),
-    elb: shifted(pose.elb, dx), hand: shifted(pose.hand, dx),
-    ...(pose.plate ? { plate: [pose.plate[0] + dx, pose.plate[1], pose.plate[2]] as const } : {}),
-    ...(pose.handle ? { handle: shifted(pose.handle, dx) } : {}),
-    // The far arm is upper body too; the far leg stays planted.
-    ...(pose.far ? { far: {
-      ...pose.far,
-      ...(pose.far.elb ? { elb: shifted(pose.far.elb, dx) } : {}),
-      ...(pose.far.hand ? { hand: shifted(pose.far.hand, dx) } : {}),
-    } } : {}),
-  };
-};
 
 // The flat bench (x 3 to 21) and its rack's upright at x 2.
 const drawBench = (canvas: Canvas, rack: boolean) => {
@@ -244,20 +226,6 @@ const drawFarLimbs = (canvas: Canvas, pose: Pose) => {
   const elbow = farPoint(pose, 'elb');
   canvas.limb(shifted(pose.neck, -1), elbow, 2, paint('skin', 2, true));
   canvas.limb(elbow, farPoint(pose, 'hand'), 2, paint('skin', 2, true));
-};
-
-const drawBody = (canvas: Canvas, pose: Pose, look: SpriteLook) => {
-  drawFarLimbs(canvas, pose);
-  canvas.limb(pose.hip, pose.knee, 3, paint('bottoms'));
-  canvas.limb(pose.knee, pose.ankle, 2, paint('skin'));
-  canvas.limb(pose.ankle, pose.toe, 2, paint('shoe'));
-  canvas.limb(pose.hip, pose.neck, 4, paint('top'));
-  canvas.disc(pose.hip[0], pose.hip[1], 1.6, paint('bottoms'));
-  if (look.accessory === 'belt') canvas.limb(along(pose.hip, pose.neck, 0.14), along(pose.hip, pose.neck, 0.3), 4.2, paint('acc'));
-  const sleeve = along(pose.neck, pose.elb, 0.45);
-  canvas.limb(pose.neck, sleeve, 2, paint('top'));
-  canvas.limb(sleeve, pose.elb, 2, paint('skin'));
-  canvas.limb(pose.elb, pose.hand, 2, paint('skin'));
 };
 
 const drawPlate = (canvas: Canvas, pose: Pose, fx: Effects) => {
@@ -596,12 +564,12 @@ const inside = (pixel: OverlayPixel) => pixel.x >= 0 && pixel.y >= 0 && pixel.x 
 
 /** One frame of a pose. `scale` is the pixels per unit, a whole number from 1 to 8. */
 export const drawPose = (source: Pose, fx: Effects & { tick: number }, look: SpriteLook, scale = 1): SpriteFrame => {
-  // The Smith bar and the lifter's grip stay on the vertical guide under load.
-  const pose = shaken(source, fx.scene === 'smith-incline' ? 0 : fx.shake ?? 0);
+  const pose = drawnPose(source, fx);
   const canvas = new Canvas(scale);
   drawScene(canvas, pose, fx);
   if (fx.scene === 'arnold-press' || fx.scene === 'dumbbell-bench') drawFarPressArm(canvas, pose, fx);
-  drawBody(canvas, pose, look);
+  drawFarLimbs(canvas, pose);
+  paintBody(canvas, pose, look);
   drawHeldEquipment(canvas, pose, fx);
   const hx = canvas.snap(pose.head[0]);
   const hy = canvas.snap(pose.head[1]);
