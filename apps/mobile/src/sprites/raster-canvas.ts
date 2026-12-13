@@ -40,7 +40,8 @@ export class PixelGrid<T> {
     return Math.round(value * this.scale) / this.scale;
   }
 
-  private pixel(px: number, py: number, cell: T) {
+  /** One pixel of the grid; off the grid, nothing. */
+  dot(px: number, py: number, cell: T) {
     if (px >= 0 && py >= 0 && px < this.size && py < this.size) this.grid[py][px] = cell;
   }
 
@@ -49,7 +50,7 @@ export class PixelGrid<T> {
     const left = Math.round(x * this.scale);
     const top = Math.round(y * this.scale);
     for (let dy = 0; dy < this.scale; dy += 1) {
-      for (let dx = 0; dx < this.scale; dx += 1) this.pixel(left + dx, top + dy, cell);
+      for (let dx = 0; dx < this.scale; dx += 1) this.dot(left + dx, top + dy, cell);
     }
   }
 
@@ -68,7 +69,7 @@ export class PixelGrid<T> {
     const cy = Math.round(y * s) + (s - 1) / 2;
     for (let py = Math.ceil(cy - reach); py <= cy + reach; py += 1) {
       for (let px = Math.ceil(cx - reach); px <= cx + reach; px += 1) {
-        if ((px - cx) ** 2 + (py - cy) ** 2 <= within) this.pixel(px, py, cell);
+        if ((px - cx) ** 2 + (py - cy) ** 2 <= within) this.dot(px, py, cell);
       }
     }
   }
@@ -88,6 +89,8 @@ export class PixelGrid<T> {
 export class Canvas extends PixelGrid<Cell> {
   /** Effect pixels, placed in units until `scaleOverlay` puts them on the grid. */
   readonly overlay: OverlayPixel[] = [];
+  /** Effect pixels already on the grid, finer than a unit (the cable above 1×). */
+  readonly fine: OverlayPixel[] = [];
 
   fx(x: number, y: number, colour: string, alpha = 1) {
     this.overlay.push({ x: this.snap(x), y: this.snap(y), colour, alpha });
