@@ -18,6 +18,21 @@
   load `docs/specs/writing-tests.md`, "Async waits": wait on the rendered
   outcome, and use `helpers/wait-for-gone.ts` for absence.
 
+## Sprite suites
+
+- Every suite named `sprite-*` or `sprites-*` here runs in the `sprites` lane
+  (`./boga test sprites`), not in `jest-full` or CI; `jest-coverage` runs
+  them too. `./boga test for` picks the lane for sprite code, sprite scripts,
+  these suites and the screens that show a sprite (`scripts/triggers.tsv`).
+- One suite: `npm run test:sprites -- <file>`, or `npm test -- <name>`:
+  `npm test` skips them only on a whole run, so any filter (a path, `-t`,
+  `--changedSince`, `--watch`) runs like plain `jest`. The release sweep runs
+  the lane too.
+- Name a new sprite suite that way, or it runs in CI instead. A suite that
+  renders a new screen with a sprite also needs that screen's trigger row.
+- Costly checks above 1× sample in turns: each distinct frame or clip once
+  across the scales, never every one at every scale. A test pins the turns.
+
 ## GPS gym-location coverage policy
 
 - Applies to foreground location service and gym-coordinate matching work.

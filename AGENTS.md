@@ -44,6 +44,7 @@ place each under `docs/specs/**`, routed from here.
    | Backend (`supabase/migrations/**`, functions, RLS, sync RPCs) | `boga test backend` |
    | Groups (`src/groups/**`, `supabase/migrations/*group*`) | the rows above + `boga test groups-api-live` (+ `boga test ios-groups-e2e` on macOS) |
    | Group competitions (`src/groups/competition-*`, `supabase/migrations/*competition*`) | the Groups row + `boga test groups-competitions` |
+   | Sprites (`src/sprites/**`, `components/sprites/**`, sprite scripts, suites and settings, screens showing one) | `boga test fast` + `boga test sprites` (CI and `fast` skip the sprite suites) |
    | Agent consent web (`apps/agent-auth-web/**`) | `boga test fast` |
    | MCP service (`services/boga-mcp/**`) | `boga test fast` + `boga test mcp-smoke` |
    | Native iOS dependency / config-plugin change | macOS: `./boga ios build-client --force` first, then `boga test frontend` (see `02`) |

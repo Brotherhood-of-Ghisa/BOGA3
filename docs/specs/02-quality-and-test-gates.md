@@ -22,8 +22,7 @@ For runtime-ownership failures, load `12-worktree-config-and-isolation.md`.
 `scripts/lanes.tsv` is the lane registry; its names are the canonical lane names
 everywhere (this doc, the timing records, `boga`). Legacy
 `./scripts/quality-{fast,slow}.sh` forward here. Each lane `cd`s into the right
-workspace and installs deps itself, so never invoke the raw `npm run …` scripts
-(they live only in `apps/mobile/package.json`). Worktree
+workspace and installs deps itself, so never invoke the raw `npm run …` scripts. Worktree
 lifecycle and the slot lease every lane requires:
 `01-worktree-and-environment.md`.
 
@@ -60,6 +59,7 @@ those, run `./boga docs gen`; `docs-check` fails if this table drifts.
 | mcp-unit | `./boga test mcp-unit` | `boga test fast` (repo half) | ✅ | ~5.4s |
 | handles | `./boga test handles` | — (run by name) | ❌ | ~5.4m |
 | jest-sync | `./boga test jest-sync` | — (run by name) | ❌ | N/A |
+| sprites | `./boga test sprites` | — (run by name) | ❌ | ~24s |
 | jest-coverage | `./boga test jest-coverage` | — (run by name) | ❌ | ~1.8m |
 | complexity | `./boga test complexity` | — (run by name) | ❌ | ~21s |
 | dependencies | `./boga test dependencies` | — (run by name) | ❌ | ~1.4s |
@@ -102,8 +102,8 @@ those, run `./boga docs gen`; `docs-check` fails if this table drifts.
 Two traps:
 
 - **`extra` lanes run by name, outside gates and CI.**
-  `handles` is an optional `--detectOpenHandles` diagnostic, not a PR
-  requirement.
+  `handles` is an optional `--detectOpenHandles` diagnostic. `sprites` runs
+  the `sprite*` suites `jest-full` skips, for sprite changes.
 - **`sync-infra` and `ios-sync-e2e` both cross the FE/BE line, and they are NOT
   interchangeable.** `sync-infra` (a jest body at the end of `boga test backend`)
   drives the real cycle against real Supabase with emulated storage and no UI;
@@ -123,8 +123,7 @@ and a logic rewrite can match the same paths; select by risk.
    `scripts/triggers.tsv` (`AGENTS.md` carries the short human summary).
 3. **Settle the set.** Before running any lane beyond `./boga test fast`,
    settle a lane set as your build protocol says: the default, lowered or
-   raised by judgement, one line of reason per change. Lowering uses these
-   categories:
+   raised by judgement, one line of reason per change. Lowering categories:
    - `cosmetic` — colours, fonts, spacing, icons, styling that do not change what
      renders, when it renders, or where an interactive element sits. Not
      cosmetic: conditional rendering, `testID`s, layout that can push a control
@@ -180,7 +179,7 @@ For production releases, load `docs/runbook-hosted-operations.md` for the requir
 hosted migration and verification gate alongside the sweep.
 
 `./boga sweep [--ref <ref>]` (`scripts/full-sweep.sh`) runs every gate lane for
-the host platform (iOS on macOS, Android on Linux) on `origin/main` or a pushed
+the host platform, plus `sprites`, on `origin/main` or a pushed
 branch in its own long-lived worktree and slot, writing a summary under
 `~/.config/boga/sweep/latest/`. It is never scheduled.
 
@@ -226,7 +225,7 @@ the thresholds; this is where they live.
 Code CI (`.github/workflows/ci.yml`) runs the `CI? ✅` lanes above, installing each
 workspace from its lockfile. Compatible runs reuse Jest's transform cache.
 Docs-only PRs run `docs-check` alone (`06`, "CI posture"). **Other lanes run
-locally** — backend/sync by choice, Maestro by host requirements — so CI cannot
+locally** — backend/sync and `sprites` by choice, Maestro by host requirements — so CI cannot
 catch their regressions. Run your area's gates before the PR.
 
 Updates: [workflow](../../.github/workflows/daily-development-log.yml).

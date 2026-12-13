@@ -63,7 +63,6 @@ describe.each(HAIR_STYLES)('the %s head', (hairStyle) => {
 
 // ---- not a blown-up pixel map ----
 
-const SCALE = 4;
 /** A part painted on its own; `face` marks a part that is the face, whose ink the others leave out. */
 type Part = { name: string; paint: (canvas: Canvas) => void; face?: true };
 const headIn = (canvas: Canvas) => headOf(canvas, POSE);
@@ -85,13 +84,13 @@ const PARTS: readonly Part[] = [
 
 /**
  * The pixels a part paints at `scale`, its cells and its ink, keyed `x,y` on
- * the 4× grid: a 1× pixel is blown up to its 4×4 block. A head effect's own
- * pixels leave out the face's dot eye, which comes with it.
+ * the grid of scale `on`: a 1× pixel is blown up to its `on`×`on` block. A head
+ * effect's own pixels leave out the face's dot eye, which comes with it.
  */
-const pixelsOf = ({ paint, face }: Part, scale: number): Set<string> => {
+const pixelsOf = ({ paint, face }: Part, scale: number, on: number): Set<string> => {
   const canvas = new Canvas(scale);
   paint(canvas);
-  const blow = SCALE / scale;
+  const blow = on / scale;
   const shown = ({ colour }: { colour: string }) => face || colour !== FACE_INK.ink;
   const painted: Point[] = [
     ...canvas.grid.flatMap((row, y) => row.flatMap((cell, x): Point[] => (cell ? [[x, y]] : []))),
@@ -102,17 +101,26 @@ const pixelsOf = ({ paint, face }: Part, scale: number): Set<string> => {
     `${x * blow + (index % blow)},${y * blow + Math.floor(index / blow)}`)));
 };
 
-describe(`at ${SCALE}×`, () => {
-  it.each(PARTS.map(part => [part.name, part] as const))('draws the %s as a shape, not its 1× pixels blown up', (_, part) => {
-    const shaped = pixelsOf(part, SCALE);
-    const blownUp = pixelsOf(part, 1);
-    expect(shaped.size).toBeGreaterThan(0);
-    const union = new Set([...shaped, ...blownUp]);
-    const differing = [...union].filter(pixel => shaped.has(pixel) !== blownUp.has(pixel)).length;
-    // A blown-up map would differ in none; a shape reshapes at least a twentieth of the part.
-    expect(differing / union.size).toBeGreaterThan(0.05);
+/** Parts whose shapes fill whole units: at 2× they paint the same 2 × 2 blocks as the 1× map. */
+const BLOCKS_AT_2X: ReadonlySet<string> = new Set(['dot eyes', 'mouth and shades']);
+
+describe('above 1×', () => {
+  it.each(PARTS.map(part => [part.name, part] as const))('draws the %s as a shape at every scale, not its 1× pixels blown up', (_, part) => {
+    const blownUpAt = SCALES.filter((scale) => {
+      const shaped = pixelsOf(part, scale, scale);
+      const blownUp = pixelsOf(part, 1, scale);
+      expect(shaped.size).toBeGreaterThan(0);
+      const union = new Set([...shaped, ...blownUp]);
+      const differing = [...union].filter(pixel => shaped.has(pixel) !== blownUp.has(pixel)).length;
+      // A blown-up map would differ in none; a shape reshapes at least a twentieth of the part.
+      return differing / union.size <= 0.05;
+    });
+    expect(blownUpAt).toEqual(BLOCKS_AT_2X.has(part.name) ? [2] : []);
   });
 });
+
+/** Where the cloud and the wraps are checked. */
+const SCALE = 4;
 
 describe('the thought cloud above 1×', () => {
   it('hides the ink behind it and its outline, and keeps the ink clear of it', () => {

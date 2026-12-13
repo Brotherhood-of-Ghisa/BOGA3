@@ -11,12 +11,19 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
 import { bundleGallery } from '../scripts/sprites/gallery/bundle';
 import { DEFAULT_CLIP_IDS } from '../scripts/sprites/gallery/catalogue';
+import { stripName } from '../scripts/sprites/gallery/export';
 import { runGallery } from '../scripts/sprites/gallery/run';
 import { galleryUrls, startGallery } from '../scripts/sprites/gallery/server';
+import { SPRITE_LIBRARIES } from '@/src/sprites/animations';
 import { DEFAULT_SPRITE_CHARACTER, type SpriteCharacter } from '@/src/sprites/character';
 import { cardClipId, clipById } from '@/src/sprites/clips';
+import { COMPLETION_CLIPS } from '@/src/sprites/completion-clips';
+import { IDLE_CLIP_IDS, STANDING_CLIP_ID } from '@/src/sprites/idle-clips';
+import { CARD_MOODS } from '@/src/sprites/lift-clips';
+import { LONG_IDLE_CLIPS } from '@/src/sprites/long-idle';
 import { buildRamps } from '@/src/sprites/palette';
 import { drawPose } from '@/src/sprites/raster';
+import { reactionPickers } from '@/src/sprites/reactions';
 import type { Keyframe } from '@/src/sprites/rig';
 import { clipSegment, routine } from '@/src/sprites/routine';
 import { SHOWCASE_LIFTS } from '@/src/sprites/showcase';
@@ -184,13 +191,15 @@ describe('the strip export', () => {
     const png = decodePng(readFileSync(join(outDir, name)));
     expect([png.width, png.height]).toEqual([keyframes.length * 32 * scale, 32 * scale]);
     const painted = composed(keyframes, scale, background);
-    const actual = painted.map((row, y) => row.map((_, x) => png.pixel(x, y)));
-    expect(actual).toEqual(painted.map((row) => row.map((colour) => [...colour, 255])));
+    // One string per row: a mismatch shows the row, and the comparison stays quick at 4×.
+    const actual = painted.map((row, y) => row.map((_, x) => png.pixel(x, y).join(' ')).join(','));
+    expect(actual).toEqual(painted.map((row) => row.map((colour) => [...colour, 255].join(' ')).join(',')));
   };
 
-  it('writes a clip as one frame after another at each scale', async () => {
+  it('writes a clip as one frame after another at each scale, 1x and 4x unless told otherwise', async () => {
     // A sleeping clip, so the overlay (the Zzz) is in the pixels too.
-    await run('--clip', 'asleep', '--scales', '1,4');
+    await run('--clip', 'asleep');
+    expect(readdirSync(outDir).sort()).toEqual(['asleep@1x.png', 'asleep@4x.png']);
     const frames = clipById('asleep').keyframes;
     checkStrip('asleep@1x.png', frames, 1);
     checkStrip('asleep@4x.png', frames, 4);
@@ -210,13 +219,20 @@ describe('the strip export', () => {
     checkStrip('squat-rep-to-squat-pr@1x.png', routine(from[from.length - 1], [clipSegment('squat/pr', 1, 'squat')]).frames, 1);
   });
 
-  it('by default draws every lift, reaction and long-idle stage once, at 1x and 4x', async () => {
-    const stages = ['standing', 'long-idle/bored', 'long-idle/sitting', 'asleep', 'long-idle/getting-up'];
-    const reactions = ['fist-pump', 'slump', 'sunglasses', 'victory-selfie', 'seeing-ghosts', 'wipeout'];
-    expect(DEFAULT_CLIP_IDS).toEqual(expect.arrayContaining([...SHOWCASE_LIFTS.map((lift) => `${lift}/rep`), ...reactions, ...stages]));
+  it('by default draws every lift, reaction and long-idle stage once', async () => {
+    // Read from the registries, so a default that leaves out a registered lift, reaction or stage fails here.
+    const lifts = SPRITE_LIBRARIES[0].animations.map((lift) => cardClipId(lift, 'rep'));
+    const reactions = reactionPickers('boga').flatMap(({ options }) =>
+      options.flatMap((option) => (option.library === 'boga' ? [option.value] : [])));
+    const setReactions = CARD_MOODS.filter((mood) => mood !== 'rep' && mood !== 'waiting').map((mood) => cardClipId(SHOWCASE_LIFTS[0], mood));
+    // Waiting plays standing and the idle clips; then bored, sitting, asleep and getting up.
+    const stages = [STANDING_CLIP_ID, ...IDLE_CLIP_IDS, ...Object.keys(LONG_IDLE_CLIPS), 'asleep'];
+    expect(reactions.length).toBeGreaterThan(0);
+    expect(DEFAULT_CLIP_IDS).toEqual(expect.arrayContaining([...lifts, ...reactions, ...Object.keys(COMPLETION_CLIPS), ...setReactions, ...stages]));
     expect(new Set(DEFAULT_CLIP_IDS).size).toBe(DEFAULT_CLIP_IDS.length);
-    await run('--export');
-    expect(readdirSync(outDir)).toHaveLength(DEFAULT_CLIP_IDS.length * 2);
+    // At 1× only: the clip test above covers the default scales.
+    await run('--export', '--scales', '1');
+    expect(readdirSync(outDir).sort()).toEqual(DEFAULT_CLIP_IDS.map((id) => `${stripName(id)}@1x.png`).sort());
   });
 
   it.each([

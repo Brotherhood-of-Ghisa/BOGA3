@@ -61,12 +61,21 @@ describe('drawing at a scale', () => {
     expect(draw(4).pixels.some(run => run.x % 4 !== 0 || run.w % 4 !== 0)).toBe(true);
   });
 
-  it('keeps the outline one pixel wide', () => {
-    const bare = drawPose(STAND, { tick: 0 }, { ...LOOK, floor: false }, 4);
+  it.each(SCALES)('keeps the outline one pixel wide at scale %i', (scale) => {
+    const bare = drawPose(STAND, { tick: 0 }, { ...LOOK, floor: false }, scale);
     const top = Math.min(...bare.pixels.map(run => run.y));
     const rows = (y: number) => bare.pixels.filter(run => run.y === y);
     expect(rows(top).every(run => run.l === 3)).toBe(true);
     expect(rows(top + 1).some(run => run.l !== 3)).toBe(true);
+    // Halfway from the neck to the hip: one outline pixel at each edge of the silhouette, then the fill,
+    // and no two outline pixels side by side anywhere along the row (the arm's over the trunk too).
+    const across = [...rows(Math.round(((STAND.neck[1] + STAND.hip[1]) / 2) * scale))].sort((a, b) => a.x - b.x);
+    for (const [edge, inner] of [[across[0], across[1]], [across.at(-1)!, across.at(-2)!]]) {
+      expect([edge.l, edge.w]).toEqual([3, 1]);
+      expect(inner.l).not.toBe(3);
+    }
+    const outline = across.filter(run => run.l === 3).flatMap(run => Array.from({ length: run.w }, (_, dx) => run.x + dx));
+    expect(outline.filter(x => outline.includes(x + 1))).toEqual([]);
   });
 
   it('moves the head, its face and a held plate by single pixels, with the body', () => {

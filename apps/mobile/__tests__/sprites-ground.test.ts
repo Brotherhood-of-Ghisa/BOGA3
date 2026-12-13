@@ -1,9 +1,9 @@
-import { CARD_CLIP_IDS, clipFrames, type ClipId } from '@/src/sprites/clips';
+import { CARD_CLIP_IDS, clipById, type ClipId } from '@/src/sprites/clips';
 import { COMPLETION_CLIPS } from '@/src/sprites/completion-clips';
 import { STANDING_CLIPS } from '@/src/sprites/idle-clips';
 import { drawPose, type PixelRun, type SpriteFrame, type SpriteLook } from '@/src/sprites/raster';
 import { REST_STAND } from '@/src/sprites/rig';
-import { paintedFrames } from './helpers/sprite-frames';
+import { OVERLAY_ONLY, paintedFrames } from './helpers/sprite-frames';
 
 // Feet stand on the ground, not in it: row 30 is the floor line, and no body
 // part, equipment or prop spills into it or below. Row 30 holds the floor line
@@ -29,24 +29,58 @@ const cellsIn = (runs: readonly PixelRun[], keep: (run: PixelRun) => boolean) =>
 const cellsOf = (runs: readonly PixelRun[]) => runs.flatMap(run => Array.from({ length: run.w }, (_, dx) => ({ ...run, x: run.x + dx, w: 1 })));
 
 const painted = paintedFrames(ALL_CLIPS);
+/** The scales above 1× that take turns at the distinct frames. */
+const ABOVE_1X = [2, 4];
+/**
+ * The frames a scale's ground rules check, each in its look: at 1× every
+ * distinct frame in both looks; above it, each distinct frame once, at 2× or 4×
+ * by turns and in one look or the other, so every frame is checked above 1× too.
+ */
+const checkedAt = (scale: number) => (scale === 1
+  ? LOOKS.flatMap(look => painted.map(({ id, index, frame }) => ({ id, index, frame, look })))
+  : painted.flatMap(({ id, index, frame }, at) => (ABOVE_1X[at % ABOVE_1X.length] === scale
+    ? [{ id, index, frame, look: LOOKS[Math.floor(at / ABOVE_1X.length) % LOOKS.length] }]
+    : [])));
+
+it('checks every distinct frame above 1× once, with both looks used at each scale', () => {
+  const above = ABOVE_1X.map(checkedAt);
+  expect(above.flat().map(({ id, index }) => `${id} ${index}`).sort()).toEqual(painted.map(({ id, index }) => `${id} ${index}`).sort());
+  for (const frames of above) expect(new Set(frames.map(({ look }) => look))).toEqual(new Set(LOOKS));
+});
+
+// The distinct frames stand for the rest only while the overlay-only effects paint no pixels.
+it('paints the same pixels with the overlay-only effects as without them, in every clip that uses them', () => {
+  const seen = new Set<string>();
+  const differ: string[] = [];
+  for (const id of ALL_CLIPS) {
+    const { keyframes, tail } = clipById(id);
+    [...keyframes, ...tail].forEach(({ pose, fx }, index) => {
+      const overlay = Object.keys(fx).filter(name => OVERLAY_ONLY.has(name) || (name === 'tick' && !fx.balls)).sort();
+      const key = `${id} ${overlay.join()}`;
+      if (overlay.length === 0 || seen.has(key)) return;
+      seen.add(key);
+      const bare = { ...Object.fromEntries(Object.entries(fx).filter(([name]) => !overlay.includes(name))), tick: overlay.includes('tick') ? 0 : fx.tick } as typeof fx;
+      for (const scale of [1, 2]) {
+        const pixels = (effects: typeof fx) => JSON.stringify(drawPose(pose, effects, LOOKS[0], scale).pixels);
+        if (pixels(fx) !== pixels(bare)) differ.push(`${id} frame ${index} at ${scale}× (${overlay.join(', ')})`);
+      }
+    });
+  }
+  expect(seen.size).toBeGreaterThan(0);
+  expect(differ).toEqual([]);
+});
 
 describe.each(SCALES)('at scale %i', (scale) => {
   /** The first pixel row of the ground; the floor line and the soles are placed from it. */
   const ground = FLOOR_ROW * scale;
   const onFloorLine = (x: number, floor: boolean) => floor && x >= FLOOR_LINE.from * scale && x < (FLOOR_LINE.to + 1) * scale;
   const draw = (look: SpriteLook) => drawPose(REST_STAND, { tick: 0 }, look, scale);
-  // Every frame at scale 1; above it, each distinct set of painted pixels once. Drawn once a look, for every rule.
-  const cache = new Map<SpriteLook, { name: string; frame: SpriteFrame }[]>();
-  const drawn = (look: SpriteLook): { name: string; frame: SpriteFrame }[] => {
-    if (!cache.has(look)) {
-      cache.set(look, scale === 1
-        ? ALL_CLIPS.flatMap(id => clipFrames(id, look).map((frame, index) => ({ name: `${id} frame ${index}`, frame })))
-        : painted.map(({ id, index, frame }) => ({ name: `${id} frame ${index}`, frame: drawPose(frame.pose, frame.fx, look, scale) })));
-    }
-    return cache.get(look)!;
-  };
-  const problems = (bad: (frame: SpriteFrame, floor: boolean) => boolean) => LOOKS.flatMap(look =>
-    drawn(look).flatMap(({ name, frame }) => (bad(frame, look.floor) ? [`${name} (floor ${look.floor})`] : [])));
+  // Drawn once, for every rule.
+  let cache: { name: string; floor: boolean; frame: SpriteFrame }[] | undefined;
+  const drawn = () => (cache ??= checkedAt(scale).map(({ id, index, frame, look }) => (
+    { name: `${id} frame ${index}`, floor: look.floor, frame: drawPose(frame.pose, frame.fx, look, scale) })));
+  const problems = (bad: (frame: SpriteFrame, floor: boolean) => boolean) =>
+    drawn().flatMap(({ name, floor, frame }) => (bad(frame, floor) ? [`${name} (floor ${floor})`] : []));
   // What may sit in the ground: the floor line's one unit, or off it, an outline on the first row.
   const allowedInGround = (run: PixelRun, floor: boolean) => cellsOf([run]).every(cell => (cell.m === 'floor'
     ? onFloorLine(cell.x, floor) && cell.y < ground + scale
@@ -60,7 +94,7 @@ describe.each(SCALES)('at scale %i', (scale) => {
   };
 
   describe('the ground', () => {
-    it('keeps every frame of every clip above the floor row, with or without the floor line', () => {
+    it('keeps the frames it checks above the floor row, with or without the floor line', () => {
       expect(problems((frame, floor) => frame.pixels.some(run => run.y >= ground && !allowedInGround(run, floor)))).toEqual([]);
     });
 

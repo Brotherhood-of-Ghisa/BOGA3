@@ -36,12 +36,17 @@ export const framesByClip = (): Map<ClipId, { index: number; frame: Keyframe }[]
   return byClip;
 };
 
+/** The scales above 4× that take turns at the clips. */
+export const LARGE_SCALES = [5, 6, 7, 8];
+
 /**
- * Every distinct frame at 1×, in one look or the other. Above that, one of
- * each clip's frames, a different one at each scale, so every clip is checked
- * at every scale.
+ * Every distinct frame at 1×, in one look or the other. At 2–4×, one of each
+ * clip's frames, a different one at each scale, so every clip is checked at
+ * every scale. Above 4×, where a frame costs the most to draw, each clip once,
+ * at 5, 6, 7 or 8× by turns.
  */
-const sampled = (byClip: ReturnType<typeof framesByClip>, scale: number) => [...byClip].flatMap(([id, frames]) => {
+export const sampled = (byClip: ReturnType<typeof framesByClip>, scale: number) => [...byClip].flatMap(([id, frames], at) => {
+  if (LARGE_SCALES.includes(scale) && LARGE_SCALES[at % LARGE_SCALES.length] !== scale) return [];
   const picked = scale === 1 ? frames : [frames[(scale * 7) % frames.length]];
   return picked.map(({ index, frame }) => ({ name: `${id} frame ${index}`, frame, look: HINGE_LOOKS[(index + scale) % HINGE_LOOKS.length] }));
 });
