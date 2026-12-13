@@ -22,7 +22,7 @@ type BodyLook = { accessory: Accessory };
 /** A region's line where it meets another: one ramp step darker, as a hem. */
 const HEMS: Readonly<Partial<Record<BodyRegion, BodyRegion>>> = { thigh: 'shin' };
 
-const along = (from: Point, to: Point, t: number): Point => [lerp(from[0], to[0], t), lerp(from[1], to[1], t)];
+export const along = (from: Point, to: Point, t: number): Point => [lerp(from[0], to[0], t), lerp(from[1], to[1], t)];
 const shifted = (point: Point, dx: number): Point => [point[0] + dx, point[1]];
 
 /** The upper body moves with a shake; the feet stay planted. */

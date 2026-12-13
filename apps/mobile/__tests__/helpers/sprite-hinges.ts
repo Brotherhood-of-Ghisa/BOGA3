@@ -9,9 +9,11 @@ import { paintedFrames } from './sprite-frames';
 
 // The body is one shape: where two of its regions meet and the silhouette runs
 // on (top/shorts, shorts/thigh, thigh/shin), the colour changes and nothing
-// else. No outline or deep-shade pixel sits on such a seam at any scale; a seam
-// that reads (the shorts hem) is one ramp step, never the outline's deep shade.
-// Seams under the arm or its outline are the arm's edge, not a hinge.
+// else. No outline or deep-shade pixel sits on such a seam at any scale, and no
+// highlight or shadow line either: a seam pixel is lit only near the top of the
+// silhouette and shaded only near its bottom or right edge. A seam that reads
+// (the shorts hem) is one ramp step, never the deep shade. Seams under the arm
+// or its outline are the arm's edge, not a hinge.
 
 const SEAMS: readonly (readonly [BodyRegion, BodyRegion])[] = [['top', 'shorts'], ['shorts', 'thigh'], ['thigh', 'shin']];
 export const DEEP_SHADE: RampStep = 3;
@@ -46,48 +48,75 @@ const sampled = (byClip: ReturnType<typeof framesByClip>, scale: number) => [...
 
 const isSeam = (a: BodyRegion, b: BodyRegion) => SEAMS.some(([one, two]) => (a === one && b === two) || (a === two && b === one));
 
+/** How far in from the silhouette the light and the shade may reach, in pixels: half a unit, at least one. */
+const edgeDepth = (scale: number) => Math.max(1, Math.round(scale * 0.5));
+
+export type SeamPixel = {
+  x: number; y: number;
+  /** The materials either side: anything else drawn there covers the body (the head, what is held). */
+  materials: ReadonlySet<string>;
+  /** Steps the shape allows here: lit near the top edge, shaded near the bottom or right edge or on the hem. */
+  lit: boolean; shaded: boolean;
+};
+
 /** Trunk pixels on a seam, clear of the arm and the outline it draws over the trunk. */
-export const seamPixels = ({ trunk, arm }: BodyLayers) => {
+export const seamPixels = ({ scale, trunk, arm }: BodyLayers): SeamPixel[] => {
   const size = trunk.length;
+  const depth = edgeDepth(scale);
   const clear = (x: number, y: number) => {
     if (arm[y][x]) return false;
     for (const [dx, dy] of NEIGHBOURS) if (arm[y + dy]?.[x + dx]) return false;
     return true;
   };
-  const found: { x: number; y: number; m: string }[] = [];
+  const outside = (x: number, y: number) => !trunk[y]?.[x];
+  const nearEdge = (x: number, y: number, steps: readonly (readonly [number, number])[]) =>
+    Array.from({ length: depth }, (_, k) => k + 1).some((k) => steps.some(([dx, dy]) => outside(x + dx * k, y + dy * k)));
+  const found: SeamPixel[] = [];
   for (let y = 0; y < size; y += 1) {
     for (let x = 0; x < size; x += 1) {
       const part = trunk[y][x];
       if (!part || !clear(x, y)) continue;
-      const across = NEIGHBOURS.some(([dx, dy]) => {
+      const partners = NEIGHBOURS.flatMap(([dx, dy]) => {
         const other = trunk[y + dy]?.[x + dx];
-        return !!other && isSeam(part.region, other.region) && clear(x + dx, y + dy);
+        return other && isSeam(part.region, other.region) && clear(x + dx, y + dy) ? [other] : [];
       });
-      if (across) found.push({ x, y, m: part.m });
+      if (!partners.length) continue;
+      const hem = part.region === 'thigh' && partners.some((other) => other.region === 'shin');
+      found.push({
+        x, y,
+        materials: new Set([part.m, ...partners.map((other) => other.m)]),
+        lit: nearEdge(x, y, [[0, -1]]),
+        shaded: hem || nearEdge(x, y, [[0, 1], [1, 0]]),
+      });
     }
   }
   return found;
 };
 
-/** Seam pixels the frame draws as the body (not covered by the head or what is held) in deep shade. */
+/**
+ * Seam pixels the frame draws as the body in a step its shape does not give:
+ * the outline's deep shade, or a highlight or shadow line that only the seam explains.
+ */
 export const hinges = (frame: SpriteFrame, layers: BodyLayers) => {
   const seams = seamPixels(layers);
   if (!seams.length) return [];
-  const at = new Map(seams.map((seam) => [seam.y * layers.trunk.length + seam.x, seam]));
-  const deep: { x: number; y: number }[] = [];
+  const size = layers.trunk.length;
+  const at = new Map(seams.map((seam) => [seam.y * size + seam.x, seam]));
+  const found: { x: number; y: number; l: number }[] = [];
   for (const run of frame.pixels) {
-    if (run.l !== DEEP_SHADE) continue;
     for (let x = run.x; x < run.x + run.w; x += 1) {
-      const seam = at.get(run.y * layers.trunk.length + x);
-      if (seam && seam.m === run.m) deep.push({ x, y: run.y });
+      const seam = at.get(run.y * size + x);
+      if (!seam || !seam.materials.has(run.m)) continue;
+      const wrong = run.l === DEEP_SHADE || (run.l === 0 && !seam.lit) || (run.l === 2 && !seam.shaded);
+      if (wrong) found.push({ x, y: run.y, l: run.l });
     }
   }
-  return deep;
+  return found;
 };
 
 /** Every sampled frame at `scale` with a hinge, and where. */
 export const hingeProblems = (byClip: ReturnType<typeof framesByClip>, scale: number) =>
   sampled(byClip, scale).flatMap(({ name, frame, look }) => {
     const found = hinges(drawPose(frame.pose, frame.fx, look, scale), bodyLayers(drawnPose(frame.pose, frame.fx), look, scale));
-    return found.length ? [`${name} (${look.accessory}): ${found.length} at ${found.slice(0, 3).map(({ x, y }) => `${x},${y}`).join(' ')}`] : [];
+    return found.length ? [`${name} (${look.accessory}): ${found.length} at ${found.slice(0, 3).map(({ x, y, l }) => `${x},${y} step ${l}`).join(' ')}`] : [];
   });

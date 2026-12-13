@@ -6,7 +6,7 @@ import { framesByClip, hingeProblems } from './helpers/sprite-hinges';
 const byClip = framesByClip();
 
 describe.each([5, 6, 7, 8])('the body at scale %i', (scale) => {
-  it('draws no outline or deep shade on a seam between body regions, in any clip', () => {
+  it('draws no outline, deep shade or shading line on a seam between body regions, in any clip', () => {
     expect(hingeProblems(byClip, scale)).toEqual([]);
   });
 });
