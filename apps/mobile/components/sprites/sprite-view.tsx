@@ -78,14 +78,14 @@ export function useSpriteFrame(
   return Math.min(current, frameCount - 1);
 }
 
-/** Where a sprite pixel's edge lands, in points on a device pixel. */
-const snapper = (size: number) => {
+/** Where an edge of a pixel on a `grid`-wide frame lands, in points on a device pixel. */
+const snapper = (size: number, grid: number) => {
   const ratio = PixelRatio.get();
-  return (value: number) => Math.round((value * size * ratio) / SPRITE_GRID) / ratio;
+  return (value: number) => Math.round((value * size * ratio) / grid) / ratio;
 };
 
 function FramePixels({ frame, ramps, size }: { frame: SpriteFrame; ramps: ReturnType<typeof buildRamps>; size: number }) {
-  const at = snapper(size);
+  const at = snapper(size, frame.grid ?? SPRITE_GRID);
   const box = (x: number, y: number, w: number) => ({ x: at(x), y: at(y), width: at(x + w) - at(x), height: at(y + 1) - at(y) });
   return (
     <>

@@ -4,13 +4,15 @@ import { STANDING_CLIPS } from '@/src/sprites/idle-clips';
 import { drawPose } from '@/src/sprites/raster';
 import { FLOOR_SIT, PINNED, REST_ASLEEP, type Pose } from '@/src/sprites/rig';
 import { FLOOR_HIP_Y, LYING_HEAD_Y } from '@/src/sprites/routine';
+import { paintedFrames } from './helpers/sprite-frames';
 
 // The head is always drawn facing right, so a body on the floor must face
 // right too: sitting, the feet reach out in front of the hips; lying, it has
 // fallen back, the head behind the hips. A floor pose drawn the other way
-// round reads as a body turned away from its own face.
+// round reads as a body turned away from its own face. The pose rule is in the
+// rig's units; the drawn frames are checked at each scale.
 
-
+const SCALES = [1, 2, 4];
 const ALL_CLIPS: readonly ClipId[] = [
   ...CARD_CLIP_IDS,
   'resting', 'ready', 'over', 'asleep', 'round',
@@ -54,20 +56,41 @@ describe('floor poses face the way the head does', () => {
   });
 });
 
+describe.each(SCALES)('floor poses drawn at scale %i', (scale) => {
+  const LOOK = { hairStyle: 'short', accessory: 'none', floor: false } as const;
+  // Every floor frame of every clip, once each.
+  const floorFrames = paintedFrames(ALL_CLIPS).filter(({ frame }) => frame.pose.hip[1] >= FLOOR_HIP_Y);
+
+  it('puts the feet ahead of the hips, and a lying head behind them', () => {
+    expect(floorFrames.length).toBeGreaterThan(0);
+    const wrong = floorFrames.flatMap(({ id, frame }) => {
+      const { pose } = frame;
+      const drawn = drawPose(pose, frame.fx, LOOK, scale).pixels.filter(run => run.l !== 3);
+      const hips = pose.hip[0] * scale;
+      const ahead = Math.max(...drawn.filter(run => run.m === 'shoe').map(run => run.x + run.w));
+      const hair = drawn.filter(run => run.m === 'hair');
+      const behind = hair.reduce((sum, run) => sum + (run.x + run.w / 2) * run.w, 0) / hair.reduce((sum, run) => sum + run.w, 0);
+      const lying = pose.head[1] >= LYING_HEAD_Y;
+      return ahead <= hips || (lying && !(behind < hips)) ? [`${id}: shoes to ${ahead}, hair at ${behind}, hips ${hips}`] : [];
+    });
+    expect(wrong).toEqual([]);
+  });
+});
+
 describe('the slump reaction', () => {
   const LOOK = { hairStyle: 'short', accessory: 'none', floor: false } as const;
-  const hair = (pose: Pose) => drawPose(pose, { tick: 0 }, LOOK).pixels.filter(run => run.m === 'hair');
   const slumped = () => clipById('slump').keyframes.at(-1)!.pose;
 
-  it('hangs the head to face the floor: the hair turns from the top of the head to its right side', () => {
+  it.each(SCALES)('hangs the head to face the floor at scale %i: the hair turns from the top of the head to its right side', (scale) => {
     const pose = slumped();
     expect(pose.face).toBe('down');
-    const [hx, hy] = pose.head;
+    const [hx, hy] = pose.head.map(unit => unit * scale);
+    const hair = (turned: Pose) => drawPose(turned, { tick: 0 }, LOOK, scale).pixels.filter(run => run.m === 'hair');
     const top = (runs: ReturnType<typeof hair>) => Math.min(...runs.map(run => run.y));
     const right = (runs: ReturnType<typeof hair>) => Math.max(...runs.map(run => run.x + run.w - 1));
     const upright = hair({ ...pose, face: undefined });
-    expect(top(upright)).toBeLessThan(hy - 1);
-    expect(right(hair(pose))).toBeGreaterThan(hx + 1);
+    expect(top(upright)).toBeLessThan(hy - scale);
+    expect(right(hair(pose))).toBeGreaterThan(hx + scale);
     expect(right(hair(pose))).toBeGreaterThan(right(upright));
   });
 

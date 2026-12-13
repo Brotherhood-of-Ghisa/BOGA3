@@ -1,74 +1,32 @@
 import type { Accessory, HairStyle } from './character';
 import { SPRITE_EFFECT_COLOURS, type Material, type RampStep } from './palette';
 import {
+  Canvas, clearGround, drawGround, paint, scaleOverlay, SPRITE_GRID, type Cell, type Grid, type OverlayPixel,
+} from './raster-canvas';
+import {
   ARNOLD_DUMBBELL_REST, farPoint, FLOOR_DUMBBELL_REST, lerp, PREACHER_LEDGE,
   type Ball, type Effects, type LegMachineScene, type Point, type Pose, type Thought,
 } from './rig';
 
 /**
- * Rasterises a pose to a 32×32 pixel frame. Body parts are drawn as material
- * cells; a shading pass lights them from the top-left and gives the silhouette
- * a selective outline (each material's own deep shade). Effects that should
- * not be outlined — eyes, smoke, sweat, the ghost — are overlay pixels with
- * their own colour and alpha.
+ * Rasterises a pose to a square pixel frame, 32 across at scale 1 and 32·s at
+ * scale `s`. Body parts are drawn as material cells; a shading pass lights them
+ * from the top-left and gives the silhouette a selective outline, one pixel wide
+ * at every scale (each material's own deep shade). Effects that should not be
+ * outlined — eyes, smoke, sweat, the ghost — are overlay pixels with their own
+ * colour and alpha. Everything here is placed in units (`raster-canvas.ts`).
  */
 
-export const SPRITE_GRID = 32;
-
-export type Cell = { m: Material; l: RampStep; fixed: boolean };
+export { SPRITE_GRID, type Cell, type OverlayPixel };
 export type PixelRun = { x: number; y: number; w: number; m: Material; l: RampStep };
-export type OverlayPixel = { x: number; y: number; colour: string; alpha: number };
-export type SpriteFrame = { pixels: PixelRun[]; overlay: OverlayPixel[] };
+/** `grid` is the pixels across a frame drawn above scale 1; absent, it is `SPRITE_GRID`. */
+export type SpriteFrame = { pixels: PixelRun[]; overlay: OverlayPixel[]; grid?: number };
 export type SpriteLook = { hairStyle: HairStyle; accessory: Accessory; floor: boolean };
 
-type Grid = (Cell | null)[][];
-
+/** The frame's bounds in units, for what places itself against its edges. */
 const N = SPRITE_GRID;
 
-/** A cell of `m` at ramp step `l`; a fixed cell keeps its step through shading. */
-const paint = (m: Material, l: RampStep = 1, fixed = false): Cell => ({ m, l, fixed });
 const INK = '#1a1015';
-
-class Canvas {
-  readonly grid: Grid = Array.from({ length: N }, () => Array<Cell | null>(N).fill(null));
-  readonly overlay: OverlayPixel[] = [];
-
-  set(x: number, y: number, cell: Cell) {
-    const cx = Math.round(x);
-    const cy = Math.round(y);
-    if (cx >= 0 && cy >= 0 && cx < N && cy < N) this.grid[cy][cx] = cell;
-  }
-
-  disc(x: number, y: number, r: number, cell: Cell) {
-    const cx = Math.round(x);
-    const cy = Math.round(y);
-    const reach = Math.ceil(r);
-    for (let dy = -reach; dy <= reach; dy += 1) {
-      for (let dx = -reach; dx <= reach; dx += 1) {
-        if (dx * dx + dy * dy <= r * r + r * 0.5) this.set(cx + dx, cy + dy, cell);
-      }
-    }
-  }
-
-  limb(from: Point, to: Point, width: number, cell: Cell) {
-    const steps = Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) * 2) + 1;
-    for (let index = 0; index <= steps; index += 1) {
-      const t = index / steps;
-      const x = lerp(from[0], to[0], t);
-      const y = lerp(from[1], to[1], t);
-      if (width <= 1) this.set(x, y, cell);
-      else this.disc(x, y, width / 2 - 0.01, cell);
-    }
-  }
-
-  fx(x: number, y: number, colour: string, alpha = 1) {
-    this.overlay.push({ x: Math.round(x), y: Math.round(y), colour, alpha });
-  }
-
-  at(x: number, y: number): Point {
-    return [x, y];
-  }
-}
 
 /** What the head and face draw on: the canvas, or the canvas turned about the head. */
 type Painter = Pick<Canvas, 'set' | 'disc' | 'fx' | 'at'>;
@@ -468,8 +426,9 @@ const litStep = (grid: Grid, x: number, y: number, cell: Cell): RampStep => {
 };
 
 const outlineOf = (grid: Grid, x: number, y: number): Cell | null => {
-  for (const [dx, dy] of NEIGHBOURS) {
-    const neighbour = grid[y + dy]?.[x + dx];
+  // An indexed loop: this runs for every empty pixel, sixteen times as many at 4×.
+  for (let side = 0; side < NEIGHBOURS.length; side += 1) {
+    const neighbour = grid[y + NEIGHBOURS[side][1]]?.[x + NEIGHBOURS[side][0]];
     if (neighbour && neighbour.m !== 'floor') return { m: neighbour.m, l: 3, fixed: true };
   }
   return null;
@@ -632,28 +591,13 @@ const drawSceneEffects = (canvas: Canvas, pose: Pose, fx: Effects & { tick: numb
   if (fx.flash) drawFlash(canvas);
 };
 
-// Row 30 is the ground: nothing sinks into it. A shoe's sole, a lying body or a
-// ball resting on row 29 would otherwise spill a pixel into it. Row 30 keeps
-// only the floor line, where it is shown, and elsewhere the outline under
-// whatever rests on the ground, so the silhouette keeps its bottom edge.
-const FLOOR_ROW = 30;
-const FLOOR_LINE = { from: 3, to: 28 } as const;
-const onFloorLine = (x: number, floor: boolean) => floor && x >= FLOOR_LINE.from && x <= FLOOR_LINE.to;
-const keptOnGround = (cell: Cell | null, x: number, y: number, floor: boolean) =>
-  cell !== null && y === FLOOR_ROW && (cell.m === 'floor' || !onFloorLine(x, floor));
-const clearGround = (grid: Grid, look: SpriteLook): Grid =>
-  grid.map((row, y) => (y < FLOOR_ROW ? row : row.map((cell, x) => (keptOnGround(cell, x, y, look.floor) ? cell : null))));
-const drawGround = (canvas: Canvas, look: SpriteLook) => {
-  for (let y = FLOOR_ROW; y < N; y += 1) canvas.grid[y].fill(null);
-  if (look.floor) for (let x = FLOOR_LINE.from; x <= FLOOR_LINE.to; x += 1) canvas.set(x, FLOOR_ROW, paint('floor', 1, true));
-};
-
 const inside = (pixel: OverlayPixel) => pixel.x >= 0 && pixel.y >= 0 && pixel.x < N && pixel.y < N && pixel.alpha > 0;
 
-export const drawPose = (source: Pose, fx: Effects & { tick: number }, look: SpriteLook): SpriteFrame => {
+/** One frame of a pose. `scale` is the pixels per unit, a whole number from 1 to 8. */
+export const drawPose = (source: Pose, fx: Effects & { tick: number }, look: SpriteLook, scale = 1): SpriteFrame => {
   // The Smith bar and the lifter's grip stay on the vertical guide under load.
   const pose = shaken(source, fx.scene === 'smith-incline' ? 0 : fx.shake ?? 0);
-  const canvas = new Canvas();
+  const canvas = new Canvas(scale);
   drawScene(canvas, pose, fx);
   if (fx.scene === 'arnold-press' || fx.scene === 'dumbbell-bench') drawFarPressArm(canvas, pose, fx);
   drawBody(canvas, pose, look);
@@ -669,9 +613,11 @@ export const drawPose = (source: Pose, fx: Effects & { tick: number }, look: Spr
   drawProps(canvas, pose, fx, look);
   if (fx.balls) drawBalls(canvas, pose, fx.balls, fx.tick);
   if (fx.thought) drawThought(canvas, hx, hy, fx.thought);
-  drawGround(canvas, look);
-  const pixels = toRuns(clearGround(shadeGrid(canvas.grid), look));
+  drawGround(canvas, look.floor);
+  const pixels = toRuns(clearGround(shadeGrid(canvas.grid), look.floor, scale));
   drawHeadEffects(canvas, face, hx, hy, fx);
   drawSceneEffects(canvas, pose, fx);
-  return { pixels, overlay: canvas.overlay.filter(inside) };
+  const frame = { pixels, overlay: scaleOverlay(canvas.overlay.filter(inside), scale) };
+  // Left off at scale 1, so those frames are exactly what they always were.
+  return scale === 1 ? frame : { ...frame, grid: canvas.size };
 };
