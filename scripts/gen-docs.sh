@@ -76,8 +76,8 @@ with open(os.path.join(root, "scripts/lanes.tsv")) as f:
             continue
         lanes.append(parts)
 lane_names = {l[0] for l in lanes}
-GATE_ALIASES = {"fast", "backend", "frontend", "frontend-ui", "frontend-android", "slow", "all",
-                "fast-frontend", "fast-backend", "fast-repo",
+GATE_ALIASES = {"fast", "static", "backend", "frontend", "frontend-ui", "frontend-android", "slow", "all",
+                "fast-static", "fast-frontend", "fast-backend", "fast-repo",
                 "for"}  # `boga test for` — the trigger-matcher subcommand
 
 # ---------- measured medians (all machines, recent green runs) ----------
@@ -159,9 +159,10 @@ INFRA_SECTIONS = [
     ("android", "*Infra: Android emulator + Metro — never CI-able*"),
 ]
 GATE_DISPLAY = {
-    "fast-frontend": "`boga test fast` (frontend half)",
-    "fast-backend": "`boga test fast` (backend half)",
-    "fast-repo": "`boga test fast` (repo half)",
+    "fast-static": "`boga test static` (first in `fast`)",
+    "fast-frontend": "`boga test fast` (frontend stage)",
+    "fast-backend": "`boga test fast` (backend stage)",
+    "fast-repo": "`boga test fast` (repo stage)",
     "slow-backend": "`boga test backend`",
     "slow-frontend": "`boga test frontend`",
     "slow-frontend-android": "`boga test frontend-android`",
@@ -486,6 +487,9 @@ if os.path.exists(CATALOG) and os.path.isdir(UI_DIR):
 #    once the doc fits its budget; nothing ever raises or adds one).
 ENTRYPOINT = "AGENTS.md"
 BUDGETS_TSV = os.path.join(root, "scripts/doc-budgets.tsv")
+# A doc at or above WARN_SHARE percent of its budget is reported, never failed.
+WARN_SHARE = 90
+warnings = []
 MD_LINK = re.compile(r"\]\(([^)#\s]+\.md)(?:#[^)]*)?\)")
 MD_CODE = re.compile(r"`([^`\s]+\.md)(?:#[^`]*)?`")
 
@@ -538,6 +542,10 @@ if os.path.exists(os.path.join(root, ENTRYPOINT)):
         limit = limits.get(doc, limits[max(prefixes, key=len)] if prefixes else limits["*"])
         ceiling = ceilings.get(doc)
         status = "ok" if words <= limit else "grandfathered"
+        if ceiling is None and limit * WARN_SHARE <= words * 100 <= limit * 100:
+            status = "near"
+            warnings.append(f"{doc}: {words} words, {words * 100 // limit}% of its {limit}-word budget — "
+                            "plan a split or a cut in a docs-only change")
         if ceiling is None and words > limit:
             status = "OVER"
             problems.append(f"{doc}: {words} words, over its {limit}-word budget — split or trim it "
@@ -822,6 +830,8 @@ if mode == "budgets":
         print(f"over the cap: {', '.join(over) if over else 'none'}")
     sys.exit(0)
 
+for w in warnings:
+    print(f"[gen-docs] warning: {w}", file=sys.stderr)
 if problems:
     print(f"[gen-docs] {len(problems)} problem(s):", file=sys.stderr)
     for p in problems:

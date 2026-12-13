@@ -7,7 +7,8 @@ For runtime-ownership failures, load `12-worktree-config-and-isolation.md`.
 ## Run the gates (`./boga`, from anywhere in the repo)
 
 ```bash
-./boga test fast         # mobile quality + docs/meta + consent/MCP unit + backend smoke
+./boga test static       # seconds: lint, types, UI guardrails, complexity, imports, docs
+./boga test fast         # static first (stops on its failure), then Jest + meta + consent/MCP unit + backend smoke
 ./boga test backend      # local Supabase auth/agent/sync contracts + real MCP smoke
 ./boga test frontend     # iOS sim: every Maestro lane
 ./boga test frontend-ui  # iOS sim: only the lanes needing no backend
@@ -40,6 +41,11 @@ are labels that track that one axis; when they seem to disagree, infra wins.
 
 "Fast" does not imply "in CI": the backend fast smoke needs Docker.
 
+In `fast` and `all`, the static lanes run first and the first failure stops
+the gate: a docs or complexity failure costs seconds, not a Jest run and a
+Supabase boot.
+`AGENTS.md` sets the order across gates and review.
+
 ### Lane matrix (what runs where)
 
 **Generated** from `scripts/lanes.tsv` and the measured timing records: edit
@@ -49,22 +55,22 @@ those, run `./boga docs gen`; `docs-check` fails if this table drifts.
 | Lane | Run via | In which gate | CI? | Measured median† |
 | --- | --- | --- | :--: | --- |
 | *Infra: none — CI runs these* | | | | |
-| lint | `./boga test lint` | `boga test fast` (frontend half) | ✅ | ~2.1s |
-| typecheck | `./boga test typecheck` | `boga test fast` (frontend half) | ✅ | ~10s |
-| jest-full | `./boga test jest-full` | `boga test fast` (frontend half) | ✅ | ~49s |
-| ui-guardrails | `./boga test ui-guardrails` | `boga test fast` (frontend half) | ✅ | ~0.4s |
-| docs-check | `./boga test docs-check` | `boga test fast` (repo half) | ✅ | ~2.8s |
-| meta-tests | `./boga test meta-tests` | `boga test fast` (repo half) | ✅ | ~1.9m |
-| agent-auth-web | `./boga test agent-auth-web` | `boga test fast` (repo half) | ✅ | ~2.7s |
-| mcp-unit | `./boga test mcp-unit` | `boga test fast` (repo half) | ✅ | ~5.4s |
+| lint | `./boga test lint` | `boga test static` (first in `fast`) | ✅ | ~2.1s |
+| typecheck | `./boga test typecheck` | `boga test static` (first in `fast`) | ✅ | ~10s |
+| ui-guardrails | `./boga test ui-guardrails` | `boga test static` (first in `fast`) | ✅ | ~0.4s |
+| complexity | `./boga test complexity` | `boga test static` (first in `fast`) | ❌ | ~21s |
+| dependencies | `./boga test dependencies` | `boga test static` (first in `fast`) | ❌ | ~1.4s |
+| docs-check | `./boga test docs-check` | `boga test static` (first in `fast`) | ✅ | ~2.8s |
+| jest-full | `./boga test jest-full` | `boga test fast` (frontend stage) | ✅ | ~49s |
+| meta-tests | `./boga test meta-tests` | `boga test fast` (repo stage) | ✅ | ~1.9m |
+| agent-auth-web | `./boga test agent-auth-web` | `boga test fast` (repo stage) | ✅ | ~2.7s |
+| mcp-unit | `./boga test mcp-unit` | `boga test fast` (repo stage) | ✅ | ~5.4s |
 | handles | `./boga test handles` | — (run by name) | ❌ | ~5.4m |
 | jest-sync | `./boga test jest-sync` | — (run by name) | ❌ | N/A |
 | sprites | `./boga test sprites` | — (run by name) | ❌ | ~24s |
 | jest-coverage | `./boga test jest-coverage` | — (run by name) | ❌ | ~1.8m |
-| complexity | `./boga test complexity` | — (run by name) | ❌ | ~21s |
-| dependencies | `./boga test dependencies` | — (run by name) | ❌ | ~1.4s |
 | *Infra: local Supabase + Docker — CI-able, local-only today* | | | | |
-| backend-fast | `./boga test backend-fast` | `boga test fast` (backend half) | ❌ | ~32s |
+| backend-fast | `./boga test backend-fast` | `boga test fast` (backend stage) | ❌ | ~32s |
 | auth-authz | `./boga test auth-authz` | `boga test backend` | ❌ | ~16s |
 | groups-leaderboards | `./boga test groups-leaderboards` | `boga test backend` | ❌ | ~2.6m |
 | groups-contract | `./boga test groups-contract` | `boga test backend` | ❌ | ~24s |
@@ -192,12 +198,13 @@ branch in its own long-lived worktree and slot, writing a summary under
 - A RED sweep means the ref has a regression the PR gates did not select —
   bisect with `./boga test <lane>`. A lid-closed Mac pauses Docker.
 
-## Quality targets (run once before the PR)
+## Quality targets
 
-Three `extra` lanes hold the mobile app to its quality targets. They sit outside
-every gate and outside CI, so nothing runs them for you: run each **once, before
-opening the PR**, and list them green in the PR's Tests table. `AGENTS.md` states
-the thresholds; this is where they live.
+Three lanes hold the mobile app to its quality targets. `complexity` and
+`dependencies` run in `boga test static`, the first stage of `boga test fast`.
+`jest-coverage` is an `extra` lane: run it before review and list it green in
+the PR's Tests table. None is in CI. `AGENTS.md` states the thresholds; this is
+where they live.
 
 | Lane | Target | Enforced in |
 | --- | --- | --- |

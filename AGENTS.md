@@ -26,7 +26,8 @@ place each under `docs/specs/**`, routed from here.
    lanes defined in `scripts/lanes.tsv`; `./boga test --list` shows everything):
 
    ```bash
-   ./boga test fast       # mobile + docs/meta + consent/MCP unit + backend fast smoke
+   ./boga test static     # seconds: lint, types, UI guardrails, complexity, imports, docs
+   ./boga test fast       # static first, then Jest + meta/consent/MCP unit + backend fast smoke
    ./boga test backend    # local Supabase: auth/agent/sync contracts + MCP smoke
    ./boga test frontend   # iOS sim: every Maestro lane (the frontend-ui lanes + auth-profile + sync e2e + groups e2e)
    ./boga test frontend-ui  # iOS sim: the lanes that need no backend — the default for a screen/component change
@@ -59,11 +60,13 @@ place each under `docs/specs/**`, routed from here.
      Adding a Maestro flow or scenario needs a written justification first (why
      Jest cannot prove it); every flow states what it proves (spec `06`,
      "Maestro scope policy").
-   - **Quality targets — run once before the PR.** Not in CI or
-     `boga test fast`: on the finished change run
-     `./boga test jest-coverage`, `./boga test complexity` and
-     `./boga test dependencies`, get all three green, and list them in the PR's
-     Tests table.
+   - **Order: cheapest first.** `boga test static` after every batch of
+     edits and before every commit; `boga test fast` and `jest-coverage`
+     before review; slow lanes once, on the reviewed diff. Rerun only what a
+     fix touched: a docs-only fix reruns `static`.
+   - **Quality targets.** `boga test fast` enforces complexity and import
+     direction in its static stage; run `./boga test jest-coverage` before
+     review and list it in the PR's Tests table.
      - Coverage floor (whole suite, `app`/`components`/`src`): **80% branches,
        80% lines**.
      - Per function: cognitive complexity **≤ 25**, **≤ 200** lines,
@@ -169,7 +172,7 @@ per-feature coverage policies live next to the tests they govern (e.g.
 Every doc reachable from this file has a word budget
 (`scripts/doc-budgets.tsv`; `./boga docs budgets` prints each doc's count). A
 doc over its budget is split or trimmed — never given a bigger budget without
-the operator's agreement. Every link to another doc sits behind a load trigger
+the operator's agreement; `docs-check` warns from 90%, the time to plan the split. Every link to another doc sits behind a load trigger
 ("if you are changing X, load Y"). `docs-check` enforces the budgets and that
 every repo path a doc cites exists. Before writing, splitting or trimming a
 persistent doc, load `docs/specs/README.md` ("Doc rules").

@@ -6,17 +6,20 @@
 # this file in the same change.
 #
 # Columns (tab-separated): name	gate	infra	ci	cwd	command
-#   gate:  fast-frontend | fast-backend | fast-repo | slow-backend | slow-frontend | slow-frontend-android | extra
+#   gate:  fast-static | fast-frontend | fast-backend | fast-repo | slow-backend | slow-frontend | slow-frontend-android | extra
 #          (extra = not part of any gate aggregate; run by name)
 #   infra: none | supabase | ios | android | ios+supabase
 #   ci:    yes | no   (whether .github/workflows/ci.yml runs it)
 #   cwd:   working directory relative to the repo root
-#   ROW ORDER IS EXECUTION ORDER within a gate.
-lint	fast-frontend	none	yes	apps/mobile	npm run lint
-typecheck	fast-frontend	none	yes	apps/mobile	npm run typecheck
+#   ROW ORDER IS EXECUTION ORDER within a gate. fast-static runs first in
+#   `boga test fast`: seconds-long checks fail before any test runs.
+lint	fast-static	none	yes	apps/mobile	npm run lint
+typecheck	fast-static	none	yes	apps/mobile	npm run typecheck
+ui-guardrails	fast-static	none	yes	apps/mobile	npm run lint:ui-guardrails
+complexity	fast-static	none	no	apps/mobile	npm run lint:complexity
+dependencies	fast-static	none	no	apps/mobile	npm run lint:deps
+docs-check	fast-static	none	yes	.	./scripts/gen-docs.sh check
 jest-full	fast-frontend	none	yes	apps/mobile	npm test
-ui-guardrails	fast-frontend	none	yes	apps/mobile	npm run lint:ui-guardrails
-docs-check	fast-repo	none	yes	.	./scripts/gen-docs.sh check
 meta-tests	fast-repo	none	yes	.	./scripts/tests/run-meta-tests.sh
 agent-auth-web	fast-repo	none	yes	.	./scripts/test-agent-auth-web.sh
 mcp-unit	fast-repo	none	yes	.	./scripts/test-boga-mcp.sh
@@ -51,7 +54,5 @@ ios-combined-progress	extra	ios	no	apps/mobile	./scripts/maestro-run-lane.sh com
 jest-sync	extra	none	no	apps/mobile	npm run test:sync
 sprites	extra	none	no	apps/mobile	npm run test:sprites
 jest-coverage	extra	none	no	apps/mobile	npm run test:coverage
-complexity	extra	none	no	apps/mobile	npm run lint:complexity
-dependencies	extra	none	no	apps/mobile	npm run lint:deps
 groups-perf	extra	supabase	no	.	./supabase/scripts/run-suite.sh groups-perf.sh
 groups-perf-load	extra	supabase	no	.	./supabase/scripts/run-suite.sh groups-perf-load.sh

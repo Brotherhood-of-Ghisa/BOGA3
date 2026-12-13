@@ -12,6 +12,8 @@ judgement, or the lanes agreed on the ticket for unattended work.
   `./boga test for`, lowered or raised by judgement (spec `02`, "Choosing
   lanes"). Run what you agree to green before opening the PR, and put the
   agreement on the PR's **Tests** section.
+- **Order:** cheapest first, as `AGENTS.md` sets it: `static`, then `fast`,
+  then review, then the agreed slow lanes once on the reviewed diff.
 - **Security:** add `/security-review` for auth/RLS/API changes.
 - **Merge:** after opening the PR, report the evidence. Merge only on the
   user's explicit approval of that PR. Never auto-merge.
