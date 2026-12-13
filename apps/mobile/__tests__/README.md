@@ -24,6 +24,8 @@
   (`./boga test sprites`), not in `jest-full` or CI; `jest-coverage` runs
   them too. `./boga test for` picks the lane for sprite code, sprite scripts,
   these suites and the screens that show a sprite (`scripts/triggers.tsv`).
+- One suite: `npm run test:sprites -- <file>`, or `npm test -- <file>` (naming
+  a sprite suite brings it back).
 - Name a new sprite suite that way, or it runs in CI instead. A suite that
   renders a new screen with a sprite also needs that screen's trigger row.
 - Costly checks above 1× sample in turns: each distinct frame or clip once

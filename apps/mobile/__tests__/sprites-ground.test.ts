@@ -59,7 +59,7 @@ it('paints the same pixels with the overlay-only effects as without them, in eve
       const key = `${id} ${overlay.join()}`;
       if (overlay.length === 0 || seen.has(key)) return;
       seen.add(key);
-      const bare = { ...Object.fromEntries(Object.entries(fx).filter(([name]) => !overlay.includes(name))), tick: 0 } as typeof fx;
+      const bare = { ...Object.fromEntries(Object.entries(fx).filter(([name]) => !overlay.includes(name))), tick: overlay.includes('tick') ? 0 : fx.tick } as typeof fx;
       for (const scale of [1, 2]) {
         const pixels = (effects: typeof fx) => JSON.stringify(drawPose(pose, effects, LOOKS[0], scale).pixels);
         if (pixels(fx) !== pixels(bare)) differ.push(`${id} frame ${index} at ${scale}× (${overlay.join(', ')})`);

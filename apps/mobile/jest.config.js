@@ -11,11 +11,17 @@ if (maxWorkers && !/^[1-9]\d*%?$/.test(maxWorkers)) {
 }
 
 // The sprite suites (`__tests__/sprite-*`, `__tests__/sprites-*`) are their own
-// lane, `sprites` (`npm run test:sprites`), run for sprite changes (spec 02).
-// `npm test` (lane jest-full, and CI) sets BOGA_JEST_SKIP_SPRITES and skips
-// them; the coverage run and a direct `npx jest` include them.
-const SPRITE_SUITES = '<rootDir>/__tests__/sprites?-[^/]*\\.test\\.tsx?$';
-const skipSprites = process.env.BOGA_JEST_SKIP_SPRITES === '1';
+// lane, `sprites` (`npm run test:sprites`, which sets BOGA_JEST_SPRITES=only),
+// run for sprite changes (spec 02). `npm test` (lane jest-full, and CI) sets
+// BOGA_JEST_SPRITES=skip and leaves them out, unless its arguments name one
+// (`npm test -- sprites-ground`); the coverage run and `npx jest` include them.
+const SPRITE_SUITES = '/__tests__/sprites?-[^/]*\\.test\\.tsx?$';
+const spritesNamed = process.argv.slice(2).some((arg) => !arg.startsWith('-') && arg.includes('sprite'));
+const sprites = process.env.BOGA_JEST_SPRITES;
+if (sprites && sprites !== 'skip' && sprites !== 'only') {
+  throw new Error(`BOGA_JEST_SPRITES must be "skip" or "only", got "${sprites}".`);
+}
+const skipSprites = sprites === 'skip' && !spritesNamed;
 
 module.exports = {
   preset: 'jest-expo',
@@ -24,7 +30,7 @@ module.exports = {
   setupFilesAfterEnv: ['<rootDir>/jest.setup.ts'],
   // Edge worker tests import code outside this directory; resolve its transforms from this worktree's mobile deps.
   modulePaths: ['<rootDir>/node_modules'],
-  testMatch: ['**/?(*.)+(test).[tj]s?(x)'],
+  ...(sprites === 'only' ? { testRegex: SPRITE_SUITES } : { testMatch: ['**/?(*.)+(test).[tj]s?(x)'] }),
   // Suites excluded from the default (`jest` / `npm test`) run because they need
   // live infrastructure the fast lane does not provision:
   //   - the two cycle suites drive the sync cycle against a real deployed
