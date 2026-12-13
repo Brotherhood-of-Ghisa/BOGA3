@@ -32,7 +32,7 @@ export const flat = (m: Material, step: RampStep): Tone => ({ m, lit: step, core
 
 type Box = { left: number; top: number; right: number; bottom: number };
 /** A shape at a scale: the pixels it may cover, and whether it covers one. */
-type Raster = Box & { has: (px: number, py: number) => boolean };
+export type Raster = Box & { has: (px: number, py: number) => boolean };
 
 /** Where a point falls among the pixels at `s`, placed to the nearest pixel as the canvas does. */
 const placed = (s: number) => ([x, y]: Point): Point => [Math.round(x * s) + (s - 1) / 2, Math.round(y * s) + (s - 1) / 2];
@@ -73,7 +73,7 @@ const insidePolygon = (points: readonly Point[], px: number, py: number) => poin
   return crosses ? !inside : inside;
 }, false);
 
-const rasterise = (shape: Shape, s: number): Raster => {
+export const rasterise = (shape: Shape, s: number): Raster => {
   const at = placed(s);
   if (shape.kind === 'capsule') return stroke(at(shape.from), at(shape.to), (shape.width * s) / 2);
   if (shape.kind === 'disc') return stroke(at(shape.at), at(shape.at), shape.r * s);
@@ -95,10 +95,15 @@ const stepAt = (inside: Inside, px: number, py: number, s: number, tone: Tone): 
   return tone.core;
 };
 
-export const paintLayer = (canvas: Canvas, { shapes, tone }: Layer) => {
+/**
+ * Paints a layer as one solid. `over`: where it lies over what is already
+ * painted, its edge is a flat change of colour, neither lit nor shaded, as the
+ * body's regions meet.
+ */
+export const paintLayer = (canvas: Canvas, { shapes, tone }: Layer, over = false) => {
   const s = canvas.scale;
   const rasters = shapes.map((shape) => rasterise(shape, s));
-  const inside: Inside = (px, py) => rasters.some((raster) => raster.has(px, py));
+  const inside: Inside = (px, py) => rasters.some((raster) => raster.has(px, py)) || (over && !!canvas.grid[py]?.[px]);
   for (const { left, top, right, bottom, has } of rasters) {
     for (let py = top; py <= bottom; py += 1) {
       for (let px = left; px <= right; px += 1) {
