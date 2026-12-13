@@ -22,7 +22,7 @@ export class Canvas {
   /** Pixels across the grid. */
   readonly size: number;
   readonly grid: Grid;
-  /** Effect pixels, in units until `scaleOverlay` puts them on the grid. */
+  /** Effect pixels, placed in units until `scaleOverlay` puts them on the grid. */
   readonly overlay: OverlayPixel[] = [];
 
   constructor(readonly scale: number = 1) {
@@ -31,6 +31,11 @@ export class Canvas {
     }
     this.size = SPRITE_GRID * scale;
     this.grid = Array.from({ length: this.size }, () => Array<Cell | null>(this.size).fill(null));
+  }
+
+  /** `value` units, to the nearest pixel: where to place what moves with the body. */
+  snap(value: number) {
+    return Math.round(value * this.scale) / this.scale;
   }
 
   private pixel(px: number, py: number, cell: Cell) {
@@ -52,8 +57,8 @@ export class Canvas {
    * rounder edge, so limbs keep their thickness and feet still reach the floor.
    */
   disc(x: number, y: number, r: number, cell: Cell) {
+    if (r < 0) return;
     const limit = r * r + r * 0.5;
-    if (limit < 0) return;
     const s = this.scale;
     const reach = s === 1 ? Math.sqrt(limit) : s * (Math.floor(Math.sqrt(limit)) + 0.5);
     const within = s === 1 ? limit : reach * reach;
@@ -78,7 +83,7 @@ export class Canvas {
   }
 
   fx(x: number, y: number, colour: string, alpha = 1) {
-    this.overlay.push({ x: Math.round(x), y: Math.round(y), colour, alpha });
+    this.overlay.push({ x: this.snap(x), y: this.snap(y), colour, alpha });
   }
 
   at(x: number, y: number): Point {
@@ -88,7 +93,8 @@ export class Canvas {
 
 /** Overlay pixels placed in units, each as its s×s block on the grid. */
 export const scaleOverlay = (pixels: OverlayPixel[], s: number): OverlayPixel[] => (s === 1 ? pixels : pixels.flatMap((pixel) =>
-  Array.from({ length: s * s }, (_, index) => ({ ...pixel, x: pixel.x * s + (index % s), y: pixel.y * s + Math.floor(index / s) }))));
+  Array.from({ length: s * s }, (_, index) => (
+    { ...pixel, x: Math.round(pixel.x * s) + (index % s), y: Math.round(pixel.y * s) + Math.floor(index / s) }))));
 
 // ---- the ground ----
 

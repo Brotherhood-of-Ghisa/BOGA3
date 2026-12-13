@@ -68,6 +68,17 @@ describe('drawing at a scale', () => {
     expect(rows(top + 1).some(run => run.l !== 3)).toBe(true);
   });
 
+  it('moves the head, its face and a held plate by single pixels, with the body', () => {
+    const moved = (dx: number) => drawPose({
+      ...STAND, head: [STAND.head[0] + dx, STAND.head[1]], plate: [STAND.plate![0] + dx, STAND.plate![1], STAND.plate![2]],
+    }, { tick: 0, eyes: 'wide' }, LOOK, 4);
+    const left = (frame: SpriteFrame, material: string) => Math.min(...frame.pixels.filter(run => run.m === material).map(run => run.x));
+    const still = moved(0);
+    const shifted = moved(0.25);
+    for (const material of ['hair', 'plate']) expect(left(shifted, material)).toBe(left(still, material) + 1);
+    expect(shifted.overlay).toEqual(still.overlay.map(pixel => ({ ...pixel, x: pixel.x + 1 })));
+  });
+
   it('turns each effect pixel into a block of the scale', () => {
     const fx = { tick: 0, eyes: 'wide', flash: false } as const;
     const one = draw(1, fx).overlay;

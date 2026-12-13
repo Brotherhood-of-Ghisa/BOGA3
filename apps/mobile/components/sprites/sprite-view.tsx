@@ -13,9 +13,9 @@ import { useSpriteActive } from './use-sprite-active';
 type SpriteViewProps = {
   clip: ClipId;
   character: SpriteCharacter;
-  // On-screen size in points. A multiple of 32 gives every sprite pixel the
-  // same width; any other size (48) is snapped to device pixels, so widths
-  // differ by one device pixel but no edge blurs.
+  // On-screen size in points. A multiple of 32, the grid of a scale 1 frame,
+  // gives every sprite pixel the same width; any other size (48) is snapped to
+  // device pixels, so widths differ by one device pixel but no edge blurs.
   size: number;
   // A change restarts the clip, so a card's rep replays on every logged set.
   playKey?: string | number;
