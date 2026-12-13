@@ -13,15 +13,21 @@ if (maxWorkers && !/^[1-9]\d*%?$/.test(maxWorkers)) {
 // The sprite suites (`__tests__/sprite-*`, `__tests__/sprites-*`) are their own
 // lane, `sprites` (`npm run test:sprites`, which sets BOGA_JEST_SPRITES=only),
 // run for sprite changes (spec 02). `npm test` (lane jest-full, and CI) sets
-// BOGA_JEST_SPRITES=skip and leaves them out, unless its arguments name one
-// (`npm test -- sprites-ground`); the coverage run and `npx jest` include them.
+// BOGA_JEST_SPRITES=skip and leaves them out of a whole run only: given a path
+// filter (`npm test -- showcase`) it runs like plain `jest`, so a filter never
+// silently drops a sprite suite. The coverage run and `npx jest` include them.
 const SPRITE_SUITES = '/__tests__/sprites?-[^/]*\\.test\\.tsx?$';
-const spritesNamed = process.argv.slice(2).some((arg) => !arg.startsWith('-') && arg.includes('sprite'));
+/** Flags whose value may follow as the next argument, so that argument is no path filter. */
+const VALUE_FLAGS = new Set(['-t', '--testNamePattern', '-w', '--maxWorkers', '-c', '--config', '--outputFile',
+  '--cacheDirectory', '--reporters', '--shard', '--seed', '--testTimeout', '--selectProjects', '--coverageDirectory']);
+const PATH_FLAGS = /^--(testPathPatterns|runTestsByPath|findRelatedTests)(=|$)/;
+const filtered = process.argv.slice(2).some((arg, at, args) =>
+  PATH_FLAGS.test(arg) || (!arg.startsWith('-') && !VALUE_FLAGS.has(args[at - 1])));
 const sprites = process.env.BOGA_JEST_SPRITES;
 if (sprites && sprites !== 'skip' && sprites !== 'only') {
   throw new Error(`BOGA_JEST_SPRITES must be "skip" or "only", got "${sprites}".`);
 }
-const skipSprites = sprites === 'skip' && !spritesNamed;
+const skipSprites = sprites === 'skip' && !filtered;
 
 module.exports = {
   preset: 'jest-expo',
