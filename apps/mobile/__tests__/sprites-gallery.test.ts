@@ -218,7 +218,7 @@ describe('the strip export', () => {
   });
 
   it('by default draws every lift, reaction and long-idle stage once, at 1x and 4x', async () => {
-    // Read from the registries, so a lift, reaction or stage added later and left out of the default fails here.
+    // Read from the registries, so a default that leaves out a registered lift, reaction or stage fails here.
     const lifts = SPRITE_LIBRARIES[0].animations.map((lift) => cardClipId(lift, 'rep'));
     const reactions = reactionPickers('boga').flatMap(({ options }) =>
       options.flatMap((option) => (option.library === 'boga' ? [option.value] : [])));

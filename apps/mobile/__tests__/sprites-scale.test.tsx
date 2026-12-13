@@ -67,6 +67,12 @@ describe('drawing at a scale', () => {
     const rows = (y: number) => bare.pixels.filter(run => run.y === y);
     expect(rows(top).every(run => run.l === 3)).toBe(true);
     expect(rows(top + 1).some(run => run.l !== 3)).toBe(true);
+    // Across the trunk, halfway from the neck to the hip: one outline pixel at each side, then the fill.
+    const across = [...rows(Math.round(((STAND.neck[1] + STAND.hip[1]) / 2) * scale))].sort((a, b) => a.x - b.x);
+    for (const [edge, inner] of [[across[0], across[1]], [across.at(-1)!, across.at(-2)!]]) {
+      expect([edge.l, edge.w]).toEqual([3, 1]);
+      expect(inner.l).not.toBe(3);
+    }
   });
 
   it('moves the head, its face and a held plate by single pixels, with the body', () => {
