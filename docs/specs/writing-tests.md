@@ -95,7 +95,7 @@ runner changes the timing.
 
 ## Hang safety
 
-- `npm test` is `jest` (less the sprite suites) with **no `--forceExit`**, by design: `--forceExit`
+- `npm test` is `jest` (a whole run skips the sprite suites) with **no `--forceExit`**, by design: `--forceExit`
   masks leaks, hiding the very open-handle hang this policy exists to catch. Do
   not add it.
 - Two failure modes, covered separately. A hung test or hook (unresolved `await`,

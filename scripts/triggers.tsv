@@ -54,6 +54,7 @@ apps/mobile/src/data/set-types.ts	groups-leaderboards	set-type rules the group-e
 apps/mobile/src/config/training.ts	groups-leaderboards	training policy the group-eval function loads (via set-types.ts)
 apps/mobile/src/exercise-calculations/**	groups-leaderboards	calculations the group-eval function loads
 apps/mobile/src/**	fast	mobile TS/JS logic
+apps/mobile/jest.config.js	fast,sprites	Jest config: which suites each lane runs
 apps/mobile/src/sprites/**	sprites	sprite drawing and routine (the sprites lane; CI and jest-full skip it)
 apps/mobile/components/sprites/**	sprites	sprite components (the sprites lane)
 apps/mobile/scripts/sprites/**	fast,sprites	sprite gallery and compiler (the sprites lane)

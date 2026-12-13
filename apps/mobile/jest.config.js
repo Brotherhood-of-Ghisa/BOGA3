@@ -13,21 +13,29 @@ if (maxWorkers && !/^[1-9]\d*%?$/.test(maxWorkers)) {
 // The sprite suites (`__tests__/sprite-*`, `__tests__/sprites-*`) are their own
 // lane, `sprites` (`npm run test:sprites`, which sets BOGA_JEST_SPRITES=only),
 // run for sprite changes (spec 02). `npm test` (lane jest-full, and CI) sets
-// BOGA_JEST_SPRITES=skip and leaves them out of a whole run only: given a path
-// filter (`npm test -- showcase`) it runs like plain `jest`, so a filter never
-// silently drops a sprite suite. The coverage run and `npx jest` include them.
+// BOGA_JEST_SPRITES=skip and leaves them out only of a whole run: one whose
+// arguments are all flags that choose no tests (CI's `--maxWorkers=2`). Any
+// other argument (a path, `-t`, `--changedSince`, `--watch`) runs like plain
+// `jest`, so a narrowed run never drops a sprite suite. The coverage run and
+// `npx jest` include them.
 const SPRITE_SUITES = '/__tests__/sprites?-[^/]*\\.test\\.tsx?$';
-/** Flags whose value may follow as the next argument, so that argument is no path filter. */
-const VALUE_FLAGS = new Set(['-t', '--testNamePattern', '-w', '--maxWorkers', '-c', '--config', '--outputFile',
-  '--cacheDirectory', '--reporters', '--shard', '--seed', '--testTimeout', '--selectProjects', '--coverageDirectory']);
-const PATH_FLAGS = /^--(testPathPatterns|runTestsByPath|findRelatedTests)(=|$)/;
-const filtered = process.argv.slice(2).some((arg, at, args) =>
-  PATH_FLAGS.test(arg) || (!arg.startsWith('-') && !VALUE_FLAGS.has(args[at - 1])));
+/** Flags that choose no tests; those in the second list may take their value as the next argument. */
+const NEUTRAL_FLAGS = new Set(['--ci', '--silent', '--verbose', '--json', '--no-cache', '--runInBand', '-i',
+  '--detectOpenHandles', '--colors', '--listTests', '--logHeapUsage', '--forceExit']);
+const NEUTRAL_VALUE_FLAGS = new Set(['--maxWorkers', '-w', '--cacheDirectory', '--outputFile', '--reporters', '--testTimeout']);
+const wholeRun = (args) => {
+  for (let at = 0; at < args.length; at += 1) {
+    const [name, value] = args[at].split('=');
+    if (NEUTRAL_VALUE_FLAGS.has(name)) at += value === undefined ? 1 : 0;
+    else if (!NEUTRAL_FLAGS.has(name) || value !== undefined) return false;
+  }
+  return true;
+};
 const sprites = process.env.BOGA_JEST_SPRITES;
 if (sprites && sprites !== 'skip' && sprites !== 'only') {
   throw new Error(`BOGA_JEST_SPRITES must be "skip" or "only", got "${sprites}".`);
 }
-const skipSprites = sprites === 'skip' && !filtered;
+const skipSprites = sprites === 'skip' && wholeRun(process.argv.slice(2));
 
 module.exports = {
   preset: 'jest-expo',

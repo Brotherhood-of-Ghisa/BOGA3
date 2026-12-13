@@ -20,7 +20,8 @@ For runtime-ownership failures, load `12-worktree-config-and-isolation.md`.
 ```
 
 `scripts/lanes.tsv` is the lane registry; its names are the canonical lane names
-everywhere (this doc, the timing records, `boga`). Each lane `cd`s into the right
+everywhere (this doc, the timing records, `boga`). Legacy
+`./scripts/quality-{fast,slow}.sh` forward here. Each lane `cd`s into the right
 workspace and installs deps itself, so never invoke the raw `npm run …` scripts. Worktree
 lifecycle and the slot lease every lane requires:
 `01-worktree-and-environment.md`.
@@ -178,7 +179,7 @@ For production releases, load `docs/runbook-hosted-operations.md` for the requir
 hosted migration and verification gate alongside the sweep.
 
 `./boga sweep [--ref <ref>]` (`scripts/full-sweep.sh`) runs every gate lane for
-the host platform (iOS on macOS, Android on Linux) on `origin/main` or a pushed
+the host platform, plus `sprites`, on `origin/main` or a pushed
 branch in its own long-lived worktree and slot, writing a summary under
 `~/.config/boga/sweep/latest/`. It is never scheduled.
 

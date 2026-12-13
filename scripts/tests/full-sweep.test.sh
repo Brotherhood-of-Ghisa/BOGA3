@@ -18,11 +18,11 @@ planned="$(BOGA_SWEEP_DIR="$(mktemp -d)/full-sweep" "${REPO_ROOT}/scripts/full-s
 platform="$(uname -s)"
 if [[ "${platform}" == "Darwin" ]]; then
   expected="$(grep -v '^[[:space:]]*#' "${REPO_ROOT}/scripts/lanes.tsv" | grep -v '^[[:space:]]*$' \
-    | awk -F'\t' '$2 ~ /^fast-/ || $2 == "slow-backend" || $2 == "slow-frontend" { print $1 }' | sort)"
+    | awk -F'\t' '$2 ~ /^fast-/ || $1 == "sprites" || $2 == "slow-backend" || $2 == "slow-frontend" { print $1 }' | sort)"
   frontend_gate="slow-frontend"
 else
   expected="$(grep -v '^[[:space:]]*#' "${REPO_ROOT}/scripts/lanes.tsv" | grep -v '^[[:space:]]*$' \
-    | awk -F'\t' '$2 ~ /^fast-/ || $2 == "slow-backend" || $2 == "slow-frontend-android" { print $1 }' | sort)"
+    | awk -F'\t' '$2 ~ /^fast-/ || $1 == "sprites" || $2 == "slow-backend" || $2 == "slow-frontend-android" { print $1 }' | sort)"
   frontend_gate="slow-frontend-android"
 fi
 
