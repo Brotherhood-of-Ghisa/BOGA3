@@ -61,8 +61,8 @@ describe('drawing at a scale', () => {
     expect(draw(4).pixels.some(run => run.x % 4 !== 0 || run.w % 4 !== 0)).toBe(true);
   });
 
-  it('keeps the outline one pixel wide', () => {
-    const bare = drawPose(STAND, { tick: 0 }, { ...LOOK, floor: false }, 4);
+  it.each(SCALES)('keeps the outline one pixel wide at scale %i', (scale) => {
+    const bare = drawPose(STAND, { tick: 0 }, { ...LOOK, floor: false }, scale);
     const top = Math.min(...bare.pixels.map(run => run.y));
     const rows = (y: number) => bare.pixels.filter(run => run.y === y);
     expect(rows(top).every(run => run.l === 3)).toBe(true);

@@ -11,12 +11,19 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
 import { bundleGallery } from '../scripts/sprites/gallery/bundle';
 import { DEFAULT_CLIP_IDS } from '../scripts/sprites/gallery/catalogue';
+import { stripName } from '../scripts/sprites/gallery/export';
 import { runGallery } from '../scripts/sprites/gallery/run';
 import { galleryUrls, startGallery } from '../scripts/sprites/gallery/server';
+import { SPRITE_LIBRARIES } from '@/src/sprites/animations';
 import { DEFAULT_SPRITE_CHARACTER, type SpriteCharacter } from '@/src/sprites/character';
 import { cardClipId, clipById } from '@/src/sprites/clips';
+import { COMPLETION_CLIPS } from '@/src/sprites/completion-clips';
+import { IDLE_CLIP_IDS, STANDING_CLIP_ID } from '@/src/sprites/idle-clips';
+import { CARD_MOODS } from '@/src/sprites/lift-clips';
+import { LONG_IDLE_CLIPS } from '@/src/sprites/long-idle';
 import { buildRamps } from '@/src/sprites/palette';
 import { drawPose } from '@/src/sprites/raster';
+import { reactionPickers } from '@/src/sprites/reactions';
 import type { Keyframe } from '@/src/sprites/rig';
 import { clipSegment, routine } from '@/src/sprites/routine';
 import { SHOWCASE_LIFTS } from '@/src/sprites/showcase';
@@ -211,12 +218,18 @@ describe('the strip export', () => {
   });
 
   it('by default draws every lift, reaction and long-idle stage once, at 1x and 4x', async () => {
-    const stages = ['standing', 'long-idle/bored', 'long-idle/sitting', 'asleep', 'long-idle/getting-up'];
-    const reactions = ['fist-pump', 'slump', 'sunglasses', 'victory-selfie', 'seeing-ghosts', 'wipeout'];
-    expect(DEFAULT_CLIP_IDS).toEqual(expect.arrayContaining([...SHOWCASE_LIFTS.map((lift) => `${lift}/rep`), ...reactions, ...stages]));
+    // Read from the registries, so a lift, reaction or stage added later and left out of the default fails here.
+    const lifts = SPRITE_LIBRARIES[0].animations.map((lift) => cardClipId(lift, 'rep'));
+    const reactions = reactionPickers('boga').flatMap(({ options }) =>
+      options.flatMap((option) => (option.library === 'boga' ? [option.value] : [])));
+    const setReactions = CARD_MOODS.filter((mood) => mood !== 'rep' && mood !== 'waiting').map((mood) => cardClipId(SHOWCASE_LIFTS[0], mood));
+    // Waiting plays standing and the idle clips; then bored, sitting, asleep and getting up.
+    const stages = [STANDING_CLIP_ID, ...IDLE_CLIP_IDS, ...Object.keys(LONG_IDLE_CLIPS), 'asleep'];
+    expect(reactions.length).toBeGreaterThan(0);
+    expect(DEFAULT_CLIP_IDS).toEqual(expect.arrayContaining([...lifts, ...reactions, ...Object.keys(COMPLETION_CLIPS), ...setReactions, ...stages]));
     expect(new Set(DEFAULT_CLIP_IDS).size).toBe(DEFAULT_CLIP_IDS.length);
     await run('--export');
-    expect(readdirSync(outDir)).toHaveLength(DEFAULT_CLIP_IDS.length * 2);
+    expect(readdirSync(outDir).sort()).toEqual(DEFAULT_CLIP_IDS.flatMap((id) => [`${stripName(id)}@1x.png`, `${stripName(id)}@4x.png`]).sort());
   });
 
   it.each([
