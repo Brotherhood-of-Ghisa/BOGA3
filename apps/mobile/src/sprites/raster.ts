@@ -3,11 +3,10 @@ import { SPRITE_EFFECT_COLOURS, type Material, type RampStep } from './palette';
 import {
   Canvas, clearGround, drawGround, paint, scaleOverlay, SPRITE_GRID, type Cell, type Grid, type OverlayPixel,
 } from './raster-canvas';
-import { along, drawnPose, paintBody, shifted } from './raster-body';
-import {
-  ARNOLD_DUMBBELL_REST, farPoint, FLOOR_DUMBBELL_REST, PREACHER_LEDGE,
-  type Ball, type Effects, type LegMachineScene, type Point, type Pose, type Thought,
-} from './rig';
+import { drawnPose, paintBody, shifted } from './raster-body';
+import { drawEquipment } from './raster-equipment';
+import { equipmentOf, farWrist } from './raster-held';
+import { farPoint, type Effects, type Point, type Pose, type Thought } from './rig';
 
 /**
  * Rasterises a pose to a square pixel frame, 32 across at scale 1 and 32·s at
@@ -19,6 +18,7 @@ import {
  * Everything here is placed in units (`raster-canvas.ts`).
  */
 
+export { PULLUP_BAR } from './raster-scenery';
 export { SPRITE_GRID, type Cell, type OverlayPixel };
 export type PixelRun = { x: number; y: number; w: number; m: Material; l: RampStep };
 /** `grid` is the pixels across a frame drawn above scale 1; absent, it is `SPRITE_GRID`. */
@@ -59,162 +59,6 @@ const headPainter = (canvas: Canvas, pose: Pose, hx: number, hy: number): Painte
   (pose.face === 'up' ? turnedUp(canvas, hx, hy) : pose.face === 'down' ? turnedDown(canvas, hx, hy) : canvas);
 
 
-// The flat bench (x 3 to 21) and its rack's upright at x 2.
-const drawBench = (canvas: Canvas, rack: boolean) => {
-  for (let x = 3; x <= 21; x += 1) {
-    canvas.set(x, 23, paint('bench', 0, true));
-    canvas.set(x, 24, paint('bench', 2, true));
-  }
-  for (const x of [5, 19]) canvas.limb([x, 25], [x, 29], 1, paint('bar', 2, true));
-  if (rack) {
-    // The rack's upright past the head, its hook under a racked bar.
-    canvas.limb([2, 11], [2, 29], 1, paint('bar', 2, true));
-    canvas.limb([1, 29], [3, 29], 1, paint('bar', 2, true));
-    canvas.set(3, 11, paint('bar', 2, true));
-  }
-  canvas.limb([4, 29], [6, 29], 1, paint('bar', 2, true));
-  canvas.limb([18, 29], [20, 29], 1, paint('bar', 2, true));
-};
-
-// The pull-up bar at y 6, reaching left from a post at x 28 to x 14, so a
-// character standing back from it stands clear.
-export const PULLUP_BAR: readonly [number, number, number] = [14, 28, 6];
-const drawPullupBar = (canvas: Canvas, fx: Effects) => {
-  const [from, post, y] = PULLUP_BAR;
-  canvas.limb([from, y], [post, y], 1, paint(fx.gold ? 'gold' : 'bar', 1, true));
-  canvas.limb([post, y + 1], [post, 29], 1, paint('bar', 2, true));
-  canvas.limb([post - 1, 29], [post + 1, 29], 1, paint('bar', 2, true));
-};
-
-// The cable stack in front of the character: a frame at x 29, a pulley at the
-// top and a weight stack that rises as the handle comes down from y 12.
-export const CABLE_PULLEY: Point = [22, 3];
-const STACK_X = [25, 28] as const;
-const stackLift = (pose: Pose) => (pose.handle ? Math.max(0, Math.min(6, Math.round((pose.handle[1] - 12) * 0.7))) : 0);
-const drawCableStack = (canvas: Canvas, pose: Pose) => {
-  canvas.limb([29, 2], [29, 29], 1, paint('bar', 2, true));
-  canvas.limb([CABLE_PULLEY[0], 2], [29, 2], 1, paint('bar', 2, true));
-  canvas.limb([28, 29], [30, 29], 1, paint('bar', 2, true));
-  const top = 22 - stackLift(pose);
-  for (let y = top; y <= top + 7; y += 1) {
-    canvas.limb([STACK_X[0], y], [STACK_X[1], y], 1, paint('plate', (y - top) % 2 ? 2 : 1, true));
-  }
-  canvas.limb([27, 3], [27, top - 1], 1, paint('bar', 2, true));
-  canvas.set(CABLE_PULLEY[0], CABLE_PULLEY[1], paint('plate', 0, true));
-};
-
-// The seated lifter braces the upper arm against the sloping pad. The hook
-// supports the bar at [25, 22] when it is put away.
-const drawPreacherBench = (canvas: Canvas, rack: boolean) => {
-  const frame = paint('bar', 2, true);
-  const pad = paint('bench');
-  canvas.limb([8, 23], [8, 29], 1, frame);
-  canvas.limb([5, 29], [11, 29], 1, frame);
-  canvas.limb([5, 22], [12, 22], 2, pad);
-  canvas.limb([17, 21], [20, 29], 1, frame);
-  canvas.limb([18, 29], [27, 29], 1, frame);
-  canvas.limb([13, 16], [19, 21], 2, pad);
-  if (rack) {
-    canvas.limb([27, 24], [27, 29], 1, frame);
-    canvas.limb([24, 24], [27, 24], 1, frame);
-  }
-};
-
-const drawSmithIncline = (canvas: Canvas) => {
-  const frame = paint('bar', 2, true);
-  const pad = paint('bench');
-  canvas.limb([4, 2], [4, 29], 2, frame);
-  canvas.limb([4, 2], [13, 2], 1, frame);
-  canvas.limb([13, 3], [13, 29], 1, paint('bar', 0, true));
-  canvas.limb([3, 29], [25, 29], 1, frame);
-  canvas.limb([8, 16], [9, 29], 1, frame);
-  canvas.limb([16, 24], [16, 29], 1, frame);
-  canvas.limb([6, 11], [14, 24], 2, pad);
-  canvas.limb([14, 24], [20, 24], 2, pad);
-};
-
-const drawUprightSeat = (canvas: Canvas) => {
-  const frame = paint('bar', 2, true);
-  const pad = paint('bench');
-  canvas.limb([7, 29], [18, 29], 1, frame);
-  canvas.limb([11, 22], [11, 29], 1, frame);
-  canvas.limb([8, 22], [17, 22], 2, pad);
-  canvas.limb([7, 12], [8, 21], 2, pad);
-};
-
-// One pad sits behind the calves for the curl, the other in front of the
-// shins for the extension. The offset rotates with the lower leg.
-const legRoller = ({ knee, ankle }: Pose, scene: LegMachineScene): Point => {
-  const dx = ankle[0] - knee[0];
-  const dy = ankle[1] - knee[1];
-  const offset = (scene === 'leg-curl' ? -1.5 : 1.5) / Math.hypot(dx, dy);
-  return [ankle[0] + dy * offset, ankle[1] - dx * offset];
-};
-
-// Where a leg machine's arm rests once the legs are out of it: its rep's start.
-const PARKED_LEG: Readonly<Record<LegMachineScene, Pick<Pose, 'knee' | 'ankle'>>> = {
-  'leg-curl': { knee: [19, 20], ankle: [26, 21] },
-  'leg-extension': { knee: [19, 20], ankle: [20, 27] },
-};
-const machineLeg = (pose: Pose, fx: Effects, scene: LegMachineScene): Pose => (fx.parked ? { ...pose, ...PARKED_LEG[scene] } : pose);
-
-const drawLegMachine = (canvas: Canvas, legs: Pose, fx: Effects, scene: LegMachineScene) => {
-  const pose = machineLeg(legs, fx, scene);
-  const frame = paint('bar', 2, true);
-  const travel = scene === 'leg-curl' ? pose.ankle[1] - 21 : 27 - pose.ankle[1];
-  const stack = 22 - Math.min(5, Math.round(travel));
-  canvas.limb([2, 13], [2, 29], 1, frame);
-  canvas.limb([2, 13], [7, 13], 1, frame);
-  canvas.limb([5, 14], [5, stack], 1, frame);
-  for (let y = stack; y < stack + 6; y += 1) {
-    canvas.limb([3, y], [6, y], 1, paint('plate', y % 2 ? 2 : 1, true));
-  }
-  drawUprightSeat(canvas);
-  canvas.limb([17, 29], [25, 29], 1, frame);
-  canvas.limb([17, 28], pose.knee, 1, frame);
-  canvas.limb(pose.knee, legRoller(pose, scene), 1, frame);
-};
-
-const drawLegMachinePads = (canvas: Canvas, legs: Pose, fx: Effects, scene: LegMachineScene) => {
-  const pose = machineLeg(legs, fx, scene);
-  const pad = paint('bench');
-  if (scene === 'leg-curl') canvas.limb([15, 19], [19, 19], 2, pad);
-  canvas.disc(...legRoller(pose, scene), 1.45, fx.gold ? paint('gold') : pad);
-};
-
-const drawScene = (canvas: Canvas, pose: Pose, fx: Effects) => {
-  switch (fx.scene) {
-    case 'bench': return drawBench(canvas, true);
-    case 'dumbbell-bench': return drawBench(canvas, false);
-    case 'smith-incline': return drawSmithIncline(canvas);
-    case 'pullup': return drawPullupBar(canvas, fx);
-    case 'cable':
-    case 'v-bar-cable': return drawCableStack(canvas, pose);
-    case 'preacher': return drawPreacherBench(canvas, true);
-    case 'dumbbell-preacher': return drawPreacherBench(canvas, false);
-    case 'leg-curl':
-    case 'leg-extension': return drawLegMachine(canvas, pose, fx, fx.scene);
-    case 'arnold-press': return drawUprightSeat(canvas);
-  }
-};
-
-// The cable is a thin unoutlined line from the pulley to the handle, which shows across the grip.
-const CABLE = '#9aa0ae';
-const drawHandle = (canvas: Canvas, pose: Pose, fx: Effects) => {
-  if (!pose.handle) return;
-  const [hx, hy] = pose.handle;
-  const vBar = fx.scene === 'v-bar-cable';
-  const anchor: Point = vBar ? [hx, hy - 2] : pose.handle;
-  const steps = Math.ceil(Math.hypot(anchor[0] - CABLE_PULLEY[0], anchor[1] - CABLE_PULLEY[1]));
-  for (let index = 1; index < steps; index += 1) canvas.fx(...along(CABLE_PULLEY, anchor, index / steps), CABLE);
-  const material = fx.gold ? 'gold' : 'bar';
-  const handle = paint(material, 0, true);
-  if (vBar) {
-    canvas.limb([hx - 2, hy], anchor, 1, handle);
-    canvas.limb(anchor, [hx + 2, hy], 1, handle);
-  } else canvas.limb([hx - 1, hy], [hx + 1, hy], 1, handle);
-};
-
 /** The far leg, in shadow (a pixel behind unless it moves on its own), and the far arm when it is out. */
 const drawFarLimbs = (canvas: Canvas, pose: Pose) => {
   const knee = farPoint(pose, 'knee');
@@ -228,57 +72,10 @@ const drawFarLimbs = (canvas: Canvas, pose: Pose) => {
   canvas.limb(elbow, farPoint(pose, 'hand'), 2, paint('skin', 2, true));
 };
 
-const drawPlate = (canvas: Canvas, pose: Pose, fx: Effects) => {
-  if (!pose.plate) return;
-  const x = canvas.snap(pose.plate[0]);
-  const y = canvas.snap(pose.plate[1]);
-  const radius = pose.plate[2];
-  const material = fx.gold ? 'gold' : 'plate';
-  canvas.disc(x, y, radius, paint(material, 1, true));
-  canvas.disc(x, y, radius - 1.6, paint(material, 2, true));
-  canvas.set(x, y, paint('bar', 0, true));
-  canvas.set(x - 1, y - 3, paint(material, 0, true));
-  canvas.set(x - 2, y - 2, paint(material, 0, true));
-  canvas.set(x - 3, y - 1, paint(material, 0, true));
-};
-
-const farWrist = ([x, y]: Point): Point => [x - 6, y - 1];
-const turnedIn = (pose: Pose) => pose.hand[1] > pose.head[1] + 1;
-
-const drawDumbbell = (canvas: Canvas, [x, y]: Point, material: Material, vertical: boolean) => {
-  const [dx, dy] = vertical ? [0, 1.5] : [1.5, 0];
-  const first: Point = [x - dx, y - dy];
-  const last: Point = [x + dx, y + dy];
-  canvas.limb(first, last, 1, paint('bar', 0, true));
-  canvas.disc(...first, 0.85, paint(material, 0, true));
-  canvas.disc(...last, 0.85, paint(material, 2, true));
-};
-
-const pressRest = (scene: Effects['scene']): Point => scene === 'dumbbell-bench' ? FLOOR_DUMBBELL_REST : ARNOLD_DUMBBELL_REST;
-const drawFarPressArm = (canvas: Canvas, pose: Pose, fx: Effects) => {
-  if (fx.dumbbellsDown) {
-    drawDumbbell(canvas, farWrist(pressRest(fx.scene)), 'plate', false);
-    return;
-  }
+const drawFarPressArm = (canvas: Canvas, pose: Pose) => {
   const elbow = shifted(pose.elb, -5);
-  const wrist = farWrist(pose.hand);
   canvas.limb(shifted(pose.neck, -2), elbow, 2, paint('skin', 2, true));
-  canvas.limb(elbow, wrist, 2, paint('skin', 2, true));
-  drawDumbbell(canvas, wrist, fx.gold ? 'gold' : 'plate', fx.scene === 'arnold-press' && turnedIn(pose));
-};
-
-const drawHeldEquipment = (canvas: Canvas, pose: Pose, fx: Effects) => {
-  if (fx.scene === 'dumbbell-preacher') {
-    const at = fx.dumbbellsDown ? FLOOR_DUMBBELL_REST : fx.parked ? PREACHER_LEDGE : pose.hand;
-    drawDumbbell(canvas, at, fx.gold ? 'gold' : 'plate', false);
-  }
-  if (fx.scene === 'arnold-press' || fx.scene === 'dumbbell-bench') {
-    if (fx.dumbbellsDown) drawDumbbell(canvas, pressRest(fx.scene), 'plate', false);
-    else drawDumbbell(canvas, pose.hand, fx.gold ? 'gold' : 'plate', fx.scene === 'arnold-press' && turnedIn(pose));
-  }
-  if (fx.scene === 'leg-curl' || fx.scene === 'leg-extension') drawLegMachinePads(canvas, pose, fx, fx.scene);
-  drawPlate(canvas, pose, fx);
-  drawHandle(canvas, pose, fx);
+  canvas.limb(elbow, farWrist(pose.hand), 2, paint('skin', 2, true));
 };
 
 const HAIR: Readonly<Record<HairStyle, readonly Point[]>> = {
@@ -304,25 +101,6 @@ const drawHead = (canvas: Painter, [hx, hy]: Point, fx: Effects, look: SpriteLoo
   canvas.set(hx + 3, hy, paint(face));
   for (const [x, y] of HAIR[look.hairStyle]) canvas.set(hx + x, hy + y, paint('hair'));
   drawHeadwear(canvas, hx, hy, look.accessory);
-};
-
-const BALL_MATERIALS = { accent: 'acc', gold: 'gold', white: 'paper' } as const;
-// The football's dark patch turns as it flies.
-const PATCH: readonly Point[] = [[0, 0], [1, 0], [0, 1], [-1, 0], [0, -1]];
-
-/** A football, or juggling balls, in front of everything else. */
-const drawBalls = (canvas: Canvas, pose: Pose, balls: readonly Ball[], tick: number) => {
-  for (const [dx, y, kind] of balls) {
-    const x = pose.hip[0] + dx;
-    if (kind === 'football') {
-      canvas.disc(x, y, 1.8, paint('paper', 1, true));
-      const [px, py] = PATCH[Math.floor(tick / 2) % PATCH.length];
-      canvas.set(x + px, y + py, paint('phone', 1, true));
-    } else {
-      canvas.disc(x, y, 1.2, paint(BALL_MATERIALS[kind], 1, true));
-      canvas.set(x, y - 1, paint(BALL_MATERIALS[kind], 0, true));
-    }
-  }
 };
 
 const drawProps = (canvas: Canvas, pose: Pose, fx: Effects, look: SpriteLook) => {
@@ -372,8 +150,11 @@ const drawThought = (canvas: Canvas, hx: number, hy: number, { size, mark }: Tho
   // Above scale 1 a pixel can sit part-way into a unit; the margin absorbs float error.
   const unit = (offset: number) => Math.floor(offset + 1e-6);
   const inCloud = (x: number, y: number) => rows[unit(y - top)]?.[unit(x - left)] === '#';
-  const behind = ({ x, y }: OverlayPixel) => inCloud(x, y) || NEIGHBOURS.some(([dx, dy]) => inCloud(x + dx, y + dy));
-  canvas.overlay.splice(0, canvas.overlay.length, ...canvas.overlay.filter((pixel) => !behind(pixel)));
+  const behind = (x: number, y: number) => inCloud(x, y) || NEIGHBOURS.some(([dx, dy]) => inCloud(x + dx, y + dy));
+  const keep = (pixels: OverlayPixel[], per: number) =>
+    pixels.splice(0, pixels.length, ...pixels.filter(({ x, y }) => !behind(x / per, y / per)));
+  keep(canvas.overlay, 1);
+  keep(canvas.fine, canvas.scale);
   const ink = paint('phone', 1, true);
   if (mark === 'barbell') stamp(canvas, BARBELL_MARK, [left + (rows[0].length - BARBELL_MARK[0].length) / 2, top + 2], ink);
   else for (const x of dots.slice(0, mark ?? 0)) canvas.set(left + x, top + 3, ink);
@@ -566,11 +347,13 @@ const inside = (pixel: OverlayPixel) => pixel.x >= 0 && pixel.y >= 0 && pixel.x 
 export const drawPose = (source: Pose, fx: Effects & { tick: number }, look: SpriteLook, scale = 1): SpriteFrame => {
   const pose = drawnPose(source, fx);
   const canvas = new Canvas(scale);
-  drawScene(canvas, pose, fx);
-  if (fx.scene === 'arnold-press' || fx.scene === 'dumbbell-bench') drawFarPressArm(canvas, pose, fx);
+  const equipment = equipmentOf(pose, fx);
+  drawEquipment(canvas, equipment.scene);
+  if (equipment.farHand && !fx.dumbbellsDown) drawFarPressArm(canvas, pose);
+  if (equipment.farHand) drawEquipment(canvas, equipment.farHand);
   drawFarLimbs(canvas, pose);
   paintBody(canvas, pose, look);
-  drawHeldEquipment(canvas, pose, fx);
+  equipment.held.forEach((held) => drawEquipment(canvas, held));
   const hx = canvas.snap(pose.head[0]);
   const hy = canvas.snap(pose.head[1]);
   const face = headPainter(canvas, pose, hx, hy);
@@ -580,13 +363,14 @@ export const drawPose = (source: Pose, fx: Effects & { tick: number }, look: Spr
     canvas.disc(pose.hand[0], pose.hand[1], 1, paint('skin', 0, true));
   }
   drawProps(canvas, pose, fx, look);
-  if (fx.balls) drawBalls(canvas, pose, fx.balls, fx.tick);
+  equipment.balls.forEach((ball) => drawEquipment(canvas, ball));
   if (fx.thought) drawThought(canvas, hx, hy, fx.thought);
   drawGround(canvas, look.floor);
   const pixels = toRuns(clearGround(shadeGrid(canvas.grid), look.floor, scale));
   drawHeadEffects(canvas, face, hx, hy, fx);
   drawSceneEffects(canvas, pose, fx);
-  const frame = { pixels, overlay: scaleOverlay(canvas.overlay.filter(inside), scale) };
+  // The cable's own pixels lie under the effects.
+  const frame = { pixels, overlay: [...canvas.fine, ...scaleOverlay(canvas.overlay.filter(inside), scale)] };
   // Left off at scale 1, so those frames are exactly what they always were.
   return scale === 1 ? frame : { ...frame, grid: canvas.size };
 };
