@@ -18,19 +18,21 @@ export type Grid = (Cell | null)[][];
 /** A cell of `m` at ramp step `l`; a fixed cell keeps its step through shading. */
 export const paint = (m: Material, l: RampStep = 1, fixed = false): Cell => ({ m, l, fixed });
 
-export class Canvas {
+/**
+ * A 32·s square grid of `T`, painted in units: `set`, `disc` and `limb` take
+ * unit coordinates and radii and place them to the nearest pixel.
+ */
+export class PixelGrid<T> {
   /** Pixels across the grid. */
   readonly size: number;
-  readonly grid: Grid;
-  /** Effect pixels, placed in units until `scaleOverlay` puts them on the grid. */
-  readonly overlay: OverlayPixel[] = [];
+  readonly grid: (T | null)[][];
 
   constructor(readonly scale: number = 1) {
     if (!Number.isInteger(scale) || scale < 1 || scale > MAX_SPRITE_SCALE) {
       throw new RangeError(`Sprite scale must be a whole number from 1 to ${MAX_SPRITE_SCALE}, not ${scale}`);
     }
     this.size = SPRITE_GRID * scale;
-    this.grid = Array.from({ length: this.size }, () => Array<Cell | null>(this.size).fill(null));
+    this.grid = Array.from({ length: this.size }, () => Array<T | null>(this.size).fill(null));
   }
 
   /** `value` units, to the nearest pixel: where to place what moves with the body. */
@@ -38,12 +40,12 @@ export class Canvas {
     return Math.round(value * this.scale) / this.scale;
   }
 
-  private pixel(px: number, py: number, cell: Cell) {
+  private pixel(px: number, py: number, cell: T) {
     if (px >= 0 && py >= 0 && px < this.size && py < this.size) this.grid[py][px] = cell;
   }
 
   /** One unit: an s×s block, placed to the nearest pixel. */
-  set(x: number, y: number, cell: Cell) {
+  set(x: number, y: number, cell: T) {
     const left = Math.round(x * this.scale);
     const top = Math.round(y * this.scale);
     for (let dy = 0; dy < this.scale; dy += 1) {
@@ -56,7 +58,7 @@ export class Canvas {
    * scale 1 it has the same widest row and column as at scale 1, with a
    * rounder edge, so limbs keep their thickness and feet still reach the floor.
    */
-  disc(x: number, y: number, r: number, cell: Cell) {
+  disc(x: number, y: number, r: number, cell: T) {
     if (r < 0) return;
     const limit = r * r + r * 0.5;
     const s = this.scale;
@@ -71,7 +73,7 @@ export class Canvas {
     }
   }
 
-  limb(from: Point, to: Point, width: number, cell: Cell) {
+  limb(from: Point, to: Point, width: number, cell: T) {
     const steps = Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) * 2 * this.scale) + 1;
     for (let index = 0; index <= steps; index += 1) {
       const t = index / steps;
@@ -81,6 +83,11 @@ export class Canvas {
       else this.disc(x, y, width / 2 - 0.01, cell);
     }
   }
+}
+
+export class Canvas extends PixelGrid<Cell> {
+  /** Effect pixels, placed in units until `scaleOverlay` puts them on the grid. */
+  readonly overlay: OverlayPixel[] = [];
 
   fx(x: number, y: number, colour: string, alpha = 1) {
     this.overlay.push({ x: this.snap(x), y: this.snap(y), colour, alpha });
@@ -103,7 +110,7 @@ export const scaleOverlay = (pixels: OverlayPixel[], s: number): OverlayPixel[] 
 // row of the ground keeps only the floor line, where it is shown, and elsewhere
 // the outline under whatever rests on the ground, so the silhouette keeps its
 // bottom edge. The floor line is one unit thick; nothing else goes below.
-const FLOOR_ROW = 30;
+export const FLOOR_ROW = 30;
 const FLOOR_LINE = { from: 3, to: 28 } as const;
 
 /** Clears the ground, then lays the floor line if it is shown. */
