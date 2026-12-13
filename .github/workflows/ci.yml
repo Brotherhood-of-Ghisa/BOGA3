@@ -107,6 +107,7 @@ jobs:
       - name: Test
         if: steps.changes.outputs.docs_only != 'true'
         # Jest's default reserves a core, serializing the suite on two-core runners.
+        # `npm test` skips the sprite suites: they run locally in the `sprites` lane.
         run: npm test -- --maxWorkers=2
         timeout-minutes: 8
 

@@ -10,6 +10,13 @@ if (maxWorkers && !/^[1-9]\d*%?$/.test(maxWorkers)) {
   throw new Error(`BOGA_JEST_MAX_WORKERS must be a worker count or a percentage, got "${maxWorkers}".`);
 }
 
+// The sprite suites (`__tests__/sprite-*`, `__tests__/sprites-*`) are their own
+// lane, `sprites` (`npm run test:sprites`), run for sprite changes (spec 02).
+// `npm test` (lane jest-full, and CI) sets BOGA_JEST_SKIP_SPRITES and skips
+// them; the coverage run and a direct `npx jest` include them.
+const SPRITE_SUITES = '<rootDir>/__tests__/sprites?-[^/]*\\.test\\.tsx?$';
+const skipSprites = process.env.BOGA_JEST_SKIP_SPRITES === '1';
+
 module.exports = {
   preset: 'jest-expo',
   ...(maxWorkers ? { maxWorkers } : {}),
@@ -47,6 +54,7 @@ module.exports = {
     // The groups client against a live endpoint: lane groups-api-live.
     '<rootDir>/__tests__/groups-api-live.test.ts',
     '<rootDir>/__tests__/groups-competition-api-live.test.ts',
+    ...(skipSprites ? [SPRITE_SUITES] : []),
   ],
   // Explicit per-test/hook ceiling: a hung test or hook (unresolved await,
   // infinite loop) now fails loudly here instead of stalling the run. This is

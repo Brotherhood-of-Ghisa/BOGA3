@@ -48,6 +48,15 @@ not_requires frontend      apps/mobile/__tests__/ui-icon.test.tsx
 requires backend           apps/mobile/__tests__/sync/pull.test.ts
 not_requires frontend-ui   apps/mobile/__tests__/sync/pull.test.ts
 
+# sprite code, suites and the screens that show a sprite → the sprites lane,
+# which jest-full and CI skip
+requires sprites           apps/mobile/src/sprites/raster.ts
+requires sprites           apps/mobile/__tests__/sprites-ground.test.ts
+requires sprites           apps/mobile/components/session-view/session-platform.tsx
+requires fast              apps/mobile/src/sprites/raster.ts
+not_requires sprites       apps/mobile/src/sync/scheduler.ts
+not_requires sprites       apps/mobile/__tests__/ui-icon.test.tsx
+
 # root layout / harness → the full frontend gate (frontend-ui folded into it)
 requires frontend          apps/mobile/app/_layout.tsx
 not_requires frontend-ui   apps/mobile/app/_layout.tsx
