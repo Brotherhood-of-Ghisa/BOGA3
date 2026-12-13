@@ -58,9 +58,10 @@ const drawWraps = (canvas: Canvas, { elb, hand }: Pose) => {
     return;
   }
   const length = Math.hypot(hand[0] - elb[0], hand[1] - elb[1]) || 1;
-  // Along the forearm, and across it: the band is a unit wide and a little wider than the arm.
-  const [ax, ay] = [((hand[0] - elb[0]) / length) * 0.5, ((hand[1] - elb[1]) / length) * 0.5];
-  const [cx, cy] = [-ay * 2.3, ax * 2.3];
+  const [ux, uy] = [(hand[0] - elb[0]) / length, (hand[1] - elb[1]) / length];
+  // Half the band along the forearm (a unit long) and across it (2.3 units, a little wider than the arm's 2).
+  const [ax, ay] = [ux * 0.5, uy * 0.5];
+  const [cx, cy] = [-uy * 1.15, ux * 1.15];
   const band = polygon([x - ax - cx, y - ay - cy], [x + ax - cx, y + ay - cy], [x + ax + cx, y + ay + cy], [x - ax + cx, y - ay + cy]);
   paintLayer(canvas, { shapes: [band], tone: { m: 'acc', lit: 0, core: 1, shade: 2 } });
 };

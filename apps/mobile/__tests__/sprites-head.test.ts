@@ -3,6 +3,7 @@ import { Canvas, MAX_SPRITE_SCALE, scaleOverlay } from '@/src/sprites/raster-can
 import { drawHeadEffects, drawSceneEffects, drawThought } from '@/src/sprites/raster-effects';
 import { FACE_INK } from '@/src/sprites/raster-head-shapes';
 import { headOf, paintFace, paintHead } from '@/src/sprites/raster-head';
+import { drawPose } from '@/src/sprites/raster';
 import { REST_STAND, type Effects, type Point, type Pose } from '@/src/sprites/rig';
 
 // Above 1× the head, hair, face and the effects about it are shapes; at 1× they
@@ -125,5 +126,23 @@ describe('the thought cloud above 1×', () => {
     drawThought(canvas, at, { size: 3 });
     expect(canvas.fine.map(({ x, y }) => [x, y])).toEqual([[0, 0]]);
     expect(canvas.overlay.map(({ x, y }) => [x, y])).toEqual([[0, 0]]);
+  });
+});
+
+describe('wrist wraps above 1×', () => {
+  it('are a band round the wrist, wider across the forearm than along it', () => {
+    const { elb, hand } = REST_STAND;
+    const frame = drawPose(REST_STAND, { tick: 0 }, { hairStyle: 'short', accessory: 'wraps', floor: false }, SCALE);
+    // The band's own pixels, its outline left out, in units from where the 1× wrap sits.
+    const centre: Point = [hand[0] - 0.6, hand[1] + 0.3];
+    const band = frame.pixels.filter(run => run.m === 'acc' && run.l !== 3).flatMap(run => Array.from({ length: run.w }, (_, dx): Point =>
+      [unitOf(run.x + dx, SCALE) - centre[0], unitOf(run.y, SCALE) - centre[1]]));
+    const length = Math.hypot(hand[0] - elb[0], hand[1] - elb[1]);
+    const along: Point = [(hand[0] - elb[0]) / length, (hand[1] - elb[1]) / length];
+    const reach = (axis: Point) => Math.max(...band.map(([x, y]) => Math.abs(x * axis[0] + y * axis[1])));
+    expect(band.length).toBeGreaterThan(0);
+    // Half a unit each way along the arm; across it, past the arm's own half-width of one unit.
+    expect(reach(along)).toBeLessThanOrEqual(0.75);
+    expect(reach([-along[1], along[0]])).toBeGreaterThanOrEqual(1);
   });
 });

@@ -49,7 +49,7 @@ const drawThoughtPixels = (canvas: Canvas, hx: number, hy: number, { size, mark 
   const top = Math.max(0, hy - 5);
   stamp(canvas, rows, [left, top], paper);
   // The cloud and its outline are in front of the pushdown's cable, a thin overlay line.
-  // Above scale 1 a pixel can sit part-way into a unit; the margin absorbs float error.
+  // The margin absorbs float error in where a pixel falls in its unit.
   const unit = (offset: number) => Math.floor(offset + 1e-6);
   const inCloud = (x: number, y: number) => rows[unit(y - top)]?.[unit(x - left)] === '#';
   const behind = (x: number, y: number) => inCloud(x, y) || NEIGHBOURS.some(([dx, dy]) => inCloud(x + dx, y + dy));
