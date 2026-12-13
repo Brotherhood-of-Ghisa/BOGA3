@@ -136,7 +136,10 @@ const trunkStep = (trunk: BodyMask, x: number, y: number, s: number, part: BodyC
  */
 const armBeside = (trunk: BodyMask, arm: BodyMask, x: number, y: number): Material | null => {
   let beside: Material | null = null;
-  for (const [dx, dy] of NEIGHBOURS) {
+  // An indexed loop: this runs for every trunk pixel.
+  for (let side = 0; side < NEIGHBOURS.length; side += 1) {
+    const dx = NEIGHBOURS[side][0];
+    const dy = NEIGHBOURS[side][1];
     const front = arm[y + dy]?.[x + dx];
     if (!front && !trunk[y + dy]?.[x + dx]) return null;
     beside = beside ?? front?.m ?? null;

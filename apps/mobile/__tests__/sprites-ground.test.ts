@@ -35,10 +35,16 @@ describe.each(SCALES)('at scale %i', (scale) => {
   const ground = FLOOR_ROW * scale;
   const onFloorLine = (x: number, floor: boolean) => floor && x >= FLOOR_LINE.from * scale && x < (FLOOR_LINE.to + 1) * scale;
   const draw = (look: SpriteLook) => drawPose(REST_STAND, { tick: 0 }, look, scale);
-  // Every frame at scale 1; above it, each distinct set of painted pixels once.
-  const drawn = (look: SpriteLook): { name: string; frame: SpriteFrame }[] => (scale === 1
-    ? ALL_CLIPS.flatMap(id => clipFrames(id, look).map((frame, index) => ({ name: `${id} frame ${index}`, frame })))
-    : painted.map(({ id, index, frame }) => ({ name: `${id} frame ${index}`, frame: drawPose(frame.pose, frame.fx, look, scale) })));
+  // Every frame at scale 1; above it, each distinct set of painted pixels once. Drawn once a look, for every rule.
+  const cache = new Map<SpriteLook, { name: string; frame: SpriteFrame }[]>();
+  const drawn = (look: SpriteLook): { name: string; frame: SpriteFrame }[] => {
+    if (!cache.has(look)) {
+      cache.set(look, scale === 1
+        ? ALL_CLIPS.flatMap(id => clipFrames(id, look).map((frame, index) => ({ name: `${id} frame ${index}`, frame })))
+        : painted.map(({ id, index, frame }) => ({ name: `${id} frame ${index}`, frame: drawPose(frame.pose, frame.fx, look, scale) })));
+    }
+    return cache.get(look)!;
+  };
   const problems = (bad: (frame: SpriteFrame, floor: boolean) => boolean) => LOOKS.flatMap(look =>
     drawn(look).flatMap(({ name, frame }) => (bad(frame, look.floor) ? [`${name} (floor ${look.floor})`] : [])));
   // What may sit in the ground: the floor line's one unit, or off it, an outline on the first row.
@@ -47,8 +53,9 @@ describe.each(SCALES)('at scale %i', (scale) => {
     : cell.y === ground && cell.l === 3 && !onFloorLine(cell.x, floor)));
   // Where the row above the ground has something drawn (not its outline) off the floor line, the ground's first row must outline it, and nowhere else.
   const edgeGaps = (frame: SpriteFrame, floor: boolean) => {
-    const resting = new Set(cellsOf(frame.pixels).filter(c => c.y === ground - 1 && c.l !== 3 && !onFloorLine(c.x, floor)).map(c => c.x));
-    const edge = new Set(cellsOf(frame.pixels).filter(c => c.y === ground && c.m !== 'floor').map(c => c.x));
+    const near = cellsOf(frame.pixels.filter(run => run.y === ground - 1 || run.y === ground));
+    const resting = new Set(near.filter(c => c.y === ground - 1 && c.l !== 3 && !onFloorLine(c.x, floor)).map(c => c.x));
+    const edge = new Set(near.filter(c => c.y === ground && c.m !== 'floor').map(c => c.x));
     return [...resting].filter(x => !edge.has(x)).length + [...edge].filter(x => !resting.has(x)).length;
   };
 
