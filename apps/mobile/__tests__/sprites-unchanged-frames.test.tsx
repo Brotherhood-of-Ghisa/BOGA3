@@ -29,7 +29,9 @@ import { renderWithTheme } from './helpers/theme';
 // Exercise Sprites artwork on a card and as a reaction, Umarell, and the rest
 // timer's sprite and its clip rule draw what they drew before the routine.
 // Each digest was taken on the commit before the routine's first change and
-// matches this code; Platform's frames are pinned in sprites-clip-pins.
+// matches this code, except where a deliberate redraw has since moved it (the
+// timer's asleep pose, the feet on the ground); Platform's frames are pinned in
+// sprites-clip-pins.
 
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 16);
 const hidden = { includeHiddenElements: true };
@@ -152,9 +154,9 @@ it('plays an Exercise Sprites lift on a session card as before, waiting and for 
 });
 
 const PINNED = {
-  timer: { frames: '963ce4ff7be2c421', choices: 'ff51019f44120a0d' },
-  timerSprite: '747dbc9758f185ad',
-  picker: '957304bf66166e7a',
+  timer: { frames: 'a5faa2b7182be906', choices: 'ff51019f44120a0d' },
+  timerSprite: '82b07c8e67923c73',
+  picker: '8f25b1921d1ff1fb',
   umarell: 'c5cfe44ee8764a5f',
   reactions: 'a97ec8b191bca16d',
   exerciseSpritesCards: 'aeaa4afd4d2fdc13',
