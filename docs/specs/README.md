@@ -39,7 +39,10 @@ and `docs/brainstorms/**`. `docs-check` (`scripts/gen-docs.sh`) enforces rules
    2,500 for each always-load spec, and 3,000 for the rest, counted as
    `wc -w` counts.
    `./boga docs budgets` prints every doc's count, its budget, and the doc
-   that first links to it. `docs/product/` has tighter rows: its index is
+   that first links to it. From 90% of its budget a doc is reported `near`
+   and `docs-check` warns without failing: plan its split or cut in a
+   docs-only change, not mid-feature. A new or split doc's budget is about
+   115% of its words, so ordinary edits fit. `docs/product/` has tighter rows: its index is
    always loaded, each subject file loads whole, and a `facts` row caps how
    many facts it holds.
 2. **Over budget: split or trim.** Ask of every section: does it repeat another
@@ -68,3 +71,9 @@ and `docs/brainstorms/**`. `docs-check` (`scripts/gen-docs.sh`) enforces rules
    restates it. A product decision is a fact in `docs/product/`, cited as
    `[[<id>]]`; `docs-check` fails a doc that repeats a fact's `Signature:`
    text in a paragraph without that citation.
+6. **A doc earns its place.** A persistent doc exists only for rules that
+   the code does not make obvious and that span code locations, or must be
+   known before changing a path. An area that outgrows one doc becomes a
+   directory whose `README.md` routes to its parts, so a split never grows
+   the parent. A rule cut in a trim moves to its owning doc, or the PR lists
+   it as deleted.

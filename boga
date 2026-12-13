@@ -165,13 +165,14 @@ cmd_test() {
 
   case "${target}" in
     --list)
-      echo "Lanes (scripts/lanes.tsv). Gates: fast | backend | frontend | frontend-ui | frontend-android | slow | all."
+      echo "Lanes (scripts/lanes.tsv). Gates: fast | static | backend | frontend | frontend-ui | frontend-android | slow | all."
       echo "Durations: ./boga timings   Capability: ./boga doctor"
       echo
       printf '%-20s %-15s %-13s %-4s %-12s %s\n' "LANE" "GATE" "INFRA" "CI" "CWD" "COMMAND"
       lanes_rows | awk -F'\t' '{ printf "%-20s %-15s %-13s %-4s %-12s %s\n", $1, $2, $3, $4, $5, $6 }'
       ;;
-    fast)          run_gate "${dry}" fast-frontend fast-backend fast-repo ;;
+    fast)          run_gate "${dry}" fast-static fast-frontend fast-backend fast-repo ;;
+    static)        run_gate "${dry}" fast-static ;;
     fast-frontend) run_gate "${dry}" fast-frontend ;;
     fast-backend)  run_gate "${dry}" fast-backend ;;
     fast-repo)     run_gate "${dry}" fast-repo ;;
@@ -188,9 +189,9 @@ cmd_test() {
       ;;
     all)
       if [[ "$(uname -s)" == "Darwin" ]]; then
-        run_gate "${dry}" fast-frontend fast-backend fast-repo slow-frontend slow-backend
+        run_gate "${dry}" fast-static fast-frontend fast-backend fast-repo slow-frontend slow-backend
       else
-        run_gate "${dry}" fast-frontend fast-backend fast-repo slow-frontend-android slow-backend
+        run_gate "${dry}" fast-static fast-frontend fast-backend fast-repo slow-frontend-android slow-backend
       fi
       ;;
     *)
