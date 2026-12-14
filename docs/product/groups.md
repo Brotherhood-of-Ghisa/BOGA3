@@ -86,9 +86,9 @@ Code: `supabase/migrations/20261029204606_group_cow_lifecycle.sql`; `apps/mobile
 
 All current members participate automatically on a roster fixed at start.
 Midweek joins and rejoins wait for the next CoW. Leaving or removal ends
-further contributions but preserves results already accepted while that
-membership was active; rejoining cannot resume this week. Current group
-authorization still controls reads, including former members' loss of access.
+further contributions. Published scores from that membership can still count.
+An eligible workout still waiting to be scored can be omitted when membership
+ends. Rejoining cannot resume this week. Current group authorization controls reads.
 
 Why: preserve the starting field.
 Code: `group_cow_advance_one` in `supabase/migrations/20261214150000_group_cow_shared_scores.sql`.
@@ -114,7 +114,8 @@ Later source or policy changes cannot rerank them.
 Bind one comparison revision, scorer version and unit context at start for
 baseline and weekly scoring. A missing eligible comparison at start, or an
 in-week context change or archive makes the outcome unavailable. Context
-changes at or after cutoff leave that decision intact.
+changes at or after cutoff keep the pinned revision. A rules change or archive
+can leave a timely upload unscored under that revision before finalization.
 Disclosure preserves places and suppresses unsafe figures, including tied
 scores that reveal them. Finalizing, unavailable final, and valid empty final
 are distinct outcomes.

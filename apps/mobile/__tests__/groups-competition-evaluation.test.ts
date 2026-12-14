@@ -20,6 +20,19 @@ const graph: CompetitionEvaluationGraph = {
 };
 const evaluate = (change: Partial<CompetitionSourceSet>) => evaluateCompetitionGraph({ ...graph, sets: [{ ...source, ...change }] });
 
+it('publishes the unaffected metric and an explicit overflow for a working-set aggregator', () => {
+  const extreme = { ...source, weight_value: `1${'0'.repeat(307)}`, reps_value: '2' };
+  const ordinary = { ...graph, rules: { ...graph.rules, bodyweight_calculations_enabled: false } };
+  const result = evaluateCompetitionGraph({ ...ordinary, sets: [extreme] });
+  expect(result.scores).toEqual([]);
+  expect(result.score_exceptions).toEqual([
+    { member_user_id: 'member-a', set_id: 'set', metric: 'volume', value: 2e307 },
+    { member_user_id: 'member-a', set_id: 'set', metric: 'e1rm', value: null },
+  ]);
+  expect(evaluateCompetitionGraph({ ...ordinary, sets: [{ ...extreme, set_type: 'warm_up' }] }).score_exceptions).toEqual([]);
+  expect(evaluateCompetitionGraph({ ...ordinary, sets: [{ ...extreme, counting: false }] }).score_exceptions).toEqual([]);
+});
+
 it('publishes the complete versioned service evaluation with unrounded shared-kernel scores', () => {
   const result = evaluateCompetitionGraph({ ...graph,
     sets: [Object.assign({}, source, { source_mode_generation: 3 })] });

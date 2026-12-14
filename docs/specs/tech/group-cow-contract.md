@@ -47,6 +47,8 @@ Changes from the end instant onward have no effect on context finality.
 Group calculations happen in the common scorer under the pinned revision.
 CoW sums Volume, picks the best 1RM and calculates improvement from the
 frozen baseline under [[groups.cow-metrics]] and [[groups.cow-baseline]].
+Finalization uses available publications of the pinned revision, including the
+published-score limits in [[groups.cow-participation]] and [[groups.cow-finality]].
 
 After end, reads show Finalizing until the worker stores a result. In-flight
 owner uploads and queued score work defer a ready outcome. Each worker call takes the

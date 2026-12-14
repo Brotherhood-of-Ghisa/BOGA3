@@ -86,7 +86,10 @@ run_cow_publication_cases() {
     rpc "${OUTSIDER_TOKEN}" "${name}" "$(jq --arg g "${MISSING_GROUP}" '.p_group_id=$g' <<<"${args}")"
     [[ "${BODY}" == "${saved}" ]] || fail 'CoW result existence leaked'
   done
-  # The new shared-score path still gives tied members the same place and
+  assert_cow_projection_boundaries "${c}"
+  assert_cow_published_overflow "${g}" "${c}" "${secret}"
+
+  # The shared-score path still gives tied members the same place and
   # invalidates a live cursor when a published correction changes its result.
   args="$(jq -nc --arg g "${g}" --arg c "${c}" '{p_group_id:$g,p_cow_id:$c,p_metric:"e1rm",p_limit:1}')"
   GROUP_SHARED_PLACES=1 rpc "${OWNER_TOKEN}" group_cow_results "${args}"
@@ -127,6 +130,7 @@ run_cow_publication_cases() {
   run_cow_previous_summary_cases "${g}" "${c}"
   run_cow_scored_cutoff_cases "${g}" "${c}" "${secret}"
   run_cow_stream_final_cases "${g}" "${c}" "${secret}"
+  assert_cow_upload_across_end "${c}" "${secret}"
   pass 'CoW elected %BW units, normalized improvement, automatic finalization, frozen results and authorization'
 }
 
@@ -173,6 +177,99 @@ run_cow_scored_cutoff_cases() {
   [[ "$(run_psql "select final_outcome from app_public.group_cows where id='${term}';")" == unavailable ]] ||
     fail 'in-week context change did not make the final unavailable'
   pass 'delayed close, post-cutoff edit, start roster and context unavailable'
+}
+
+assert_cow_upload_across_end() {
+  local template="$1" secret="$2" id name set_id upload upload_pid upload_log attempts
+  id="$(node -e 'process.stdout.write(require("node:crypto").randomUUID())')"
+  cow_worker_fixture "${template}" "${id}" 46
+  run_psql "update app_public.group_cows set ends_at=clock_timestamp()+interval '1 hour' where id='${id}';" >/dev/null
+  cow_run "${id}" "${secret}"
+  set_id="cow-pub-crossing-${RUN_TAG}"
+  name="cow-boundary-${RUN_TAG}"
+  next_cuam
+  upload="$(jq -cn --argjson set "$(e_set "${set_id}" "cow-pub-owblock-${RUN_TAG}" 4 300 1 '' "${CUAM}" null)" '[$set]')"
+  upload_log="$(mktemp)"
+  run_psql "update app_public.group_cows set ends_at=clock_timestamp()+interval '5 seconds' where id='${id}';" >/dev/null
+  run_psql_once "set application_name='${name}'; begin;
+    set local request.jwt.claims='{\"sub\":\"${OWNER_UID}\",\"role\":\"authenticated\"}';
+    set local request.headers='{\"x-boga-sync-protocol\":\"${BOGA_TEST_SYNC_PROTOCOL:-8}\"}';
+    set local role authenticated;
+    select app_public.sync_push(\$data\$${upload}\$data\$);
+    reset role;
+    select pg_sleep(greatest(0,extract(epoch from ends_at-clock_timestamp()))+3)
+      from app_public.group_cows where id='${id}';
+    commit;" >"${upload_log}" 2>&1 & upload_pid=$!
+
+  for ((attempts=0; attempts<100; attempts++)); do
+    [[ "$(run_psql "select exists(select 1 from pg_stat_activity where application_name='${name}' and wait_event='PgSleep');")" == t ]] && break
+    sleep 0.05
+  done
+  if ((attempts==100)); then
+    wait "${upload_pid}" || cat "${upload_log}"
+    fail 'cutoff fixture upload did not reach its commit delay'
+  fi
+  run_psql "select pg_sleep(greatest(0,extract(epoch from ends_at-clock_timestamp()))+0.05)
+    from app_public.group_cows where id='${id}';" >/dev/null
+  [[ "$(run_psql "select app_public.group_cow_advance_one(c,clock_timestamp()) from app_public.group_cows c where c.id='${id}';")" == deferred ]] ||
+    fail 'CoW closed while a timely upload was in progress'
+  if ! wait "${upload_pid}"; then cat "${upload_log}"; fail 'cutoff fixture upload failed'; fi
+  rm -f "${upload_log}"
+  cow_run "${id}" "${secret}"
+  [[ "$(run_psql "select exists(select 1 from app_public.group_cow_source_refs
+    where cow_id='${id}' and set_id='${set_id}' and metric='e1rm');")" == t ]] ||
+    fail 'an upload begun before end was missing after it committed'
+  pass 'CoW waits for in-flight sync and publishes its timely upload'
+}
+
+assert_cow_projection_boundaries() {
+  local id="$1"
+  [[ "$(run_psql "begin; set local session_replication_role=replica;
+    update app_public.body_weight_measurements r set server_received_at=c.ends_at+interval '1 second'
+      from app_public.group_cows c where c.id='${id}' and r.owner_user_id='${OWNER_UID}' and r.id='cow-pub-reading-${RUN_TAG}';
+    update app_public.group_set_body_weight_bindings b set bound_at=c.ends_at+interval '2 seconds'
+      from app_public.group_cows c where c.id='${id}' and b.member_user_id='${OWNER_UID}'
+        and b.set_id in ('cow-pub-o1-${RUN_TAG}','cow-pub-o2-${RUN_TAG}','cow-pub-obase-${RUN_TAG}');
+    select not exists(select 1 from app_public.group_cow_scored_sets(c,false) r where r.member_id='${OWNER_UID}')
+      and not exists(select 1 from app_public.group_cow_scored_sets(c,true) r where r.member_id='${OWNER_UID}')
+      from app_public.group_cows c where c.id='${id}'; rollback;")" == t ]] ||
+    fail 'a newly bound late reading entered a weekly score or baseline'
+
+  [[ "$(run_psql "begin;
+    update app_public.group_metric_set_scores s set value=case
+      when s.set_id='cow-pub-o1-${RUN_TAG}' then 1
+      when s.set_id='cow-pub-o2-${RUN_TAG}' then 0.30000000000000004
+      else 0.65 end
+      from app_public.group_cows c where c.id='${id}' and s.group_exercise_id=c.group_exercise_id
+        and s.metric='volume' and s.set_id in ('cow-pub-o1-${RUN_TAG}','cow-pub-o2-${RUN_TAG}',
+          'cow-pub-m1-${RUN_TAG}','cow-pub-m2-${RUN_TAG}');
+    with live as materialized (
+      select app_public.group_cow_score_rankings(c) as rankings from app_public.group_cows c where id='${id}'
+    ), final as (
+      select app_public.group_cow_store_rankings('${id}',rankings) as rankings from live
+    )
+    select jsonb_path_query_array(live.rankings, '\$[*] ? (@.metric == \"volume\").entries[*].rank')='[1,1]'::jsonb
+      and jsonb_path_query_array(live.rankings, '\$[*] ? (@.metric == \"volume\").entries[*].rank')
+        =jsonb_path_query_array(final.rankings, '\$[*] ? (@.metric == \"volume\").entries[*].rank')
+      from live,final; rollback;")" == t ]] || fail 'decimal Volume ties changed at publication'
+}
+
+assert_cow_published_overflow() {
+  local group="$1" id="$2" secret="$3" large args
+  large="$(printf '1%0307d' 0)"
+  next_cuam
+  push "${OWNER_TOKEN}" 'large working set whose 1RM overflows' \
+    "$(e_set "cow-pub-o1-${RUN_TAG}" "cow-pub-owblock-${RUN_TAG}" 0 "${large}" 2 '' "${CUAM}" null)"
+  eval_drain "${secret}"; expect_ok 'worker publishes the arithmetic exception'
+  args="$(jq -nc --arg g "${group}" --arg c "${id}" '{p_group_id:$g,p_cow_id:$c,p_metric:"e1rm"}')"
+  rpc "${OWNER_TOKEN}" group_cow_results "${args}"
+  check 'only the affected lifter has unavailable 1RM' 'any(.rankings[0].entries[];.member.user_id==$u and .state=="unavailable")' --arg u "${OWNER_UID}"
+  rpc "${OWNER_TOKEN}" group_cow_results "$(jq '.p_metric="volume"' <<<"${args}")"
+  check 'the finite Volume still contributes' 'any(.rankings[0].entries[];.member.user_id==$u and .value>1e307)' --arg u "${OWNER_UID}"
+  next_cuam
+  push "${OWNER_TOKEN}" 'return the corrected set to ordinary range' \
+    "$(e_set "cow-pub-o1-${RUN_TAG}" "cow-pub-owblock-${RUN_TAG}" 0 40 1 '' "${CUAM}" null)"
+  eval_drain "${secret}"; expect_ok 'ordinary publication clears the arithmetic exception'
 }
 
 assert_cow_final_shared_places() {

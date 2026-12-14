@@ -132,18 +132,109 @@ create trigger group_cow_context_exercise after update of rules_revision,archive
 create trigger group_cow_context_scorer after insert or update of rules_version on app_public.group_eval_rules_state
   for each row execute function app_public.group_cow_record_context();
 
+-- Preserve exceptionally large working-set projections for aggregation. Board
+-- readers keep their established finite scores and store no overflow sentinel.
+create table app_public.group_metric_set_score_exceptions (
+  group_exercise_id uuid not null references app_public.group_exercises(id) on delete cascade,
+  rules_revision bigint not null,
+  member_user_id uuid not null references auth.users(id) on delete cascade,
+  set_id text not null,
+  session_id text not null,
+  session_exercise_id text not null,
+  exercise_definition_id text not null,
+  achieved_at_ms bigint not null,
+  metric text not null check(metric in ('e1rm','volume')),
+  unit text not null,
+  value numeric check(value>0 and value<'Infinity'::numeric),
+  performance jsonb not null,
+  source_mode_generation bigint not null,
+  primary key(group_exercise_id,rules_revision,member_user_id,set_id,metric)
+);
+alter table app_public.group_metric_set_score_exceptions enable row level security;
+revoke all on app_public.group_metric_set_score_exceptions from public,anon,authenticated,service_role;
+create index group_metric_set_score_exceptions_week on app_public.group_metric_set_score_exceptions
+  (group_exercise_id,rules_revision,achieved_at_ms);
+
+-- Publish exceptions in the same transaction and under the same source-token
+-- fence as ordinary scores. Ordinary publications skip exception writes.
+create function app_public.group_metric_publish_score_exceptions(p_graph jsonb,p_exceptions jsonb) returns void
+language plpgsql set search_path=app_public,pg_temp as $$
+declare exercise_id uuid:=(p_graph->>'group_exercise_id')::uuid;
+  published_revision bigint:=(p_graph->'rules'->>'rules_revision')::bigint;
+  normalized boolean:=(p_graph->'rules'->>'bodyweight_calculations_enabled')::boolean
+    and (p_graph->'rules'->>'bodyweight_contribution')::numeric>0;
+begin
+  -- Older workers omit the field during the migration/redeploy window.
+  if p_exceptions is null then return; end if;
+  if p_exceptions='[]'::jsonb and not exists(select 1 from app_public.group_metric_set_score_exceptions e
+    where e.group_exercise_id=exercise_id and e.rules_revision=published_revision) then return; end if;
+
+  delete from app_public.group_metric_set_score_exceptions e
+    where e.group_exercise_id=exercise_id and e.rules_revision=published_revision
+      and exists(select 1 from jsonb_array_elements(p_graph->'members') m where m->>'member_user_id'=e.member_user_id::text);
+
+  insert into app_public.group_metric_set_score_exceptions(
+    group_exercise_id,rules_revision,member_user_id,set_id,session_id,session_exercise_id,exercise_definition_id,
+    achieved_at_ms,metric,unit,value,performance,source_mode_generation)
+  select exercise_id,published_revision,x.member_user_id,x.set_id,r->>'session_id',
+    r->>'session_exercise_id',r->>'exercise_definition_id',(r->>'achieved_at_ms')::bigint,
+    x.metric,app_public.group_competition_unit(x.metric,normalized),x.value,
+    jsonb_build_object('weight_value',r->'weight_value','reps_value',r->'reps_value',
+      'performance_status',r->'performance_status','source_load_input_mode',r->'source_load_input_mode'),
+    (r->>'source_mode_generation')::bigint
+  from jsonb_to_recordset(p_exceptions) x(member_user_id uuid,set_id text,metric text,value numeric)
+  join jsonb_array_elements(p_graph->'sets') r on r->>'member_user_id'=x.member_user_id::text and r->>'set_id'=x.set_id
+  where (r->>'live')::boolean and (r->>'counting')::boolean;
+end $$;
+revoke all on function app_public.group_metric_publish_score_exceptions(jsonb,jsonb) from public,anon,authenticated,service_role;
+
+do $$
+declare definition text;
+begin
+  definition:=pg_get_functiondef('app_public.group_metric_eval_publish(bigint,bigint,uuid,jsonb)'::regprocedure);
+  if position('    perform group_set_body_weight_bind(g);' in definition)=0 then
+    raise exception 'Comparison publication anchor missing';
+  end if;
+  execute replace(definition,'    perform group_set_body_weight_bind(g);',
+    E'    perform group_set_body_weight_bind(g);\n    perform group_metric_publish_score_exceptions(g,p_evaluation->''score_exceptions'');');
+
+  definition:=pg_get_functiondef('app_public.dev_wipe_my_data()'::regprocedure);
+  if position('  delete from app_public.group_set_body_weight_bindings where member_user_id = _uid;' in definition)=0 then
+    raise exception 'Data wipe anchor missing';
+  end if;
+  execute replace(definition,'  delete from app_public.group_set_body_weight_bindings where member_user_id = _uid;',
+    E'  delete from app_public.group_metric_set_score_exceptions where member_user_id = _uid;\n  delete from app_public.group_set_body_weight_bindings where member_user_id = _uid;');
+end $$;
+
 -- Indexed set scores drive the week scan. Compare the source pins so a score
 -- awaiting removal or recalculation cannot represent a newer upload. The
 -- share receipt also covers a session admitted after its sets were uploaded.
 create function app_public.group_cow_scored_sets(p_cow app_public.group_cows,p_baseline boolean)
 returns table(member_id uuid,set_id text,definition_id text,metric text,score numeric,receipt timestamptz)
 language sql stable set search_path=app_public,pg_temp as $$
+  with bounds as (
+    select (p_cow.start_context->>'rules_revision')::bigint as revision,
+      case when p_baseline then '-9223372036854775808'::bigint else (app_public.group_cow_us(p_cow.starts_at)+999)/1000 end as from_ms,
+      (app_public.group_cow_us(case when p_baseline then p_cow.starts_at else p_cow.ends_at end)+999)/1000 as to_ms
+  ), scores as (
+    select sc.member_user_id,sc.set_id,sc.session_id,sc.session_exercise_id,sc.exercise_definition_id,
+      sc.achieved_at_ms,sc.metric,sc.unit,sc.value,sc.performance,sc.source_mode_generation
+    from app_public.group_metric_set_scores sc cross join bounds b
+    where sc.group_exercise_id=p_cow.group_exercise_id and sc.rules_revision=b.revision
+      and sc.achieved_at_ms>=b.from_ms and sc.achieved_at_ms<b.to_ms and sc.counting and sc.metric in ('e1rm','volume')
+    union all
+    select ex.member_user_id,ex.set_id,ex.session_id,ex.session_exercise_id,ex.exercise_definition_id,
+      ex.achieved_at_ms,ex.metric,ex.unit,coalesce(ex.value,'Infinity'::numeric),ex.performance,ex.source_mode_generation
+    from app_public.group_metric_set_score_exceptions ex cross join bounds b
+    where ex.group_exercise_id=p_cow.group_exercise_id and ex.rules_revision=b.revision
+      and ex.achieved_at_ms>=b.from_ms and ex.achieved_at_ms<b.to_ms
+  )
   select sc.member_user_id,sc.set_id,sc.exercise_definition_id,sc.metric,
     sc.value,greatest(es.server_received_at,s.server_received_at,se.server_received_at,sh.shared_at,link.receipt)
-  from app_public.group_metric_set_scores sc
+  from scores sc
   join app_public.group_cow_participants p on p.cow_id=p_cow.id and p.member_user_id=sc.member_user_id
   join app_public.group_memberships membership on membership.id=p.membership_id
-  join app_public.group_session_shares sh on sh.group_id=sc.group_id and sh.member_user_id=sc.member_user_id
+  join app_public.group_session_shares sh on sh.group_id=p_cow.group_id and sh.member_user_id=sc.member_user_id
     and sh.session_id=sc.session_id
   join app_public.sessions s on s.owner_user_id=sc.member_user_id and s.id=sc.session_id
     and s.status='completed' and s.completed_at is not null and s.deleted_at is null and s.started_at=sc.achieved_at_ms
@@ -159,22 +250,29 @@ language sql stable set search_path=app_public,pg_temp as $$
   join lateral (
     select min(l.server_received_at) as receipt from app_public.exercise_group_links l
     where l.owner_user_id=sc.member_user_id and l.exercise_definition_id=sc.exercise_definition_id
-      and l.deleted_at is null and lower(l.group_id)=sc.group_id::text
-      and lower(l.group_exercise_id)=sc.group_exercise_id::text
+      and l.deleted_at is null and lower(l.group_id)=p_cow.group_id::text
+      and lower(l.group_exercise_id)=p_cow.group_exercise_id::text
   ) link on link.receipt is not null
-  where sc.group_id=p_cow.group_id and sc.group_exercise_id=p_cow.group_exercise_id
-    and sc.rules_revision=(p_cow.start_context->>'rules_revision')::bigint and sc.counting
-    and sc.metric in ('e1rm','volume')
-    and sc.unit=app_public.group_competition_unit(sc.metric,(p_cow.start_context->>'normalized')::boolean)
-    and sc.achieved_at_ms<app_public.group_cow_us(case when p_baseline then p_cow.starts_at else p_cow.ends_at end)/1000
-    and (p_baseline or sc.achieved_at_ms>=app_public.group_cow_us(p_cow.starts_at)/1000)
+  where sc.unit=app_public.group_competition_unit(sc.metric,(p_cow.start_context->>'normalized')::boolean)
     and greatest(es.server_received_at,s.server_received_at,se.server_received_at,sh.shared_at,link.receipt)<least(
       case when p_baseline then p_cow.starts_at else p_cow.ends_at end,membership.ended_at)
     and (p_baseline or es.server_received_at>=p_cow.starts_at)
     and sc.performance->>'weight_value' is not distinct from es.weight_value
     and sc.performance->>'reps_value' is not distinct from es.reps_value
     and sc.performance->>'performance_status' is not distinct from es.performance_status
-    and sc.source_mode_generation=app_public.group_source_mode_generation(sc.member_user_id,sc.exercise_definition_id);
+    and sc.source_mode_generation=app_public.group_source_mode_generation(sc.member_user_id,sc.exercise_definition_id)
+    and (not (p_cow.start_context->>'normalized')::boolean or exists(
+      select 1 from app_public.group_set_body_weight_bindings b
+      left join app_public.body_weight_measurements r on r.owner_user_id=b.member_user_id
+        and r.id=b.context->>'body_weight_measurement_id'
+      where b.member_user_id=sc.member_user_id and b.set_id=sc.set_id
+        and b.context->>'body_weight_source'='reading'
+        and b.source_key=app_public.group_set_body_weight_key(es,s.started_at)
+        -- Either receipt proves this version was already available. A later
+        -- edit to the reading may have replaced its original sync receipt.
+        and least(b.bound_at,r.server_received_at)<least(
+          case when p_baseline then p_cow.starts_at else p_cow.ends_at end,membership.ended_at)
+    ));
 $$;
 
 create function app_public.group_cow_freeze_baseline(p_cow app_public.group_cows) returns void
@@ -216,14 +314,20 @@ language sql stable set search_path=app_public,pg_temp as $$
     select member_id,metric,score,receipt,refs from best
     union all select * from totals
     union all
-    select b.member_id,'improvement',(b.score/p.baseline_e1rm-1)*100,
+    select p.member_user_id,'improvement',
+      case when b.score='Infinity'::numeric or p.baseline_e1rm='Infinity'::numeric then 'Infinity'::numeric
+        else (b.score/p.baseline_e1rm-1)*100 end,
       b.receipt,b.refs||p.baseline_refs
-    from best b join app_public.group_cow_participants p on p.cow_id=p_cow.id and p.member_user_id=b.member_id
-      where p.baseline_e1rm>0
+    from app_public.group_cow_participants p left join best b on b.member_id=p.member_user_id
+    where p.cow_id=p_cow.id and (b.score='Infinity'::numeric or p.baseline_e1rm='Infinity'::numeric
+      or (b.score is not null and p.baseline_e1rm>0))
+  ), finite as (
+    select member_id,metric,score::double precision as score,receipt,refs
+    from scores where abs(score)<=1.7976931348623157e308::numeric
   ), ordered as (
     select *,case when p_cow.shared_places then rank() over(partition by metric order by score desc)
       else row_number() over(partition by metric order by score desc,receipt,member_id) end as place
-    from scores where abs(score)<=1.7976931348623157e308::numeric
+    from finite
   )
   select coalesce(jsonb_agg(jsonb_build_object('metric',m.metric,
     'unit',case when m.metric='improvement' then 'percent'
@@ -287,24 +391,31 @@ end $$;
 -- can yield to an upload that started within the window without taking a
 -- lock in its path. The ordinary queues cover committed work.
 create function app_public.group_cow_scores_pending(p_cow app_public.group_cows) returns boolean
-language sql volatile set search_path=app_public,pg_temp as $$
-  with roster as (
-    select p.member_user_id,hashtextextended('exercise-merge:'||p.member_user_id::text,0) as key
-      from app_public.group_cow_participants p where p.cow_id=p_cow.id
-  )
-  select exists(select 1 from app_public.group_metric_eval_queue q
-    where q.group_id=p_cow.group_id and q.group_exercise_id=p_cow.group_exercise_id)
-  or exists(select 1 from roster r
-    join app_public.group_eval_queue q on q.member_user_id=r.member_user_id and q.kind='session'
-    join app_public.group_session_shares sh on sh.group_id=p_cow.group_id and sh.member_user_id=r.member_user_id
-      and sh.session_id=q.session_id
-    where sh.session_started_at>=app_public.group_cow_us(p_cow.starts_at)/1000
-      and sh.session_started_at<app_public.group_cow_us(p_cow.ends_at)/1000)
-  or exists(select 1 from roster r join pg_catalog.pg_locks l on l.locktype='advisory'
-      and l.objsubid=1 and l.classid=((r.key>>32)&4294967295)::oid and l.objid=(r.key&4294967295)::oid
+language plpgsql volatile set search_path=app_public,pg_temp as $$
+begin
+  -- Check owner locks first. If a transaction commits and drops its lock
+  -- during this check, the following statement can see its queued work.
+  if exists(
+    select 1 from app_public.group_cow_participants p
+    cross join lateral (select hashtextextended('exercise-merge:'||p.member_user_id::text,0) as key) owner_lock
+    join pg_catalog.pg_locks l on l.locktype='advisory' and l.objsubid=1
+      and l.classid=((owner_lock.key>>32)&4294967295)::oid and l.objid=(owner_lock.key&4294967295)::oid
     join pg_catalog.pg_stat_activity a on a.pid=l.pid
-    where a.xact_start>=p_cow.starts_at and a.xact_start<p_cow.ends_at
-      and a.datname=current_database() and a.pid<>pg_backend_pid());
+    where p.cow_id=p_cow.id and a.xact_start>=p_cow.starts_at and a.xact_start<p_cow.ends_at
+      and a.datname=current_database() and a.pid<>pg_backend_pid()
+  ) then return true; end if;
+
+  return exists(select 1 from app_public.group_metric_eval_queue q
+    where q.group_id=p_cow.group_id and q.group_exercise_id=p_cow.group_exercise_id)
+  or exists(select 1 from app_public.group_eval_queue q where q.kind='target'
+    and q.group_id=p_cow.group_id and q.group_exercise_id=p_cow.group_exercise_id)
+  or exists(select 1 from app_public.group_cow_participants p
+    join app_public.group_eval_queue q on q.member_user_id=p.member_user_id and q.kind='session'
+    join app_public.group_session_shares sh on sh.group_id=p_cow.group_id and sh.member_user_id=p.member_user_id
+      and sh.session_id=q.session_id
+    where p.cow_id=p_cow.id and sh.session_started_at>=(app_public.group_cow_us(p_cow.starts_at)+999)/1000
+      and sh.session_started_at<(app_public.group_cow_us(p_cow.ends_at)+999)/1000);
+end
 $$;
 
 -- Run after the ordinary worker has published the group scores. Hold the
