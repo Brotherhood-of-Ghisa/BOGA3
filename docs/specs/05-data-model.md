@@ -17,7 +17,7 @@ Code owns columns/checks/FKs; this doc owns layering, sync scope and invariants.
 2. **Backend auth/profile** (`Supabase Auth` + `app_public.user_profiles`) —
    identity and account profile, not sync-domain backup.
 3. **Backend sync mirror** (Sync v2) — one typed `app_public.<entity>` table
-   per client entity table, written by `sync_push` and read by `sync_pull`
+   per client entity table, written and read by the Sync v2 RPCs
    under per-row last-write-wins. No projection function and no event log: the
    data is the event.
 
@@ -52,6 +52,7 @@ round-trip and the drift checker ignores it.
 | The three `exercise_session_facts*` tables | out — derived, rebuildable local facts | `apps/mobile/src/data/schema/exercise-session-facts.ts` |
 | `group_cache` | out — disposable cache of server group-RPC results, readable only by the signed-in `user_id` | `apps/mobile/src/data/schema/group-cache.ts` |
 | `sync_runtime_state`, plus the two local-only columns on each entity table | out — local sync bookkeeping | `apps/mobile/src/data/schema/sync-runtime-state.ts` |
+| `app_public.sync_change_versions` | out — private server sync bookkeeping | `supabase/migrations/` |
 | `sync_quarantine` | out — local push-side quarantine | `apps/mobile/src/data/schema/sync-quarantine.ts` |
 | `smoke_records` | out — test scaffolding | `apps/mobile/src/data/schema/smoke.ts` |
 | `app_public.user_profiles` (`training_unit`, `time_zone` included) | out — auth/profile layer, outside the mirror | `supabase/migrations/` |
@@ -151,7 +152,7 @@ entity tables — `local_dirty` (1 iff the row needs pushing) and
 delivery table.
 
 Device-global state lives on the `sync_runtime_state` singleton row:
-`pull_cursor` (per-layer JSON cursor map), `last_emitted_ms` (the
+`pull_cursor` (per-layer JSON cursors and the fully applied server version), `last_emitted_ms` (the
 monotonic-clock high-water mark), `bootstrap_completed_at`, and
 `account_user_id` (the account whose data the store holds).
 
@@ -223,7 +224,7 @@ the data-model-level invariants.
 2. Row identity is the composite PK `(owner_user_id, id)`, and invariant 4's
    LWW rule is applied identically on both ends: the `sync_push` upsert
    predicate and the client pull-apply.
-3. Restore/bootstrap is a full `sync_pull` drain across all six topological
+3. Restore/bootstrap is a full pull drain across all six topological
    layers (first sign-in, or a wiped-client reinstall), coherent across every
    user-owned entity, parents draining before children at each layer.
 4. **Effort labels are extensible.** `exercise_sets.set_type` and

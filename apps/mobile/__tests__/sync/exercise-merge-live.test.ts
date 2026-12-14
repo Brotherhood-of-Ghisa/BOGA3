@@ -1,6 +1,7 @@
 import { createHash, createHmac } from 'node:crypto';
+import { Client } from 'pg';
 import { createInMemoryDatabase } from '../helpers/in-memory-db';
-import { applyPullPage, type WireEntity } from '@/src/sync/cycle';
+import { applyPullPage, type PullCursor, type WireEntity } from '@/src/sync/cycle';
 import type { Transaction } from '@/src/data/clock';
 import type { EntityTableName } from '@/src/sync/topo-order';
 
@@ -193,12 +194,107 @@ async function activeWorkout() {
   return c;
 }
 
+type VersionedPages = {
+  version: string;
+  pages: Record<string, { entities: Entity[]; next_cursor: PullCursor }>;
+};
+
+const waitForWriterLock = async (observer: Client, waiting: number, holder: number): Promise<void> => {
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const { rows } = await observer.query<{ blocked: boolean }>('select $2 = any(pg_blocking_pids($1)) as blocked',
+      [waiting, holder]);
+    if (rows[0].blocked) return;
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  throw new Error('The agent transaction did not wait for the app writer.');
+};
+
+it('orders a coach injury edit behind an app batch and exposes its later commit after the emitted cursor', async () => {
+  const dbUrl = process.env.SYNC_TEST_SUPABASE_DB_URL;
+  if (!dbUrl || !['127.0.0.1', 'localhost'].includes(new URL(dbUrl).hostname)) {
+    throw new Error('Run the writer ordering contract through boga test sync-infra.');
+  }
+  const receipt = await serviceRequest('rpc/agent_log_injury', {
+    p_owner: isolatedUserId, p_client_id: workoutClient, p_idempotency_key: prefix(), p_payload_sha256: 'fixture',
+    p_injury: { label: 'Writer ordering fixture' },
+  }) as { injury: { id: string } };
+  const injuryId = receipt.injury.id;
+  const injury = (await row('injuries', injuryId))!;
+  const { owner_user_id: _owner, server_received_at: _received, client_updated_at_ms: stamp, id: _id, ...fields } = injury;
+  const baseline = await rpc<VersionedPages>('sync_pull_layers', { cursors: { 0: null, 1: null } });
+  const app = new Client({ connectionString: dbUrl });
+  const agent = new Client({ connectionString: dbUrl });
+  await app.connect();
+  try {
+    await agent.connect();
+    try {
+      await agent.query('begin');
+      const agentPid = (await agent.query<{ pid: number }>('select pg_backend_pid() as pid')).rows[0].pid;
+      await app.query('begin');
+      const appPid = (await app.query<{ pid: number }>('select pg_backend_pid() as pid')).rows[0].pid;
+      await app.query('set local role authenticated');
+      await app.query("select set_config('request.jwt.claims', $1, true), set_config('request.headers', $2, true)", [
+        JSON.stringify({ sub: isolatedUserId, role: 'authenticated' }),
+        JSON.stringify({ 'x-boga-sync-protocol': '8', 'x-boga-incognito-sync': '1' }),
+      ]);
+      const firstGym = 'ordering-' + prefix();
+      const appWrite = (entity: Entity) => app.query('select app_public.sync_push($1::jsonb)', [JSON.stringify([entity])]);
+      await appWrite({ type: 'gyms', id: firstGym, client_updated_at_ms: Date.now(),
+        fields: { name: 'App write', ...times(Date.now()) } });
+
+      const coach = agent.query('select app_public.agent_update_injury_status($1,$2,$3,$4,$5,$6)', [
+        isolatedUserId, workoutClient, prefix(), 'fixture', injuryId, { status: 'monitoring' },
+      ]);
+      // Attach a handler immediately. The actual result is awaited after app commit.
+      void coach.catch(() => undefined);
+      await waitForWriterLock(app, agentPid, appPid);
+      // If the agent took the injury tuple before waiting for the account
+      // lock, this would fail and the app batch could deadlock in sync_push.
+      await app.query('select id from app_public.injuries where owner_user_id = $1 and id = $2 for update nowait',
+        [isolatedUserId, injuryId]);
+      await appWrite({ type: 'injuries', id: injuryId, client_updated_at_ms: Number(stamp) + 1,
+        fields: { ...fields, status: 'managing' } });
+      await app.query('commit');
+      await coach;
+
+      const emitted = await rpc<VersionedPages>('sync_pull_layers', {
+        known_version: baseline.version,
+        cursors: { 0: baseline.pages[0].next_cursor, 1: baseline.pages[1].next_cursor },
+      });
+      expect(BigInt(emitted.version) - BigInt(baseline.version)).toBe(1n);
+      expect(emitted.pages[0].entities).toContainEqual(expect.objectContaining({ id: firstGym }));
+      expect(emitted.pages[1].entities[0]).toMatchObject({ id: injuryId, fields: { status: 'managing' } });
+
+      await agent.query('commit');
+      const later = await rpc<VersionedPages>('sync_pull_layers', {
+        known_version: emitted.version, cursors: { 1: emitted.pages[1].next_cursor },
+      });
+      expect(BigInt(later.version) - BigInt(emitted.version)).toBe(1n);
+      expect(later.pages[1].entities[0]).toMatchObject({ id: injuryId, fields: { status: 'monitoring' } });
+    } finally {
+      await app.query('rollback');
+      await agent.end();
+    }
+  } finally {
+    await app.end();
+  }
+});
+
 it('restores incrementally entered dated history with its control, dates and fenced set graph', async () => {
   const c = await chain();
+  const cursors = { 3: null, 4: null, 5: null };
+  const before = await rpc<{ version: string }>('sync_pull_layers', { cursors });
   const end = Date.now() - 3600000, start = end - 3600000;
   const created = await workoutWrite('create_workout', { started_at: start, completed_at: end, gym_id: null });
   const logged = await workoutWrite('log_sets', { session_id: created.session_id, expected_revision: created.revision,
     exercise_id: c.source, sets: [{ weight_kg: '80', reps: 8, set_type: null }] });
+  const after = await rpc<{ version: string; unchanged?: boolean; pages: Record<string, { entities: Entity[] }> }>(
+    'sync_pull_layers', { cursors, known_version: before.version },
+  );
+  expect(BigInt(after.version) - BigInt(before.version)).toBe(2n);
+  expect(after.unchanged).toBeUndefined();
+  expect(after.pages[3].entities).toContainEqual(expect.objectContaining({ id: created.session_id }));
+  expect(after.pages[5].entities).toContainEqual(expect.objectContaining({ id: logged.set_ids[0] }));
   const snapshot = await rpc<{ rows: Entity[] }>('exercise_merge_snapshot', { p_after: 0 });
   const local = createInMemoryDatabase();
   try {

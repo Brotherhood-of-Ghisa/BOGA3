@@ -56,7 +56,11 @@ run finite, wrapped in `EXPLAIN (ANALYZE, BUFFERS, WAL)` with
 `pg_stat_xact_user_tables` diffed around it. pg_net never sends inside the
 transaction, so each queued kick is replayed as one Edge run: group-eval
 through `group-eval-mirror.ts`, which `__tests__/groups-perf-mirror.test.ts`
-holds to `supabase/functions/group-eval/index.ts`.
+holds to `supabase/functions/group-eval/index.ts`. The sync steps record
+per-call counters for the legacy idle pages, the idle version match, and a
+six-layer fetch from drained cursors. The harness clears transaction
+markers before each measured push so it includes a fresh stamp and version
+reservation even though all savepoints share the fixture's transaction ID.
 
 It sweeps H with M fixed and M with H fixed. The default matrix is a doubling
 series that today's code finishes in one gate run; `GROUPS_PERF_MATRIX=full`

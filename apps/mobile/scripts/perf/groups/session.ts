@@ -29,7 +29,11 @@ export type CallRecord = { fn: string; counters: Counters; error: string | null 
 const NULL_RESULT = '<<perf:null>>';
 const IDENT = /^[a-z_][a-z0-9_]*$/;
 
-const SYNC_HEADERS = { 'x-boga-sync-protocol': '8', 'x-boga-group-contract': '4' };
+const SYNC_HEADERS = {
+  'x-boga-sync-protocol': '8',
+  'x-boga-incognito-sync': '1',
+  'x-boga-group-contract': '4',
+};
 
 const TABLE_SNAPSHOT_SQL = `select schemaname||'.'||relname as t, n_tup_ins::bigint as ins, n_tup_upd::bigint as upd,
   n_tup_del::bigint as del, coalesce(seq_scan,0)::bigint as seq, coalesce(idx_scan,0)::bigint as idx,
@@ -59,6 +63,9 @@ const toParam = (value: unknown): unknown =>
 export const rpcCall = (fn: string, args: Record<string, unknown>): { sql: string; params: unknown[] } => {
   const [schema, name] = fn.startsWith('pg_temp.') ? ['pg_temp', fn.slice('pg_temp.'.length)] : ['app_public', fn];
   if (!IDENT.test(name)) throw new Error(`invalid function name: ${fn}`);
+  if (schema === 'app_public' && (name === 'sync_pull' || name === 'sync_pull_layers')) {
+    return { sql: `${schema}.${name}($1::jsonb)`, params: [JSON.stringify(args)] };
+  }
   const names = Object.keys(args);
   for (const arg of names) if (!IDENT.test(arg)) throw new Error(`invalid argument name: ${arg}`);
   const sql = `${schema}.${name}(${names.map((arg, index) => `${arg} => $${index + 1}`).join(', ')})`;
