@@ -11,7 +11,7 @@
 | Tables, constraints, grants, function bodies | the group migrations in `supabase/migrations/` |
 | Wire shapes | `apps/mobile/src/groups/types.ts`, `competition-wire.ts` |
 | Protocol-4 metrics, units, disclosure, history (changing competition scoring or readers) | [group-competition-contract.md](group-competition-contract.md) |
-| CoW intake, publication and readers (changing CoW) | [group-cow-contract.md](group-cow-contract.md) |
+| CoW scoring, publication and readers (changing CoW) | [group-cow-contract.md](group-cow-contract.md) |
 | Meet storage, linking, scoring and readers (changing meets) | [group-meet-contract.md](group-meet-contract.md) |
 | Prediction market rules and agent bets (changing predictions) | [group-predictions-contract.md](group-predictions-contract.md) |
 | Agent prediction reads and the AI-scheduled CoW (changing those) | [group-predictions-agent-contract.md](group-predictions-agent-contract.md) |
@@ -64,8 +64,8 @@ normally: `sync_push` always commits.
 **Incognito.** [[exercise.incognito]] preserves session sharing. For evaluator,
 projection and cache changes, load section 2 of
 [group-competition-contract.md](group-competition-contract.md). All group
-calculations start from ordinary blocks, including independent CoW receipts,
-meet snapshots and notification comparisons.
+calculations start from ordinary blocks, including CoW scores, meet snapshots
+and notification comparisons.
 
 **Share rule.** A member's session belongs to group G iff its `started_at`
 falls inside one of the member's periods of G (`joined_at <= started <

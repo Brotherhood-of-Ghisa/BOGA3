@@ -15,19 +15,19 @@ import {
   evaluateCompetitionGraph,
   type CompetitionEvaluationGraph,
 } from '../../../src/groups/competition-evaluation.ts';
-import { evaluateCoWGraph, type CoWEvaluationGraph } from '../../../src/groups/cow-evaluation.ts';
 
 export const CLAIM_LIMIT = 20;
 export const MAX_CLAIM_ROUNDS = 10;
 export const RULES_REQUEUE_LIMIT = 50;
-export const MEET_ADVANCE_LIMIT = 50;
+export const EVENT_ADVANCE_LIMIT = 50;
 
 export type Rpc = <T>(name: string, args: Record<string, unknown>) => Promise<T>;
 
 type Job = { job_id: number; kind: 'session' | 'target'; member_user_id: string; session_id: string | null; generation: number };
 type MetricJob = { job_id: number; generation: number; claim_id: string };
-type CoWJob = { cow_id: string; generation: number; claim_id: string };
-type MeetStep = { advanced?: boolean; done?: string[]; failed?: boolean };
+type EventStep =
+  | { kind: 'cow'; advanced: boolean; done?: 'started' | 'finalized' | 'deferred'; failed?: boolean }
+  | { kind: 'meet'; advanced: boolean; done?: string[]; failed?: boolean };
 
 export type DrainSummary = {
   claimed: number;
@@ -43,6 +43,8 @@ export type DrainSummary = {
   /** Sets in those graphs: every set each evaluation scored. */
   setsScored: number;
   /** Meet transitions fired (start and end items, cutoff snapshots) and meet advances that failed. */
+  cowTransitions: number;
+  cowFailed: number;
   meetTransitions: number;
   meetFailed: number;
   failures: string[];
@@ -50,7 +52,7 @@ export type DrainSummary = {
 
 const emptySummary = (): DrainSummary => ({
   claimed: 0, metricClaimed: 0, completed: 0, requeued: 0, failed: 0, metricRequeued: 0, metricFailed: 0,
-  graphBytes: 0, setsScored: 0, meetTransitions: 0, meetFailed: 0, failures: [],
+  graphBytes: 0, setsScored: 0, cowTransitions: 0, cowFailed: 0, meetTransitions: 0, meetFailed: 0, failures: [],
 });
 
 /** The DB error class of a failed RPC, for `group_eval_fail`; the Edge function records the same. */
@@ -122,28 +124,7 @@ const processMetricJob = async (rpc: Rpc, job: MetricJob, summary: DrainSummary)
   }
 };
 
-const processCoWJob = async (rpc: Rpc, job: CoWJob, summary: DrainSummary): Promise<void> => {
-  const claim = { p_cow_id: job.cow_id, p_generation: job.generation, p_claim_id: job.claim_id };
-  try {
-    const prepared = await rpc<{ prepared: boolean; graph?: CoWEvaluationGraph }>('group_cow_eval_prepare', claim);
-    if (!prepared.prepared) { summary.requeued += 1; return; }
-    if (!prepared.graph) throw new Error('Missing CoW source graph');
-    summary.graphBytes += Buffer.byteLength(JSON.stringify(prepared.graph));
-    summary.setsScored += prepared.graph.sources.length;
-    const done = await rpc<{ completed: boolean }>('group_cow_eval_publish', { ...claim,
-      p_before_us: prepared.graph.window.readBeforeUs, p_source_token: prepared.graph.sourceToken,
-      p_result: evaluateCoWGraph(prepared.graph) });
-    if (done.completed) summary.completed += 1;
-    else summary.requeued += 1;
-  } catch (error) {
-    summary.failed += 1;
-    summary.failures.push(`CoW ${job.cow_id}: ${(error as Error).message}`);
-    try { await rpc('group_cow_eval_fail', { ...claim, p_sqlstate: sqlstateOf(error) }); }
-    catch (failError) { summary.failures.push(`group_cow_eval_fail ${job.cow_id}: ${(failError as Error).message}`); }
-  }
-};
-
-/** One group-eval invocation: rules requeue, session/target jobs, comparison jobs, CoW jobs, then meet transitions. */
+/** One drain: rule, session, comparison and event work in worker order. */
 export const runGroupEval = async (rpc: Rpc): Promise<DrainSummary> => {
   const summary = emptySummary();
   await rpc<number>('group_eval_requeue_rules', { p_rules_version: GROUP_EVAL_RULES_VERSION, p_limit: RULES_REQUEUE_LIMIT });
@@ -160,15 +141,14 @@ export const runGroupEval = async (rpc: Rpc): Promise<DrainSummary> => {
     summary.claimed += jobs.length;
     for (const job of jobs) await processMetricJob(rpc, job, summary);
   }
-  for (let round = 0; round < MAX_CLAIM_ROUNDS; round += 1) {
-    const { jobs } = await rpc<{ jobs: CoWJob[] }>('group_cow_eval_claim', { p_limit: CLAIM_LIMIT });
-    if (jobs.length === 0) break;
-    summary.claimed += jobs.length;
-    for (const job of jobs) await processCoWJob(rpc, job, summary);
-  }
-  for (let call = 0; call < MEET_ADVANCE_LIMIT; call += 1) {
-    const step = await rpc<MeetStep>('group_meet_eval_advance', {});
+  for (let call = 0; call < EVENT_ADVANCE_LIMIT; call += 1) {
+    const step = await rpc<EventStep>('group_event_eval_advance', {});
     if (!step?.advanced) break;
+    if (step.kind === 'cow') {
+      if (step.done === 'started' || step.done === 'finalized') summary.cowTransitions += 1;
+      if (step.failed) summary.cowFailed += 1;
+      continue;
+    }
     summary.meetTransitions += (step.done ?? []).filter((transition) => transition !== 'deferred').length;
     summary.meetFailed += step.failed ? 1 : 0;
   }

@@ -54,22 +54,19 @@ Nonpositive attained scores are unranked; non-finite arithmetic makes only
 that member's affected metric unavailable, with no partial score.
 
 Why: preserve independent comparisons.
-Code: `apps/mobile/src/groups/cow-scoring.ts`.
-Code: server adapter in `apps/mobile/src/groups/cow-evaluation.ts`; public readers in `apps/mobile/src/groups/cow-wire.ts`.
+Code: `supabase/migrations/20261214150000_group_cow_shared_scores.sql` and `apps/mobile/src/groups/cow-wire.ts`.
 
 ### groups.cow-baseline · calculation · accepted
 
-Improvement compares the weekly best with the pre-week lifetime best qualifying
-group-shared 1RM, frozen from latest eligible source/dependency states accepted before start. Resolve removals before
-filtering eligibility. Private history and late historical uploads or
-corrections never supply this denominator. Both attained values must be
-positive; otherwise improvement is unranked. Signed negative and zero
-improvements rank normally, descending. Settings periods cannot shorten the
-baseline.
+Improvement compares the weekly best with the best qualifying pre-week
+group-shared 1RM available from the group evaluator at the start job. The
+baseline freezes once. Private history and uploads or corrections from the
+start instant onward cannot add to it. Both attained values must be positive.
+Signed negative and zero improvements rank normally, descending. Settings
+periods cannot shorten the baseline.
 
 Why: freeze the denominator.
-Code: `apps/mobile/src/groups/cow-scoring.ts`.
-Code: start checkpoint and retained baseline in `supabase/migrations/20261030062725_group_cow_publication.sql`.
+Code: `group_cow_freeze_baseline` in `supabase/migrations/20261214150000_group_cow_shared_scores.sql`.
 
 ### groups.cow-calendar · definition · accepted
 
@@ -94,22 +91,21 @@ membership was active; rejoining cannot resume this week. Current group
 authorization still controls reads, including former members' loss of access.
 
 Why: preserve the starting field.
-Code: `apps/mobile/src/groups/cow-scoring.ts` consumes the starting roster and first membership end.
-Code: admission barrier in `supabase/migrations/20261030062725_group_cow_publication.sql`.
+Code: `group_cow_advance_one` in `supabase/migrations/20261214150000_group_cow_shared_scores.sql`.
 
 ### groups.cow-submissions · definition · accepted
 
-Completed sessions belong wholly to their start week. Completion and every
-required contribution dependency must be accepted in the weekly window,
-before membership ends. No late-sync grace applies. Latest accepted states,
-including removals, govern corrections until that cutoff. CoWs starting under
-the shared-place rule give equal full-precision scores the same place.
-The next place skips past everyone in the tie, as in [[groups.medals]].
-Earlier weeks use the authoritative submission order to resolve tied scores.
+Completed sessions belong wholly to their start week. A set counts when its
+upload started within the week and the qualifying workout was shared and
+completed before the earlier of week end and the member's first membership
+end. There is no late-sync grace. A later edit can supersede a timely
+contribution before the final is published. A replacement upload that starts
+at or after cutoff cannot count. Under the shared-place rule, equal full-precision
+scores earn the same place. The next place skips everyone in the tie, as in
+[[groups.medals]]. Earlier weeks use submission order to resolve ties.
 
-Why: matching performances earn the same place.
-Code: `apps/mobile/src/groups/cow-scoring.ts`; receipt intake in `supabase/migrations/20261029205006_group_cow_intake.sql`.
-Code: publication in `supabase/migrations/20261210173813_group_competition_shared_places.sql`.
+Why: use upload start as the cutoff and give matching performances the same place.
+Code: `group_cow_scored_sets` in `supabase/migrations/20261214150000_group_cow_shared_scores.sql`.
 
 ### groups.cow-finality · definition · accepted
 
@@ -117,15 +113,14 @@ Ended CoWs automatically store final rankings, units and scoring context.
 Later source or policy changes cannot rerank them.
 Bind one comparison revision, scorer version and unit context at start for
 baseline and weekly scoring. A missing eligible comparison at start, or an
-in-week context change/archive, makes the outcome unavailable; never migrate
-it to new rules. Post-cutoff changes cannot invalidate delayed finalization.
+in-week context change or archive makes the outcome unavailable. Context
+changes at or after cutoff leave that decision intact.
 Disclosure preserves places and suppresses unsafe figures, including tied
 scores that reveal them. Finalizing, unavailable final, and valid empty final
 are distinct outcomes.
 
 Why: preserve outcomes and privacy.
-Code: `apps/mobile/src/groups/cow-scoring.ts` classifies context availability.
-Code: automatic publication and immutable results in `supabase/migrations/20261030062725_group_cow_publication.sql`.
+Code: `group_cow_advance_one` in `supabase/migrations/20261214150000_group_cow_shared_scores.sql`.
 
 ### groups.kg-disclosure · definition · accepted
 

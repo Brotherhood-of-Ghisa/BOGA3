@@ -64,7 +64,7 @@ export type ReadPathContext = {
   /** Another member's newest shared session that set a record: the one a stream card opens. */
   session: { member: string; sessionId: string };
   /** The group's CoWs and their metrics: the ones the CoW result readers page. */
-  cows: { id: string; metrics: string[] }[];
+  cows: { id: string; metrics: string[]; active: boolean }[];
   /** The planted meet whose results are still live (computed on read). */
   liveMeet: string;
   /** The member with the most meet trophies: the one whose trophies page is read. */
@@ -138,6 +138,9 @@ export const READ_PATH_RPCS: readonly ReadPathRpc[] = [
     budget: { kind: 'budgeted', pages: 360, scoped: true } },
   { fn: 'group_cow_summary', via: 'member', args: (c) => ({ p_group_id: c.groupId }),
     budget: { kind: 'budgeted', pages: 110, scoped: true } },
+  { fn: 'group_cow_results', via: 'member', args: (c) => ({ p_group_id: c.groupId,
+    p_cow_id: c.cows.find((cow) => cow.active)!.id, p_metric: 'volume', p_before: null, p_limit: 20 }),
+    budget: { kind: 'budgeted', pages: 500, scoped: true } },
   { fn: 'group_cow_previous_summary', via: 'member', args: (c) => ({ p_group_id: c.groupId }),
     budget: { kind: 'budgeted', pages: 110, scoped: true } },
   { fn: 'group_cow_calendar_get', via: 'member', args: (c) => ({ p_group_id: c.groupId }),
@@ -254,13 +257,13 @@ const streamParityCases = (): ParityCase<ReadPathContext>[] => [
 ];
 
 /**
- * The CoW result readers, against the public result from before its rows were
+ * The stored CoW result readers, against the public result from before its rows were
  * built once and the rows from before the rule ran once per source exercise:
  * the summaries (`observed_at_us` is the clock at each call, so it is not
  * compared), and each CoW's results per metric.
  */
 const cowParityCases = (): ParityCase<ReadPathContext>[] => [
-  { fn: 'group_cow_summary', migration: COW_READERS, helpers: COW_RESULT_HELPERS, ignoreKeys: ['observed_at_us'],
+  { fn: 'group_cow_summary', migration: COW_READERS, helpers: COW_RESULT_HELPERS, ignoreKeys: ['observed_at_us', 'publication_id'],
     argumentSets: (context) => [{ p_group_id: context.groupId }] },
   { fn: 'group_cow_previous_summary', migration: '20261030210545_group_cow_previous_summary.sql', helpers: COW_RESULT_HELPERS, ignoreKeys: ['observed_at_us'],
     argumentSets: (context) => [{ p_group_id: context.groupId }] },
@@ -271,7 +274,7 @@ const cowParityCases = (): ParityCase<ReadPathContext>[] => [
     helpers: { group_cow_zone: COW_LIFECYCLE, group_cow_week: COW_LIFECYCLE, group_cow_calendar_json: COW_LIFECYCLE },
     argumentSets: (context) => [{ p_group_id: context.groupId }] },
   { fn: 'group_cow_results', migration: COW_READERS, helpers: COW_RESULT_HELPERS,
-    argumentSets: (context) => context.cows.flatMap((cow) => cow.metrics.flatMap((metric) => [1, 20].map((limit) =>
+    argumentSets: (context) => context.cows.filter((cow) => !cow.active).flatMap((cow) => cow.metrics.flatMap((metric) => [1, 20].map((limit) =>
       ({ p_group_id: context.groupId, p_cow_id: cow.id, p_metric: metric, p_before: null, p_limit: limit })))),
     walk: cowResultsWalk },
 ];
@@ -580,31 +583,31 @@ const MEET_PLANT_STATEMENTS = [
 /**
  * Planted after the first steady state (a CoW's start context needs the
  * evaluator's rules version): last week's CoW and this week's on Bench
- * press, as if scheduled a week ahead. Their sources, contexts and
- * admissions are captured now, so they are backdated to when each set was
- * logged (an hour after its session started) and given an earlier
- * transaction id: later captures in this one transaction then treat them as
- * committed history, as production does, instead of rewriting them.
+ * press, with a fixed rolling window so each history point reads the same
+ * number of recent sessions. Backdate upload and share receipts to the workout.
  * The last statement voids a record: member 3's best Bench press set is
  * edited down, so the next apply voids its record.
  */
 export const postSteadyPlantStatements = (sharedPlaces: boolean): string[] => [
   `insert into app_public.group_cows(id,group_id,group_exercise_id,week_start,time_zone,starts_at,ends_at,metrics,create_key,
      created_by,available_at,definition_xid,shared_places)
-     select gen_random_uuid(),f.group_id,ge.id,w.week,'UTC',lower(w.bounds),upper(w.bounds),array['e1rm','improvement','volume'],
+     select gen_random_uuid(),f.group_id,ge.id,w.week,'UTC',
+       now()-(k+1)*interval '7 days'+interval '1 hour',now()-k*interval '7 days'+interval '1 hour',
+       array['e1rm','improvement','volume'],
        'perf-cow-'||k,(select uid from perf_members where idx=1),clock_timestamp(),0,${sharedPlaces}
      from perf_fx f, perf_group_exercises ge, generate_series(0,1) k,
-       lateral (select app_public.group_cow_week('UTC',now())-7*k as week) w0,
-       lateral (select w0.week,app_public.group_cow_bounds('UTC',w0.week) as bounds) w
+       lateral (select app_public.group_cow_week('UTC',now())-7*k as week) w
      where ge.ex=0`,
   `select pg_temp.perf_flush()`,
-  `update app_public.group_cow_sources x set source_xid=1,
-     received_at=least(x.received_at,to_timestamp((x.input->>'session_started_at_ms')::bigint/1000.0)+interval '1 hour')
-     where x.cow_id in (${OWN_COWS})`,
+  `set local session_replication_role=replica`,
+  ...['sessions', 'session_exercises', 'exercise_sets', 'exercise_group_links'].map((table) =>
+    `update app_public.${table} t set server_received_at=to_timestamp(t.updated_at/1000.0)
+      where t.owner_user_id in (select uid from perf_members)`),
+  `update app_public.group_session_shares set shared_at=to_timestamp(session_started_at/1000.0)
+    where group_id=(select group_id from perf_fx)`,
+  `set local session_replication_role=origin`,
   `update app_public.group_cow_contexts x set source_xid=1,received_at=c.starts_at-interval '1 day'
      from app_public.group_cows c where c.id=x.cow_id and c.id in (${OWN_COWS})`,
-  `update app_public.group_cow_admissions a set joined_xid=1,joined_at=c.starts_at-interval '1 day'
-     from app_public.group_cows c where c.id=a.cow_id and c.id in (${OWN_COWS})`,
   // The owner's edit, under the owner's claims as sync would run it.
   `select set_config('request.jwt.claim.sub',uid::text,true),
      set_config('request.jwt.claims',json_build_object('sub',uid,'role','authenticated')::text,true)
@@ -645,7 +648,7 @@ export const PLANT_CHECKS_SQL = `select
   exists(select 1 from app_public.group_cows c where c.group_id=f.group_id and c.finalized_at is not null and c.final_outcome='ready')
     as finished_cow,
   exists(select 1 from app_public.group_cows c where c.group_id=f.group_id and c.finalized_at is null
-    and c.starts_at<=clock_timestamp() and c.published_generation is not null) as live_cow,
+    and c.baseline_frozen_at is not null and exists(select 1 from app_public.group_cow_scored_sets(c,false))) as live_cow,
   (select count(distinct m.id)=greatest(f.days/7-1,1) from app_public.group_meets m
     join app_public.group_meet_standings st on st.meet_id=m.id
     where m.group_id=f.group_id and m.finalized_at is not null and st.place<=3) as final_meets,
@@ -676,7 +679,7 @@ const CONTEXT_SQL = `select f.group_id, f.now_ms,
      order by e.seq desc limit 1) as session,
   (select uid from perf_members where idx=1) as viewer,
   (select s.id from auth.sessions s join perf_members m on m.uid=s.user_id where m.idx=1) as viewer_session,
-  (select coalesce(json_agg(json_build_object('id',c.id,'metrics',c.metrics) order by c.created_at,c.id),'[]')
+  (select coalesce(json_agg(json_build_object('id',c.id,'metrics',c.metrics,'active',c.finalized_at is null) order by c.created_at,c.id),'[]')
      from app_public.group_cows c where c.group_id=f.group_id) as cows,
   (select m.id from app_public.group_meets m where m.group_id=f.group_id and m.title='Perf meet 0') as live_meet,
   (select t.member_user_id from app_public.group_meet_trophy_tallies t where t.group_id=f.group_id
@@ -687,7 +690,7 @@ const readContext = async (session: Tier1Session): Promise<ReadPathContext> => {
   const [row] = await session.exec<{
     group_id: string; now_ms: string; members: string[]; bench: string; exercises: string[];
     sessions: ReadPathContext['sessions'] | null; session: string; viewer: string; viewer_session: string;
-    cows: { id: string; metrics: string[] }[]; live_meet: string; trophy_member: string;
+    cows: { id: string; metrics: string[]; active: boolean }[]; live_meet: string; trophy_member: string;
   }>(CONTEXT_SQL);
   const [member, sessionId] = row.session.replace(/^\(|\)$/g, '').split(',');
   const now = Number(row.now_ms);
@@ -931,6 +934,13 @@ const buildPoint = async (
   for (const statement of postSteadyPlantStatements(sharedPlaces)) await session.exec(statement);
   point.incomplete = await drain(run, session, 'steady state after the planted cases');
   if (point.incomplete) return null;
+  // Provide the old wire reader with the equivalent stored live payload.
+  // The current RPC still recomputes from the indexed score rows.
+  await session.exec(`with live as materialized (
+    select c.id, app_public.group_cow_store_rankings(c.id,app_public.group_cow_score_rankings(c)) as rankings
+    from app_public.group_cows c where c.id in (${OWN_COWS}) and c.finalized_at is null)
+    update app_public.group_cows c set live_rankings=jsonb_build_object('state','ready','rankings',live.rankings)
+      from live where c.id=live.id`);
   [point.plants] = await session.exec<PlantChecks>(PLANT_CHECKS_SQL);
   const missing = Object.entries(point.plants).filter(([, held]) => !held).map(([plant]) => plant);
   if (missing.length > 0) {

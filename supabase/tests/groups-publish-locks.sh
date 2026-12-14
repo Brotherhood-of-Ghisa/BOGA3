@@ -214,13 +214,12 @@ for name in A B; do
   expect_ok "group_competition_exercise_create ${name}"
   printf -v "GX_${name}" '%s' "$(jq -er '.exercise.group_exercise_id' <<<"${BODY}")"
 done
-# A CoW on Lift A, as scheduled for the week ahead: CoW publication needs only
-# the row to take its locks; its claim never matches, so it publishes nothing.
+# A due CoW on Lift A tests whether advancing it waits on group-row owners.
 run_psql "update app_public.groups set cow_time_zone = 'UTC' where id = '${GID}';" >/dev/null
 COW_ID="$(run_psql "insert into app_public.group_cows(id, group_id, group_exercise_id, week_start, time_zone, starts_at, ends_at,
-    metrics, create_key, created_by, available_at)
-  select gen_random_uuid(), '${GID}', '${GX_A}', w.week, 'UTC', lower(w.bounds), upper(w.bounds), array['e1rm'],
-    'locks-${RUN_TAG}', '${OWNER_UID}', lower(w.bounds)
+    metrics, create_key, created_by, available_at, definition_xid)
+  select gen_random_uuid(), '${GID}', '${GX_A}', w.week, 'UTC', now()-interval '1 day', now()+interval '1 day', array['e1rm'],
+    'locks-${RUN_TAG}', '${OWNER_UID}', now(), 0
   from (select app_public.group_cow_week('UTC', now()) + 7 as week) w0,
     lateral (select w0.week, app_public.group_cow_bounds('UTC', w0.week) as bounds) w
   returning id;")"
@@ -244,9 +243,7 @@ publish_sql() {
   printf "select %s(%s, %s, gen_random_uuid(), '{}'::jsonb);" "${fn}" "${JOB_A}" "${GEN_A}"
 }
 apply_sql() { printf "select app_public.group_eval_apply('%s', '%s', '%s', array['set']);" "${GID}" "${OWNER_UID}" "$1"; }
-cow_publish_sql() {
-  printf "select app_public.group_cow_eval_publish('%s', 1, gen_random_uuid(), 0, 'none', '{}'::jsonb);" "${COW_ID}"
-}
+cow_advance_sql() { printf 'select app_public.group_cow_advance();'; }
 
 # =============================================================================
 echo "[${LANE_LABEL}] deadlock: an evaluator completion against a publisher"
@@ -339,40 +336,31 @@ cow_case() {
   bg_send E "begin; $(apply_sql "${GX_A}")"; bg_read E >/dev/null
   bg_send P "begin; $(publish_sql "${mode}")"
   wait_for_lock P "${mode} publisher in flight"
-  bg_send R "begin; set local lock_timeout = '2s'; $(cow_publish_sql)"
+  bg_send R "begin; set local lock_timeout = '2s'; $(cow_advance_sql)"
   c_out="$(bg_read R)"
   bg_send R "rollback;"; bg_read R >/dev/null
   bg_send E "rollback;"; bg_read E >/dev/null
   bg_read P >/dev/null
   bg_stop E; bg_stop P; bg_stop R
-  if [[ "${mode}" == old ]]; then
-    [[ "${c_out}" == *"lock timeout"* ]] || fail "old definitions: CoW publication did not wait for the publisher ('${c_out}')"
-  else
-    [[ "$(jq -r '.completed' <<<"${c_out}" 2>/dev/null)" == false ]] ||
-      fail "new definitions: CoW publication waited on or failed behind a comparison publisher ('${c_out}')"
-  fi
-  pass "CoW publication (${mode} definitions): $([[ "${mode}" == old ]] && echo 'waited for' || echo 'does not wait for') a comparison publisher"
+  [[ "$(jq -r '.advanced' <<<"${c_out}" 2>/dev/null)" == false ]] ||
+    fail "CoW advance waited on or failed behind the ${mode} comparison publisher ('${c_out}')"
+  pass "CoW advance skips the ${mode} comparison publisher's locked row"
 }
 
 cow_case old
 cow_case new
 
-# A manager's write (group_require_member with its lock) holds the group row
-# FOR UPDATE before the CoW fence; CoW publication still waits for it.
+# A management call locks the group before the CoW.
 bg_start E; bg_start R
 bg_send E "begin; select app_public.group_require_member('${GID}', '${OWNER_UID}', true);"
 [[ "$(bg_read E)" == owner ]] || fail "manager lock not taken"
-bg_send R "begin; $(cow_publish_sql)"
-wait_for_lock R "CoW publication behind a manager"
-expect_sql_eq "CoW publication waits on the manager's group-row lock, before its fence" \
-  "select exists(select 1 from pg_locks l join pg_stat_activity a on a.pid = l.pid
-     where a.pid = ${BG_R_BACKEND} and not l.granted and l.locktype = 'transactionid')
-     and not exists(select 1 from pg_locks where pid = ${BG_R_BACKEND} and locktype = 'advisory');" t
-bg_send E "rollback;"; bg_read E >/dev/null
-[[ "$(jq -r '.completed' <<<"$(bg_read R)")" == false ]] || fail "CoW publication did not finish once the manager left"
+bg_send R "begin; set local lock_timeout='2s'; $(cow_advance_sql)"
+[[ "$(jq -r '.advanced' <<<"$(bg_read R)")" == false ]] || fail "CoW advance did not skip the manager"
 bg_send R "rollback;"; bg_read R >/dev/null
+bg_send E "rollback;"; bg_read E >/dev/null
 bg_stop E; bg_stop R
-pass "CoW publication still waits for a manager's group-row lock"
+[[ "$(run_psql "$(cow_advance_sql)" | jq -r '.done')" == started ]] || fail "CoW did not start after the manager released the row"
+pass "CoW advance skips a management lock and retries after release"
 
 # =============================================================================
 echo "[${LANE_LABEL}] stream: a record card decorated after a publication"

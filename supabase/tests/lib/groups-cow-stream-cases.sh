@@ -71,7 +71,8 @@ run_cow_stream_final_cases() {
   [[ "$(cow_stream_events "${cow}")" == scheduled,started,ended,results ]] || fail 'worker-only CoW lifecycle missing or duplicated'
   empty="$(node -e 'process.stdout.write(require("node:crypto").randomUUID())')"
   cow_worker_fixture "${cow}" "${empty}" 80
-  run_psql "delete from app_public.group_cow_sources where cow_id='${empty}';" >/dev/null
+  run_psql "update app_public.group_cows set starts_at=starts_at-interval '2 days',ends_at=starts_at-interval '1 day' where id='${empty}';
+    update app_public.group_cow_contexts set received_at=received_at-interval '2 days' where cow_id='${empty}';" >/dev/null
   cow_run "${empty}" "${secret}"
   [[ "$(cow_stream_events "${empty}")" == started,ended,results ]] || fail 'empty final lifecycle'
   [[ "$(run_psql "select count(*) from app_public.group_events where group_id='${group}' and kind='cow' and payload->>'event'='unavailable';")" -gt 0 ]] || fail 'terminal unavailable event missing'
@@ -131,13 +132,13 @@ run_cow_stream_lock_case() {
   # Background pg_net workers may claim eligible work: expose it only inside
   # the held lock, and assert before releasing, never in an unlocked window.
   run_psql "update app_public.group_cows set available_at=clock_timestamp() where id='${id}';" >/dev/null
-  claim="$(run_psql "set statement_timeout='5s'; select app_public.group_cow_eval_claim(20);")"
-  [[ "$(jq --arg c "${id}" 'all(.jobs[];.cow_id!=$c)' <<<"${claim}")" == true ]] || fail 'claim took the fence before a locked group row'
+  claim="$(run_psql "set statement_timeout='5s'; select app_public.group_cow_advance();")"
+  [[ "$(jq -r '.advanced' <<<"${claim}")" == false ]] || fail 'worker did not skip the locked group row'
   [[ "$(cow_stream_events "${id}")" == '' ]] || fail 'skipped claim emitted start'
   run_psql "select pg_terminate_backend(${backend_pid});" >/dev/null
   wait "${holder_pid}" || true
   cow_run "${id}" "${secret}"
   [[ "$(cow_stream_events "${id}")" == started,ended,results ]] || fail 'claim failed after management released the row'
   rm -rf "${log_dir}"
-  pass 'CoW claim takes the group FK row lock before the intake fence, without management deadlocks'
+  pass 'CoW advance skips a locked management row and retries'
 }
