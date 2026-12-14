@@ -184,7 +184,6 @@ begin
       cow_scope:=new.id;
     when 'groups' then group_scope:=new.id;
     when 'group_exercises' then group_scope:=new.group_id; exercise_scope:=new.id;
-    when 'group_eval_rules_state' then null;
   end case;
   for c in select * from app_public.group_cows
     where cancelled_at is null and finalized_at is null and ends_at>observed_at
@@ -203,16 +202,38 @@ begin
   return null;
 end $$;
 
-create trigger group_cow_context_definition after insert or update of group_exercise_id,revision on app_public.group_cows
-  for each row execute function app_public.group_cow_record_context();
-create trigger group_cow_context_group after update of bodyweight_calculations_enabled,deleted_at on app_public.groups
-  for each row when ((old.bodyweight_calculations_enabled,old.deleted_at) is distinct from (new.bodyweight_calculations_enabled,new.deleted_at))
+create constraint trigger group_cow_context_definition after insert or update of group_exercise_id,revision on app_public.group_cows
+  deferrable initially deferred for each row execute function app_public.group_cow_record_context();
+create constraint trigger group_cow_context_group after update of bodyweight_calculations_enabled,deleted_at on app_public.groups
+  deferrable initially deferred for each row
+  when ((old.bodyweight_calculations_enabled,old.deleted_at) is distinct from (new.bodyweight_calculations_enabled,new.deleted_at))
   execute function app_public.group_cow_record_context();
-create trigger group_cow_context_exercise after update of rules_revision,archived_at on app_public.group_exercises
-  for each row when ((old.rules_revision,old.archived_at) is distinct from (new.rules_revision,new.archived_at))
+create constraint trigger group_cow_context_exercise after update of rules_revision,archived_at on app_public.group_exercises
+  deferrable initially deferred for each row when ((old.rules_revision,old.archived_at) is distinct from (new.rules_revision,new.archived_at))
   execute function app_public.group_cow_record_context();
-create trigger group_cow_context_scorer after insert or update of rules_version on app_public.group_eval_rules_state
-  for each row execute function app_public.group_cow_record_context();
+-- Global upgrades and a first scheduled CoW need no shared row lock in
+-- their respective write paths. Record each activation even if there are
+-- no challenges visible in the upgrader's snapshot.
+create table app_public.group_cow_scorer_edges (
+  id bigint generated always as identity primary key,
+  received_at timestamptz not null,
+  version integer not null
+);
+alter table app_public.group_cow_scorer_edges enable row level security;
+revoke all on app_public.group_cow_scorer_edges from public,anon,authenticated,service_role;
+insert into app_public.group_cow_scorer_edges(received_at,version) values('-infinity',9);
+
+create function app_public.group_cow_record_scorer() returns trigger
+language plpgsql security definer set search_path=app_public,pg_temp as $$
+begin
+  if tg_op='INSERT' or new.rules_version is distinct from old.rules_version then
+    insert into app_public.group_cow_scorer_edges(received_at,version) values(clock_timestamp(),new.rules_version);
+  end if;
+  return null;
+end $$;
+create constraint trigger group_cow_context_scorer after insert or update of rules_version on app_public.group_eval_rules_state
+  deferrable initially deferred for each row execute function app_public.group_cow_record_scorer();
+revoke all on function app_public.group_cow_record_scorer() from public,anon,authenticated,service_role;
 
 -- Preserve exceptionally large working-set projections for aggregation. Board
 -- readers keep their established finite scores and store no overflow sentinel.
@@ -271,6 +292,10 @@ begin
 end $$;
 revoke all on function app_public.group_metric_publish_score_exceptions(jsonb,jsonb,integer) from public,anon,authenticated,service_role;
 
+-- During rollout, an old worker can drain normal jobs, but cannot satisfy
+-- the one-time refresh for an unfinished challenge's arithmetic exceptions.
+alter table app_public.group_metric_eval_queue add column requires_score_exceptions boolean not null default false;
+
 do $$
 declare definition text;
 begin
@@ -278,6 +303,16 @@ begin
   if position('    perform group_set_body_weight_bind(g);' in definition)=0 then
     raise exception 'Comparison publication anchor missing';
   end if;
+  if position('  g:=group_metric_eval_source_graph(q.group_id,q.group_exercise_id);' in definition)=0 then
+    raise exception 'Comparison refresh anchor missing';
+  end if;
+  definition:=replace(definition,'  g:=group_metric_eval_source_graph(q.group_id,q.group_exercise_id);',$a$
+  if q.requires_score_exceptions and p_evaluation is not null and not (p_evaluation ? 'score_exceptions') then
+    update group_metric_eval_queue set claim_id=null,claimed_until=null,available_at=clock_timestamp()+interval '5 seconds'
+      where id=q.id;
+    return jsonb_build_object('completed',false);
+  end if;
+  g:=group_metric_eval_source_graph(q.group_id,q.group_exercise_id);$a$);
   execute replace(definition,'    perform group_set_body_weight_bind(g);',
     E'    perform group_set_body_weight_bind(g);\n    perform group_metric_publish_score_exceptions(g,p_evaluation->''score_exceptions'',coalesce((p_evaluation->>''scorer_version'')::integer,9));');
 
@@ -375,11 +410,42 @@ language sql set search_path=app_public,pg_temp as $$
     from winners w where p.cow_id=p_cow.id and p.member_user_id=w.member_id;
 $$;
 
+-- Match the existing binary-double arithmetic, including receipt-ordered
+-- addition. Overflow is an unavailable metric rather than a failed read.
+create function app_public.group_cow_add_volume(p_total double precision,p_value double precision)
+returns double precision language plpgsql immutable strict set search_path=app_public,pg_temp as $$
+begin
+  if p_total<8e307 and p_value<8e307 then return p_total+p_value; end if;
+  begin
+    return p_total+p_value;
+  exception when numeric_value_out_of_range then
+    return 'Infinity'::double precision;
+  end;
+end $$;
+create aggregate app_public.group_cow_sum_volume(double precision) (
+  sfunc=app_public.group_cow_add_volume,stype=double precision,initcond='0'
+);
+
+create function app_public.group_cow_improvement(p_weekly double precision,p_baseline double precision)
+returns double precision language plpgsql immutable strict set search_path=app_public,pg_temp as $$
+begin
+  if p_weekly='Infinity'::double precision or p_baseline='Infinity'::double precision then
+    return 'Infinity'::double precision;
+  end if;
+  return (p_weekly/p_baseline-1)*100;
+exception when numeric_value_out_of_range then
+  if p_weekly<p_baseline then return -100; end if;
+  return 'Infinity'::double precision;
+end $$;
+revoke all on function app_public.group_cow_add_volume(double precision,double precision),
+  app_public.group_cow_sum_volume(double precision),app_public.group_cow_improvement(double precision,double precision)
+  from public,anon,authenticated,service_role;
+
 -- Group standings perform only aggregation here. Scores and units are the
 -- existing comparison projections. The final and live readers share this
 -- ranking, and the same current-disclosure projection handles either.
 create function app_public.group_cow_score_rankings(p_cow app_public.group_cows) returns jsonb
-language sql stable set search_path=app_public,pg_temp as $$
+language sql stable set search_path=app_public,pg_temp set extra_float_digits=3 as $$
   with weekly as materialized (
     select * from app_public.group_cow_scored_sets(p_cow,false)
   ), maxima as (
@@ -392,27 +458,24 @@ language sql stable set search_path=app_public,pg_temp as $$
     group by w.member_id,m.score
   ), totals as (
     select member_id,'volume'::text as metric,
-      sum(score) as score,max(receipt) as receipt,
+      app_public.group_cow_sum_volume(score::double precision order by receipt,set_id collate "C") as score,max(receipt) as receipt,
       jsonb_agg(jsonb_build_object('set_id',set_id,'definition_id',definition_id) order by set_id collate "C") as refs
     from weekly where metric='volume' group by member_id
   ), scores as (
-    select member_id,metric,score,receipt,refs from best
+    select member_id,metric,score::double precision,receipt,refs from best
     union all select * from totals
     union all
     select p.member_user_id,'improvement',
-      case when b.score='Infinity'::numeric or p.baseline_e1rm='Infinity'::numeric then 'Infinity'::numeric
-        else (b.score/p.baseline_e1rm-1)*100 end,
+      case when p.baseline_e1rm='Infinity'::numeric or b.score='Infinity'::numeric then 'Infinity'::double precision
+        else app_public.group_cow_improvement(b.score::double precision,p.baseline_e1rm::double precision) end,
       b.receipt,b.refs||p.baseline_refs
     from app_public.group_cow_participants p left join best b on b.member_id=p.member_user_id
     where p.cow_id=p_cow.id and (b.score='Infinity'::numeric or p.baseline_e1rm='Infinity'::numeric
       or (b.score is not null and p.baseline_e1rm>0))
-  ), finite as (
-    select member_id,metric,score::double precision as score,receipt,refs
-    from scores where abs(score)<=1.7976931348623157e308::numeric
   ), ordered as (
     select *,case when p_cow.shared_places then rank() over(partition by metric order by score desc)
       else row_number() over(partition by metric order by score desc,receipt,member_id) end as place
-    from finite
+    from scores where abs(score)<'Infinity'::double precision
   )
   select coalesce(jsonb_agg(jsonb_build_object('metric',m.metric,
     'unit',case when m.metric='improvement' then 'percent'
@@ -420,7 +483,7 @@ language sql stable set search_path=app_public,pg_temp as $$
     'entries',coalesce((select jsonb_agg(jsonb_build_object('memberId',x.member_id,'value',x.score,
       'rank',x.place,'sources',x.refs) order by x.score desc,x.receipt,x.member_id) from ordered x where x.metric=m.metric),'[]'),
     'unavailableMemberIds',coalesce((select jsonb_agg(s.member_id order by s.member_id)
-      from scores s where s.metric=m.metric and abs(s.score)>1.7976931348623157e308::numeric),'[]'))
+      from scores s where s.metric=m.metric and abs(s.score)>='Infinity'::double precision),'[]'))
     order by m.ordinal),'[]')
   from unnest(p_cow.metrics) with ordinality m(metric,ordinal);
 $$;
@@ -431,7 +494,10 @@ language sql stable set search_path=app_public,pg_temp as $$
     or (p_cow.context_changed_at>=p_cow.starts_at and p_cow.context_changed_at<p_cow.ends_at)
     or exists(select 1 from app_public.group_cow_contexts x
       where x.cow_id=p_cow.id and x.received_at>=p_cow.starts_at and x.received_at<p_cow.ends_at
-        and x.context is distinct from p_cow.start_context)
+        and (x.context-'scorer_version') is distinct from (p_cow.start_context-'scorer_version'))
+    or exists(select 1 from app_public.group_cow_scorer_edges e
+      where e.received_at>=p_cow.starts_at and e.received_at<p_cow.ends_at
+        and e.version is distinct from (p_cow.start_context->>'scorer_version')::integer)
     then 'unavailable' else 'ready' end;
 $$;
 
@@ -491,14 +557,15 @@ begin
   ) then return true; end if;
 
   return exists(select 1 from app_public.group_metric_eval_queue q
-    where q.group_id=p_cow.group_id and q.group_exercise_id=p_cow.group_exercise_id)
+    where q.group_id=p_cow.group_id and q.group_exercise_id=p_cow.group_exercise_id and q.available_at<'infinity')
   or exists(select 1 from app_public.group_eval_queue q where q.kind='target'
-    and q.group_id=p_cow.group_id and q.group_exercise_id=p_cow.group_exercise_id)
+    and q.group_id=p_cow.group_id and q.group_exercise_id=p_cow.group_exercise_id and q.available_at<'infinity')
   or exists(select 1 from app_public.group_cow_participants p
     join app_public.group_eval_queue q on q.member_user_id=p.member_user_id and q.kind='session'
     join app_public.group_session_shares sh on sh.group_id=p_cow.group_id and sh.member_user_id=p.member_user_id
       and sh.session_id=q.session_id
-    where p.cow_id=p_cow.id and sh.session_started_at>=(app_public.group_cow_us(p_cow.starts_at)+999)/1000
+    where p.cow_id=p_cow.id and q.available_at<'infinity'
+      and sh.session_started_at>=(app_public.group_cow_us(p_cow.starts_at)+999)/1000
       and sh.session_started_at<(app_public.group_cow_us(p_cow.ends_at)+999)/1000);
 end
 $$;
@@ -507,17 +574,21 @@ $$;
 -- group row before its challenge (same order as management and publication).
 create function app_public.group_cow_advance_one(p_cow app_public.group_cows,p_now timestamptz) returns text
 language plpgsql set search_path=app_public,pg_temp as $$
-declare c app_public.group_cows:=p_cow; context jsonb; outcome text; rankings jsonb;
+declare c app_public.group_cows:=p_cow; context jsonb; scorer integer; outcome text; rankings jsonb;
 begin
   if c.baseline_frozen_at is null then
     if exists(select 1 from app_public.group_metric_eval_queue q
-      where q.group_id=c.group_id and q.group_exercise_id=c.group_exercise_id) then
+      where q.group_id=c.group_id and q.group_exercise_id=c.group_exercise_id and q.available_at<'infinity') then
       update app_public.group_cows set available_at=p_now+interval '1 minute' where id=c.id;
       return 'deferred';
     end if;
     if c.start_high_water is null then
       select x.context into context from app_public.group_cow_contexts x
         where x.cow_id=c.id and x.received_at<c.starts_at order by x.received_at desc,x.id desc limit 1;
+      perform 1 from app_public.group_eval_rules_state where singleton for share;
+      select e.version into strict scorer from app_public.group_cow_scorer_edges e where e.received_at<c.starts_at
+        order by e.received_at desc,e.id desc limit 1;
+      context:=context||jsonb_build_object('scorer_version',scorer);
       insert into app_public.group_cow_participants(cow_id,member_user_id,membership_id,ended_at)
         select c.id,m.user_id,m.id,m.ended_at from app_public.group_memberships m
         where m.group_id=c.group_id and coalesce(m.cow_joined_at,m.joined_at)<=c.starts_at
@@ -614,6 +685,10 @@ update app_public.group_cows set start_context=start_context||'{"scorer_version"
 select app_public.group_metric_eval_enqueue(c.group_id,c.group_exercise_id,'rules')
 from (select distinct group_id,group_exercise_id from app_public.group_cows
   where cancelled_at is null and finalized_at is null) c;
+
+update app_public.group_metric_eval_queue q set requires_score_exceptions=true
+where exists(select 1 from app_public.group_cows c where c.group_id=q.group_id and c.group_exercise_id=q.group_exercise_id
+  and c.cancelled_at is null and c.finalized_at is null);
 
 -- Switch open weeks at deploy. Reuse their roster and context when already
 -- bound, then compute their baseline and live view from the shared scores.

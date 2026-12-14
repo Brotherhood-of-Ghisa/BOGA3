@@ -86,6 +86,7 @@ run_cow_publication_cases() {
     rpc "${OUTSIDER_TOKEN}" "${name}" "$(jq --arg g "${MISSING_GROUP}" '.p_group_id=$g' <<<"${args}")"
     [[ "${BODY}" == "${saved}" ]] || fail 'CoW result existence leaked'
   done
+  assert_cow_legacy_projection_parity "${c}"
   assert_cow_projection_boundaries "${c}"
   assert_cow_published_overflow "${g}" "${c}" "${secret}"
 
@@ -222,6 +223,50 @@ assert_cow_upload_across_end() {
   pass 'CoW waits for in-flight sync and publishes its timely upload'
 }
 
+assert_cow_legacy_projection_parity() {
+  local id="$1" legacy actual projection
+  # Use the old evaluator on the independent raw fixture inputs above.
+  # Do not populate its graph from scores published by the new worker.
+  legacy="$(node --input-type=module - "${OWNER_UID}" "${MEMBER_UID}" <<'JS'
+import { COW_SCORER_VERSION, evaluateCoWGraph } from './apps/mobile/src/groups/cow-evaluation.ts';
+
+const [owner, member] = process.argv.slice(2);
+const makeSet = ([memberId, bodyweight, weight, reps, baseline], index) => ({
+  memberId, setId: String(index), version: index + 1, contextKey: 'fixture',
+  receivedAtUs: baseline ? 950_000 : 1_100_000 + index,
+  input: {
+    session_started_at_ms: baseline ? 900 : 1100,
+    completed: true, shared: true, eligible: true,
+    weight_value: String(weight), reps_value: String(reps), performance_status: null, set_type: null,
+    source_load_input_mode: 'total_load', exercise_definition_id: 'lift',
+    body_weight_context: { body_weight_kg: bodyweight, body_weight_source: 'reading',
+      body_weight_measurement_id: memberId, body_weight_measured_at: 1 },
+  },
+});
+const result = evaluateCoWGraph({
+  cowId: 'cow', groupId: 'group', revision: 1, sourceToken: 'fixture',
+  window: { startUs: 1_000_000, endUs: 2_000_000, readBeforeUs: 2_000_000,
+    context: { key: 'fixture', normalized: true }, contextChangedAtUs: null },
+  context: { load_input_mode: 'total_load', bodyweight_calculations_enabled: true,
+    bodyweight_contribution: 1, scorer_version: COW_SCORER_VERSION },
+  metrics: ['e1rm', 'improvement', 'volume'],
+  participants: [owner, member].map(memberId => ({ memberId, endedAtUs: null })),
+  sources: [
+    [owner, 80, 20, 1, true], [member, 100, 50, 1, true],
+    [owner, 80, 40, 1, false], [owner, 80, 0, 2, false],
+    [member, 100, 60, 1, false], [member, 100, 0, 1, false],
+  ].map(makeSet),
+});
+console.log(JSON.stringify(result.rankings));
+JS
+)"
+  projection='map({metric,unit,unavailableMemberIds,entries:(.entries|map({rank,memberId,value}))})'
+  actual="$(run_psql "select app_public.group_cow_score_rankings(c) from app_public.group_cows c where c.id='${id}';")"
+  [[ "$(jq -cS "${projection}" <<<"${actual}")" == "$(jq -cS "${projection}" <<<"${legacy}")" ]] ||
+    fail 'live shared projection disagrees with the old evaluator on the cutover fixture'
+  pass 'legacy and shared evaluators agree on the equivalent live multi-member week'
+}
+
 assert_cow_projection_boundaries() {
   local id="$1"
   [[ "$(run_psql "begin;
@@ -235,7 +280,31 @@ assert_cow_projection_boundaries() {
     fail 'CoW membership receipts used the transaction start instead of the membership edges'
 
   [[ "$(run_psql "begin;
+    do \$queue\$ begin
+      perform app_public.group_metric_eval_enqueue(c.group_id,c.group_exercise_id,'rules')
+        from app_public.group_cows c where c.id='${id}';
+    end \$queue\$;
+    select app_public.group_cow_scores_pending(c) from app_public.group_cows c where c.id='${id}';
+    update app_public.group_metric_eval_queue q set available_at='infinity'
+      from app_public.group_cows c where c.id='${id}' and q.group_exercise_id=c.group_exercise_id;
+    select not app_public.group_cow_scores_pending(c) from app_public.group_cows c where c.id='${id}'; rollback;")" == $'t\nt' ]] ||
+    fail 'only live evaluator work should defer CoW finalization'
+
+  [[ "$(run_psql "begin;
+    update app_public.group_cows set ends_at=clock_timestamp()+interval '30 milliseconds' where id='${id}';
+    update app_public.group_exercises set archived_at=clock_timestamp()
+      where id=(select group_exercise_id from app_public.group_cows where id='${id}');
+    do \$end\$ begin
+      perform pg_sleep(greatest(0,extract(epoch from ends_at-clock_timestamp()))+0.01)
+        from app_public.group_cows where id='${id}';
+    end \$end\$;
+    set constraints app_public.group_cow_context_exercise immediate;
+    select app_public.group_cow_score_state(c)='ready' from app_public.group_cows c where c.id='${id}'; rollback;")" == t ]] ||
+    fail 'an archive accepted after cutoff invalidated the previous context'
+
+  [[ "$(run_psql "begin;
     update app_public.group_eval_rules_state set rules_version=rules_version+1 where singleton;
+    set constraints app_public.group_cow_context_scorer immediate;
     select app_public.group_cow_score_state(c)='unavailable' from app_public.group_cows c where c.id='${id}'; rollback;")" == t ]] ||
     fail 'a scorer change during the week did not invalidate the pinned context'
 

@@ -40,9 +40,10 @@ comparison, scorer and units and freezes the best available qualifying
 pre-week 1RM per member, with its disclosure references. A later historical
 upload or correction cannot add to that baseline. The baseline scan runs once.
 
-Group management records effective context changes independently of workout
-uploads. An unavailable start context or a context change inside the stored
-window makes the outcome unavailable even if the change is later reversed.
+Group management records effective context changes at its deferred commit
+check. A global history records shared scorer activations and lets scheduling
+and a rollout run concurrently. An unavailable start context or a context
+change inside the window makes the outcome unavailable even after reversal.
 Changes from the end instant onward have no effect on context finality.
 Group calculations happen in the common scorer under the pinned revision.
 CoW sums Volume, picks the best 1RM and calculates improvement from the
