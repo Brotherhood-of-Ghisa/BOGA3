@@ -106,7 +106,8 @@ import {
   sessions,
   syncRuntimeState, sessionPlans, sessionPlanExercises, sessionPlanSets,
 } from '@/src/data/schema';
-import { runSyncCycle } from '@/src/sync/cycle';
+import { runFirstFullPull, runSyncCycle } from '@/src/sync/cycle';
+import type { LocalDatabase } from '@/src/data/bootstrap';
 import { loadAsOfWeightResolver } from '@/src/data/bodyweight';
 
 // Reads the live-endpoint config; throws here (failing the suite) when the env
@@ -501,10 +502,11 @@ describe('sync cycle round-trip against a live endpoint', () => {
     const storedReading = database.select().from(bodyWeightMeasurements).where(eq(bodyWeightMeasurements.id, readingId)).get();
     expect(storedReading?.localDirty).toBe(false);
 
-    // Model an upgraded device whose legacy cursors are already advanced.
-    // The reading (layer 5) and the sessions chain (sessions in layer 3) must
-    // re-pull, so drop those layer cursors; layers 0 and 1 are untouched and
-    // must not move.
+    // Push adoption records a version without advancing cursors. Drain first
+    // to model selective replay when the other layer cursors are caught up.
+    await runFirstFullPull(database as unknown as LocalDatabase);
+    // The reading and session chain must re-pull. Layers 0 and 1 keep their
+    // positions because neither has changed since the drain.
     const existingCursors = readCursorMap();
     delete existingCursors['5'];
     delete existingCursors['2'];
