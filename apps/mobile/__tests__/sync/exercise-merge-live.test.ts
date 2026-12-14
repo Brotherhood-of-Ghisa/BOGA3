@@ -214,9 +214,11 @@ it('orders a coach injury edit behind an app batch and exposes its later commit 
   if (!dbUrl || !['127.0.0.1', 'localhost'].includes(new URL(dbUrl).hostname)) {
     throw new Error('Run the writer ordering contract through boga test sync-infra.');
   }
+  const injuryInput = { label: 'Writer ordering fixture' };
   const receipt = await serviceRequest('rpc/agent_log_injury', {
-    p_owner: isolatedUserId, p_client_id: workoutClient, p_idempotency_key: prefix(), p_payload_sha256: 'fixture',
-    p_injury: { label: 'Writer ordering fixture' },
+    p_owner: isolatedUserId, p_client_id: workoutClient, p_idempotency_key: prefix(),
+    p_payload_sha256: createHash('sha256').update(JSON.stringify(injuryInput)).digest('hex'),
+    p_injury: injuryInput,
   }) as { injury: { id: string } };
   const injuryId = receipt.injury.id;
   const injury = (await row('injuries', injuryId))!;
@@ -242,8 +244,10 @@ it('orders a coach injury edit behind an app batch and exposes its later commit 
       await appWrite({ type: 'gyms', id: firstGym, client_updated_at_ms: Date.now(),
         fields: { name: 'App write', ...times(Date.now()) } });
 
+      const changes = { status: 'monitoring' };
+      const payloadHash = createHash('sha256').update(JSON.stringify(changes)).digest('hex');
       const coach = agent.query('select app_public.agent_update_injury_status($1,$2,$3,$4,$5,$6)', [
-        isolatedUserId, workoutClient, prefix(), 'fixture', injuryId, { status: 'monitoring' },
+        isolatedUserId, workoutClient, prefix(), payloadHash, injuryId, changes,
       ]);
       // Attach a handler immediately. The actual result is awaited after app commit.
       void coach.catch(() => undefined);
