@@ -224,10 +224,41 @@ assert_cow_upload_across_end() {
 
 assert_cow_projection_boundaries() {
   local id="$1"
+  [[ "$(run_psql "begin;
+    insert into app_public.group_memberships(group_id,user_id,role)
+      select group_id,'${OUTSIDER_UID}','member' from app_public.group_cows where id='${id}';
+    set constraints app_public.group_cow_membership_clock immediate;
+    update app_public.group_memberships set ended_at=now(),end_reason='left'
+      where group_id=(select group_id from app_public.group_cows where id='${id}') and user_id='${OUTSIDER_UID}';
+    select cow_joined_at>joined_at and cow_ended_at>cow_joined_at from app_public.group_memberships
+      where group_id=(select group_id from app_public.group_cows where id='${id}') and user_id='${OUTSIDER_UID}'; rollback;")" == t ]] ||
+    fail 'CoW membership receipts used the transaction start instead of the membership edges'
+
+  [[ "$(run_psql "begin;
+    update app_public.group_eval_rules_state set rules_version=rules_version+1 where singleton;
+    select app_public.group_cow_score_state(c)='unavailable' from app_public.group_cows c where c.id='${id}'; rollback;")" == t ]] ||
+    fail 'a scorer change during the week did not invalidate the pinned context'
+
+  [[ "$(run_psql "begin; set local session_replication_role=replica;
+    update app_public.group_metric_set_scores s set scorer_version=s.scorer_version+1
+      from app_public.group_cows c where c.id='${id}' and s.group_exercise_id=c.group_exercise_id
+        and s.member_user_id='${OWNER_UID}';
+    select not exists(select 1 from app_public.group_cow_scored_sets(c,false) r where r.member_id='${OWNER_UID}')
+      from app_public.group_cows c where c.id='${id}'; rollback;")" == t ]] ||
+    fail 'a replacement scorer supplied results under an old pin'
+
+  [[ "$(run_psql "begin; set local session_replication_role=replica;
+    update app_public.exercise_definitions d set server_received_at=c.ends_at+interval '1 second'
+      from app_public.group_cows c where c.id='${id}' and d.owner_user_id='${OWNER_UID}' and d.id='cow-pub-owner-${RUN_TAG}';
+    select not exists(select 1 from app_public.group_cow_scored_sets(c,false) r where r.member_id='${OWNER_UID}')
+      and not exists(select 1 from app_public.group_cow_scored_sets(c,true) r where r.member_id='${OWNER_UID}')
+      from app_public.group_cows c where c.id='${id}'; rollback;")" == t ]] ||
+    fail 'a late exercise definition entered the pinned week or baseline'
+
   [[ "$(run_psql "begin; set local session_replication_role=replica;
     update app_public.body_weight_measurements r set server_received_at=c.ends_at+interval '1 second'
       from app_public.group_cows c where c.id='${id}' and r.owner_user_id='${OWNER_UID}' and r.id='cow-pub-reading-${RUN_TAG}';
-    update app_public.group_set_body_weight_bindings b set bound_at=c.ends_at+interval '2 seconds'
+    update app_public.group_set_body_weight_bindings b set bound_at=c.ends_at-interval '1 second',reading_received_at=c.ends_at+interval '2 seconds'
       from app_public.group_cows c where c.id='${id}' and b.member_user_id='${OWNER_UID}'
         and b.set_id in ('cow-pub-o1-${RUN_TAG}','cow-pub-o2-${RUN_TAG}','cow-pub-obase-${RUN_TAG}');
     select not exists(select 1 from app_public.group_cow_scored_sets(c,false) r where r.member_id='${OWNER_UID}')

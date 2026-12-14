@@ -6,6 +6,7 @@ import { isCompetitionValue, isNormalizedCompetition, validateCompetitionRules, 
   type CompetitionValue } from './competition-contract.ts';
 import { projectCompetitionPerformance, scoreCompetitionPerformance } from './competition-score.ts';
 import type { CompetitionRulesWire } from './competition-wire.ts';
+import { GROUP_EVAL_RULES_VERSION } from './set-facts.ts';
 
 /** The performed set an evaluated score came from; private calculation context never is. */
 export type CompetitionPerformanceSnapshot = {
@@ -89,6 +90,7 @@ export type CompetitionEvaluation = {
   group_id: string;
   group_exercise_id: string;
   rules_revision: number;
+  scorer_version: number;
   source_token: string;
   scores: EvaluatedCompetitionSet[];
   /** Exceptional working-set projections for aggregators. Null means arithmetic overflow. */
@@ -174,5 +176,6 @@ export function evaluateCompetitionGraph(graph: CompetitionEvaluationGraph): Com
       .map(value => ({ ...value, member_user_id: previous.member_user_id, set_id: previous.set_id, fingerprint: previous.fingerprint }));
   });
   return { contract_version: 4, group_id: graph.group_id, group_exercise_id: graph.group_exercise_id,
-    rules_revision: wire.rules_revision, source_token: graph.source_token, scores, score_exceptions, baseline_scores };
+    rules_revision: wire.rules_revision, scorer_version: GROUP_EVAL_RULES_VERSION,
+    source_token: graph.source_token, scores, score_exceptions, baseline_scores };
 }

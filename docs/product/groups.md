@@ -60,7 +60,8 @@ Code: `supabase/migrations/20261214150000_group_cow_shared_scores.sql` and `apps
 
 Improvement compares the weekly best with the best qualifying pre-week
 group-shared 1RM available from the group evaluator at the start job. The
-baseline freezes once. Private history and uploads or corrections from the
+baseline freezes once. On the shared-score cutover, unfinished
+weeks rebuild it from the shared projection. Private history and uploads or corrections from the
 start instant onward cannot add to it. Both attained values must be positive.
 Signed negative and zero improvements rank normally, descending. Settings
 periods cannot shorten the baseline.
@@ -96,13 +97,14 @@ Code: `group_cow_advance_one` in `supabase/migrations/20261214150000_group_cow_s
 ### groups.cow-submissions · definition · accepted
 
 Completed sessions belong wholly to their start week. A set counts when its
-upload started within the week and the qualifying workout was shared and
-completed before the earlier of week end and the member's first membership
-end. There is no late-sync grace. A later edit can supersede a timely
+upload started within the week and the qualifying share and completion
+were uploaded before the earlier of week end and the member's first
+membership end. There is no late-sync grace. A later edit can supersede a timely
 contribution before the final is published. A replacement upload that starts
 at or after cutoff cannot count. Under the shared-place rule, equal full-precision
 scores earn the same place. The next place skips everyone in the tie, as in
-[[groups.medals]]. Earlier weeks use submission order to resolve ties.
+[[groups.medals]]. Ordinal weeks break ties by the earliest winning-set
+receipt for 1RM and improvement, and the latest surviving set receipt for Volume.
 
 Why: use upload start as the cutoff and give matching performances the same place.
 Code: `group_cow_scored_sets` in `supabase/migrations/20261214150000_group_cow_shared_scores.sql`.

@@ -600,7 +600,7 @@ export const postSteadyPlantStatements = (sharedPlaces: boolean): string[] => [
      where ge.ex=0`,
   `select pg_temp.perf_flush()`,
   `set local session_replication_role=replica`,
-  ...['sessions', 'session_exercises', 'exercise_sets', 'exercise_group_links'].map((table) =>
+  ...['sessions', 'session_exercises', 'exercise_sets', 'exercise_group_links', 'exercise_definitions'].map((table) =>
     `update app_public.${table} t set server_received_at=to_timestamp(t.updated_at/1000.0)
       where t.owner_user_id in (select uid from perf_members)`),
   `update app_public.group_session_shares set shared_at=to_timestamp(session_started_at/1000.0)

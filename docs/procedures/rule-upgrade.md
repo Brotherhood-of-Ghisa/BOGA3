@@ -9,8 +9,9 @@ calculation, eligibility or record rule), or the sync protocol.
   `EXERCISE_SESSION_FACTS_RULES_VERSION`. One rebuild per device on first read.
 - Group set facts (`apps/mobile/src/groups/set-facts.ts` or the kernel it
   calls): `GROUP_EVAL_RULES_VERSION`. Ships with `group-eval`.
-- Group comparisons and competition boards: not stamped by the rules version.
-  Add a migration that enqueues a `rules` evaluation of every live comparison
+- Group comparisons and competition boards: CoW pins the scorer version on
+  published scores. Bump `GROUP_EVAL_RULES_VERSION` when changing their scorer
+  and add a migration that enqueues a `rules` evaluation of every live comparison
   (pattern: `supabase/migrations/20261004204709_group_certification_observations.sql`).
 - Coaching figures: `METRIC_REVISION` in
   `supabase/functions/agent-api/training-metrics.ts`, and its pins
