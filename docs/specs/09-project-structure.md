@@ -148,7 +148,7 @@ Define the canonical repository structure, path ownership, and placement convent
   - owns the group evaluator: it drains `group_eval_queue` for the pg_net kick and pg_cron sweep, normalizes shared sets with `apps/mobile/src/groups/set-facts.ts`, and writes only through the service-role-only `group_eval_*` RPCs (`docs/specs/tech/groups-contract.md`). It has no client-facing API.
 - `apps/mobile/src/notifications/` owns portable delivery decisions shared with
   the Edge worker, the mobile native adapter, account/installation lifecycle,
-  preferences, validated taps and exact post-convergence completion proofs.
+  preferences and validated taps.
 - `apps/mobile/modules/boga-notifications/` owns the local Expo bridge and shared
   Swift decoder, Keychain binding, service extension and themed content extension.
   `apps/mobile/plugins/with-boga-notifications.js` generates their targets,

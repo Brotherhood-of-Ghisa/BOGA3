@@ -27,7 +27,6 @@ import { and, asc, eq, isNotNull, isNull, notInArray, sql } from 'drizzle-orm';
 import { mergePullCanApply, syncExerciseMerges, validateMergeOutcomes } from './exercise-merge';
 import { attachWorkoutLifecycle, clearWorkoutLifecycle, deferredWorkoutHeaders } from './workout-lifecycle';
 import type { MergeWireEntity } from '@/src/exercise-core/merge-types';
-import { confirmSyncedNotificationCompletions } from '@/src/notifications/completion';
 import { getSignedInUserId } from '@/src/auth/session-user';
 import { getRequiredSupabaseMobileClient } from '@/src/auth/supabase';
 import { ensureLocalDataOwnedBy, withLocalDataLock } from '@/src/sync/account-wipe';
@@ -2476,7 +2475,6 @@ const runSyncCycleLocked = async (): Promise<SyncCycleOutcome> => {
         ? !pushed.retry && (pulledAfter?.changed ?? 0) === 0
         : pulledBefore.changed === 0 && pushed.pushed === 0 && pulledAfter?.changed === 0;
       if (converged) {
-        await confirmSyncedNotificationCompletions(database, entityToWire, userId);
         const outcome = markConverged();
         logCycleOutcome(outcome, null, measurement);
         return outcome;

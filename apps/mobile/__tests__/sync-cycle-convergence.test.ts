@@ -1,5 +1,4 @@
 import { getSignedInUserId } from '@/src/auth/session-user';
-import { withLocalDataLock } from '@/src/sync/account-wipe';
 import { subscribeToBodyWeightContext } from '@/src/bodyweight/invalidation';
 /**
  * Whole-cycle coverage with a stubbed server:
@@ -760,36 +759,19 @@ it('refreshes dated projections after a committed pull even if the following pus
   } finally { unsubscribe(); }
 });
 
-it('confirms only after quiet convergence, keeps the local-data lock, and ignores acknowledgement failure', async () => {
+it('a full cycle with a completed workout makes no completion-confirmation call', async () => {
   markBootstrapDone();
   database.update(syncRuntimeState).set({ accountUserId: 'notification-user' }).where(eq(syncRuntimeState.id, PRIMARY_RUNTIME_STATE_ID)).run();
-  database.insert(sessions).values({ id: 'notify-completed', status: 'completed', startedAt: new Date(10), completedAt: new Date(20),
+  database.insert(sessions).values({ id: 'completed-workout', status: 'completed', startedAt: new Date(10), completedAt: new Date(20),
     localDirty: true, localUpdatedAtMs: 50 }).run();
   jest.mocked(getSignedInUserId).mockResolvedValue('notification-user');
   mockNotificationSession.mockResolvedValue({ data: { session: { user: { id: 'notification-user' }, access_token: 'notification-bearer' } }, error: null });
-  let release!: (value: unknown) => void;
-  let started!: () => void;
-  const acknowledging = new Promise<void>(resolve => { started = resolve; });
-  mockRpc.mockImplementation((name: string) => {
-    if (name === 'sync_pull') return Promise.resolve({ data: emptyPage, error: null });
-    if (name === 'sync_push') return Promise.resolve(pushOk);
-    return { abortSignal: () => ({ setHeader: () => {
-      if (name === 'notification_pending_completions') return Promise.resolve({ data: { session_ids: ['notify-completed'], next_session_id: null }, error: null });
-      started(); return new Promise(resolve => { release = resolve; });
-    } }) };
-  });
-  const cycle = runSyncCycle();
-  await acknowledging;
-  expect(database.select().from(sessions).where(eq(sessions.id, 'notify-completed')).get()?.localDirty).toBe(false);
-  const names = mockRpc.mock.calls.map(call => call[0]);
-  expect(names.indexOf('notification_pending_completions')).toBeGreaterThan(names.lastIndexOf('sync_pull'));
-  let enteredAfterLock = false;
-  const afterLock = withLocalDataLock(async () => { enteredAfterLock = true; });
-  await Promise.resolve(); expect(enteredAfterLock).toBe(false);
-  release({ data: null, error: { message: 'network unavailable' }, status: 0 });
-  await expect(cycle).resolves.toBe('converged');
-  await afterLock; expect(enteredAfterLock).toBe(true);
-  expect(getCycleErrorCode()).toBeNull();
+  mockRpc.mockImplementation(async (name: string) => (name === 'sync_pull' ? { data: emptyPage, error: null } : pushOk));
+
+  await expect(runSyncCycle()).resolves.toBe('converged');
+
+  expect(database.select().from(sessions).where(eq(sessions.id, 'completed-workout')).get()?.localDirty).toBe(false);
+  expect([...new Set(mockRpc.mock.calls.map(call => call[0]))].sort()).toEqual(['sync_pull', 'sync_push']);
 });
 
 
