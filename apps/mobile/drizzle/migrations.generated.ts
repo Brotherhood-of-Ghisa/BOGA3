@@ -253,6 +253,12 @@ export const generatedMigrationBundle = {
     tag: "0040_incognito_exercises",
     breakpoints: true,
   },
+  {
+    idx: 41,
+    when: 1797336177555,
+    tag: "0041_incognito_names",
+    breakpoints: true,
+  },
     ],
   },
   migrations: {
@@ -1178,6 +1184,15 @@ CREATE INDEX \`session_meet_links_meet_id_idx\` ON \`session_meet_links\` (\`mee
 CREATE INDEX \`session_meet_links_deleted_at_idx\` ON \`session_meet_links\` (\`deleted_at\`);`,
   m0039: `ALTER TABLE \`exercise_definitions\` ADD \`sprite_animation\` text;`,
   m0040: `ALTER TABLE \`session_exercises\` ADD \`exclude_from_groups\` integer DEFAULT false NOT NULL;`,
+  m0041: `ALTER TABLE \`session_exercises\` ADD \`share_incognito_name\` integer DEFAULT false NOT NULL;
+--> statement-breakpoint
+-- An older app could pull a named block without storing the permission.
+-- Replay only its layer, keeping edits, pending moves and all other cursors.
+UPDATE sync_runtime_state
+SET pull_cursor = json_remove(pull_cursor, '$."4"', '$.applied_version')
+WHERE json_valid(pull_cursor)
+  AND EXISTS (SELECT 1 FROM session_exercises WHERE exclude_from_groups = 1);
+`,
   },
 } as const;
 

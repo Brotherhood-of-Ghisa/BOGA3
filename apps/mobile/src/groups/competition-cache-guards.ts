@@ -4,6 +4,7 @@ import { isMeetDetailWire, isMeetListWire } from './meet-wire';
 import { isMeetLeaderboardWire } from './meet-results-wire';
 import { isPredictionBoardWire, isPredictionRankingWire, isPredictionSettingWire, isPredictionThreadWire } from './prediction-wire';
 import { isObservedCompetitionPolicy } from './competition-cache-policy';
+import { isWorkoutShareState } from './workout-watch-wire';
 import { coWSummaryCacheKey, isCoWSummaryWire } from './cow-wire';
 import { isCompetitionExerciseListWire, isCompetitionPodiumsWire, isCompetitionSessionDetailWire,
   isCompetitionPeriodTotalsWire, isCompetitionStreamWire, isCompetitionWeekSummaryWire, isGroupSharedExercisesListWire, isGroupSharedLibraryWire } from './competition-reader-guards';
@@ -26,6 +27,7 @@ export function isCompetitionCachePayload(key: string, value: unknown): boolean 
   if (version !== 'v10') return false;
   if (kind === 'groups') return scope.join(':') === 'mine' && exact(value,['groups']) &&
     Array.isArray(value.groups) && value.groups.every(summary);
+  if (kind === 'workout-share') return scope.join(':') === 'mine' && isWorkoutShareState(value);
   const groupId = scope[0];
   if (!groupId) return false;
   if (kind === 'cow-summary' || kind === 'cow-previous-summary') {
@@ -44,7 +46,7 @@ export function isCompetitionCachePayload(key: string, value: unknown): boolean 
     Number.isSafeInteger(value.windowStartMs) && isCompetitionWeekSummaryWire(value.summary) && value.summary.group_id === groupId;
   if (kind === 'glance') return scope[1] === 'week' && /^(0|-[1-9][0-9]*)$/.test(scope[2] ?? '') &&
     scope.length === 3 && isCompetitionPeriodTotalsWire(value) && value.group_id === groupId;
-  if (kind === 'session') return scope[1] === 'incognito-v1' && isCompetitionSessionDetailWire(value) && value.group_id === groupId &&
+  if (kind === 'session') return scope[1] === 'incognito-v2' && isCompetitionSessionDetailWire(value) && value.group_id === groupId &&
     value.session.member.user_id === scope[2] && value.session.session_id === scope.slice(3).join(':');
   if (kind === 'stream') return streamCachePayload(scope, value, groupId);
   return false;
@@ -80,7 +82,7 @@ function meetCachePayload(kind: string, scope: string[], value: unknown): boolea
 }
 
 function streamCachePayload(scope: string[], value: unknown, groupId: string): boolean {
-  return scope.length === 2 && scope[1] === 'incognito-v1' && isCompetitionStreamWire(value) && value.items.every(item => item.kind === 'session'
+  return scope.length === 2 && scope[1] === 'incognito-v2' && isCompetitionStreamWire(value) && value.items.every(item => item.kind === 'session'
     ? item.groups.every(group => group.group_id === groupId)
     : item.kind === 'cow' ? item.definition.group_id === groupId
     : item.kind === 'meet' ? true

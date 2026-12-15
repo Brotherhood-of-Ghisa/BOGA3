@@ -77,9 +77,9 @@ it('withholds a disabled technique library when SQLite eviction fails', () => {
   expect(readGroupCache(fixture.database,key,'u1')).toBeNull();
 });
 
-it('reopens the exact pattern offline and rejects injected details in an Incognito block', () => {
+it.each([{}, { name: 'Deadlift' }])('reopens the exact Incognito card offline and rejects injected details %j', fields => {
   const key = groupCacheKeys.session('g1','other','s1');
-  const block = { visibility: 'incognito', size: 'tall', variant: 193 };
+  const block = { visibility: 'incognito', size: 'tall', variant: 193, ...fields };
   const session = { ...competitionSession.session, exercises: [block] };
   const payload = { ...competitionSession, session };
   put(key, payload);
@@ -92,7 +92,7 @@ it('reopens the exact pattern offline and rejects injected details in an Incogni
 it('uses generation eight and binds sessions to the authorized group', () => {
   expect(groupCacheKeys).toBe(competitionCacheKeys);
   expect(groupCacheKeys.mine).toBe('groups:v10:mine');
-  expect(groupCacheKeys.session('g1','other','s1')).toBe('session:v10:g1:incognito-v1:other:s1');
+  expect(groupCacheKeys.session('g1','other','s1')).toBe('session:v10:g1:incognito-v2:other:s1');
   expect(groupCacheKeys.session('g2','other','s1')).not.toBe(groupCacheKeys.session('g1','other','s1'));
   expect(groupCacheKeys).not.toHaveProperty('streamAll');
 });
@@ -189,6 +189,7 @@ it('access loss drops group projections and every session join; local links rema
   // Certified podiums cached before the page read All.
   raw('boards:v10:g1',{ contract_version: 4,certified: true,podiums: [] });
   put(groupCacheKeys.mine,{ groups: [competitionGroup] });
+  put(groupCacheKeys.workoutShare,{ session_id: 's1', shared: true, membership_periods: [] });
   evictGroup(fixture.database,'g1');
   // Every At a glance entry of g1 goes; g10's (a longer id with the same prefix) stays.
   expect(keys()).toEqual([groupCacheKeys.glance('g10','week',0),groupCacheKeys.mine].sort());

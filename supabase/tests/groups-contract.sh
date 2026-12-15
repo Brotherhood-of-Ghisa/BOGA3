@@ -78,10 +78,7 @@ cleanup() {
   # Always remove the failure-isolation probe constraints, even if the run died
   # between adding and dropping them.
   run_psql "set client_min_messages = warning;
-            select pg_terminate_backend(pid) from pg_stat_activity where application_name in ('cow_fk_holder_${RUN_TAG}','cow_fk_writer_${RUN_TAG}','cow_create_gate_${RUN_TAG}','cow_create_holder_${RUN_TAG}','cow_create_writer_${RUN_TAG}') and pid<>pg_backend_pid();
             alter table app_public.group_session_shares drop constraint if exists ${FORCE_FAIL_CONSTRAINT};
-            alter table app_public.group_cow_sources drop constraint if exists cow_intake_force_failure;
-            alter table app_public.group_cow_pending drop constraint if exists cow_intake_pending_failure;
             alter table app_public.group_events drop constraint if exists ${FORCE_EVENT_FAIL_CONSTRAINT};" >/dev/null
   [[ -z "${COW_TEST_LOG_DIR:-}" ]] || rm -rf "${COW_TEST_LOG_DIR}"
   [[ ${#RUN_USER_IDS[@]} -gt 0 ]] || return 0
@@ -92,9 +89,6 @@ cleanup() {
     begin;
       delete from public.app_logs
        where event in ('group.share_failed', 'group.event_failed') and user_id in (${ids});
-      delete from app_public.group_cow_intake_failures where member_user_id in (${ids})
-        or group_id in (select id from app_public.groups where created_by in (${ids})
-          or id in (select group_id from app_public.group_memberships where user_id in (${ids})));
       delete from app_public.groups
        where created_by in (${ids})
           or id in (select group_id from app_public.group_memberships where user_id in (${ids}));
@@ -175,7 +169,7 @@ RPCS=(group_list_mine group_get group_invite_preview group_invite_get group_crea
   group_shared_technique_video_vote_set group_shared_technique_video_remove
   group_technique_settings_get group_technique_settings_set group_technique_videos_list
   group_technique_video_add group_technique_video_vote_set group_technique_video_remove
-  group_workout_watch group_workout_watch_v2 group_workout_watch_audience group_workout_watch_audience_v2)
+  group_workout_watch group_workout_watch_v2 group_workout_watch_audience group_workout_watch_audience_v2 group_workout_share_state)
 HELPERS=(group_require_app_user group_active_role group_require_member group_require_username
   group_validate_name group_validate_description group_normalize_invite_code group_generate_invite_code
   group_write_invite_code group_summary_json group_members_json group_detail_json group_require_target
@@ -790,6 +784,16 @@ rpc "${VIEWER_TOKEN}" group_competition_session_detail_v2 "${WATCH_SCOPE}"
 expect_ok "read the active summary before joining"
 check "active summary hides exercises" '.session.status=="active" and .session.exercises==[]'
 
+rpc "${ATHLETE_TOKEN}" group_workout_share_state "${AUDIENCE_SCOPE}"
+expect_ok "lifter reads their own workout sharing state"
+check "the ledger match and account-local membership periods are explicit" \
+  '.session_id == $session and .shared and (.membership_periods | length) >= 2 and
+   all(.membership_periods[]; keys == ["ended_at_ms","joined_at_ms"] and .joined_at_ms > 0)' --arg session "${S1}"
+rpc "${OUTSIDER_TOKEN}" group_workout_share_state "${AUDIENCE_SCOPE}"
+expect_ok "other accounts get only their own sharing state"
+check "the same session ID does not disclose another account's shares" \
+  '.session_id == $session and .shared == false and .membership_periods == []' --arg session "${S1}"
+
 rpc "${VIEWER_TOKEN}" group_workout_watch "${WATCH_JOIN}"
 expect_ok "a viewer explicitly joins the active watch"
 check "the installed client's exact live snapshot stays compatible" \
@@ -815,9 +819,14 @@ check "lifter sees the viewer and their clown cheer" \
   '.viewers == [{id:$u,name:$name}] and (.cheers | length)==1 and .cheers[0].emoji=="🤡" and .cheers[0].name==$name
     and (.cheers[0] | keys)==["emoji","id","name"]' \
   --arg u "${VIEWER_UID}" --arg name "viewer-${RUN_TAG}"
+# Let the feed's cheer age beyond the legacy audience window.
+run_psql "update app_public.group_workout_cheers
+  set entries = jsonb_set(entries, '{0,sent_at}', to_jsonb(clock_timestamp() - interval '20 seconds'))
+  where group_id='${GA}' and member_user_id='${ATHLETE_UID}' and session_id='${S1}';" >/dev/null
 rpc "${ATHLETE_TOKEN}" group_workout_watch_audience_v2 "${AUDIENCE_SCOPE}"
 expect_ok "lifter reads the attributed audience"
-check "a single cheer names its source in a workout shared twice" '.cheers | map(.group_name)==[$group]' --arg group "Record A ${RUN_TAG}"
+check "a cheer sent between polls still names its source in a workout shared twice" \
+  '.cheers | map(.group_name)==[$group]' --arg group "Record A ${RUN_TAG}"
 rpc "${VIEWER_TOKEN}" group_workout_watch_audience_v2 "${AUDIENCE_SCOPE}"
 expect_ok "viewer can only request their own audience"
 check "attribution discloses no other lifter's audience" '.viewers==[] and .cheers==[]'
@@ -850,10 +859,14 @@ check "watch reads the updated graph, omitting tombstones" \
        [[$sid + "-a1", $sid + "-a2", $sid + "-a3"], [$sid + "-b1"], [$sid + "-c1"], [$sid + "-n1"], [$sid + "-e1"]]
    and (.session.exercises[0].sets | map([.weight_value, .reps_value, .performance_status])) ==
        [["100", "5", null], ["110", "5", "planned"], ["110", "", null]]' --arg sid "${S1}"
+run_psql "update app_public.group_workout_watches set expires_at=clock_timestamp()-interval '20 seconds'
+  where id='${WATCH_ID}';" >/dev/null
 rpc "${VIEWER_TOKEN}" group_workout_watch "${WATCH_LEAVE}"
 [[ "${STATUS}" == 204 || ( "${STATUS}" == 200 && "${BODY}" == null ) ]] || fail "leave failed"
 rpc "${VIEWER_TOKEN}" group_workout_watch "${WATCH_REFRESH}"
 [[ "${STATUS}" == 204 || ( "${STATUS}" == 200 && "${BODY}" == null ) ]] || fail "left watch still returned live detail"
+GROUP_WATCH_RECOVERY=1 rpc "${VIEWER_TOKEN}" group_workout_watch_v2 "${WATCH_REFRESH}"
+[[ "${STATUS}" == 204 || ( "${STATUS}" == 200 && "${BODY}" == null ) ]] || fail "recovery revived a watch after Leave"
 rpc "${ATHLETE_TOKEN}" group_workout_watch_audience "${AUDIENCE_SCOPE}"
 expect_ok "lifter reads the updated audience"
 check "left viewers disappear from the count" '.viewers==[]'
@@ -867,6 +880,21 @@ check "the legacy client's cheer appears in the new snapshot" \
 WATCH_ID="$(jq -r '.watch_id' <<<"${BODY}")"
 WATCH_ACTION="$(jq -c --arg id "${WATCH_ID}" '. + {p_watch_id:$id}' <<<"${WATCH_SCOPE}")"
 WATCH_REFRESH="$(jq -c '. + {p_action:"refresh"}' <<<"${WATCH_ACTION}")"
+# Simulate the elapsed time of a healthy interval without a sleep.
+run_psql "update app_public.group_workout_watches set expires_at=clock_timestamp()+interval '20 seconds'
+  where id='${WATCH_ID}';" >/dev/null
+rpc "${VIEWER_TOKEN}" group_workout_watch_v2 "${WATCH_REFRESH}"
+expect_ok "the viewer refreshes after a full poll interval"
+[[ "$(run_psql "select expires_at > clock_timestamp() + interval '35 seconds'
+  from app_public.group_workout_watches where id='${WATCH_ID}';")" == "t" ]] ||
+  fail "the refreshed watch did not renew its presence"
+run_psql "update app_public.group_workout_watches set expires_at=clock_timestamp()-interval '20 seconds'
+  where id='${WATCH_ID}';" >/dev/null
+rpc "${VIEWER_TOKEN}" group_workout_watch_v2 "${WATCH_REFRESH}"
+[[ "${STATUS}" == 204 || ( "${STATUS}" == 200 && "${BODY}" == null ) ]] || fail "legacy refresh revived expired presence"
+GROUP_WATCH_RECOVERY=1 rpc "${VIEWER_TOKEN}" group_workout_watch_v2 "${WATCH_REFRESH}"
+expect_ok "a retry recovers a recently expired watch"
+check "recovery renews the original lease" '.watch_id == $id' --arg id "${WATCH_ID}"
 # A separately synced Incognito block on the same definition must stay
 # private across retries, both groups, Watch and the completed stream.
 HIDDEN="${S1}-secret"
@@ -959,7 +987,8 @@ rpc "${ATHLETE_TOKEN}" group_workout_watch_audience_v2 "${AUDIENCE_SCOPE}"
 expect_ok "lifter reads cheers from both groups"
 check "one viewer can cheer from both groups, newest first" \
   '([.viewers[] | select(.id==$u)] | length)==1 and
-   [.cheers[] | select(.name==$name) | [.group_name,.emoji]]==[[$b,"🙌"],[$a,"🔥"]]' \
+   ([.cheers[] | select(.name==$name) | [.group_name,.emoji]][:2])==[[$b,"🙌"],[$a,"🔥"]] and
+   (.cheers | length)==5 and ([.cheers[].id] | unique | length)==5' \
   --arg u "${VIEWER_UID}" --arg name "viewer-${RUN_TAG}" --arg a "Record A ${RUN_TAG}" --arg b "Record B ${RUN_TAG}"
 
 # Shares outlast membership. Probe a departure without changing later fixtures.
@@ -976,15 +1005,40 @@ run_psql "begin;
   end \$\$;
   rollback;" >/dev/null
 
+# A new occurrence of the same exercise may show only its logged name.
+# Opting in during an update must never reveal the earlier occurrence.
+NAMED="${S1}-named"
+next_cuam
+push "${ATHLETE_TOKEN}" "old and new Incognito occurrences" \
+  "$(e_se "${HIDDEN}" "${S1}" "${DEF_A}" 6 "Secret 98341" "${CUAM}" | jq -c '.fields.share_incognito_name=true')" \
+  "$(e_se "${NAMED}" "${S1}" "${DEF_A}" 7 "Cable row" "${CUAM}" | jq -c '.fields += {exclude_from_groups:true,share_incognito_name:true,machine_name:"Secret machine"}')" \
+  "$(e_set "${NAMED}-1" "${NAMED}" 0 313 8 "" "${CUAM}")"
+eval_drain
+expect_ok "publish the new mask"
+GROUP_INCOGNITO=1 rpc "${VIEWER_TOKEN}" group_workout_watch_v2 "${WATCH_REFRESH}"
+check "old viewers still get the anonymous shape" '.session.exercises[-1] | keys==["size","variant","visibility"]'
+NAMED_PATTERN="$(jq -c '.session.exercises[-1]+{name:"Cable row"}' <<<"${BODY}")"
+MASKS="$(jq -nc --argjson old "${PATTERN}" --argjson new "${NAMED_PATTERN}" '[$old,$new]')"
+GROUP_INCOGNITO=1 GROUP_INCOGNITO_NAMES=1 rpc "${VIEWER_TOKEN}" group_workout_watch_v2 "${WATCH_REFRESH}"
+check "Watch returns the name only on the new card" '.session.exercises[-2:]==$masks' --argjson masks "${MASKS}"
+GROUP_INCOGNITO=1 GROUP_INCOGNITO_NAMES=1 rpc "${VIEWER_TOKEN}" group_competition_session_detail_v2 "${WATCH_SCOPE}"
+check "active summary contains neither card" '.session.exercises==[]'
+next_cuam
+push "${ATHLETE_TOKEN}" "old writer edits the new card" \
+  "$(e_se "${NAMED}" "${S1}" "${DEF_A}" 7 "Cable row" "${CUAM}")"
+
 next_cuam
 push "${ATHLETE_TOKEN}" "S1 completed" \
   "$(e_session "${S1}" "${S1_START}" completed "$((S1_START + HOUR))" 3600 null "${CUAM}" "${GYM}")"
-GROUP_INCOGNITO=1 rpc "${VIEWER_TOKEN}" group_competition_session_detail_v2 "${WATCH_SCOPE}"
-check "completed detail keeps the Watch pattern" '.session.exercises[-1]==$pattern' --argjson pattern "${PATTERN}"
-GROUP_INCOGNITO=1 rpc "${VIEWER_TOKEN}" group_competition_stream_v7 '{"p_limit":50}'
+rpc "${ATHLETE_TOKEN}" group_workout_share_state "${AUDIENCE_SCOPE}"
+expect_ok "a finished workout keeps sharing state for a local reopen"
+check "a completed workout's durable share remains discoverable" '.shared'
+GROUP_INCOGNITO=1 GROUP_INCOGNITO_NAMES=1 rpc "${VIEWER_TOKEN}" group_competition_session_detail_v2 "${WATCH_SCOPE}"
+check "completed detail keeps the Watch pattern" '.session.exercises[-2:]==$masks' --argjson masks "${MASKS}"
+GROUP_INCOGNITO=1 GROUP_INCOGNITO_NAMES=1 rpc "${VIEWER_TOKEN}" group_competition_stream_v7 '{"p_limit":50}'
 check "stream keeps the Watch projection" \
-  '[.items[]|select(.key==$k)|.session.exercises[-1]]==[$pattern]' --argjson pattern "${PATTERN}" --arg k "${S1_KEY}"
-GROUP_INCOGNITO=1 rpc "${OUTSIDER_TOKEN}" group_competition_session_detail_v2 "${WATCH_SCOPE}"
+  '[.items[]|select(.key==$k)|.session.exercises[-2:]]==[$masks]' --argjson masks "${MASKS}" --arg k "${S1_KEY}"
+GROUP_INCOGNITO=1 GROUP_INCOGNITO_NAMES=1 rpc "${OUTSIDER_TOKEN}" group_competition_session_detail_v2 "${WATCH_SCOPE}"
 expect_error NOT_FOUND "the capability never grants access"
 card "completed card" \
   '.status == "completed" and .completed_at_ms == $done and .duration_sec == 3600
@@ -1007,6 +1061,8 @@ push "${ATHLETE_TOKEN}" "reopen S1" \
   "$(e_session "${S1}" "${S1_START}" active null null null "${CUAM}" "${GYM}")"
 rpc "${VIEWER_TOKEN}" group_workout_watch "${WATCH_REFRESH}"
 [[ "${STATUS}" == 204 || ( "${STATUS}" == 200 && "${BODY}" == null ) ]] || fail "reopened workout revived an old watch"
+GROUP_WATCH_RECOVERY=1 rpc "${VIEWER_TOKEN}" group_workout_watch_v2 "${WATCH_REFRESH}"
+[[ "${STATUS}" == 204 || ( "${STATUS}" == 200 && "${BODY}" == null ) ]] || fail "recovery revived a watch after Finish"
 rpc "${VIEWER_TOKEN}" group_workout_watch_v2 "${WATCH_JOIN}"
 expect_ok "a fresh watch can join a reopened workout"
 check "reopening starts a fresh cheer record" '.cheers==[]'
@@ -1838,6 +1894,7 @@ RPC_BODIES=(
   "group_workout_watch_v2|${WATCH_JOIN}"
   "group_workout_watch_audience|${AUDIENCE_SCOPE}"
   "group_workout_watch_audience_v2|${AUDIENCE_SCOPE}"
+  "group_workout_share_state|${AUDIENCE_SCOPE}"
 )
 [[ ${#RPC_BODIES[@]} -eq ${#RPCS[@]} ]] || fail "RPC_BODIES must cover every RPC"
 for entry in "${RPC_BODIES[@]}"; do

@@ -31,36 +31,39 @@ timestamps. If both the isolated write and its diagnostic fail, erased earlier
 timing cannot be reconstructed.
 
 A completion summary follows [[notifications.workout-delivery]] and
-[[notifications.achievements]]. Its quiet period reads the latest
-`server_received_at` of the session, its blocks and sets; the evaluation it
-waits for is a session job for it, or a board or target job for a comparison
-its linked, non-Incognito blocks reach (a parked job holds it). `notification_workout_prepare` serves each
-ready workout with every live, published target's visible board rows and the
-lifter's entry; the worker counts it (`apps/mobile/src/notifications/workout-events.ts`)
-and `notification_workout_enqueue` stores the counts. Handoff checks only that
-the session is still completed and not deleted; otherwise the delivery retries.
-The migration that introduced this marked every pending completion as handed
-off without a summary.
+[[notifications.achievements]]. A tracked workout is ready (`ready_at`) once
+completed, out of agent control, and held by no live job: its session job, its
+member's target job in a group it is shared to, or a comparison job its linked,
+non-Incognito blocks reach that publishes the whole graph or whose delta names
+its member with no set or one of its sets. The write that makes the last of
+these true marks it under the source lock and kicks the worker once: admission,
+a publication draining the last holding job, a completed session or target
+evaluation, a park (counted as drained), or an agent's control release (requeuing
+admission). A session drain names its session and a publication holds
+its group, so marking waits for an admission in flight; a target drain or a
+comparison park reads recent shares, so a completion admitted and evaluated
+inside it is left to the hourly sweep, which marks any caught-up workout of the
+last day. Later sets never revise it.
 
-When the worker URL is configured and the next shared summary may be ready
-within ten minutes (or a prepared one may need another try),
-`notification_workout_prepare` also claims the single `notification_rerun`
-wake: the worker waits for it inside its own invocation (at most 60 seconds a
-hop) and runs again, so no frequent cron runs. A run claims it only when no
-wake is pending or its own comes sooner, so concurrent kicks never wait twice.
-While such a summary has no wake pending, `notification_work_pending` reports
-work, so the next kick or sweep replaces a lost wait; an agent releasing a
-finished workout kicks too. A summary held longer, or by an evaluation left
-overdue for two minutes, waits for the next kick (a completed comparison
-publication kicks while a shared summary in its group is unsent) or the hourly
-sweep. A parked evaluation holds it until its freshness lapses.
+`notification_workout_prepare` admits queued moments and claims up to its limit
+of ready, unsent workouts, each with every live, published target's visible
+board rows and the lifter's entry; the worker counts it
+(`apps/mobile/src/notifications/workout-events.ts`) and
+`notification_workout_enqueue` stores the counts. A run re-prepares while
+batches come back full (five rounds at most), sends, and exits, never
+scheduling itself, so a refused save, a delayed retry or a larger burst waits
+for the next kick or sweep. Only a sweep-started run (`source: 'sweep'`)
+prunes. Handoff
+checks only that the session is still completed and not deleted; otherwise the
+delivery retries. The migration that introduced this marked every pending
+completion as handed off without a summary.
 
 The app confirms nothing after sync. Only older builds call
 `notification_pending_completions` and `notification_confirm_completion`; both
 keep their grants and identity checks, return an empty page and an
 acknowledgement, and read or write nothing else.
 
-The comparison publisher writes no notification rows. Standalone rank changes (certification, corrections, links,
+The comparison publisher writes no notification rows except readiness marks. Standalone rank changes (certification, corrections, links,
 membership, rules) send no alert yet (#737). Operational snapshots are pruned
 after the original completion delivery window; minimal workout/intent
 tombstones preserve deduplication. Account deletion cascades them.
@@ -134,6 +137,10 @@ Settings' Notifications page reuses shared controls and reflects OS permission,
 registration and confirmed server preference state. Group mute uses the live
 membership RPC. Failed writes retain confirmed values with Retry; account and
 group changes remount their controls. No background write queue is introduced.
+Foreground checks read OS permission locally and reuse confirmed server
+preferences for ten minutes. Permission or token changes refresh preferences
+immediately. Explicit Settings refreshes and account changes also read the server.
+The refresh also reconciles enabled installations with the server.
 The root tap bridge stays alongside the mounted navigator, waits for its key
 and existing auth/first-sync gates, then requires a live authorized session read.
 It rechecks identity after that request. Offline taps retain only the encrypted
@@ -207,10 +214,10 @@ credentials only under explicit hosted rollout authority. Tests use real sync in
 publication and service boundaries, with synthetic local registrations.
 Use `./boga test fast` plus the operator-agreed backend lane set; registration,
 claims and the sink contract live in `supabase/tests/notification-delivery.sh`;
-start admission and the notification-free publication in `supabase/tests/notification-workout-events.sh`,
+start admission, trigger points and publication in `supabase/tests/notification-workout-events.sh`,
 which also asserts `supabase/tests/notification-idle-benchmark.sql` (idle work
-must not grow with recent workouts or history); summary content, the quiet
-period and evaluation waits in `supabase/tests/notification-workout-summaries.sh`.
+must not grow with recent workouts or history); summary content, holds and
+kicks in `supabase/tests/notification-workout-summaries.sh`.
 
 ## Rollout boundary
 

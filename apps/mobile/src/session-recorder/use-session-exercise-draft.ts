@@ -34,6 +34,7 @@ export type SessionExerciseDraftState =
       exercise: SessionDraftExerciseSnapshot;
       // A completed session is edited in place (history, not a draft).
       sessionStatus: SessionGraphSnapshot['status'];
+      startedAt: Date;
       bodyWeight: ResolvedSessionWeight;
       gymId: string | null;
       sessionBlocks: SessionBlock[];
@@ -69,6 +70,7 @@ const describeSaveError = (error: unknown) =>
 type ExerciseDraftLive = {
   exercise: SessionDraftExerciseSnapshot | null;
   sessionStatus: SessionGraphSnapshot['status'];
+  startedAt: Date;
   bodyWeight: ResolvedSessionWeight;
   gymId: string | null;
   sessionBlocks: SessionBlock[];
@@ -93,6 +95,7 @@ const createExerciseDraftPersistence = ({
   const live: ExerciseDraftLive = {
     exercise: null,
     sessionStatus: 'active',
+    startedAt: new Date(0),
     bodyWeight: { ...EMPTY_SESSION_WEIGHT },
     gymId: null,
     sessionBlocks: [],
@@ -205,7 +208,7 @@ export const useSessionExerciseDraft = ({
       const next = recipe(current);
       if (next === current) return;
       setLive({ exercise: next });
-      setState({ status: 'ready', exercise: next, sessionStatus: live.sessionStatus, bodyWeight: live.bodyWeight, gymId: live.gymId, sessionBlocks: live.sessionBlocks });
+      setState({ status: 'ready', exercise: next, sessionStatus: live.sessionStatus, startedAt: live.startedAt, bodyWeight: live.bodyWeight, gymId: live.gymId, sessionBlocks: live.sessionBlocks });
       if (kind === 'text') {
         autosave.markTextMutation();
       } else {
@@ -244,8 +247,8 @@ export const useSessionExerciseDraft = ({
     if (!live.mounted || prior !== live.exercise) return false;
     if (result.status === 'ready') {
       setLive({ exercise: result.exercise, editBaseline: result.editBaseline,
-        sessionStatus: result.sessionStatus, bodyWeight: result.bodyWeight, gymId: result.gymId, sessionBlocks: result.sessionBlocks });
-      setState({ status: 'ready', exercise: result.exercise, sessionStatus: result.sessionStatus, bodyWeight: result.bodyWeight, gymId: result.gymId, sessionBlocks: result.sessionBlocks });
+        sessionStatus: result.sessionStatus, startedAt: result.startedAt, bodyWeight: result.bodyWeight, gymId: result.gymId, sessionBlocks: result.sessionBlocks });
+      setState({ status: 'ready', exercise: result.exercise, sessionStatus: result.sessionStatus, startedAt: result.startedAt, bodyWeight: result.bodyWeight, gymId: result.gymId, sessionBlocks: result.sessionBlocks });
     } else {
       setLive({ exercise: null });
       setState({ status: 'error', reason: result.status });

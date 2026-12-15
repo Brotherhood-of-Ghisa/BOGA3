@@ -8,7 +8,7 @@ import { useGroupResource } from './use-group-resource';
 export function useCoWSummary(groupId: string | null, userId: string | null, previous = false, diagnosticsActive = true) {
   const fetcher = useCallback(() => (previous ? getPreviousCoWSummary : getCoWSummary)(groupId!), [groupId, previous]);
   const resource = useGroupResource({ userId, cacheKey: groupId ? groupCacheKeys.cowSummary(groupId, previous) : null,
-    fetcher, evictGroupIdOnNotFound: groupId, diagnosticsActive });
+    fetcher, evictGroupIdOnNotFound: groupId, diagnosticsActive, refreshAfterPush: !previous });
   const [now, setNow] = useState(() => Date.now());
   const refresh = resource.refresh;
   const unset = resource.data?.week_start === null && resource.data.selection === 'none';

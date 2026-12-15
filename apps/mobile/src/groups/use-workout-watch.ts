@@ -2,12 +2,15 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
-import { getWorkoutAudience, toGroupApiError, updateWorkoutWatch } from './api';
+import { getWorkoutAudience, getWorkoutShareState, toGroupApiError, updateWorkoutWatch } from './api';
+import { groupCacheKeys } from './cache';
+import { useGroupResource } from './use-group-resource';
 import { forgetWorkoutWatch, rememberWorkoutWatch, wantsWorkoutWatch, workoutWatchKey } from './workout-watch-intent';
-import type { WorkoutAudience, WorkoutCheer, WorkoutWatch, WorkoutWatchScope } from './workout-watch-wire';
+import { createWorkoutWatchPoll } from './workout-watch-poll';
+import type { WorkoutAudience, WorkoutCheer, WorkoutShareState, WorkoutWatch, WorkoutWatchScope } from './workout-watch-wire';
 
-const WATCH_POLL_MS = 3000;
-const WATCH_STALE_MS = 12_000;
+const SHARE_READ_RETRY_MS = 60_000;
+const SHARE_REVALIDATE_MS = 5 * 60_000;
 
 const releaseWatch = (scope: WorkoutWatchScope, watchId: string) =>
   void updateWorkoutWatch(scope, 'leave', watchId).catch(() => {
@@ -33,8 +36,8 @@ async function joinWorkoutWatch(scope: WorkoutWatchScope, isCurrent: () => boole
 }
 
 function canNoLongerWatch(cause: unknown): boolean {
-  const { code } = toGroupApiError(cause);
-  return code === 'NOT_FOUND' || code === 'FORBIDDEN' || code === 'AUTH_REQUIRED';
+  const { code, invalidPayload } = toGroupApiError(cause);
+  return invalidPayload || code === 'UPDATE_REQUIRED' || code === 'NOT_FOUND' || code === 'FORBIDDEN' || code === 'AUTH_REQUIRED';
 }
 
 const foreground = () => AppState.currentState !== 'background' && AppState.currentState !== 'inactive';
@@ -50,7 +53,6 @@ export function useWorkoutWatch(scope: WorkoutWatchScope, online: boolean, reloa
   const joinInFlight = useRef(false);
   const cheerInFlight = useRef(false);
   const cheerRevision = useRef(0);
-  const freshAt = useRef(0);
 
   const pause = useCallback(() => {
     attempt.current++;
@@ -84,7 +86,6 @@ export function useWorkoutWatch(scope: WorkoutWatchScope, online: boolean, reloa
       }
       if (result) {
         active.current = result.watch_id;
-        freshAt.current = Date.now();
         setWatch(result);
       } else {
         forgetWorkoutWatch(scope);
@@ -119,42 +120,38 @@ export function useWorkoutWatch(scope: WorkoutWatchScope, online: boolean, reloa
   const watchId = watch?.watch_id;
   useEffect(() => {
     if (!watchId || !online) return;
-    let reading = false;
-    const disconnected = (cause?: unknown) => {
-      pause();
-      if (cause && canNoLongerWatch(cause)) forgetWorkoutWatch(scope);
-      setError('Live updates stopped. Try again.');
-      void reloadSummary();
-    };
-    const refresh = async () => {
-      if (active.current !== watchId) return;
-      if (Date.now() - freshAt.current >= WATCH_STALE_MS) {
-        disconnected();
-        return;
-      }
-      if (reading || cheerInFlight.current) return;
-      reading = true;
+    const poll = createWorkoutWatchPoll(async () => {
+      if (active.current !== watchId) return 'stop';
+      if (cheerInFlight.current) return 'success';
       const revision = cheerRevision.current;
       const isCurrent = () => active.current === watchId && cheerRevision.current === revision;
       try {
         const result = await updateWorkoutWatch(scope, 'refresh', watchId);
-        if (!isCurrent()) return;
+        if (!isCurrent()) return 'success';
+        // Refresh can renew a recently expired lease, so null means this
+        // watch has ended. A reopened workout requires a fresh opt-in.
         if (!result) {
+          forgetWorkoutWatch(scope);
+          active.current = null;
           pause();
-          void join(true);
-          return;
+          void reloadSummary();
+          return 'stop';
         }
-        freshAt.current = Date.now();
         setWatch(result);
+        return 'success';
       } catch (cause) {
-        if (isCurrent()) disconnected(cause);
-      } finally {
-        reading = false;
+        if (!isCurrent()) return 'success';
+        if (!canNoLongerWatch(cause)) return 'retry';
+        forgetWorkoutWatch(scope);
+        pause();
+        setError('Live updates stopped. Try again.');
+        void reloadSummary();
+        return 'stop';
       }
-    };
-    const timer = setInterval(() => void refresh(), WATCH_POLL_MS);
-    return () => clearInterval(timer);
-  }, [watchId, online, scope, join, pause, reloadSummary]);
+    });
+    poll.resume();
+    return poll.stop;
+  }, [watchId, online, scope, pause, reloadSummary]);
 
   const cheer = async (emoji: WorkoutCheer) => {
     if (!watchId || !online || cheerInFlight.current) return;
@@ -166,7 +163,6 @@ export function useWorkoutWatch(scope: WorkoutWatchScope, online: boolean, reloa
       const result = await updateWorkoutWatch(scope, 'cheer', watchId, emoji);
       if (active.current !== watchId) return;
       if (result) {
-        freshAt.current = Date.now();
         setWatch(result);
       } else {
         leave();
@@ -191,39 +187,59 @@ export function useWorkoutWatch(scope: WorkoutWatchScope, online: boolean, reloa
   return { watch: online ? watch : null, joining, sending, error, join, leave, cheer };
 }
 
-export function useWorkoutAudience(sessionId: string) {
+function isWorkoutShared(state: WorkoutShareState | null, sessionId: string, startedAtMs: number): boolean {
+  if (!state || state.session_id !== sessionId) return false;
+  return state.shared || state.membership_periods.some(period =>
+    period.joined_at_ms <= startedAtMs && (period.ended_at_ms === null || startedAtMs < period.ended_at_ms));
+}
+
+export function useWorkoutShareEligibility(userId: string, sessionId: string, startedAtMs: number): boolean {
+  const fetcher = useCallback(() => getWorkoutShareState(sessionId), [sessionId]);
+  const { data, error, refresh } = useGroupResource({
+    userId, cacheKey: groupCacheKeys.workoutShare, fetcher, pollIntervalMs: null, diagnosticsActive: false,
+  });
+  const shared = isWorkoutShared(data, sessionId, startedAtMs);
+  const shouldRetry = error?.code === 'NETWORK' || (error?.code === 'INTERNAL' && !error.invalidPayload);
+  const interval = shouldRetry ? SHARE_READ_RETRY_MS : shared ? SHARE_REVALIDATE_MS : null;
+  useFocusEffect(useCallback(() => {
+    if (interval === null) return;
+    const timer = setInterval(() => { if (foreground()) void refresh(); }, interval);
+    return () => clearInterval(timer);
+  }, [interval, refresh]));
+  return shared;
+}
+
+export function useWorkoutAudience(sessionId: string, shared: boolean) {
   const [audience, setAudience] = useState<WorkoutAudience | null>(null);
   useFocusEffect(useCallback(() => {
+    if (!shared) return;
     let generation = 0;
-    let reading = false;
-    const refresh = async () => {
-      if (reading || AppState.currentState === 'background' || AppState.currentState === 'inactive') return;
-      reading = true;
+    const poll = createWorkoutWatchPoll(async () => {
       const current = generation;
       try {
         const data = await getWorkoutAudience(sessionId);
         if (current === generation) setAudience(data);
-      } catch {
+        return 'success';
+      } catch (cause) {
         if (current === generation) setAudience(null);
-      } finally {
-        reading = false;
+        return canNoLongerWatch(cause) ? 'stop' : 'retry';
       }
-    };
+    }, true);
     const subscription = AppState.addEventListener('change', state => {
-      if (state === 'active') void refresh();
+      if (state === 'active') poll.resume();
       else {
         generation++;
+        poll.pause();
         setAudience(null);
       }
     });
-    void refresh();
-    const timer = setInterval(() => void refresh(), WATCH_POLL_MS);
+    if (foreground()) poll.resume();
     return () => {
       generation++;
-      clearInterval(timer);
+      poll.stop();
       subscription.remove();
       setAudience(null);
     };
-  }, [sessionId]));
-  return audience;
+  }, [sessionId, shared]));
+  return shared ? audience : null;
 }

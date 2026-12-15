@@ -66,6 +66,7 @@ export function useGroupGlance({
     [groupId, period, offset, currentStartMs],
   );
   const resource = useGroupResource<CompetitionPeriodTotalsWire>({
+    refreshAfterPush: true,
     userId,
     cacheKey: groupId ? groupCacheKeys.glance(groupId, period, offset) : null,
     fetcher,

@@ -12,7 +12,11 @@ const optInKey = () => `boga-notifications-enabled:${getAppFlavor()}`;
 const initial = (): NotificationSnapshot => ({ supported: getNotificationNativeAdapter().supported, permission: 'undetermined',
   enabled: false, registered: false, busy: false, preferences: null, error: null });
 let state = initial();
-let refreshQueued = false;
+export const NOTIFICATION_PREFERENCES_MAX_AGE_MS = 10 * 60_000;
+type RefreshReason = 'foreground' | 'full';
+let refreshQueued: RefreshReason | null = null;
+let lastPreferencesReadAt: number | null = null;
+let registrationNeedsRefresh = true;
 const listeners = new Set<() => void>();
 const publish = (next: Partial<NotificationSnapshot>) => {
   state = { ...state, ...next };
@@ -31,7 +35,9 @@ const run = async (operation: (revision: number) => Promise<void>): Promise<void
   finally {
     if (revision === getNotificationAccountRevision()) {
       publish({ busy: false });
-      if (refreshQueued) { refreshQueued = false; void refreshNotificationStatus(); }
+      const queued = refreshQueued;
+      refreshQueued = null;
+      if (queued) void refreshStatus(queued);
     }
   }
 };
@@ -47,6 +53,7 @@ const register = async (revision: number): Promise<void> => {
     projectId: native.projectId, bundleId: native.bundleId, permission: true, optedIn: true });
   if (revision !== getNotificationAccountRevision()) return;
   native.activateBinding({ ...account, installationId: material.installationId, bindingId, environment: native.environment, encryptionKey: material.encryptionKey });
+  registrationNeedsRefresh = false;
   publish({ registered: true });
 };
 const stopBinding = async (): Promise<void> => {
@@ -57,25 +64,60 @@ const stopBinding = async (): Promise<void> => {
   await Promise.all([native.clearNotifications(), binding ? unregisterNotificationInstallation(binding) : Promise.resolve()]);
 };
 
-export const refreshNotificationStatus = (): Promise<void> => {
-  if (state.busy) { refreshQueued = true; return Promise.resolve(); }
+const readPreferences = async (revision: number) => {
+  const preferences = await getNotificationPreferences();
+  if (revision !== getNotificationAccountRevision()) return;
+  lastPreferencesReadAt = Date.now();
+  publish({ preferences });
+};
+
+const readPermission = async (enabled: boolean, revision: number) => {
+  const native = getNotificationNativeAdapter();
+  if (!native.supported) return;
+  const permission = await native.getPermission();
+  if (revision !== getNotificationAccountRevision()) return;
+  const changed = permission !== state.permission;
+  publish({ permission });
+  if (changed) {
+    lastPreferencesReadAt = null;
+    registrationNeedsRefresh = true;
+  }
+  if ((!permitted() || !enabled) && (changed || state.registered || native.readBinding())) await stopBinding();
+};
+
+const preferencesAreStale = () => lastPreferencesReadAt === null ||
+  Date.now() - lastPreferencesReadAt >= NOTIFICATION_PREFERENCES_MAX_AGE_MS;
+
+const refreshStatus = (reason: RefreshReason): Promise<void> => {
+  if (reason === 'full') {
+    lastPreferencesReadAt = null;
+    registrationNeedsRefresh = true;
+  }
+  if (state.busy) {
+    if (refreshQueued !== 'full') refreshQueued = reason;
+    return Promise.resolve();
+  }
   return run(async revision => {
     const native = getNotificationNativeAdapter();
     const enabled = Storage.getItemSync(optInKey()) === 'true';
     publish({ supported: native.supported, enabled });
-    if (!getNotificationAccount()) { publish({ registered: false, preferences: null }); return; }
-    if (native.supported) {
-      const permission = await native.getPermission();
-      if (revision !== getNotificationAccountRevision()) return;
-      publish({ permission });
-      if (!permitted() || !enabled) await stopBinding();
+    if (!getNotificationAccount()) {
+      publish({ registered: false, preferences: null });
+      return;
     }
-    const preferences = await getNotificationPreferences();
+    await readPermission(enabled, revision);
     if (revision !== getNotificationAccountRevision()) return;
-    publish({ preferences });
-    await register(revision);
+    if (preferencesAreStale()) {
+      // The server can deactivate the binding without a local token event.
+      registrationNeedsRefresh = true;
+      await readPreferences(revision);
+    }
+    if (revision !== getNotificationAccountRevision()) return;
+    if (registrationNeedsRefresh || !state.registered) await register(revision);
   });
 };
+
+export const refreshNotificationStatus = (): Promise<void> => refreshStatus('full');
 export const enableNotifications = (): Promise<void> => run(async revision => {
   const native = getNotificationNativeAdapter();
   if (!getNotificationAccount()) throw new NotificationApiError('AUTH_REQUIRED');
@@ -86,8 +128,7 @@ export const enableNotifications = (): Promise<void> => run(async revision => {
   publish({ permission, enabled: true });
   if (!permitted()) { await stopBinding(); return; }
   await register(revision);
-  const preferences = await getNotificationPreferences();
-  if (revision === getNotificationAccountRevision()) publish({ preferences });
+  if (revision === getNotificationAccountRevision()) await readPreferences(revision);
 });
 export const disableNotifications = (): Promise<void> => run(async () => {
   // Key invalidation precedes the setting and any remote cleanup.
@@ -113,7 +154,8 @@ export const startNotificationLifecycle = (): (() => void) => {
   if (stopLifecycle) return stopLifecycle;
   const stopTaps = watchNotificationTapAccount();
   const stopAccount = subscribeNotificationAccount(() => {
-    refreshQueued = false;
+    refreshQueued = null;
+    lastPreferencesReadAt = null;
     publish({ ...initial(), enabled: state.enabled });
     void refreshNotificationStatus();
   });
@@ -121,11 +163,12 @@ export const startNotificationLifecycle = (): (() => void) => {
   try {
     if (getNotificationNativeAdapter().supported) stopNative = getNotificationNativeAdapter().listen(receiveNotificationTap, () => void refreshNotificationStatus());
   } catch (error) { publish({ error: message(error) }); }
-  const appState = AppState.addEventListener('change', next => { if (next === 'active') void refreshNotificationStatus(); });
+  const appState = AppState.addEventListener('change', next => { if (next === 'active') void refreshStatus('foreground'); });
   void refreshNotificationStatus();
   stopLifecycle = () => { stopTaps(); stopAccount(); stopNative(); appState.remove(); stopLifecycle = null; };
   return stopLifecycle;
 };
 export const __resetNotificationLifecycleForTests = (): void => {
-  stopLifecycle?.(); state = initial(); refreshQueued = false; listeners.clear();
+  stopLifecycle?.(); state = initial(); refreshQueued = null; lastPreferencesReadAt = null; registrationNeedsRefresh = true;
+  listeners.clear();
 };

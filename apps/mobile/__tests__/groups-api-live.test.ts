@@ -40,6 +40,7 @@ import {
   createGroup,
   getGroup,
   getGroupInviteCode,
+  getWorkoutShareState,
   joinGroup,
   leaveGroup,
   listMyGroups,
@@ -186,6 +187,11 @@ describe('groups client against the live server', () => {
 
     const mine = await as(member, () => listMyGroups());
     expect(mine.groups.map((group) => group.group_id)).toContain(groupId);
+    await expect(as(member, () => getWorkoutShareState('unsynced-session'))).resolves.toMatchObject({
+      session_id: 'unsynced-session',
+      shared: false,
+      membership_periods: expect.arrayContaining([{ joined_at_ms: expect.any(Number), ended_at_ms: null }]),
+    });
     const got = await as(owner, () => getGroup(groupId));
     expect(got.group).toMatchObject({ member_count: 2, my_role: 'owner' });
     expect(got.members.map((m) => m.user_id).sort()).toEqual([owner.userId, member.userId].sort());

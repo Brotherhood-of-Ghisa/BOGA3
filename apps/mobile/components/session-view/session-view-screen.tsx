@@ -281,7 +281,7 @@ function SessionViewBody({ incognitoEnabled, state, sessionId, model, times, con
   );
   return (
     <ScreenScroll keyboardShouldPersistTaps="handled" testID="session-view-scroll">
-      {active ? <WorkoutWatchAudience key={data.sessionId} sessionId={data.sessionId} /> : null}
+      {active ? <WorkoutWatchAudience key={data.sessionId} sessionId={data.sessionId} startedAtMs={data.startedAt.getTime()} /> : null}
       {platform ? <View onLayout={measure(null)} style={PLATFORM_GYM} testID="session-platform-gym-anchor">{summary}</View> : summary}
       {active ? (
         <SessionMeetBanner

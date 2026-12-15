@@ -1,3 +1,4 @@
+import { incognitoFields } from '@/src/data/session-inputs';
 import {
   loadSessionSnapshotById,
   persistCompletedSessionSnapshot,
@@ -43,6 +44,7 @@ export type SessionExerciseDraftLoad =
       status: 'ready';
       exercise: SessionDraftExerciseSnapshot;
       sessionStatus: SessionGraphSnapshot['status'];
+      startedAt: Date;
       editBaseline?: MergeWireEntity[];
       bodyWeight: ResolvedSessionWeight;
       gymId: string | null;
@@ -78,7 +80,7 @@ export const loadSessionExerciseDraft = async (
   if (await client.loadPendingWorkoutControl?.(sessionId)) return { status: 'control-unconfirmed' };
   const exercise = session.exercises.find((candidate) => candidate.id === sessionExerciseId);
   const sessionBlocks = session.exercises.map(({ id, exerciseDefinitionId, name, sets }) => ({ id, exerciseDefinitionId, name, sets }));
-  return exercise ? { status: 'ready', exercise, editBaseline: session.editBaseline, sessionStatus: session.status, gymId: session.gymId, sessionBlocks, bodyWeight: {
+  return exercise ? { status: 'ready', exercise, editBaseline: session.editBaseline, sessionStatus: session.status, startedAt: session.startedAt, gymId: session.gymId, sessionBlocks, bodyWeight: {
     bodyWeightKg: session.bodyWeightKg, bodyWeightSource: session.bodyWeightSource,
     bodyWeightMeasurementId: session.bodyWeightMeasurementId, bodyWeightMeasuredAt: session.bodyWeightMeasuredAt,
 
@@ -90,7 +92,7 @@ export const toSessionExerciseInput = (exercise: SessionDraftExerciseSnapshot): 
   exerciseDefinitionId: exercise.exerciseDefinitionId,
   mergeRevision: exercise.mergeRevision ?? 0,
   name: exercise.name,
-  ...(exercise.excludeFromGroups ? { excludeFromGroups: true } : {}),
+  ...incognitoFields(exercise),
   machineName: exercise.machineName,
   sourcePlanExerciseId: exercise.sourcePlanExerciseId ?? null,
       ...(exercise.sourcePlanUseId ? { sourcePlanUseId: exercise.sourcePlanUseId } : {}),

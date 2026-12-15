@@ -30,6 +30,11 @@ export type WorkoutWatch = {
 type Watcher = { id: string; name: string };
 export type WorkoutAudienceCheer = Watcher & { emoji: WorkoutCheer; group_name: string | null };
 export type WorkoutAudience = { viewers: Watcher[]; cheers: WorkoutAudienceCheer[] };
+export type WorkoutShareState = {
+  session_id: string;
+  shared: boolean;
+  membership_periods: { joined_at_ms: number; ended_at_ms: number | null }[];
+};
 
 const exact = (value: unknown, keys: string[]): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value) &&
@@ -74,4 +79,15 @@ const isCheer = (value: unknown): value is WorkoutAudienceCheer =>
 export function isWorkoutAudience(value: unknown): value is WorkoutAudience {
   return exact(value, ['viewers', 'cheers']) && Array.isArray(value.viewers) && value.viewers.every(isWatcher) &&
     Array.isArray(value.cheers) && value.cheers.every(isCheer);
+}
+
+function isMembershipPeriod(value: unknown): boolean {
+  return exact(value, ['joined_at_ms', 'ended_at_ms']) && Number.isSafeInteger(value.joined_at_ms) &&
+    (value.ended_at_ms === null || Number.isSafeInteger(value.ended_at_ms));
+}
+
+export function isWorkoutShareState(value: unknown): value is WorkoutShareState {
+  return exact(value, ['session_id', 'shared', 'membership_periods']) && text(value.session_id) &&
+    typeof value.shared === 'boolean' && Array.isArray(value.membership_periods) &&
+    value.membership_periods.every(isMembershipPeriod);
 }

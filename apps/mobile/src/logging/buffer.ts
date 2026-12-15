@@ -61,8 +61,9 @@ export const pushLog = (record: LogRecord): void => {
 /** Newest-last snapshot of the display ring (viewer reverses for newest-first). */
 export const getRecentLogs = (): LogRecord[] => recent.slice();
 
-/** The leading `count` un-flushed warn/error records, without removing them. */
-export const peekPendingLogs = (count: number): LogRecord[] => pending.slice(0, count);
+/** The leading records this account may insert under the app_logs RLS policy. */
+export const peekPendingLogs = (count: number, userId: string): LogRecord[] =>
+  pending.filter(record => record.userId === null || record.userId === userId).slice(0, count);
 
 /**
  * Remove specific records (by `seq`) after a successful flush. Identity-based,

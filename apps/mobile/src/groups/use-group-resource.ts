@@ -4,8 +4,7 @@
 //     render when this app run already read or wrote it, else once SQLite is
 //     read; a refresh never hides it behind a loading state;
 //   - refreshes on focus, every 30 s while focused, on `refresh()`, and once,
-//     3 s after a sync cycle pushes this device's rows (once the evaluator has
-//     usually caught up), coalesced across every group resource on screen
+//     after a push for resources that opt in, coalesced per resource
 //     (`after-push-refresh.ts`), including a push just before focus;
 //   - a resource that is not `active` (a pager page out of view) neither polls
 //     nor refreshes on a push; it refreshes when it becomes active;
@@ -45,7 +44,9 @@ export type GroupResourceOptions<T> = {
   evictGroupIdOnNotFound?: string | null;
   /** A resource whose server explicitly revokes its payload with FORBIDDEN. */
   evictOnForbidden?: boolean;
-  pollIntervalMs?: number;
+  /** Null makes this a focus-only read. */
+  pollIntervalMs?: number | null;
+  refreshAfterPush?: boolean;
   /**
    * False while the resource is not on screen (a pager page out of view):
    * no poll and no after-push refresh. Becoming true refreshes it, as focus does.
@@ -138,6 +139,7 @@ export function useGroupResource<T>({
   evictOnForbidden = false,
   pollIntervalMs = GROUP_RESOURCE_POLL_INTERVAL_MS,
   active = true,
+  refreshAfterPush = false,
   diagnosticsActive = true,
 }: GroupResourceOptions<T>): GroupResourceState<T> & { dataReadEpoch: number; refreshAfterWrite: () => PostWriteRead } {
   const diagnostics = useGroupReadDiagnostics(userId);
@@ -316,16 +318,14 @@ export function useGroupResource<T>({
       const current=visibleRef.current;
       if (!active || current.error?.invalidPayload || current.error?.code === 'UPDATE_REQUIRED') return;
       if (!changed || current.data === null) void refresh();
-      const handle = setInterval(() => {
-        void refresh();
-      }, pollIntervalMs);
-      // One refresh per push, shared with every other resource on screen.
-      const unsubscribe = subscribeToAfterPushRefresh(() => void refresh());
+      const handle = pollIntervalMs === null ? null : setInterval(() => void refresh(), pollIntervalMs);
+      const unsubscribe = refreshAfterPush && identity
+        ? subscribeToAfterPushRefresh(identity, () => void refresh()) : undefined;
       return () => {
-        clearInterval(handle);
-        unsubscribe();
+        if (handle !== null) clearInterval(handle);
+        unsubscribe?.();
       };
-    }, [refresh, pollIntervalMs,generation,active]),
+    }, [refresh, pollIntervalMs, generation, active, refreshAfterPush, identity]),
   );
 
   return {

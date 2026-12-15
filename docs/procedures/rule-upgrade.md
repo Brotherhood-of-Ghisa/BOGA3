@@ -9,8 +9,9 @@ calculation, eligibility or record rule), or the sync protocol.
   `EXERCISE_SESSION_FACTS_RULES_VERSION`. One rebuild per device on first read.
 - Group set facts (`apps/mobile/src/groups/set-facts.ts` or the kernel it
   calls): `GROUP_EVAL_RULES_VERSION`. Ships with `group-eval`.
-- Group comparisons and competition boards: not stamped by the rules version.
-  Add a migration that enqueues a `rules` evaluation of every live comparison
+- Group comparisons and competition boards: CoW pins the scorer version on
+  published scores. Bump `GROUP_EVAL_RULES_VERSION` when changing their scorer
+  and add a migration that enqueues a `rules` evaluation of every live comparison
   (pattern: `supabase/migrations/20261004204709_group_certification_observations.sql`).
 - Coaching figures: `METRIC_REVISION` in
   `supabase/functions/agent-api/training-metrics.ts`, and its pins
@@ -20,13 +21,11 @@ calculation, eligibility or record rule), or the sync protocol.
 
 ## Unfinished weekly challenges
 
-Before changing a shared scorer/kernel dependency, retain callable pinned CoW
-implementations and their arithmetic imports for every unfinished version.
-`apps/mobile/src/groups/cow-evaluation.ts` pins its supported scorer separately
-from lifetime rebuilds. A new lifetime version must not strand ended challenges
-or rescore their retained inputs under new mathematics. In-week context changes
-follow [[groups.cow-finality]]; post-cutoff upgrades still finish the old version.
-Test delayed publication across the upgrade before deploying it.
+CoWs read the current shared score projection under their pinned context.
+Drain ended CoWs under the existing scorer before activating a rebuild that
+would overwrite their scores. A scorer change during a week follows
+[[groups.cow-finality]]. Verify the finalization backlog and its outcomes
+before starting the scorer rollout.
 
 ## Roll out
 

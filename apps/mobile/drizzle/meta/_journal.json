@@ -288,6 +288,13 @@
       "when": 1796982944546,
       "tag": "0040_incognito_exercises",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "6",
+      "when": 1797336177555,
+      "tag": "0041_incognito_names",
+      "breakpoints": true
     }
   ]
 }

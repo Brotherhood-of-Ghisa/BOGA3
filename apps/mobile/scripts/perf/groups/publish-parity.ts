@@ -71,8 +71,10 @@ export const PUBLISH_PARITY_CASE: PublishParityCase = {
  * scores, board entries and state, stream events (ids and sequence numbers
  * replaced by stream position, related events by theirs), certifications,
  * exercises and rule revisions, the comparison queue (without its identity
- * column), the members' notification workouts (a publication writes none) and
- * bodyweight bindings. `event_ids` maps each event id to its position, so ids carried
+ * column), the members' notification workouts (without `ready_at`: the live
+ * publisher marks the summaries it releases ready, which the legacy one never
+ * did; notification-workout-summaries.sh holds that contract) and bodyweight
+ * bindings. `event_ids` maps each event id to its position, so ids carried
  * inside payloads can be compared by position too (`canonicalSnapshot`).
  */
 export const PUBLISH_SNAPSHOT_SQL = `with fx as (select group_id from perf_fx),
@@ -97,15 +99,23 @@ select jsonb_build_object(
     from app_public.group_rule_revisions r join exercises x on x.id=r.group_exercise_id),
   'queue', (select coalesce(jsonb_agg(to_jsonb(q)-'id' order by q.group_exercise_id),'[]')
     from app_public.group_metric_eval_queue q, fx where q.group_id=fx.group_id),
-  'workouts', (select coalesce(jsonb_agg(to_jsonb(w) order by w.member_user_id,w.session_id),'[]')
+  'workouts', (select coalesce(jsonb_agg(to_jsonb(w)-'ready_at' order by w.member_user_id,w.session_id),'[]')
     from app_public.notification_workouts w join members m on m.user_id=w.member_user_id),
-  'bindings', (select coalesce(jsonb_agg(to_jsonb(b) order by b.member_user_id,b.set_id),'[]')
+  -- The legacy publisher did not persist the reading receipt; the CoW contract tests it separately.
+  'bindings', (select coalesce(jsonb_agg(to_jsonb(b)-'reading_received_at' order by b.member_user_id,b.set_id),'[]')
     from app_public.group_set_body_weight_bindings b join members m on m.user_id=b.member_user_id)
 ) as snapshot`;
 
-/** Row writes per table so far in this transaction; a run's writes are the difference around it. */
+/**
+ * Row writes per table so far in this transaction; a run's writes are the
+ * difference around it. Updates of notification_workouts are left out: the
+ * live publisher marks the summaries it releases ready, as in the snapshot.
+ * Its inserts and deletes there still count.
+ */
 export const TABLE_WRITES_SQL = `select coalesce(jsonb_object_agg(schemaname||'.'||relname,
-    jsonb_build_array(n_tup_ins,n_tup_upd,n_tup_del)),'{}') as writes
+    jsonb_build_array(n_tup_ins,
+      case when schemaname='app_public' and relname='notification_workouts' then 0 else n_tup_upd end,
+      n_tup_del)),'{}') as writes
   from pg_stat_xact_user_tables where schemaname in ('app_public','public')`;
 
 type Writes = Record<string, [number, number, number]>;

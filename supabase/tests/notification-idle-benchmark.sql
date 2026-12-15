@@ -10,7 +10,8 @@
 -- pushes of the last 30 days stay ticketed until pruning, so the idle sweep is
 -- measured again over 100 and then 1,000 of them. It touches
 -- no admission internals, so it also measures schemas that predate them. A final positive control starts a workout, so that sweep
--- must call the worker. It empties the notification tables first, inside its
+-- must call the worker; then the sweep's readiness backstop is measured with 32
+-- held workouts, before and after more history. It empties the notification tables first, inside its
 -- rolled-back transaction, so other fixtures' work cannot make the sweep due.
 \set ON_ERROR_STOP on
 begin;
@@ -177,5 +178,23 @@ select pg_temp.measure('receipts_sweep','select app_public.notification_sweep()'
 insert into app_public.sessions(owner_user_id,id,status,started_at,created_at,updated_at,client_updated_at_ms)
 select m.member,'starting-now','active',f.stamp,f.stamp,f.stamp,f.stamp from idle_fixture f join idle_members m on m.n=2;
 select pg_temp.measure('due_sweep','select app_public.notification_sweep()');
+-- The readiness backstop with workouts waiting: every recent workout unsent,
+-- unmarked and held by its queued evaluation. The sweep tries each and marks
+-- none; its cost follows the waiting workouts, never history. Each is measured
+-- warm, like the receipts sweeps.
+update app_public.notification_workouts w set enqueued_generation=0
+where w.member_user_id in(select member from idle_members) and w.completion_at+interval '24 hours'>now();
+insert into app_public.group_eval_queue(kind,member_user_id,session_id,causes)
+select 'session',w.member_user_id,w.session_id,array['set'] from app_public.notification_workouts w
+where w.member_user_id in(select member from idle_members) and w.enqueued_generation=0
+  and w.completion_at+interval '24 hours'>now()
+on conflict (member_user_id,session_id) where kind='session' do update set available_at=now();
+analyze app_public.notification_workouts,app_public.group_eval_queue;
+select app_public.notification_sweep();
+select pg_temp.measure('backstop_sweep','select app_public.notification_sweep()');
+select pg_temp.add_sessions('history-c',120,(select stamp from idle_fixture)-86400000::bigint*398,86400000::bigint*3,5,true);
+analyze app_public.notification_workouts,app_public.sessions,app_public.group_session_shares;
+select app_public.notification_sweep();
+select pg_temp.measure('backstop_sweep','select app_public.notification_sweep()');
 select jsonb_agg(to_jsonb(s) order by s.ctid) as idle_benchmark from idle_samples s;
 rollback;

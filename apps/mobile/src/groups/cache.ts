@@ -21,6 +21,7 @@ export type GroupCacheDatabase = BaseSQLiteDatabase<'sync', unknown, typeof sche
 
 export const groupCacheKeys = {
   mine: 'groups:v10:mine',
+  workoutShare: 'workout-share:v10:mine',
   meets: (groupId: string) => `meets:v10:${groupId}:v1`,
   meet: (groupId: string, meetId: string) => `meet:v10:${groupId}:${meetId}:v1`,
   meetLeaderboard: (groupId: string) => `meet-leaderboard:v10:${groupId}:v1`,
@@ -30,8 +31,8 @@ export const groupCacheKeys = {
   predictionRanking: (groupId: string) => `prediction-ranking:v10:${groupId}:v1`,
   predictionThread: (groupId: string, marketId: string) => `prediction-thread:v10:${groupId}:${marketId}:v2`,
   group: (groupId: string) => `group:v10:${groupId}`,
-  stream: (groupId: string) => `stream:v10:${groupId}:incognito-v1`,
-  session: (groupId: string, memberUserId: string, sessionId: string) => `session:v10:${groupId}:incognito-v1:${memberUserId}:${sessionId}`,
+  stream: (groupId: string) => `stream:v10:${groupId}:incognito-v2`,
+  session: (groupId: string, memberUserId: string, sessionId: string) => `session:v10:${groupId}:incognito-v2:${memberUserId}:${sessionId}`,
   /** Versioned comparison catalogue; v1 cache entries are not reused. */
   groupExercises: (groupId: string) => `group-exercises:v10:${groupId}`,
   exerciseVotes: (groupId: string, shared = false) => `exercise-votes:v10:${groupId}${shared ? ":shared" : ""}`,
@@ -263,11 +264,12 @@ export function refreshRemovedTechniqueClip(database: GroupCacheDatabase, userId
 /**
  * Access loss removes the current versioned group, stream, exercise, board
  * (and the podiums cached before they read All), week summary, At a glance, and every session entry. A session can be shared into several
- * groups, so all cached group-specific session projections go. The member's `exercise_group_links` rows are synced data and are never
+ * groups, so all cached group-specific session projections and the workout
+ * sharing decision go. The member's `exercise_group_links` rows are synced data and are never
  * touched here.
  */
 export const evictGroup = (database: GroupCacheDatabase, groupId: string): void => {
-  const scope = or(inArray(groupCache.cacheKey,[groupCacheKeys.group(groupId),
+  const scope = or(inArray(groupCache.cacheKey,[groupCacheKeys.group(groupId), groupCacheKeys.workoutShare,
     groupCacheKeys.techniqueSettings(groupId), groupCacheKeys.sharedLibrary(groupId),
     groupCacheKeys.sharedExercises(groupId), groupCacheKeys.exerciseVotes(groupId, true), groupCacheKeys.groupExercises(groupId),groupCacheKeys.exerciseVotes(groupId),`boards:v10:${groupId}`,groupCacheKeys.weekSummary(groupId),`group-policy:v10:${groupId}`]),
     eq(groupCache.cacheKey, groupCacheKeys.meets(groupId)),eq(groupCache.cacheKey, groupCacheKeys.meetLeaderboard(groupId)),like(groupCache.cacheKey, `meet:v10:${groupId}:%`),like(groupCache.cacheKey, `prediction-%:v10:${groupId}:%`),like(groupCache.cacheKey, `technique-videos:v10:${groupId}:%`),like(groupCache.cacheKey,glanceKeyPattern(groupId)),like(groupCache.cacheKey,`boards:v10:${groupId}:%`),like(groupCache.cacheKey,`stream:v10:${groupId}:%`),like(groupCache.cacheKey,`cow-%summary:v10:${groupId}:%`),like(groupCache.cacheKey,SESSION_KEY_PATTERN));
@@ -308,13 +310,13 @@ export const subscribeCompetitionCache = (listener: () => void): (() => void) =>
 export const evictObsoleteGroupCache = (database: GroupCacheDatabase,userId: string): void => {
   database.delete(groupCache).where(and(eq(groupCache.userId,userId),notLike(groupCache.cacheKey,'%:v10:%'))).run();
   database.delete(groupCache).where(and(eq(groupCache.userId,userId),like(groupCache.cacheKey,'stream:v10:%'),
-    notLike(groupCache.cacheKey,'%:incognito-v1'))).run();
+    notLike(groupCache.cacheKey,'%:incognito-v2'))).run();
   database.delete(groupCache).where(and(eq(groupCache.userId,userId),like(groupCache.cacheKey,'boards:v10:%'),
     notLike(groupCache.cacheKey,'%:places-v1'))).run();
   database.delete(groupCache).where(and(eq(groupCache.userId,userId),like(groupCache.cacheKey,'cow-%summary:v10:%'),
     notLike(groupCache.cacheKey,'cow-%summary:v10:%:places-v1:%'))).run();
   database.delete(groupCache).where(and(eq(groupCache.userId,userId),like(groupCache.cacheKey,'session:v10:%'),
-    notLike(groupCache.cacheKey,'session:v10:%:incognito-v1:%'))).run();
+    notLike(groupCache.cacheKey,'session:v10:%:incognito-v2:%'))).run();
 };
 
 export function invalidateCompetitionMemory(userId: string): void {

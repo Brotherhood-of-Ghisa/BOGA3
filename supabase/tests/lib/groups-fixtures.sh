@@ -123,8 +123,10 @@ GROUP_CONTRACT_HEADER="x-boga-group-contract: 4"
 rpc() {
   local bearer="$1" name="$2" body="$3"
   local -a display_headers=()
-  local -a seconds_header=() places_header=() incognito_header=()
+  local -a seconds_header=() places_header=() incognito_header=() watch_header=()
   [[ "${GROUP_INCOGNITO:-0}" != 1 ]] || incognito_header=(-H 'x-boga-group-incognito: 1')
+  [[ "${GROUP_INCOGNITO_NAMES:-0}" != 1 ]] || incognito_header+=(-H 'x-boga-group-incognito-names: 1')
+  [[ "${GROUP_WATCH_RECOVERY:-0}" != 1 ]] || watch_header=(-H 'x-boga-group-watch-recovery: 1')
   [[ "${GROUP_SECONDS_DISPLAY:-0}" != 1 ]] || seconds_header=(-H 'x-boga-group-seconds: 1')
   [[ "${GROUP_ADDED_LOAD_DISPLAY:-0}" != 1 ]] || display_headers=(-H 'x-boga-group-added-load: 1' -H 'x-boga-group-set-metrics: 1')
   [[ "${GROUP_SHARED_PLACES:-0}" != 1 ]] || places_header=(-H 'x-boga-group-shared-places: 1')
@@ -133,7 +135,7 @@ rpc() {
     -H "Authorization: Bearer ${bearer}" \
     -H "${GROUP_CONTRACT_HEADER}" ${display_headers[@]+"${display_headers[@]}"} ${seconds_header[@]+"${seconds_header[@]}"} \
     -H "x-boga-sync-protocol: ${BOGA_TEST_SYNC_PROTOCOL:-8}" -H "Content-Type: application/json" \
-    ${incognito_header[@]+"${incognito_header[@]}"} ${places_header[@]+"${places_header[@]}"} \
+    ${incognito_header[@]+"${incognito_header[@]}"} ${places_header[@]+"${places_header[@]}"} ${watch_header[@]+"${watch_header[@]}"} \
     -H "Content-Profile: app_public" \
     --data "${body}" \
     "${API_URL}/rest/v1/rpc/${name}"

@@ -11,7 +11,7 @@
 | Tables, constraints, grants, function bodies | the group migrations in `supabase/migrations/` |
 | Wire shapes | `apps/mobile/src/groups/types.ts`, `competition-wire.ts` |
 | Protocol-4 metrics, units, disclosure, history (changing competition scoring or readers) | [group-competition-contract.md](group-competition-contract.md) |
-| CoW intake, publication and readers (changing CoW) | [group-cow-contract.md](group-cow-contract.md) |
+| CoW scoring, publication and readers (changing CoW) | [group-cow-contract.md](group-cow-contract.md) |
 | Meet storage, linking, scoring and readers (changing meets) | [group-meet-contract.md](group-meet-contract.md) |
 | Prediction market rules and agent bets (changing predictions) | [group-predictions-contract.md](group-predictions-contract.md) |
 | Agent prediction reads and the AI-scheduled CoW (changing those) | [group-predictions-agent-contract.md](group-predictions-agent-contract.md) |
@@ -64,8 +64,8 @@ normally: `sync_push` always commits.
 **Incognito.** [[exercise.incognito]] preserves session sharing. For evaluator,
 projection and cache changes, load section 2 of
 [group-competition-contract.md](group-competition-contract.md). All group
-calculations start from ordinary blocks, including independent CoW receipts,
-meet snapshots and notification comparisons.
+calculations start from ordinary blocks, including CoW scores, meet snapshots
+and notification comparisons.
 
 **Share rule.** A member's session belongs to group G iff its `started_at`
 falls inside one of the member's periods of G (`joined_at <= started <
@@ -354,7 +354,9 @@ the failure-isolated source-mode trigger implements [[groups.certification]].
   `apps/mobile/src/sync/account-wipe.ts` and arms a timer on
   `apps/mobile/src/sync/push-signal.ts`.
 - **Reads** are cache-first (`useGroupResource`): focus, 30 s while focused,
-  3 s after a push, pull-to-refresh; skipped offline or hidden;
+  and pull-to-refresh. Results readers opt into a refresh after pushes (3 s
+  evaluation delay, at most once per resource per 30 s). Metadata, technique,
+  meet lists and prediction settings skip it. Reads skip offline or hidden;
   concurrent refreshes share a request; stale responses are dropped. Full
   boards and history are never cached. Entries seen this run draw on first
   render, never behind a loader.

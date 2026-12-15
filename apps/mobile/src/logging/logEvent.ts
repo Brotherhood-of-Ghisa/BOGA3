@@ -1,5 +1,4 @@
 import { pushLog } from './buffer';
-import { flushLogs } from './flush';
 import { buildRecord } from './record';
 import type { LogEventParams, LogRecord } from './types';
 
@@ -37,9 +36,7 @@ const emitToConsole = (record: LogRecord): void => {
  *   - ALL levels → printed to the console (visible in the Metro/Expo dev
  *     server and the in-app dev viewer) and pushed to the in-memory buffer.
  *   - `warn` / `error` → additionally queued for durable persistence to
- *     Supabase `app_logs`, flushed (batched) once signed in. A best-effort
- *     immediate flush is kicked here so errors surface promptly; the flush
- *     self-gates on auth and an in-flight guard, so this stays cheap.
+ *     Supabase `app_logs`, drained in batches by the logging lifecycle.
  *
  * Fire-and-forget: always resolves, never throws — logging must never
  * interrupt auth, sync, or local-first app flows. The `async`/`Promise<void>`
@@ -51,10 +48,6 @@ export const logEvent = async (params: LogEventParams): Promise<void> => {
     const record = buildRecord(params);
     emitToConsole(record);
     pushLog(record);
-
-    if (record.level === 'warn' || record.level === 'error') {
-      void flushLogs();
-    }
   } catch {
     // Never let logging throw into a caller.
   }

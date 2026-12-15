@@ -29,29 +29,32 @@ Code: `apps/mobile/src/notifications/lifecycle.ts`; `supabase/migrations/2026101
 A recipient gets at most two logical notifications for the same lifter's
 workout. Sharing through several groups does not multiply that recipient's
 alerts; each summary contains only information from groups they can access.
-The summary is built once, after two minutes without writes, any dated MCP
-entry's control release and group evaluation; later edits never revise it.
-Workouts pending when this shipped forfeited theirs.
+The summary is built once the workout is completed, any dated MCP entry's
+control released and the workout's own sets' group evaluation done or failed
+for good (then with what is scored); later sets never revise it.
+Workouts pending when summaries first shipped forfeited theirs.
 Achievements during training are collected for it, not sent as separate alerts.
 
 Why: limits are logical; external push providers may still show one twice.
-Code: `supabase/migrations/20261014133141_notification_workout_events.sql`, `supabase/migrations/20261215090000_notification_send_time_summaries.sql`.
+Code: `supabase/migrations/20261014133141_notification_workout_events.sql`, `supabase/migrations/20261215090000_notification_send_time_summaries.sql`, `supabase/migrations/20261215220000_notification_pushed_summaries.sql`.
 
 ### notifications.workout-watch · definition · accepted
 
-Current members of a group sharing an active workout can choose to watch it.
-Joining shows ordinary synced sets, provisional group PRs and GRs, and
-the same [[exercise.incognito]] cards as completed detail. An entirely
-Incognito workout can still trigger start and completion alerts. Other members see the workout summary.
-The lifter sees watchers and emoji cheers. When the lifter can access multiple groups sharing the workout, each cheer names its group if accessible.
-Navigation pauses presence. Returning during the same app run resumes the watch. Explicit Leave
-ends that choice, and finishing ends the live watch. Watchers see a rolling
-record of cheers from the group while the workout is active. Group members
-can open the usual completed session after it ends. Watch is independent of
-push preferences.
+Group members can opt into Watch on a shared active workout for synced sets,
+provisional group PRs and GRs, [[exercise.incognito]] cards and recent cheers.
+Other members see its summary. Entirely Incognito workouts can still trigger
+alerts. Lifters see watchers and cheers, with each accessible source group
+named when several are accessible.
 
-Why: let members follow and encourage a workout they choose.
-Code: `supabase/migrations/20261203160704_group_workout_watch.sql`, `supabase/migrations/20261204091425_group_workout_cheers.sql`, `supabase/migrations/20261212203939_group_workout_watch_audience_v2.sql`; `apps/mobile/components/groups/active-friend-workout.tsx`.
+Navigation pauses presence. Returning in the same app run resumes it. Explicit
+Leave and completion end Watch. Completed sessions open the usual detail.
+Watch is independent of push preferences.
+
+While focused and foregrounded, watchers and lifters with a shared workout poll
+every 15 seconds. Cheers span polls. Failed polls back off up to 60 seconds
+and reset after success.
+
+Code: `apps/mobile/src/groups/use-workout-watch.ts` and `supabase/migrations/20261215210000_group_workout_watch_polling.sql`.
 
 ### notifications.achievements · definition · accepted
 

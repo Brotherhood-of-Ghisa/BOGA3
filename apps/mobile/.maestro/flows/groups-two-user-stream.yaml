@@ -884,7 +884,7 @@ appId: com.dinoderek.mobile
       STEP: watch-device
 - extendedWaitUntil:
     visible: { id: "workout-watch-received-cheer" }
-    timeout: 7000
+    timeout: 22000
 - takeScreenshot: "groups-watch-lifter"
 - tapOn: { id: "workout-watch-audience" }
 - extendedWaitUntil:

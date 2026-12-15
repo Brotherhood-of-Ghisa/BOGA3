@@ -9,11 +9,13 @@ jest.mock('@/src/auth/supabase', () => ({ getRequiredSupabaseMobileClient: () =>
 }) }));
 import { Storage } from 'expo-sqlite/kv-store';
 import * as Notifications from 'expo-notifications';
+import { AppState, type AppStateStatus } from 'react-native';
 import { fakeNotificationNative, notificationBinding, notificationSession, notificationUser } from './helpers/notification-native';
 import { getNotificationNativeAdapter, __setNotificationNativeAdapterForTests } from '@/src/notifications/native-adapter';
 import { __resetNotificationsForTests, disableNotifications, enableNotifications, getNotificationSnapshot,
   getGroupNotificationPreferences, refreshNotificationStatus, saveNotificationCategories, setGroupNotificationMeets, setGroupNotificationMuted,
   startNotificationLifecycle, subscribeNotificationState } from '@/src/notifications';
+import { NOTIFICATION_PREFERENCES_MAX_AGE_MS } from '@/src/notifications/lifecycle';
 import { setNotificationAccount, getNotificationAccount } from '@/src/notifications/auth-boundary';
 
 const acquireNativeToken = getNotificationNativeAdapter().getToken;
@@ -204,3 +206,87 @@ test('a stalled native token releases busy state, never registers late and allow
     expect(jest.getTimerCount()).toBe(0);
   } finally { jest.useRealTimers(); }
 });
+
+
+test('foreground preferences expire after ten minutes and permission or token changes refresh them early', async () => {
+  jest.useFakeTimers();
+  const subscribe = jest.spyOn(AppState, 'addEventListener').mockReturnValue({ remove: jest.fn() });
+  await enableNotifications();
+  mockRpc.mockClear();
+  const stop = startNotificationLifecycle();
+  try {
+    const advance = (ms = 0) => jest.advanceTimersByTimeAsync(ms);
+    const onStateChange = subscribe.mock.calls.find(([event]) => event === 'change')?.[1] as (status: AppStateStatus) => void;
+    const reads = () => mockRpc.mock.calls.filter(([name]) => name === 'notification_preferences_get').length;
+    const registrations = () => mockRpc.mock.calls.filter(([name]) => name === 'notification_register').length;
+    await advance();
+    expect(reads()).toBe(1);
+    expect(registrations()).toBe(1);
+    await advance(NOTIFICATION_PREFERENCES_MAX_AGE_MS - 1);
+    onStateChange('active');
+    await advance();
+    expect(reads()).toBe(1);
+    expect(registrations()).toBe(1);
+    await advance(1);
+    onStateChange('active');
+    await advance();
+    expect(reads()).toBe(2);
+    expect(registrations()).toBe(2);
+
+    jest.mocked(native.getPermission).mockResolvedValue('denied');
+    onStateChange('active');
+    await advance();
+    expect(reads()).toBe(3);
+    expect(getNotificationSnapshot().permission).toBe('denied');
+
+    const onTokenChanged = jest.mocked(native.listen).mock.calls[0][1];
+    onTokenChanged();
+    await advance();
+    expect(reads()).toBe(4);
+  } finally {
+    stop();
+    subscribe.mockRestore();
+    jest.useRealTimers();
+  }
+});
+
+
+test.each(['notification_preferences_get', 'notification_register'])(
+  'retries registration on foreground after token rotation fails at %s',
+  async failure => {
+    jest.useFakeTimers();
+    const subscribe = jest.spyOn(AppState, 'addEventListener').mockReturnValue({ remove: jest.fn() });
+    await enableNotifications();
+    const stop = startNotificationLifecycle();
+    try {
+      const advance = () => jest.advanceTimersByTimeAsync(0);
+      await advance();
+      const onStateChange = subscribe.mock.calls.find(([event]) => event === 'change')?.[1] as (status: AppStateStatus) => void;
+      const onTokenChanged = jest.mocked(native.listen).mock.calls[0][1];
+      jest.mocked(native.getToken).mockResolvedValue('ExpoPushToken[rotated]');
+
+      const respond = mockRpc.getMockImplementation()!;
+      let failed = false;
+      mockRpc.mockImplementation((name, args) => {
+        if (!failed && name === failure) {
+          failed = true;
+          return Promise.resolve({ data: null, error: { message: 'offline' }, status: 0 });
+        }
+        return respond(name, args);
+      });
+
+      onTokenChanged();
+      await advance();
+      expect(getNotificationSnapshot()).toMatchObject({ registered: true, error: expect.any(String) });
+
+      onStateChange('active');
+      await advance();
+      expect(mockRpc).toHaveBeenLastCalledWith('notification_register', expect.objectContaining({ p_token: 'ExpoPushToken[rotated]' }));
+      expect(getNotificationSnapshot()).toMatchObject({ registered: true, error: null });
+    } finally {
+      stop();
+      subscribe.mockRestore();
+      jest.useRealTimers();
+    }
+  }
+);

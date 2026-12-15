@@ -95,11 +95,13 @@ performed-set and certification shapes. Unknown nested fields fail decoding.
 
 **Incognito blocks.** Both session builders exclude private sources before
 joining sets. With `x-boga-group-incognito: 1`, the current builder merges
-published cards by block order for Watch, detail and stream. Each card has
-exactly `visibility` (incognito), `size` (short, medium or tall) and `variant`
-(integer 0–255). Membership and the active Watch lease still govern reads.
-Older clients omit these blocks. Session and stream cache keys use
-`incognito-v1`. Skip cards in disclosure tracking and never cache live Watch.
+published cards by block order for Watch, detail and stream. Cards have
+`visibility` (incognito), `size` (short, medium or tall) and `variant`
+(integer 0–255). Only with `x-boga-group-incognito-names: 1` and
+`share_incognito_name` can the builder add `name` from the session exercise.
+Reject any other field. Membership and the active Watch lease still govern
+reads. Pre-Incognito readers omit the blocks. Session and stream cache keys
+use `incognito-v2`. Skip cards in disclosure tracking and never cache live Watch.
 
 Only the evaluator receives separate private sizing rows. Use the confirmed
 performance rule from [[exercise.incognito]]. Publish bands atomically with
@@ -147,8 +149,8 @@ and certification. Cache generation 10 retires earlier group projections.
 `x-boga-group-seconds: 1` opts into timed competitive shapes. After membership
 checks, clients without it receive `UPDATE_REQUIRED` for groups with any retained
 Seconds revision, including after archive or switching back to repetitions.
-CoW scorer 7 remains independently pinned; timed
-receipts are ineligible without changing retained repetition arithmetic.
+CoWs read the shared repetition scores under their pinned comparison and
+scorer context. Timed sets remain ineligible for CoW.
 
 Group repetition session rows implement [[set.row-figures]] with public added-load Weight
 and the added 1RM projection; Volume remains total work. Unit labels follow
