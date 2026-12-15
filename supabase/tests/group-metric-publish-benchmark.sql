@@ -1,6 +1,8 @@
 -- Local-only, rollback-only fixture. Run through the leased Postgres container:
 --   docker exec -i supabase_db_<project_id> psql -U postgres -d postgres -f - < this file
--- Measures group_metric_eval_publish on one 2,600-score comparison: a first
+-- Measures group_metric_eval_publish's whole-graph path (a full rebuild; a
+-- logged set's delta publication is measured by groups-perf) on one
+-- 2,600-score comparison: a first
 -- publication, an unchanged republication and a one-set edit, then a source
 -- moving after publish built its graph (the publication completes and the move
 -- leaves evaluation queued), and last republishes next to a bodyweight-aware
@@ -85,9 +87,10 @@ declare f record; job jsonb; graph jsonb; evaluation jsonb; result jsonb; starte
 begin
   select * into strict f from publish_fixture;
   -- Enqueue and claim this fixture's job only, as the enqueue triggers and
-  -- group_metric_eval_claim would.
-  insert into app_public.group_metric_eval_queue(group_id,group_exercise_id,causes)
-    values(f.group_id,f.exercise_id,array['set']) on conflict do nothing;
+  -- group_metric_eval_claim would, marked a full rebuild.
+  insert into app_public.group_metric_eval_queue(group_id,group_exercise_id,causes,full_rebuild)
+    values(f.group_id,f.exercise_id,array['set'],true)
+    on conflict (group_exercise_id) do update set full_rebuild=true;
   update app_public.group_metric_eval_queue set claim_id=gen_random_uuid(),claimed_until=now()+interval '5 minutes'
     where group_exercise_id=f.exercise_id
     returning jsonb_build_object('job_id',id,'generation',generation,'claim_id',claim_id) into strict job;

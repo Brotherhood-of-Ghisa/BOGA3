@@ -922,6 +922,7 @@ expect_entry "${GXD}" A volume "450@da1" "D baseline"
 # the leader is a lead change, found from #1 before and after.
 hold "${GXD}"
 next_session_at
+A2_AT="${SESSION_AT}"
 sess "${ATHLETE_TOKEN}" "${T}-sd-a2" completed "${DAD}" "da2:110:5"
 drain "D a logged set coalesces"
 [[ "$(delta_of "${GXD}")" == "A/da2" ]] || fail "D a logged set's job carries that set: got '$(delta_of "${GXD}")'"
@@ -933,6 +934,22 @@ drain "D a logged set publishes"
 [[ "$(rescored "${GXD}" "${BEFORE_ROWS}")" == "A" ]] || fail "D a logged set re-scores only its member"
 expect_entry "${GXD}" A volume "550@da2" "D the logged set leads"
 expect_since "${GXD}" "record@A,lead_change:record:volume@A,lead_change:record:e1rm@A" "D a delta publication finds the lead change"
+
+# A share recreated on the session's next write queues that session's sets,
+# and only its member's sets are shipped.
+hold "${GXD}"
+run_psql "delete from app_public.group_session_shares where member_user_id = '${ATHLETE_UID}' and session_id = '${T}-sd-a2';" >/dev/null
+session_row "${ATHLETE_TOKEN}" "${T}-sd-a2" "${A2_AT}" completed
+drain "D a recreated share coalesces"
+[[ "$(delta_of "${GXD}")" == "A/da2" ]] || fail "D a share's job carries its session's sets: got '$(delta_of "${GXD}")'"
+[[ "$(delta_members "${GXD}")" == "A" ]] || fail "D a share's graph ships only its member: got '$(delta_members "${GXD}")'"
+BEFORE_ROWS="$(score_rows "${GXD}")"
+release "${GXD}"
+mark
+drain "D a recreated share publishes"
+[[ -z "$(rescored "${GXD}" "${BEFORE_ROWS}")" ]] || fail "D an unchanged shared session rewrites no score"
+expect_since "${GXD}" "" "D an unchanged shared session writes no event"
+expect_entry "${GXD}" A volume "550@da2" "D the shared set still leads"
 
 # A link, an unlink and leaving each name the member's whole reach and
 # re-score that member only.
@@ -952,6 +969,7 @@ hold "${GXD}"
 link "${ATHLETE_TOKEN}" "${DAD2}" "${GID}" "${GXD}" deleted
 drain "D an unlink coalesces"
 [[ "$(delta_of "${GXD}")" == "A/*" ]] || fail "D an unlink's job carries the member's reach: got '$(delta_of "${GXD}")'"
+[[ "$(delta_members "${GXD}")" == "A" ]] || fail "D an unlink's graph ships only its member"
 BEFORE_ROWS="$(score_rows "${GXD}")"
 release "${GXD}"
 drain "D an unlink publishes"
@@ -959,7 +977,7 @@ drain "D an unlink publishes"
 expect_entry "${GXD}" A volume "550@da2" "D the unlinked set no longer counts"
 expect_sql "D an unlinked set keeps no score" \
   "select count(*) from app_public.group_metric_set_scores where group_exercise_id = '${GXD}' and set_id = '${T}-da3';" "0"
-pass "delta publication: a logged set, a link and an unlink each re-score only their member, and find the lead change"
+pass "delta publication: a logged set, a share, a link and an unlink each re-score only their member, and find the lead change"
 
 # =============================================================================
 echo "[${LANE_LABEL}] working sets only — a warm-up never counts, forward only"
@@ -1496,6 +1514,7 @@ echo "[${LANE_LABEL}] R8 — a member leaves; a removed member loses access"
 rpc "${RIVAL_TOKEN}" group_leave "$(jq -nc --arg g "${GID}" '{p_group_id: $g}')"
 expect_ok "R leaves"
 [[ "$(delta_of "${GX1}")" == "R/*" ]] || fail "R8 leaving queues the member's whole reach: got '$(delta_of "${GX1}")'"
+[[ -z "$(delta_members "${GX1}")" ]] || fail "R8 leaving ships no member's sets: got '$(delta_members "${GX1}")'"
 mark
 set_edit "${RIVAL_TOKEN}" "${T}-s1r" r1r1 0 200 3
 drain "R8 after leaving"

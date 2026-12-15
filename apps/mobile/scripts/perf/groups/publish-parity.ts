@@ -30,15 +30,6 @@ export type PublishParityCase = {
 };
 
 /**
- * The comparison publisher before its source graph was driven from its
- * reach. Both publishers' texts are saved under parity-definitions: the inner
- * one was patched in place, and the outer one is saved without its
- * notification capture passes, digest check and publication digest write,
- * whose functions and tables are dropped. Those removed notification rows are
- * the only difference from the live publisher, which writes none; board rows,
- * events, queue state and bodyweight bindings must match.
- */
-/**
  * The publication paths a publish parity run must compare at least once: the
  * workout's publications are deltas. Whole-graph publications are compared
  * when they occur; the board property suite holds every path to the full
@@ -49,6 +40,15 @@ export const PUBLISH_PARITY_OUTCOMES: readonly string[] = ['delta'];
 /** The old source graph the old publisher checks its evaluation against (installed as `<name>__legacy`). */
 const SOURCE_GRAPH = 'group_metric_eval_source_graph';
 
+/**
+ * The comparison publisher before its source graph was driven from its
+ * reach. Both publishers' texts are saved under parity-definitions: the inner
+ * one was patched in place, and the outer one is saved without its
+ * notification capture passes, digest check and publication digest write,
+ * whose functions and tables are dropped. Those removed notification rows are
+ * the only difference from the live publisher, which writes none; board rows,
+ * events, queue state and bodyweight bindings must match.
+ */
 export const PUBLISH_PARITY_CASE: PublishParityCase = {
   fn: 'group_metric_eval_publish',
   migration: 'parity-definitions/20261023091259_group_metric_graph_referenced_sets.sql',

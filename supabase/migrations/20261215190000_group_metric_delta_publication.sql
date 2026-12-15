@@ -1037,17 +1037,22 @@ begin
   ), keys as materialized (
     select distinct (k->>'member_user_id')::uuid as member_user_id,k->>'set_id' as set_id
     from jsonb_array_elements(coalesce(p_sets,'[]'::jsonb)) k
+  ), active as materialized (
+    -- Sessions in progress (few, whatever the history): each is probed for
+    -- records below, never the comparison's record history.
+    select s.owner_user_id,s.id from app_public.sessions s where p_context and s.status='active'
   ), provisional as (
     -- Members training now with a record on this comparison: their apply
     -- refreshes those provisional records against everyone's board, as a
     -- whole-graph publication would.
-    select distinct e.member_user_id
-    from target t
-    join app_public.sessions s on s.status='active'
-    join app_public.group_events e on e.group_id=t.group_id and e.member_user_id=s.owner_user_id and e.session_id=s.id
-      and e.kind='record' and e.group_exercise_id=t.id and e.rules_revision=t.rules_revision
-    where p_context and not exists(select 1 from app_public.group_events v
-      where v.kind='record_voided' and v.related_event_id=e.id)
+    select distinct a.owner_user_id as member_user_id
+    from target t cross join active a
+    cross join lateral (select 1 from app_public.group_events e
+      where e.group_id=t.group_id and e.member_user_id=a.owner_user_id and e.session_id=a.id
+        and e.kind='record' and e.group_exercise_id=t.id and e.rules_revision=t.rules_revision
+        and not exists(select 1 from app_public.group_events v
+          where v.kind='record_voided' and v.related_event_id=e.id)
+      limit 1) r
   ), members as materialized (
     select gm.user_id as member_user_id,gm.id as membership_id,
       gm.user_id=any(coalesce(p_members,'{}'::uuid[])) as whole
@@ -1055,48 +1060,53 @@ begin
     where gm.user_id=any(coalesce(p_members,'{}'::uuid[])) or gm.user_id in (select k.member_user_id from keys k)
       or gm.user_id in (select p.member_user_id from provisional p)
   ), links as (
-    select l.owner_user_id as member_user_id,l.exercise_definition_id,l.updated_at
-    from members m join app_public.exercise_group_links l on l.owner_user_id=m.member_user_id
-    cross join target t
-    where l.deleted_at is null
-      and app_public.group_eval_try_uuid(l.group_id)=t.group_id
-      and app_public.group_eval_try_uuid(l.group_exercise_id)=t.id
+    -- Every per-member lookup below is a lateral index probe for that member
+    -- (offset 0 keeps the planner from turning it into a scan of the
+    -- comparison's history).
+    select m.member_user_id,l.exercise_definition_id,l.updated_at
+    from members m cross join target t
+    cross join lateral (select l.exercise_definition_id,l.updated_at from app_public.exercise_group_links l
+      where l.owner_user_id=m.member_user_id and l.deleted_at is null
+        and app_public.group_eval_try_uuid(l.group_id)=t.group_id
+        and app_public.group_eval_try_uuid(l.group_exercise_id)=t.id offset 0) l
   ), reach_definitions as materialized (
     select l.member_user_id,l.exercise_definition_id from links l
     union
-    select st.member_user_id,d.exercise_definition_id
-    from target t
-    join members m on true
-    join app_public.group_metric_board_state st on st.group_exercise_id=t.id and st.rules_revision=t.rules_revision
-      and st.member_user_id=m.member_user_id
+    select m.member_user_id,d.exercise_definition_id
+    from target t cross join members m
+    cross join lateral (select st.linked_definition_ids from app_public.group_metric_board_state st
+      where st.group_exercise_id=t.id and st.rules_revision=t.rules_revision
+        and st.member_user_id=m.member_user_id offset 0) st
     cross join lateral unnest(st.linked_definition_ids) d(exercise_definition_id)
   ), held as materialized (
     -- What the member's board holds by set id (the whole graph's reach by id,
     -- less counting scores).
-    select c.member_user_id,c.set_id from target t join members m on true
-    join app_public.group_metric_certifications c on c.group_exercise_id=t.id and c.member_user_id=m.member_user_id
-      and c.ended_at is null
-    union
-    select c.member_user_id,c.set_id from target t join members m on true
-    join app_public.group_certifications c on c.group_exercise_id=t.id and c.member_user_id=m.member_user_id
-      and c.ended_at is null
-    union
-    select e.member_user_id,e.set_id from target t join members m on true
-    join app_public.group_events e on e.group_id=t.group_id and e.member_user_id=m.member_user_id
-      and e.kind='record' and e.group_exercise_id=t.id
-    where e.set_id is not null and not exists(select 1 from app_public.group_events v
-      where v.kind='record_voided' and v.related_event_id=e.id)
-    union
-    select e.member_user_id,e.set_id from target t join members m on true
-    join app_public.group_metric_board_entries e on e.group_exercise_id=t.id and e.rules_revision=t.rules_revision
-      and e.member_user_id=m.member_user_id
+    select m.member_user_id,h.set_id from target t cross join members m
+    cross join lateral (
+      select c.set_id from app_public.group_metric_certifications c
+        where c.group_exercise_id=t.id and c.member_user_id=m.member_user_id and c.ended_at is null
+      union
+      select c.set_id from app_public.group_certifications c
+        where c.group_exercise_id=t.id and c.member_user_id=m.member_user_id and c.ended_at is null
+      union
+      select e.set_id from app_public.group_events e
+        where e.group_exercise_id=t.id and e.member_user_id=m.member_user_id and e.kind='record'
+          and e.group_id=t.group_id and e.set_id is not null
+          and not exists(select 1 from app_public.group_events v
+            where v.kind='record_voided' and v.related_event_id=e.id)
+      union
+      select e.set_id from app_public.group_metric_board_entries e
+        where e.group_exercise_id=t.id and e.rules_revision=t.rules_revision and e.member_user_id=m.member_user_id
+    ) h
   ), candidates as (
     -- A whole member: every set reached by id, counting scores included.
     select h.member_user_id,h.set_id from held h join members m on m.member_user_id=h.member_user_id and m.whole
     union
-    select s.member_user_id,s.set_id from target t join members m on m.whole
-    join app_public.group_metric_set_scores s on s.group_exercise_id=t.id and s.rules_revision=t.rules_revision
-      and s.member_user_id=m.member_user_id and s.counting
+    select m.member_user_id,s.set_id from target t cross join members m
+    cross join lateral (select s.set_id from app_public.group_metric_set_scores s
+      where s.group_exercise_id=t.id and s.rules_revision=t.rules_revision
+        and s.member_user_id=m.member_user_id and s.counting offset 0) s
+    where m.whole
     union
     -- A changed member: the changed sets, and with p_context what the board holds.
     select k.member_user_id,k.set_id from keys k join members m on m.member_user_id=k.member_user_id and not m.whole
@@ -1127,17 +1137,20 @@ begin
         or exists(select 1 from target t join app_public.group_metric_set_scores s on s.group_exercise_id=t.id
           and s.rules_revision=t.rules_revision and s.member_user_id=r.member_user_id and s.set_id=r.set_id and s.counting))
   ), reached_sessions as materialized (
-    -- Each reached session once, if it is shared into the group.
-    select s
+    -- Each reached session once, if it is shared into the group: a key probe
+    -- per session, never a scan of the group's shares.
+    select x.s
     from (select distinct member_user_id,(se).session_id as session_id from reached) k
     cross join target t
-    join app_public.group_session_shares sh on sh.group_id=t.group_id and sh.member_user_id=k.member_user_id
-      and sh.session_id=k.session_id
-    join app_public.sessions s on s.owner_user_id=k.member_user_id and s.id=k.session_id
+    cross join lateral (select 1 from app_public.group_session_shares sh where sh.group_id=t.group_id
+      and sh.member_user_id=k.member_user_id and sh.session_id=k.session_id offset 0) sh
+    cross join lateral (select s from app_public.sessions s
+      where s.owner_user_id=k.member_user_id and s.id=k.session_id offset 0) x
   ), reached_definitions as materialized (
-    select ed
+    select x.ed
     from (select distinct member_user_id,(se).exercise_definition_id as definition_id from reached) k
-    join app_public.exercise_definitions ed on ed.owner_user_id=k.member_user_id and ed.id=k.definition_id
+    cross join lateral (select ed from app_public.exercise_definitions ed
+      where ed.owner_user_id=k.member_user_id and ed.id=k.definition_id offset 0) x
   ), source_sets as (
     select jsonb_build_object(
       'member_user_id',s.owner_user_id,'session_id',s.id,
