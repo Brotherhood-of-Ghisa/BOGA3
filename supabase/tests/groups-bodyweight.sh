@@ -4,7 +4,7 @@
 # (sync_push, group-eval, PostgREST):
 #
 #   - the group policy: Off ranks ordinary Volume (kg × reps) and 1RM (kg); On
-#     rebuilds a positive-contribution comparison atomically and normalizes it,
+#     rebuilds a positive-contribution comparison atomically (a full rebuild) and normalizes it,
 #     with no private reading context on the wire; a zero-contribution
 #     comparison never queues, rebuilds or changes across toggles;
 #   - the SQL as-of bodyweight resolver matches the device's;
@@ -307,6 +307,8 @@ check 'policy-off 1RM uses the ordinary load' '
   .metric=="e1rm" and (.entries[]|select(.member.user_id==$u)|.value>20 and .unit=="kg")' --arg u "${ATHLETE_UID}"
 
 set_group_policy true
+expect_sql 'the bodyweight toggle queues a full rebuild' \
+  "select full_rebuild from app_public.group_metric_eval_queue where group_exercise_id='${GX}';" t
 competition_board e1rm
 expect_ok 'rebuilding response'; assert_wire isCompetitionBoardWire
 check 'toggle rebuild is atomic' '.state=="rebuilding" and .entries==[]'
