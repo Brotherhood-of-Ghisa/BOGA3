@@ -27,7 +27,7 @@ import { FormError } from '@/components/ui/form-section';
 import { Screen, ScreenScroll } from '@/components/ui/screen';
 import { StatePanel } from '@/components/ui/state-panel';
 import { makeStyles } from '@/components/ui/theme-context';
-import { uiSpace } from '@/components/ui/tokens';
+import { uiGeometry, uiSpace } from '@/components/ui/tokens';
 import { useGroupLinkingUserId } from '@/src/groups/use-group-exercise-linking';
 import { exerciseIdsOfDefinitions } from '@/src/groups/session-meets';
 import { useSessionChallengeExercises } from '@/src/groups/use-session-meets';
@@ -201,7 +201,10 @@ function SessionAddExercise({ active, cards, incognitoEnabled, router, sessionId
   return (
     <>
       {active && sprites.sessionMode === 'bottom' ? (
-        <SessionBottomSprite cards={cards} key={`${sprites.accountRevision}:${sessionId}`} sessionId={sessionId} />
+        <SessionBottomSprite
+          cards={cards} endInset={incognitoEnabled ? uiGeometry.squareControl + uiSpace.sm : 0}
+          key={`${sprites.accountRevision}:${sessionId}`} sessionId={sessionId}
+        />
       ) : null}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: uiSpace.sm }}>
         <View style={{ flex: 1 }}>

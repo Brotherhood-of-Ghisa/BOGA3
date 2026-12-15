@@ -86,8 +86,10 @@ function useBottomSpritePlayback(sessionId: string, cards: readonly BottomCard[]
  * player, so even standing with nothing in hand bridges into sleep and back;
  * another lift, or none, is another character.
  */
-export function SessionBottomSprite({ cards, sessionId }: {
+export function SessionBottomSprite({ cards, endInset, sessionId }: {
   cards: readonly BottomCard[];
+  // Points at the row's right end beside + Add exercise (its incognito button), which it never walks onto.
+  endInset?: number;
   sessionId: string;
 }) {
   const { rest, cue, end, lift, recentBestsKg, replay, seed } = useBottomSpritePlayback(sessionId, cards);
@@ -95,7 +97,7 @@ export function SessionBottomSprite({ cards, sessionId }: {
   const press = { onPress: replay, label: REPLAY_LABEL, testID: `${SPRITE_ID}-replay` };
   if (lift === null || isBoGaAnimation(lift)) {
     return (
-      <WalkLane rest="centre">
+      <WalkLane endInset={endInset} rest="centre">
         {(walk) => <BoGaStage {...stage} key={lift ?? 'none'} lift={lift} walk={walk} wrap={pressableSprite(press)} />}
       </WalkLane>
     );

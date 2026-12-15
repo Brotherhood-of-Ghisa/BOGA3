@@ -151,6 +151,29 @@ it('goes bored mid-sink: the equipment carries on down out of sight, never cut a
   expect(seen[gone - 1].fx.sink).toBe(32);
 });
 
+it('takes a reaction alone mid-sink: the equipment carries on down, then the reaction plays bare', () => {
+  const { shown, update } = renderPlayer('bench');
+  until(() => (shown().keyframe.fx.sink ?? 0) > 8);
+  const depth = shown().keyframe.fx.sink!;
+  update({ cue: { id: 1, reps: 0, reaction: 'fist-pump' } });
+  const seen: Keyframe[] = [];
+  until(() => {
+    seen.push(shown().keyframe);
+    return shown().clip === 'fist-pump' && !shown().bridge;
+  });
+  const gone = seen.findIndex((keyframe) => keyframe.fx.scene === undefined);
+  expect(seen.slice(0, gone).every((keyframe) => keyframe.fx.scene === 'bench' && keyframe.fx.sink! >= depth)).toBe(true);
+  expect(seen[gone - 1].fx.sink).toBe(32);
+});
+
+it('plays a set where it rests once Reduce Motion is on, even while it is away', () => {
+  const { along, place, shown, update } = renderPlayer('bench');
+  until(() => place().scaleX === -1 && shown().keyframe.fx.scene === undefined && along() < -4);
+  jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
+  update({ cue: { id: 1, reps: 1, reaction: null } });
+  expect(place()).toEqual({ translateX: 0, scaleX: 1 });
+});
+
 it('goes back where it rests, facing right, when Reduce Motion turns on while it is away', () => {
   const { along, place, shown, update } = renderPlayer('bench');
   until(() => place().scaleX === -1 && shown().keyframe.fx.scene === undefined && along() < -4);

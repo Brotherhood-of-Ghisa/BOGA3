@@ -786,6 +786,14 @@ describe('the Bottom session sprite', () => {
     expect(walk()).toBeNull();
   });
 
+  it('walks short of a button beside + Add exercise, still resting centred on the row', async () => {
+    jest.useFakeTimers();
+    const view = renderWithTheme(<SessionBottomSprite cards={[squatCard()]} endInset={56} sessionId="s" />);
+    await act(async () => {});
+    layOut(390);
+    expect(view.UNSAFE_getByType(BoGaRoutinePlayer).props.walk).toEqual({ min: -(390 - 64) / 4 + 4, max: (390 - 56 - 64 - (390 - 64) / 2) / 2 - 4 });
+  });
+
   it('plays 3 reps of a newer logged set, whatever its reps, then the recent-form reaction, then idles', async () => {
     celebrate();
     recordLoggedSet('s', { setId: 'set-1', oneRepMaxKg: 120 });

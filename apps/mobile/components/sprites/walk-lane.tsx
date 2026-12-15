@@ -21,14 +21,17 @@ export const pressableSprite = ({ onPress, label, testID }: { onPress: () => voi
  * The strip above a button a standing BoGa sprite walks along
  * ([[sprites.placement]]): as wide as the button, the sprite resting centred
  * (Bottom) or at its right (the exercise logger). It hands the sprite the
- * span it may walk once it knows its width. Touches pass through the strip
- * to whatever is under it; only the sprite is a button.
+ * span it may walk once it knows its width, short of `endInset` points at
+ * its right end that are not the button (a button beside it). Touches pass
+ * through the strip to whatever is under it; only the sprite is a button.
  */
-export function WalkLane({ children, rest }: { children: (walk: WalkRange | null) => ReactNode; rest: 'centre' | 'right' }) {
+export function WalkLane({ children, endInset = 0, rest }: {
+  children: (walk: WalkRange | null) => ReactNode; endInset?: number; rest: 'centre' | 'right';
+}) {
   const [width, setWidth] = useState(0);
   const onLayout = (event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width);
   const frameLeft = rest === 'centre' ? (width - STANDING_SPRITE_SIZE) / 2 : width - uiSpace.md - STANDING_SPRITE_SIZE;
-  const walk = width > 0 ? walkRange(width, frameLeft, STANDING_SPRITE_SIZE) : null;
+  const walk = width > 0 ? walkRange(width - endInset, frameLeft, STANDING_SPRITE_SIZE) : null;
   return (
     <View onLayout={onLayout} pointerEvents="box-none" style={[styles.lane, rest === 'centre' ? styles.centre : styles.right]} testID="walk-lane">
       {children(walk)}

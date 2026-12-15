@@ -297,7 +297,8 @@ function startCue(playing: Playing | null, here: Here, lift: BoGaAnimation, cue:
   const rotation = playing?.rotation ?? idleRotation(request.seed);
   const plan = base(request);
   if (cue.reps === 0 && cue.reaction) return play(playing, here, rotation, { ...plan, part: 'reaction', clip: cue.reaction });
-  const place = here ? { ...here.place, left: false } : undefined;
+  // Under Reduce Motion it never walks, so a set plays where it rests.
+  const place = request.reduced ? HOME : here ? { ...here.place, left: false } : undefined;
   const onScreen = here?.keyframe ?? null;
   const bare = plan.walk && isBare(lift, onScreen);
   // Up off the floor beside where it stood first, unless the equipment is still going down or coming up.
