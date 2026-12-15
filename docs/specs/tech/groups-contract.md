@@ -186,9 +186,9 @@ bumps `generation` and is available now; completion writes only if
 `generation` is unchanged. Failures back off (2 s … 5 min) and
 park at `group_eval_max_attempts()`.
 
-**Notification capture.** If changing workout notifications, load
-[notification-delivery-contract.md](notification-delivery-contract.md): isolated
-intake and atomic whole-board snapshots.
+**Notifications.** Publication writes no notification rows; completion
+summaries read current boards when sent. If changing workout notifications, load
+[notification-delivery-contract.md](notification-delivery-contract.md).
 
 **Enqueue.** Isolated triggers on sessions, session exercises, sets,
 `load_input_mode` changes and links, plus catch-up on unarchive and a

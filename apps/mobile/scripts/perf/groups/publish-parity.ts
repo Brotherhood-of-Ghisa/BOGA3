@@ -22,23 +22,27 @@ export type PublishParityCase = {
 
 /**
  * The comparison publisher before its source graph was driven from its
- * reach. The outer publisher is verbatim in its migration; the inner one was
- * patched in place, so its live text is saved under parity-definitions.
+ * reach. Both publishers' texts are saved under parity-definitions: the inner
+ * one was patched in place, and the outer one is saved without its
+ * notification capture passes, digest check and publication digest write,
+ * whose functions and tables are dropped. Those removed notification rows are
+ * the only difference from the live publisher, which writes none; board rows,
+ * events, queue state and bodyweight bindings must match.
  */
 export const PUBLISH_PARITY_CASE: PublishParityCase = {
   fn: 'group_metric_eval_publish',
-  migration: '20261023091259_group_metric_graph_referenced_sets.sql',
+  migration: 'parity-definitions/20261023091259_group_metric_graph_referenced_sets.sql',
   helpers: {
     group_metric_eval_source_graph: 'parity-definitions/20261119183619_manual_holds.sql',
     group_metric_eval_publish_without_notifications: 'parity-definitions/20261023091259_group_metric_graph_referenced_sets.sql',
   },
-  // A write the result does not show: every published call also rewrites its
-  // publication's stored source digest (the guard it replaces usually skips
-  // the row). Only the published rows and the row writes can tell it apart.
+  // A write the result does not show: every published call also restamps the
+  // exercise's board entries. Only the published rows and the row writes can
+  // tell it apart.
   plant: {
-    from: ' and source_digest is distinct from current_digest;',
-    to: ";\n      update notification_comparison_publications set source_digest=source_digest||'-planted'"
-      + ' where group_exercise_id=q.group_exercise_id;',
+    from: '    perform group_set_body_weight_bind(g);',
+    to: '    perform group_set_body_weight_bind(g);\n'
+      + "    update group_metric_board_entries set updated_at=updated_at-interval '1 second' where group_exercise_id=q.group_exercise_id;",
   },
 };
 
@@ -47,8 +51,8 @@ export const PUBLISH_PARITY_CASE: PublishParityCase = {
  * scores, board entries and state, stream events (ids and sequence numbers
  * replaced by stream position, related events by theirs), certifications,
  * exercises and rule revisions, the comparison queue (without its identity
- * column), notification targets, publications and workouts, and bodyweight
- * bindings. `event_ids` maps each event id to its position, so ids carried
+ * column), the members' notification workouts (a publication writes none) and
+ * bodyweight bindings. `event_ids` maps each event id to its position, so ids carried
  * inside payloads can be compared by position too (`canonicalSnapshot`).
  */
 export const PUBLISH_SNAPSHOT_SQL = `with fx as (select group_id from perf_fx),
@@ -73,10 +77,6 @@ select jsonb_build_object(
     from app_public.group_rule_revisions r join exercises x on x.id=r.group_exercise_id),
   'queue', (select coalesce(jsonb_agg(to_jsonb(q)-'id' order by q.group_exercise_id),'[]')
     from app_public.group_metric_eval_queue q, fx where q.group_id=fx.group_id),
-  'targets', (select coalesce(jsonb_agg(to_jsonb(t) order by t.member_user_id,t.session_id,t.group_exercise_id),'[]')
-    from app_public.notification_workout_targets t, fx where t.group_id=fx.group_id),
-  'publications', (select coalesce(jsonb_agg(to_jsonb(p) order by p.group_exercise_id),'[]')
-    from app_public.notification_comparison_publications p join exercises x on x.id=p.group_exercise_id),
   'workouts', (select coalesce(jsonb_agg(to_jsonb(w) order by w.member_user_id,w.session_id),'[]')
     from app_public.notification_workouts w join members m on m.user_id=w.member_user_id),
   'bindings', (select coalesce(jsonb_agg(to_jsonb(b) order by b.member_user_id,b.set_id),'[]')
@@ -103,21 +103,11 @@ export const writesBetween = (before: Writes, after: Writes): Writes => {
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 
-/**
- * Arrays the database orders by a value that embeds a generated event id
- * (notification best evidence is ordered by `<event id>:<fingerprint>`): once
- * ids are positions, their order is compared as a set.
- */
-const ORDERED_BY_EVENT_ID = new Set(['best_evidence']);
-
-const replaceIds = (value: unknown, ids: Readonly<Record<string, number>>, key = ''): unknown => {
+const replaceIds = (value: unknown, ids: Readonly<Record<string, number>>): unknown => {
   if (typeof value === 'string') return value.replace(UUID, (id) => (id in ids ? `#event:${ids[id]}` : id));
-  if (Array.isArray(value)) {
-    const items = value.map((item) => replaceIds(item, ids));
-    return ORDERED_BY_EVENT_ID.has(key) ? items.sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))) : items;
-  }
+  if (Array.isArray(value)) return value.map((item) => replaceIds(item, ids));
   if (value && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([name, item]) => [name, replaceIds(item, ids, name)]));
+    return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([name, item]) => [name, replaceIds(item, ids)]));
   }
   return value;
 };

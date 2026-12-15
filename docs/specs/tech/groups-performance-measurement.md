@@ -5,7 +5,7 @@
 > exercises → `groups-contract.md`; lane registry → `scripts/lanes.tsv`;
 > thresholds, matrices and knobs → the code in `apps/mobile/scripts/perf/groups/`.
 > **Load when:** measuring or changing the server cost of group evaluation,
-> publication, notification capture, the pg_cron sweeps or any group or
+> publication, the pg_cron sweeps or any group or
 > notification RPC, rewriting one of those RPCs, or running lane
 > `groups-perf` / `groups-perf-load`.
 

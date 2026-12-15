@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Real sync intake, start admission, completion summaries after the quiet period,
-# atomic competition publication capture and encrypted local-sink lifecycle.
+# a publisher that writes no notification rows, and encrypted local-sink lifecycle.
 set -eEuo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SUPABASE_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
@@ -23,7 +23,6 @@ psql_session_start
 EPOCH_AT="$(run_psql 'select started_at from app_public.notification_workout_epoch;')"
 KICK_URL="$(run_psql "select coalesce(app_public.group_eval_config('group_eval_url'),'');")"
 SWEEP_ACTIVE="$(run_psql "select active::text from cron.job where jobname='group-eval-sweep';")"
-EVAL_SECRET="$(run_psql "select app_public.group_eval_config('group_eval_secret');")"
 cleanup() {
   if [[ -n "${HOLDER_PID}" ]]; then
     printf 'rollback;\n\\q\n' >&9 || true
@@ -32,8 +31,7 @@ cleanup() {
   fi
   [[ -z "${HANDOFF_PID}" ]] || wait "${HANDOFF_PID}" || true
   [[ -z "${RACE_DIR}" ]] || rm -rf "${RACE_DIR}"
-  run_psql_once "alter table app_public.notification_workout_targets drop constraint if exists notification_test_capture;
-    alter table app_public.notification_workout_moments drop constraint if exists notification_test_intake;
+  run_psql_once "alter table app_public.notification_workout_moments drop constraint if exists notification_test_intake;
     alter table app_public.group_session_shares drop constraint if exists notification_test_share;
     alter table app_public.group_eval_queue drop constraint if exists notification_test_disclosure;
     update app_public.notification_workout_epoch set started_at='${EPOCH_AT}';
@@ -67,11 +65,6 @@ settle_quiet() {
     update app_public.exercise_sets es set server_received_at=now()-interval '3 minutes' from app_public.session_exercises se
       where se.owner_user_id='$1' and se.session_id='$2' and es.owner_user_id=se.owner_user_id and es.session_exercise_id=se.id;
     commit;" >/dev/null
-}
-bounded_rpc() {
-  http_call --max-time 12 -X POST -H "apikey: ${ANON_KEY}" -H "Authorization: Bearer $1" \
-    -H "${GROUP_CONTRACT_HEADER}" -H 'x-boga-sync-protocol: 8' -H 'Content-Type: application/json' \
-    -H 'Content-Profile: app_public' --data "$3" "${API_URL}/rest/v1/rpc/$2"
 }
 drain_eval() { eval_drain; expect_ok 'comparison evaluator'; }
 drain_worker() {
@@ -333,8 +326,8 @@ next_cuam
 push "${B_TOKEN}" 'capture already expired active start' "$(e_session "${EXPIRED_START}" "${EXPIRED_START_MS}" active null null null "${CUAM}")" \
   "$(e_se "${EXPIRED_START}-hidden" "${EXPIRED_START}" "def-B-${RUN_TAG}" 0 Private "${CUAM}" | jq -c '.fields.exclude_from_groups=true')" \
   "$(e_set "${EXPIRED_START}-secret" "${EXPIRED_START}-hidden" 0 345 12 '' "${CUAM}" null rir_0)"
-assert_sql 'private-only workout produces no achievement targets' "select app_public.notification_session_targets(
-  '${B_UID}','${EXPIRED_START}')='[]'::jsonb;"
+assert_sql 'private-only workout produces no achievement targets' "select not exists(select 1
+  from app_public.notification_summary_targets('${B_UID}','${EXPIRED_START}'));"
 next_cuam
 push "${B_TOKEN}" 'fresh completion follows the expired original start' "$(e_session "${EXPIRED_START}" "${EXPIRED_START_MS}" completed "${NOW_MS}" 90000 null "${CUAM}")"
 drain_eval
@@ -428,21 +421,16 @@ run_psql 'update app_public.notification_config set sending_enabled=true;' >/dev
 drain_worker
 assert_sql 'sink accepts one start' "select count(*)=1 from app_public.notification_deliveries d join app_public.notification_intents n on n.id=d.intent_id
   where n.recipient_user_id='${A_UID}' and n.session_id='${SESSION}' and n.kind='start' and d.state='ticket';"
-# Intake and an asynchronous capture fault both leave accepted private sync committed.
-run_psql "alter table app_public.notification_workout_targets add constraint notification_test_capture
-  check(session_id<>'${SESSION}' or group_exercise_id<>'${X1}') not valid;" >/dev/null
+# The publisher writes the board and no notification row: the active workout's ledger entry stays as admission left it.
+LEDGER_BEFORE="$(run_psql "select to_jsonb(w) from app_public.notification_workouts w where member_user_id='${B_UID}' and session_id='${SESSION}';")"
 next_cuam
 push "${B_TOKEN}" 'performed graph' "$(e_se "${BLOCK}" "${SESSION}" "def-B-${RUN_TAG}" 0 Bench "${CUAM}")" \
   "$(e_set "${SET}" "${BLOCK}" 0 150 1 '' "${CUAM}")"
 drain_eval
-assert_sql 'capture fault preserves pre-publication board' "select value=100 from app_public.group_metric_board_entries
+assert_sql 'publication writes the board and leaves the workout ledger untouched' "select value=150 and (select to_jsonb(w)
+    from app_public.notification_workouts w where member_user_id='${B_UID}' and session_id='${SESSION}') is not distinct from nullif('${LEDGER_BEFORE}','')::jsonb
+  from app_public.group_metric_board_entries
   where group_exercise_id='${X1}' and member_user_id='${B_UID}' and metric='e1rm' and not certified;"
-run_psql "alter table app_public.notification_workout_targets drop constraint notification_test_capture;
-  update app_public.group_metric_eval_queue set available_at=now(),claimed_until=null,claim_id=null where group_exercise_id='${X1}';" >/dev/null
-drain_eval
-assert_sql 'publication retries without losing actual before ranks' "select before_ranks@>jsonb_build_array(jsonb_build_object('metric','e1rm','certified',false,
-  'member_user_id','${B_UID}'::uuid,'rank',3)) from app_public.notification_workout_targets where member_user_id='${B_UID}'
-  and session_id='${SESSION}' and group_exercise_id='${X1}';"
 next_cuam
 push "${B_TOKEN}" 'complete the performed graph' "$(e_session "${SESSION}" "${NOW_MS}" completed "$((NOW_MS+60000))" 60 null "${CUAM}")"
 drain_worker
@@ -534,25 +522,11 @@ rpc "${SERVICE_ROLE_KEY}" notification_workout_prepare '{"p_limit":20}'; expect_
 check 'a recompleted workout keeps its one summary' '[.jobs[]|select(.session_id==$s)]|length==0' --arg s "${OFFLINE}"
 assert_sql 'recompletion preserves the logical identity and original expiry' "select count(*)=1 and bool_and(expires_at='${OFFLINE_DEADLINE}'::timestamptz)
   and bool_and(kind='completion') from app_public.notification_intents where recipient_user_id='${A_UID}' and session_id='${OFFLINE}';"
-OFFLINE_BEFORE="$(run_psql "select jsonb_agg(jsonb_build_object('target',group_exercise_id,'before',before_ranks) order by group_exercise_id)
-  from app_public.notification_workout_targets where member_user_id='${B_UID}' and session_id='${OFFLINE}';")"
-next_cuam
-push "${B_TOKEN}" 'delete completed workout' "$(e_session "${OFFLINE}" "$((NOW_MS+70000))" completed "$((NOW_MS+110000))" 40 "${NOW_MS}" "${CUAM}")"
-drain_eval
-run_psql 'select app_public.notification_prune();' >/dev/null
-assert_sql 'deletion prune preserves the historical comparison baseline' "select jsonb_agg(jsonb_build_object('target',group_exercise_id,'before',before_ranks)
-  order by group_exercise_id)='${OFFLINE_BEFORE}'::jsonb from app_public.notification_workout_targets
-  where member_user_id='${B_UID}' and session_id='${OFFLINE}';"
-next_cuam
-push "${B_TOKEN}" 'restore deleted workout' "$(e_session "${OFFLINE}" "$((NOW_MS+70000))" completed "$((NOW_MS+110000))" 40 null "${CUAM}")"
-drain_eval
-assert_sql 'restored targets keep actual historical before ranks' "select jsonb_agg(jsonb_build_object('target',group_exercise_id,'before',before_ranks)
-  order by group_exercise_id)='${OFFLINE_BEFORE}'::jsonb from app_public.notification_workout_targets
-  where member_user_id='${B_UID}' and session_id='${OFFLINE}';"
 run_psql "update app_public.notification_workouts set completion_at=now()-interval '24 hours' where member_user_id='${B_UID}' and session_id='${OFFLINE}';
   select app_public.notification_prune();" >/dev/null
-assert_sql 'expired producer retains only its no-replay identity' "select not eligible and manifest_digest is null and context_digest is null
-  and not exists(select 1 from app_public.notification_workout_targets t where t.member_user_id=w.member_user_id and t.session_id=w.session_id)
+assert_sql 'expired producer retains only its no-replay identity' "select not eligible and contributions='[]'::jsonb
+  and not exists(select 1 from app_public.notification_workout_moments m where m.member_user_id=w.member_user_id and m.session_id=w.session_id)
+  and not app_public.notification_prune_due()
   from app_public.notification_workouts w where member_user_id='${B_UID}' and session_id='${OFFLINE}';"
 # First publication is silent in the activity feed, but a first entry below first place is a best and takes a place.
 rpc "${A_TOKEN}" group_create '{"p_name":"Cold publication","p_description":""}'; expect_ok 'create cold group'
@@ -593,67 +567,15 @@ push "${B_TOKEN}" 'complete before rebuilt revision publishes' \
   "$(e_session "${COLD_SESSION}" "$((NOW_MS+120000))" completed "$((NOW_MS+130000))" 10 null "${CUAM}")"
 drain_eval
 settle_quiet "${B_UID}" "${COLD_SESSION}"
-assert_sql 'unlinked shared evaluator inputs never expand the workout targets' "select
-  (select count(*)=1 and bool_and(group_exercise_id='${COLD_EXERCISE}') from app_public.notification_workout_targets t
-    where t.member_user_id=w.member_user_id and t.session_id=w.session_id)
-  and jsonb_array_length(app_public.notification_session_targets(w.member_user_id,w.session_id))=1
-  from app_public.notification_workouts w where w.member_user_id='${B_UID}' and w.session_id='${COLD_SESSION}';"
+assert_sql 'unlinked shared evaluator inputs never expand the summary targets' "select count(*)=1
+  and bool_and(group_id='${COLD_GROUP}' and group_exercise_id='${COLD_EXERCISE}')
+  from app_public.notification_summary_targets('${B_UID}','${COLD_SESSION}');"
 assert_sql 'cold board own best is below first without a record event' "select value=75 and not exists(select 1 from app_public.group_events
   where group_exercise_id='${COLD_EXERCISE}' and member_user_id='${B_UID}' and session_id='${COLD_SESSION}' and kind='record')
   from app_public.group_metric_board_entries where group_exercise_id='${COLD_EXERCISE}' and member_user_id='${B_UID}' and metric='e1rm' and not certified;"
 prepare_outcome "${B_UID}" "${COLD_SESSION}"
 jq -e --arg g "${COLD_GROUP}" 'map(select(.group_id==$g))==[{group_id:$g,best_count:2,rank_count:2}]' <<<"${COUNTS}" >/dev/null || fail 'cold own best was omitted'
 enqueue_outcome "${B_UID}" "${COLD_SESSION}"
-# A label autosave plus correction/control recompute cannot invent performed bests for an unchanged workout.
-METADATA="metadata-${RUN_TAG}"; METADATA_BLOCK="metadata-block-${RUN_TAG}"; METADATA_LOSER="metadata-loser-${RUN_TAG}"
-next_cuam
-push "${B_TOKEN}" 'workout below current own best' \
-  "$(e_session "${METADATA}" "$((NOW_MS+140000))" active null null null "${CUAM}")" \
-  "$(e_se "${METADATA_BLOCK}" "${METADATA}" "cold-def-B-${RUN_TAG}" 0 Bench "${CUAM}")" \
-  "$(e_set "metadata-set-${RUN_TAG}" "${METADATA_BLOCK}" 0 140 1 '' "${CUAM}")" \
-  "$(e_set "${METADATA_LOSER}" "${METADATA_BLOCK}" 1 80 1 '' "${CUAM}")"
-drain_eval
-assert_sql 'unchanged lower workout has no own best' "select best_metrics='[]'::jsonb from app_public.notification_workout_targets
-  where member_user_id='${B_UID}' and session_id='${METADATA}' and group_exercise_id='${COLD_EXERCISE}';"
-next_cuam
-push "${B_TOKEN}" 'label autosave, losing set edit and historical correction' \
-  "$(e_se "${METADATA_BLOCK}" "${METADATA}" "cold-def-B-${RUN_TAG}" 0 'Bench label only' "${CUAM}")" \
-  "$(e_set "${METADATA_LOSER}" "${METADATA_BLOCK}" 1 90 1 '' "${CUAM}")" \
-  "$(e_set "${COLD_SET}" "${COLD_BLOCK}" 0 130 1 '' "${CUAM}")"
-run_psql "select app_public.group_metric_eval_enqueue('${COLD_GROUP}','${COLD_EXERCISE}','certification');" >/dev/null
-drain_eval
-assert_sql 'unrelated losing-set edit cannot authorize the unchanged winner as a new best' "select best_metrics='[]'::jsonb from app_public.notification_workout_targets
-  where member_user_id='${B_UID}' and session_id='${METADATA}' and group_exercise_id='${COLD_EXERCISE}';"
-# Replacing a valid record with identical metric/set/fingerprint is new evidence, not a newly performed workout best.
-EVIDENCE_SESSION="evidence-${RUN_TAG}"; EVIDENCE_BLOCK="evidence-block-${RUN_TAG}"; EVIDENCE_SET="evidence-set-${RUN_TAG}"
-next_cuam
-push "${B_TOKEN}" 'performed own-best evidence' \
-  "$(e_session "${EVIDENCE_SESSION}" "${NOW_MS}" completed "$((NOW_MS+1000))" 1 null "${CUAM}")" \
-  "$(e_se "${EVIDENCE_BLOCK}" "${EVIDENCE_SESSION}" "def-B-${RUN_TAG}" 0 Bench "${CUAM}")" \
-  "$(e_set "${EVIDENCE_SET}" "${EVIDENCE_BLOCK}" 0 196 1 '' "${CUAM}")"
-drain_eval
-assert_sql 'real performed improvement retains its concrete evidence' "select best_metrics='[\"e1rm\",\"volume\"]'::jsonb
-  and jsonb_array_length(best_evidence)=2 from app_public.notification_workout_targets
-  where member_user_id='${B_UID}' and session_id='${EVIDENCE_SESSION}' and group_exercise_id='${X1}';"
-RAW_INPUTS="$(run_psql "select performance_inputs::text from app_public.notification_workout_targets
-  where member_user_id='${B_UID}' and session_id='${EVIDENCE_SESSION}' and group_exercise_id='${X1}';")"
-RECORD_ID="$(run_psql "select e.id from app_public.group_events e where e.kind='record' and e.member_user_id='${B_UID}'
-  and e.session_id='${EVIDENCE_SESSION}' and e.group_exercise_id='${X1}' and not exists(select 1 from app_public.group_events v
-    where v.kind='record_voided' and v.related_event_id=e.id) order by e.seq desc limit 1;")"
-[[ "${RECORD_ID}" =~ ${UUID_RE} ]] || fail 'performed own-best record unavailable'
-run_psql "insert into app_public.group_events(contract_version,rules_revision,group_id,kind,member_user_id,session_id,set_id,
-    group_exercise_id,reason,related_event_id,sort_at_ms,payload)
-  select contract_version,rules_revision,group_id,'record_voided',member_user_id,session_id,set_id,group_exercise_id,'edited',id,
-    sort_at_ms,jsonb_build_object('performance',payload->'performance','leaders','[]'::jsonb)
-    from app_public.group_events where id='${RECORD_ID}';
-  insert into app_public.group_events(contract_version,rules_revision,group_id,kind,member_user_id,session_id,set_id,group_exercise_id,sort_at_ms,payload)
-  select contract_version,rules_revision,group_id,'record',member_user_id,session_id,set_id,group_exercise_id,sort_at_ms,payload
-    from app_public.group_events where id='${RECORD_ID}';
-  select app_public.group_metric_eval_enqueue('${G1}','${X1}','certification');" >/dev/null
-drain_eval
-assert_sql 'replacement evidence with unchanged raw inputs does not retain a new best' "select best_metrics='[]'::jsonb and best_evidence='[]'::jsonb
-  and performance_inputs='${RAW_INPUTS}'::jsonb
-  from app_public.notification_workout_targets where member_user_id='${B_UID}' and session_id='${EVIDENCE_SESSION}' and group_exercise_id='${X1}';"
 # Two installations share one summary; a newer graph after it was built never rebuilds it.
 INSTALL_TWO="$(node -e 'process.stdout.write(require("node:crypto").randomUUID())')"
 CAPABILITY_TWO="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64"))')"
@@ -668,7 +590,8 @@ next_cuam
 push "${B_TOKEN}" 'two-installation completed graph' "$(e_session "${DUAL}" "${NOW_MS}" completed "$((NOW_MS+1000))" 1 null "${CUAM}")"
 drain_eval
 settle_quiet "${B_UID}" "${DUAL}"
-assert_sql 'empty workout ignores unrelated historical comparison state' "select app_public.notification_session_targets('${B_UID}','${DUAL}')='[]'::jsonb
+assert_sql 'empty workout ignores unrelated historical comparison state' "select not exists(select 1
+    from app_public.notification_summary_targets('${B_UID}','${DUAL}'))
   and app_public.notification_workout_ready('${B_UID}','${DUAL}');"
 prepare_outcome "${B_UID}" "${DUAL}"; enqueue_outcome "${B_UID}" "${DUAL}"
 jq -e '.targets==[]' <<<"${TARGETS}" >/dev/null || fail 'empty workout prepared unrelated comparison targets'
@@ -813,117 +736,31 @@ expect_ok 'fresh probe handoff'; [[ "${BODY}" != null ]] || fail 'fresh probe un
 assert_sql 'fresh provider handoff receives a full lease' "select state='sending' and lease_until>='${HANDOFF_START}'::timestamptz+interval '59 seconds'
   from app_public.notification_deliveries where id=${FIRST_DELIVERY};"
 run_psql 'update app_public.notification_config set sending_enabled=false;' >/dev/null
-# Source and unrelated disclosure changes between two captures must abort the whole publication.
-rpc "${A_TOKEN}" group_update "$(jq -nc --arg g "${G1}" \
-  '{p_group_id:$g,p_name:"Current group name",p_description:null,p_bodyweight_calculations_enabled:true}')"
-expect_ok 'enable bodyweight disclosure fixture'
-rpc "${A_TOKEN}" group_competition_exercise_create "$(jq -nc --arg g "${G1}" \
-  '{p_group_id:$g,p_name:"Normalized disclosure",p_load_input_mode:"total_load",p_bodyweight_contribution:1,p_default_metric:"e1rm"}')"
-expect_ok 'create normalized disclosure target'; NORMALIZED_EXERCISE="$(jq -r '.exercise.group_exercise_id' <<<"${BODY}")"
-drain_eval
-assert_sql 'ordinary board initially discloses the peer' "select app_public.notification_ranks('${G1}','${X1}',rules_revision)
-  @>jsonb_build_array(jsonb_build_object('metric','e1rm','certified',false,'member_user_id','${C_UID}'::uuid,'rank',1))
-  from app_public.group_exercises where id='${X1}';"
-COMMON_A="000-common-a-${RUN_TAG}"; COMMON_B="000-common-b-${RUN_TAG}"
-for source in "${COMMON_A}" "${COMMON_B}"; do
-  next_cuam
-  push "${B_TOKEN}" 'two active common-board captures' "$(e_session "${source}" "${NOW_MS}" active null null null "${CUAM}")" \
-    "$(e_se "${source}-block" "${source}" "def-B-${RUN_TAG}" 0 Bench "${CUAM}")" \
-    "$(e_set "${source}-set" "${source}-block" 0 80 1 '' "${CUAM}")"
-done
-run_psql "select app_public.notification_admit_moments(20);
-  update app_public.group_eval_queue set available_at=now()+interval '1 hour'
-    where member_user_id='${B_UID}' and session_id in('${COMMON_A}','${COMMON_B}');
-  select app_public.group_metric_eval_enqueue('${G1}','${X1}','set');
-  update app_public.group_metric_eval_queue set available_at=now()+interval '1 hour' where group_exercise_id='${X2}';
-  alter table app_public.group_eval_queue add constraint notification_test_disclosure check(member_user_id<>'${C_UID}'::uuid) not valid;" >/dev/null
-for race_kind in disclosure source; do
-run_psql "update app_public.group_metric_eval_queue set available_at=now(),claimed_until=null,claim_id=null
-  where group_exercise_id='${X1}';" >/dev/null
-BENCH_DIGEST="$(run_psql "select app_public.notification_comparison_digest('${G1}','${X1}');")"
-rm -rf "${RACE_DIR}"
-RACE_DIR="$(mktemp -d)"
-mkfifo "${RACE_DIR}/in" "${RACE_DIR}/out"
-docker exec -i "${DB_CONTAINER}" psql -X -U postgres -d postgres -Atq -v ON_ERROR_STOP=1 \
-  <"${RACE_DIR}/in" >"${RACE_DIR}/out" &
-HOLDER_PID=$!
-exec 9>"${RACE_DIR}/in" 10<"${RACE_DIR}/out"
-printf 'begin; set local statement_timeout=\0478s\047; select session_id from app_public.notification_workouts where member_user_id=\047%s\047 and session_id=\047%s\047 for update;\n\\echo held\n' \
-  "${B_UID}" "${COMMON_B}" >&9
-while IFS= read -r line <&10; do [[ "${line}" != held ]] || break; done
-[[ "${line}" == held ]] || fail 'common-board holder did not acknowledge its lock'
-(
-  trap - EXIT
-  http_call --max-time 20 -X POST -H "${GROUP_CONTRACT_HEADER}" -H 'x-boga-sync-protocol: 8' -H 'Content-Type: application/json' \
-    -H "x-group-eval-secret: ${EVAL_SECRET}" --data '{}' "${API_URL}/functions/v1/group-eval"
-  printf '%s\n%s\n' "${STATUS}" "${BODY}" >"${RACE_DIR}/result"
-) &
-HANDOFF_PID=$!
-BARRIER_DEADLINE=$((SECONDS+12))
-while [[ "$(run_psql "select exists(select 1 from pg_stat_activity a join pg_locks l on l.pid=a.pid
-  where a.pid<>pg_backend_pid() and a.state='active' and a.wait_event_type='Lock' and a.query like '%group_metric_eval_publish%'
-    and l.locktype='advisory' and l.granted and l.classid=25005 and l.objid::bigint=(hashtext('${G1}')::bigint & 4294967295));")" != t ]]; do
-  [[ ${SECONDS} -lt ${BARRIER_DEADLINE} ]] || fail 'publication did not reach the second held workout'
-done
-NORMALIZED_LINK="extra-normalized-link-${RUN_TAG}"
-if [[ "${race_kind}" == disclosure ]]; then
-next_cuam
-bounded_rpc "${C_TOKEN}" sync_push "$(e_link "def-C-${RUN_TAG}" "${G1}" "${NORMALIZED_EXERCISE}" "${CUAM}" null "${NORMALIZED_LINK}" | jq '{entities:[.]}')"
-expect_ok 'normalized link commits between common-board captures'; check 'normalized link acknowledged' '.ok==true'
-assert_sql 'normalized link changed disclosure without changing the accepted ordinary graph' "select
-  app_public.notification_comparison_digest('${G1}','${X1}')='${BENCH_DIGEST}'
-  and app_public.group_competition_redacts_exercise(array['${G1}'::uuid],'${C_UID}','def-C-${RUN_TAG}');"
-else
-run_psql "begin; select set_config('request.jwt.claim.sub','${C_UID}',true);
-  update app_public.exercise_sets set weight_value='201' where owner_user_id='${C_UID}' and id='set-C-${RUN_TAG}'; commit;" >/dev/null
-assert_sql 'raw source commits while the second capture is blocked' "select
-  app_public.notification_comparison_digest('${G1}','${X1}')<>'${BENCH_DIGEST}';"
-fi
-printf 'rollback;\n\\q\n' >&9
-exec 9>&- 10<&-
-wait "${HOLDER_PID}"; HOLDER_PID=""
-wait "${HANDOFF_PID}"; HANDOFF_PID=""
-IFS= read -r STATUS <"${RACE_DIR}/result"
-BODY="$(tail -n +2 "${RACE_DIR}/result")"
-expect_ok "${race_kind}-raced evaluator returns safely"; check "${race_kind} race publication fails atomically" '.failed>=1'
-assert_sql 'no divergent ordinary baselines escaped the failed publication' "select not exists(select 1 from app_public.notification_workout_targets
-  where member_user_id='${B_UID}' and session_id in('${COMMON_A}','${COMMON_B}') and group_exercise_id='${X1}')
-  and exists(select 1 from app_public.group_metric_eval_queue where group_exercise_id='${X1}' and last_sqlstate='P0001');"
-run_psql "delete from app_public.exercise_group_links where owner_user_id='${C_UID}' and id='${NORMALIZED_LINK}';
-  begin; select set_config('request.jwt.claim.sub','${C_UID}',true);
-  update app_public.exercise_sets set weight_value='200' where owner_user_id='${C_UID}' and id='set-C-${RUN_TAG}'; commit;" >/dev/null
-done
-run_psql "alter table app_public.group_eval_queue drop constraint notification_test_disclosure;
-  delete from app_public.exercise_group_links where owner_user_id='${C_UID}' and id='${NORMALIZED_LINK}';
-  update app_public.group_eval_queue set available_at=now() where member_user_id='${B_UID}' and session_id in('${COMMON_A}','${COMMON_B}');
-  update app_public.group_metric_eval_queue set available_at=now(),claimed_until=null,claim_id=null where group_exercise_id in('${X1}','${X2}');" >/dev/null
-drain_eval
-assert_sql 'retry captures one coherent actual board for both workouts' "select count(*)=2 and count(distinct before_ranks)=1
-  and count(distinct final_ranks)=1 and bool_and(evaluated) from app_public.notification_workout_targets
-  where member_user_id='${B_UID}' and session_id in('${COMMON_A}','${COMMON_B}') and group_exercise_id='${X1}';"
-# A publication builds its source graph twice: once before its writes and once
-# for the final source check, which still rejects a source moved after the first.
+# A publication builds its source graph once and writes no notification row.
+# A source moved after that graph was built still publishes, and the job it
+# requeued evaluates the move next.
 PUBLISH_SAMPLES="$(docker exec -i "${DB_CONTAINER}" psql -X -U postgres -d postgres -Atq -v ON_ERROR_STOP=1 -f - \
   <"${SUPABASE_DIR}/tests/group-metric-publish-benchmark.sql" | grep '^\[')" || fail 'publish benchmark fixture failed'
-jq -e 'length==5 and all(.[];.graph_calls==2) and all(.[0:3][],.[4];.completed==true and .rejected==null)
-  and .[3].rejected=="P0001 notification capture source moved" and .[4].step=="disclosure"' <<<"${PUBLISH_SAMPLES}" >/dev/null ||
-  fail "publish graph reuse or late source check regressed: ${PUBLISH_SAMPLES}"
+jq -e 'length==5 and all(.[];.graph_calls==1 and .notification_writes==0 and .completed==true and .rejected==null)
+  and .[3].step=="source_moved" and .[3].requeued==true and all(.[0:3][],.[4];.requeued==false)
+  and .[4].step=="disclosure"' <<<"${PUBLISH_SAMPLES}" >/dev/null ||
+  fail "publish graph reuse or notification-free publication regressed: ${PUBLISH_SAMPLES}"
 # With nobody training, a sweep writes nothing and calls no worker, and worker
 # preparation reads the same few pages however many workouts, sessions and
 # accepted pushes exist.
 IDLE_SAMPLES="$(docker exec -i "${DB_CONTAINER}" psql -X -U postgres -d postgres -Atq -v ON_ERROR_STOP=1 -f - \
   <"${SUPABASE_DIR}/tests/notification-idle-benchmark.sql" | grep '^\[')" || fail 'idle benchmark fixture failed'
-jq -e 'length==9 and all(.[0:8][];.rows_written==0 and .proof_calls==0 and .graph_calls==0 and .worker_posts==0 and .temp_pages==0)
+jq -e 'length==9 and all(.[0:8][];.rows_written==0 and .ready_calls==0 and .graph_calls==0 and .worker_posts==0 and .temp_pages==0)
   and all(.[]|select(.step=="prepare");.pages<=20) and all(.[]|select(.step=="sweep" or .step=="receipts_sweep");.pages<=1000)
   and .[4].sessions>2*.[2].sessions and .[4].pages<=.[2].pages*1.25
   and ([.[]|select(.step=="receipts_sweep")]|length==2 and .[1].pages<=.[0].pages+5) and .[8].worker_posts==1' <<<"${IDLE_SAMPLES}" >/dev/null ||
   fail "idle notification background regressed: ${IDLE_SAMPLES}"
 printf '[notification-workout-events] idle benchmark (server-wide WAL is diagnostic): %s\n' "${IDLE_SAMPLES}"
-rpc "${SERVICE_ROLE_KEY}" notification_projection "{\"p_intent_id\":${INTENT}}"; expect_ok 'public preview after private baseline capture'
+rpc "${SERVICE_ROLE_KEY}" notification_projection "{\"p_intent_id\":${INTENT}}"; expect_ok 'public preview at the end of the suite'
 check 'public preview omits private source baselines and controls' '[..|objects|(has("baseline_scores") or has("baselineScores") or has("admission_scores") or has("admissionScores") or has("source_controls") or has("sourceControls"))]|any|not'
 assert_sql 'forfeited start remains absent after later admission and worker preparation' "select not exists(select 1 from app_public.notification_intents
   where lifter_user_id='${B_UID}' and session_id='recovery-${RUN_TAG}');"
 assert_sql 'diagnostic is sanitized' "select exists(select 1 from public.app_logs where event='notification.intake_failed'
   and user_id='${B_UID}' and context? 'sqlstate' and not context? 'error');"
 COMPLETED=1
-pass 'start admission, quiet-period summary, publication capture, overlap, ownership, expiry, sink and admission contracts'
+pass 'start admission, quiet-period summary, notification-free publication, overlap, ownership, expiry, sink and admission contracts'
