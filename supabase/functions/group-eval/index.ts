@@ -209,14 +209,18 @@ export const handleRequest = async (request: Request): Promise<Response> => {
     // Start and cutoff jobs read the scores the ordinary evaluator has published.
     const meets = { on: 0, results: 0, snapshots: 0, deferred: 0, failed: 0 };
     const cows = { started: 0, finalized: 0, deferred: 0, failed: 0 };
-    for (let call = 0; call < EVENT_ADVANCE_LIMIT; call += 1) {
-      const step = await rpc<EventStep>(db, 'group_event_eval_advance', {});
+    let cowCalls = 0;
+    let meetCalls = 0;
+    while (meetCalls < EVENT_ADVANCE_LIMIT) {
+      const step = await rpc<EventStep>(db, 'group_event_eval_advance', { p_try_cow: cowCalls < EVENT_ADVANCE_LIMIT });
       if (!step.advanced) break;
       if (step.kind === 'cow') {
+        cowCalls += 1;
         if (step.done) cows[step.done] += 1;
         if (step.failed) cows.failed += 1;
         continue;
       }
+      meetCalls += 1;
       const done = step.done ?? [];
       meets.on += done.includes('on') ? 1 : 0;
       meets.results += done.includes('results') ? 1 : 0;

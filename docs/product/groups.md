@@ -46,7 +46,8 @@ Code: `apps/mobile/src/groups/competition-score.ts`.
 
 A CoW compares one group exercise through independent selected rankings:
 best weekly 1RM, signed personal 1RM improvement percentage, and summed weekly
-Volume. There is no combined winner. Each source set counts once across
+Volume. Volume adds scores in surviving receipt order, so corrections can
+reorder the sum. There is no combined winner. Each source set counts once across
 linked exercises and repeated blocks. Use existing group effort rules,
 scoring units and disclosure, never personal preferences. Each metric has
 one All ranking; [[groups.certification]] adds context, never eligibility.

@@ -269,6 +269,22 @@ JS
 
 assert_cow_projection_boundaries() {
   local id="$1"
+  # The new worker has already drained this comparison. A fresh queue row
+  # still needs an exception-aware worker while the challenge is unfinished.
+  run_psql "begin;
+    do \$worker\$ declare q app_public.group_metric_eval_queue; c app_public.group_cows;
+    begin
+      select * into strict c from app_public.group_cows where id='${id}';
+      perform app_public.group_metric_eval_enqueue(c.group_id,c.group_exercise_id,'rules');
+      update app_public.group_metric_eval_queue set claim_id=gen_random_uuid()
+        where group_exercise_id=c.group_exercise_id returning * into strict q;
+      perform app_public.group_metric_eval_publish(q.id,q.generation,q.claim_id,'{}'::jsonb);
+      if not exists(select 1 from app_public.group_metric_eval_queue pending
+        where pending.id=q.id and pending.claim_id is null and pending.available_at>clock_timestamp()) then
+        raise exception 'An obsolete worker consumed the replacement CoW job';
+      end if;
+    end \$worker\$; rollback;" >/dev/null
+
   [[ "$(run_psql "begin;
     insert into app_public.group_memberships(group_id,user_id,role)
       select group_id,'${OUTSIDER_UID}','member' from app_public.group_cows where id='${id}';
@@ -323,6 +339,13 @@ assert_cow_projection_boundaries() {
       and not exists(select 1 from app_public.group_cow_scored_sets(c,true) r where r.member_id='${OWNER_UID}')
       from app_public.group_cows c where c.id='${id}'; rollback;")" == t ]] ||
     fail 'a late exercise definition entered the pinned week or baseline'
+
+  [[ "$(run_psql "begin; set local session_replication_role=replica;
+    update app_public.body_weight_measurements r set server_received_at=c.ends_at+interval '1 second'
+      from app_public.group_cows c where c.id='${id}' and r.owner_user_id='${OWNER_UID}' and r.id='cow-pub-reading-${RUN_TAG}';
+    select exists(select 1 from app_public.group_cow_scored_sets(c,false) r where r.member_id='${OWNER_UID}')
+      from app_public.group_cows c where c.id='${id}'; rollback;")" == t ]] ||
+    fail 'editing a reading changed the receipt of an already bound score'
 
   [[ "$(run_psql "begin; set local session_replication_role=replica;
     update app_public.body_weight_measurements r set server_received_at=c.ends_at+interval '1 second'

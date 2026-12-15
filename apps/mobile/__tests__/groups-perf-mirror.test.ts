@@ -168,7 +168,7 @@ test('event transitions run after scoring and count each kind independently', as
 
   const advances = calls.filter((call) => call.name === 'group_event_eval_advance');
   expect(advances).toHaveLength(9);
-  expect(advances.every((call) => Object.keys(call.args).length === 0)).toBe(true);
+  expect(advances.every((call) => call.args.p_try_cow === true)).toBe(true);
   expect(calls[calls.length - 1].name).toBe('group_event_eval_advance');
   // Deferred cutoffs are not transitions: they wait for the evaluator.
   expect(summary).toMatchObject({ cowTransitions: 2, cowFailed: 1, meetTransitions: 3, meetFailed: 1 });
@@ -185,5 +185,22 @@ test('meet advances stop at their call limit', async () => {
   const summary = await runGroupEval(rpc);
 
   expect(calls.filter((call) => call.name === 'group_event_eval_advance')).toHaveLength(EVENT_ADVANCE_LIMIT);
+  expect(summary.meetTransitions).toBe(EVENT_ADVANCE_LIMIT);
+});
+
+
+test('a full batch of due CoWs leaves the Meet advance budget available', async () => {
+  const calls: Call[] = [];
+  const rpc = (async (name: string, args: Record<string, unknown>) => {
+    calls.push({ name, args });
+    if (name !== 'group_event_eval_advance') return { jobs: [] };
+    if (args.p_try_cow) return { kind: 'cow', advanced: true, done: 'deferred' };
+    return { kind: 'meet', advanced: true, done: ['snapshot'] };
+  }) as Rpc;
+
+  const summary = await runGroupEval(rpc);
+  const advances = calls.filter(call => call.name === 'group_event_eval_advance');
+  expect(advances.filter(call => call.args.p_try_cow)).toHaveLength(EVENT_ADVANCE_LIMIT);
+  expect(advances.filter(call => !call.args.p_try_cow)).toHaveLength(EVENT_ADVANCE_LIMIT);
   expect(summary.meetTransitions).toBe(EVENT_ADVANCE_LIMIT);
 });

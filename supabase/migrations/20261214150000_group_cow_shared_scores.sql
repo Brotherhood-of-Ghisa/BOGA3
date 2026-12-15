@@ -150,6 +150,11 @@ revoke all on function app_public.group_cow_membership_clock() from public,anon,
 -- the worker transaction timestamp nor its commit time can prove the reading
 -- was available before a CoW boundary.
 alter table app_public.group_set_body_weight_bindings add column reading_received_at timestamptz;
+update app_public.group_set_body_weight_bindings b
+set reading_received_at=r.server_received_at
+from app_public.body_weight_measurements r
+where b.context->>'body_weight_source'='reading' and r.owner_user_id=b.member_user_id
+  and r.id=b.context->>'body_weight_measurement_id';
 do $$
 declare definition text; anchor text; replacement text;
 begin
@@ -292,10 +297,6 @@ begin
 end $$;
 revoke all on function app_public.group_metric_publish_score_exceptions(jsonb,jsonb,integer) from public,anon,authenticated,service_role;
 
--- During rollout, an old worker can drain normal jobs, but cannot satisfy
--- the one-time refresh for an unfinished challenge's arithmetic exceptions.
-alter table app_public.group_metric_eval_queue add column requires_score_exceptions boolean not null default false;
-
 do $$
 declare definition text;
 begin
@@ -307,7 +308,12 @@ begin
     raise exception 'Comparison refresh anchor missing';
   end if;
   definition:=replace(definition,'  g:=group_metric_eval_source_graph(q.group_id,q.group_exercise_id);',$a$
-  if q.requires_score_exceptions and p_evaluation is not null and not (p_evaluation ? 'score_exceptions') then
+  -- An older invocation cannot consume an unfinished CoW's required
+  -- publication, even when the comparison was requeued after its refill.
+  if p_evaluation is not null and not (p_evaluation ? 'score_exceptions') and exists(
+    select 1 from group_cows c where c.group_id=q.group_id and c.group_exercise_id=q.group_exercise_id
+      and c.cancelled_at is null and c.finalized_at is null
+  ) then
     update group_metric_eval_queue set claim_id=null,claimed_until=null,available_at=clock_timestamp()+interval '5 seconds'
       where id=q.id;
     return jsonb_build_object('completed',false);
@@ -383,14 +389,10 @@ language sql stable set search_path=app_public,pg_temp as $$
     and sc.source_mode_generation=app_public.group_source_mode_generation(sc.member_user_id,sc.exercise_definition_id)
     and (not (p_cow.start_context->>'normalized')::boolean or exists(
       select 1 from app_public.group_set_body_weight_bindings b
-      left join app_public.body_weight_measurements r on r.owner_user_id=b.member_user_id
-        and r.id=b.context->>'body_weight_measurement_id'
       where b.member_user_id=sc.member_user_id and b.set_id=sc.set_id
         and b.context->>'body_weight_source'='reading'
         and b.source_key=app_public.group_set_body_weight_key(es,s.started_at)
-        -- Old bindings predate receipt provenance. Their current reading
-        -- receipt is a conservative fallback for the migration.
-        and coalesce(b.reading_received_at,r.server_received_at)<least(
+        and b.reading_received_at<least(
           case when p_baseline then p_cow.starts_at else p_cow.ends_at end,coalesce(membership.cow_ended_at,membership.ended_at))
     ));
 $$;
@@ -656,12 +658,14 @@ end $$;
 
 -- Meet and CoW edges are serviced together after scoring. Each call locks
 -- only one event's group and commits that event independently.
-create function app_public.group_event_eval_advance() returns jsonb
+create function app_public.group_event_eval_advance(p_try_cow boolean) returns jsonb
 language plpgsql security definer set search_path=app_public,pg_temp as $$
 declare step jsonb;
 begin
-  step:=app_public.group_cow_advance();
-  if (step->>'advanced')::boolean then return step||'{"kind":"cow"}'::jsonb; end if;
+  if p_try_cow then
+    step:=app_public.group_cow_advance();
+    if (step->>'advanced')::boolean then return step||'{"kind":"cow"}'::jsonb; end if;
+  end if;
   return app_public.group_meet_eval_advance()||'{"kind":"meet"}'::jsonb;
 end $$;
 
@@ -669,9 +673,9 @@ revoke all on function app_public.group_cow_check_definition_time(),app_public.g
   app_public.group_cow_advance_one(app_public.group_cows,timestamptz),app_public.group_cow_score_state(app_public.group_cows),
   app_public.group_cow_scored_sets(app_public.group_cows,boolean),app_public.group_cow_freeze_baseline(app_public.group_cows),
   app_public.group_cow_score_rankings(app_public.group_cows),app_public.group_cow_scores_pending(app_public.group_cows),
-  app_public.group_event_eval_advance()
+  app_public.group_event_eval_advance(boolean)
   from public,anon,authenticated,service_role;
-grant execute on function app_public.group_event_eval_advance() to service_role;
+grant execute on function app_public.group_event_eval_advance(boolean) to service_role;
 
 -- Replace the retired scorer pin only on unfinished challenges. Historical
 -- context changes and the already-stored results keep their existing meaning.
@@ -685,10 +689,6 @@ update app_public.group_cows set start_context=start_context||'{"scorer_version"
 select app_public.group_metric_eval_enqueue(c.group_id,c.group_exercise_id,'rules')
 from (select distinct group_id,group_exercise_id from app_public.group_cows
   where cancelled_at is null and finalized_at is null) c;
-
-update app_public.group_metric_eval_queue q set requires_score_exceptions=true
-where exists(select 1 from app_public.group_cows c where c.group_id=q.group_id and c.group_exercise_id=q.group_exercise_id
-  and c.cancelled_at is null and c.finalized_at is null);
 
 -- Switch open weeks at deploy. Reuse their roster and context when already
 -- bound, then compute their baseline and live view from the shared scores.

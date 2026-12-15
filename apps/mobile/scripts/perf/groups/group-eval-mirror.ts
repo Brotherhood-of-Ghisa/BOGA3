@@ -141,14 +141,18 @@ export const runGroupEval = async (rpc: Rpc): Promise<DrainSummary> => {
     summary.claimed += jobs.length;
     for (const job of jobs) await processMetricJob(rpc, job, summary);
   }
-  for (let call = 0; call < EVENT_ADVANCE_LIMIT; call += 1) {
-    const step = await rpc<EventStep>('group_event_eval_advance', {});
+  let cowCalls = 0;
+  let meetCalls = 0;
+  while (meetCalls < EVENT_ADVANCE_LIMIT) {
+    const step = await rpc<EventStep>('group_event_eval_advance', { p_try_cow: cowCalls < EVENT_ADVANCE_LIMIT });
     if (!step?.advanced) break;
     if (step.kind === 'cow') {
+      cowCalls += 1;
       if (step.done === 'started' || step.done === 'finalized') summary.cowTransitions += 1;
       if (step.failed) summary.cowFailed += 1;
       continue;
     }
+    meetCalls += 1;
     summary.meetTransitions += (step.done ?? []).filter((transition) => transition !== 'deferred').length;
     summary.meetFailed += step.failed ? 1 : 0;
   }
