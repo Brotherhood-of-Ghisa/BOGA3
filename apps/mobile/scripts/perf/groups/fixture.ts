@@ -65,8 +65,8 @@ export const fixtureStatements = (input: FixtureSpec, historicalReceipts = false
   const splits = FIXTURE_SPLITS.map(([split, block, ex]) => `(${split},${block},${ex})`).join(',');
   const joinedDays = days + 30;
   const receiptColumn = historicalReceipts ? ',server_received_at' : '';
-  // Only Bench supplies CoW history. Other blocks and sets retain the
-  // fixture's current receipt so the notification quiet period is realistic.
+  // Only Bench supplies CoW history. Other blocks and sets keep the
+  // fixture's current receipt, as recent sync writes would.
   const receiptAt = (ms: string, bench: string) =>
     historicalReceipts ? `,case when ${bench} then to_timestamp((${ms})/1000.0) else now() end` : '';
   return [
