@@ -55,7 +55,7 @@ those, run `./boga docs gen`; `docs-check` fails if this table drifts.
 | Lane | Run via | In which gate | CI? | Measured median† |
 | --- | --- | --- | :--: | --- |
 | *Infra: none — CI runs these* | | | | |
-| lint | `./boga test lint` | `boga test static` (first in `fast`) | ✅ | ~1.4s |
+| lint | `./boga test lint` | `boga test static` (first in `fast`) | ✅ | ~1.1s |
 | typecheck | `./boga test typecheck` | `boga test static` (first in `fast`) | ✅ | ~10s |
 | ui-guardrails | `./boga test ui-guardrails` | `boga test static` (first in `fast`) | ✅ | ~0.6s |
 | complexity | `./boga test complexity` | `boga test static` (first in `fast`) | ❌ | ~14s |
@@ -68,15 +68,15 @@ those, run `./boga docs gen`; `docs-check` fails if this table drifts.
 | handles | `./boga test handles` | — (run by name) | ❌ | ~2.0m |
 | jest-sync | `./boga test jest-sync` | — (run by name) | ❌ | ~3.6s |
 | sprites | `./boga test sprites` | — (run by name) | ❌ | ~24s |
-| jest-coverage | `./boga test jest-coverage` | — (run by name) | ❌ | ~49s |
+| jest-coverage | `./boga test jest-coverage` | — (run by name) | ❌ | ~1.0m |
 | *Infra: local Supabase + Docker — CI-able, local-only today* | | | | |
 | backend-fast | `./boga test backend-fast` | `boga test fast` (backend stage) | ❌ | ~32s |
 | auth-authz | `./boga test auth-authz` | `boga test backend` | ❌ | ~23s |
 | groups-leaderboards | `./boga test groups-leaderboards` | `boga test backend` | ❌ | ~1.3m |
 | groups-contract | `./boga test groups-contract` | `boga test backend` | ❌ | ~52s |
 | groups-competitions | `./boga test groups-competitions` | `boga test backend` | ❌ | ~1.2m |
-| groups-api-live | `./boga test groups-api-live` | `boga test backend` | ❌ | ~27s |
-| groups-board-properties | `./boga test groups-board-properties` | `boga test backend` | ❌ | N/A |
+| groups-api-live | `./boga test groups-api-live` | `boga test backend` | ❌ | ~20s |
+| groups-board-properties | `./boga test groups-board-properties` | `boga test backend` | ❌ | ~28s |
 | agent-api | `./boga test agent-api` | `boga test backend` | ❌ | ~6.0m |
 | sync-v2-schema | `./boga test sync-v2-schema` | `boga test backend` | ❌ | ~7.2s |
 | sync-push-contract | `./boga test sync-push-contract` | `boga test backend` | ❌ | ~11s |
