@@ -36,7 +36,7 @@ export const definitionId = (ex: number): string => `perf-def-${ex}`;
 
 /** Historic receipt inserts bypass only the cursor stamp, within the benchmark transaction. */
 export const fixtureReceiptTriggers = (enabled: boolean): string[] =>
-  ['exercise_definitions', 'exercise_group_links', 'body_weight_measurements', 'sessions', 'session_exercises', 'exercise_sets']
+  ['exercise_definitions', 'exercise_group_links', 'sessions', 'session_exercises', 'exercise_sets']
     .map((table) => `alter table app_public.${table} ${enabled ? 'enable' : 'disable'} trigger zz_sync_stamp_insert`);
 
 export const validateFixtureSpec = (spec: FixtureSpec): FixtureSpec => {
@@ -65,7 +65,10 @@ export const fixtureStatements = (input: FixtureSpec, historicalReceipts = false
   const splits = FIXTURE_SPLITS.map(([split, block, ex]) => `(${split},${block},${ex})`).join(',');
   const joinedDays = days + 30;
   const receiptColumn = historicalReceipts ? ',server_received_at' : '';
-  const receiptAt = (ms: string) => historicalReceipts ? `,to_timestamp((${ms})/1000.0)` : '';
+  // Only Bench supplies CoW history. Other blocks and sets retain the
+  // fixture's current receipt so the notification quiet period is realistic.
+  const receiptAt = (ms: string, bench: string) =>
+    historicalReceipts ? `,case when ${bench} then to_timestamp((${ms})/1000.0) else now() end` : '';
   return [
     `drop table if exists perf_fx, perf_members, perf_exercises, perf_group_exercises, perf_splits, perf_sessions`,
     `create temporary table perf_fx as select '${tag}'::text as tag, gen_random_uuid() as group_id,
@@ -93,15 +96,15 @@ export const fixtureStatements = (input: FixtureSpec, historicalReceipts = false
        from perf_group_exercises ge join perf_exercises e using (ex), perf_fx f`,
     `insert into app_public.exercise_definitions(owner_user_id,id,name,load_input_mode,bodyweight_contribution,
        created_at,updated_at,client_updated_at_ms${receiptColumn})
-       select m.uid,'perf-def-'||e.ex,e.name,'total_load',e.bodyweight,t.at,t.at,t.at${receiptAt('t.at')}
+       select m.uid,'perf-def-'||e.ex,e.name,'total_load',e.bodyweight,t.at,t.at,t.at${receiptAt('t.at', 'e.ex=0')}
        from perf_members m, perf_exercises e, perf_fx f, lateral (select f.now_ms-${joinedDays}::bigint*86400000 as at) t`,
     `insert into app_public.exercise_group_links(owner_user_id,id,exercise_definition_id,group_id,group_exercise_id,
        created_at,updated_at,client_updated_at_ms${receiptColumn})
-       select m.uid,f.group_id::text||':perf-def-'||ge.ex,'perf-def-'||ge.ex,f.group_id::text,ge.id::text,t.at,t.at,t.at${receiptAt('t.at')}
+       select m.uid,f.group_id::text||':perf-def-'||ge.ex,'perf-def-'||ge.ex,f.group_id::text,ge.id::text,t.at,t.at,t.at${receiptAt('t.at', 'ge.ex=0')}
        from perf_members m, perf_group_exercises ge, perf_fx f,
          lateral (select f.now_ms-${joinedDays}::bigint*86400000 as at) t`,
-    `insert into app_public.body_weight_measurements(owner_user_id,id,weight_kg,measured_at,created_at,updated_at,client_updated_at_ms${receiptColumn})
-       select m.uid,'perf-bw-'||w,70+m.idx+(w%5)*0.3,t.at,t.at,t.at,t.at${receiptAt('t.at')}
+    `insert into app_public.body_weight_measurements(owner_user_id,id,weight_kg,measured_at,created_at,updated_at,client_updated_at_ms)
+       select m.uid,'perf-bw-'||w,70+m.idx+(w%5)*0.3,t.at,t.at,t.at,t.at
        from perf_members m, perf_fx f, generate_series(0,${Math.floor(days / 7)}) w,
          lateral (select f.now_ms-w::bigint*7*86400000-3600000 as at) t`,
     `create temporary table perf_sessions as
@@ -110,12 +113,12 @@ export const fixtureStatements = (input: FixtureSpec, historicalReceipts = false
        from perf_members m, perf_fx f, generate_series(0,${days - 1}) d where (d+m.idx)%2=0`,
     `insert into app_public.sessions(owner_user_id,id,status,started_at,completed_at,duration_sec,created_at,updated_at,client_updated_at_ms${receiptColumn})
        select uid,'perf-s-'||n,'completed',started_at,started_at+4200000,4200,started_at,started_at+4200000,started_at+4200000
-         ${receiptAt('started_at+4200000')}
+         ${receiptAt('started_at+4200000', 'exists(select 1 from perf_splits p where p.split=n%3 and p.ex=0)')}
        from perf_sessions`,
     `insert into app_public.session_exercises(owner_user_id,id,session_id,exercise_definition_id,order_index,name,
        created_at,updated_at,client_updated_at_ms${receiptColumn})
        select s.uid,'perf-s-'||s.n||'-b'||p.block,'perf-s-'||s.n,'perf-def-'||p.ex,p.block,e.name,
-         s.started_at,s.started_at,s.started_at+4200000${receiptAt('s.started_at')}
+         s.started_at,s.started_at,s.started_at+4200000${receiptAt('s.started_at', 'p.ex=0')}
        from perf_sessions s join perf_splits p on p.split=s.n%3 join perf_exercises e on e.ex=p.ex`,
     `insert into app_public.exercise_sets(owner_user_id,id,session_exercise_id,order_index,weight_value,reps_value,set_type,
        created_at,updated_at,client_updated_at_ms${receiptColumn})
@@ -124,7 +127,7 @@ export const fixtureStatements = (input: FixtureSpec, historicalReceipts = false
            else round(e.base*(0.75+0.25*(1-s.day::numeric/f.days))*(case when k=0 then 0.6 else 1 end)/2.5)*2.5 end)::text,
          (case when k=0 then 10 else 5+(s.n+k)%6 end)::text,
          case when k=0 then 'warm_up' else (array['rir_2','rir_1','unspecified'])[1+(s.n+k)%3] end,
-         s.started_at+k*120000,s.started_at+k*120000,s.started_at+4200000${receiptAt('s.started_at+k*120000')}
+         s.started_at+k*120000,s.started_at+k*120000,s.started_at+4200000${receiptAt('s.started_at+k*120000', 'p.ex=0')}
        from perf_sessions s join perf_splits p on p.split=s.n%3 join perf_exercises e on e.ex=p.ex, perf_fx f,
          generate_series(0,2+(s.n+p.block+s.idx)%3) k`,
   ];

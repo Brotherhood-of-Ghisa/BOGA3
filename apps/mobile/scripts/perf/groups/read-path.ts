@@ -587,8 +587,10 @@ export const postSteadyPlantStatements = (sharedPlaces: boolean): string[] => [
      where ge.ex=0`,
   `select pg_temp.perf_flush()`,
   `set local session_replication_role=replica`,
-  `update app_public.group_session_shares set shared_at=to_timestamp(session_started_at/1000.0)
-    where group_id=(select group_id from perf_fx)`,
+  `update app_public.group_session_shares sh set shared_at=to_timestamp(sh.session_started_at/1000.0)
+    from perf_sessions s
+    where sh.group_id=(select group_id from perf_fx) and sh.member_user_id=s.uid and sh.session_id='perf-s-'||s.n
+      and exists(select 1 from perf_splits p where p.split=s.n%3 and p.ex=0)`,
   `set local session_replication_role=origin`,
   `update app_public.group_cow_contexts x set source_xid=1,received_at=c.starts_at-interval '1 day'
      from app_public.group_cows c where c.id=x.cow_id and c.id in (${OWN_COWS})`,

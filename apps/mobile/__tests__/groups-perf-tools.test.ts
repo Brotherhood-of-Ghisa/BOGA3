@@ -93,9 +93,9 @@ describe('fixture', () => {
     const ordinary = fixtureStatements(spec).join(';\n');
     const historic = fixtureStatements(spec, true).join(';\n');
     expect(ordinary).not.toContain('server_received_at');
-    expect(historic.match(/client_updated_at_ms,server_received_at/g)).toHaveLength(6);
-    expect(historic).toContain('to_timestamp((s.started_at+k*120000)/1000.0)');
-    expect(fixtureReceiptTriggers(false)).toHaveLength(6);
+    expect(historic.match(/client_updated_at_ms,server_received_at/g)).toHaveLength(5);
+    expect(historic).toContain('case when p.ex=0 then to_timestamp((s.started_at+k*120000)/1000.0) else now() end');
+    expect(fixtureReceiptTriggers(false)).toHaveLength(5);
     expect(fixtureReceiptTriggers(true)).toEqual(fixtureReceiptTriggers(false).map((sql) => sql.replace('disable', 'enable')));
   });
 
