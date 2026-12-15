@@ -92,8 +92,8 @@ The Bottom sprite (64 pt) replays the last logged set, sleeping per
 | Returning to the overview | Nothing |
 | Tap | That play again, reaction included; it wakes |
 | Tap before any set | Only a wake |
-| No assigned lift | Idle only |
-| Between plays | BoGa Sprites walk along the button between idles, as on the Default logger |
+| No assigned lift | Idle and walks only |
+| Between plays | BoGa Sprites walk along the button between idles, as on the Default logger; equipment sinks before the first walk and rises where it stands for the next set |
 
 After an app restart, a tap replays the last done set in card order, without a
 reaction.
