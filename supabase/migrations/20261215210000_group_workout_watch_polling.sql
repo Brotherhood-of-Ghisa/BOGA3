@@ -1,28 +1,39 @@
--- Include the signed-in member's own periods for the client-side share gate.
--- Keep group_list_mine's existing shape for installed clients.
-create function app_public.group_list_mine_v2()
+-- Read the lifter's own ledger match, including a saved share on a locally
+-- reopened workout. Membership periods let the device admit a new local
+-- workout before it syncs. The response contains no group identifiers.
+create function app_public.group_workout_share_state(p_session_id text)
 returns jsonb language plpgsql stable security definer set search_path = app_public, pg_temp as $$
 declare
-  membership_list jsonb := app_public.group_list_mine();
-  member_id uuid := auth.uid();
+  lifter uuid := app_public.group_require_app_user();
   periods jsonb;
+  shared boolean;
 begin
+  perform app_public.group_competition_require_capability();
+  if coalesce(trim(p_session_id), '') = '' then
+    raise exception 'VALIDATION: session ID is required' using errcode = 'P0001';
+  end if;
+
   select coalesce(jsonb_agg(jsonb_build_object(
-    'group_id', m.group_id,
     'joined_at_ms', ceil(extract(epoch from m.joined_at) * 1000)::bigint,
     'ended_at_ms', ceil(extract(epoch from m.ended_at) * 1000)::bigint
   )), '[]'::jsonb)
   into periods
   from app_public.group_memberships m
   join app_public.groups g on g.id = m.group_id and g.deleted_at is null
-  where m.user_id = member_id;
+  where m.user_id = lifter;
 
-  return membership_list || jsonb_build_object('workout_memberships', periods);
+  select exists (
+    select 1 from app_public.group_session_shares sh
+    join app_public.groups g on g.id = sh.group_id and g.deleted_at is null
+    where sh.member_user_id = lifter and sh.session_id = p_session_id
+  ) into shared;
+
+  return jsonb_build_object('session_id', p_session_id, 'shared', shared, 'membership_periods', periods);
 end;
 $$;
 
-revoke all on function app_public.group_list_mine_v2() from public, anon, authenticated, service_role;
-grant execute on function app_public.group_list_mine_v2() to anon, authenticated;
+revoke all on function app_public.group_workout_share_state(text) from public, anon, authenticated, service_role;
+grant execute on function app_public.group_workout_share_state(text) to anon, authenticated;
 
 -- A healthy 15-second poll has time to renew before presence expires.
 create or replace function app_public.group_workout_watch(

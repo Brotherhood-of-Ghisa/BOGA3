@@ -2,14 +2,15 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
-import { getWorkoutAudience, listMyGroups, toGroupApiError, updateWorkoutWatch } from './api';
+import { getWorkoutAudience, getWorkoutShareState, toGroupApiError, updateWorkoutWatch } from './api';
 import { groupCacheKeys } from './cache';
-import type { GroupListMineResult } from './types';
 import { useGroupResource } from './use-group-resource';
 import { forgetWorkoutWatch, rememberWorkoutWatch, wantsWorkoutWatch, workoutWatchKey } from './workout-watch-intent';
-import type { WorkoutAudience, WorkoutCheer, WorkoutWatch, WorkoutWatchScope } from './workout-watch-wire';
-
 import { createWorkoutWatchPoll } from './workout-watch-poll';
+import type { WorkoutAudience, WorkoutCheer, WorkoutShareState, WorkoutWatch, WorkoutWatchScope } from './workout-watch-wire';
+
+const SHARE_READ_RETRY_MS = 60_000;
+const SHARE_REVALIDATE_MS = 5 * 60_000;
 
 const releaseWatch = (scope: WorkoutWatchScope, watchId: string) =>
   void updateWorkoutWatch(scope, 'leave', watchId).catch(() => {
@@ -35,8 +36,8 @@ async function joinWorkoutWatch(scope: WorkoutWatchScope, isCurrent: () => boole
 }
 
 function canNoLongerWatch(cause: unknown): boolean {
-  const { code } = toGroupApiError(cause);
-  return code === 'NOT_FOUND' || code === 'FORBIDDEN' || code === 'AUTH_REQUIRED';
+  const { code, invalidPayload } = toGroupApiError(cause);
+  return invalidPayload || code === 'UPDATE_REQUIRED' || code === 'NOT_FOUND' || code === 'FORBIDDEN' || code === 'AUTH_REQUIRED';
 }
 
 const foreground = () => AppState.currentState !== 'background' && AppState.currentState !== 'inactive';
@@ -191,16 +192,26 @@ export function useWorkoutWatch(scope: WorkoutWatchScope, online: boolean, reloa
   return { watch: online ? watch : null, joining, sending, error, join, leave, cheer };
 }
 
-export function isWorkoutShared(groups: GroupListMineResult | null, startedAtMs: number): boolean {
-  return groups?.workout_memberships?.some(period =>
-    period.joined_at_ms <= startedAtMs && (period.ended_at_ms === null || startedAtMs < period.ended_at_ms)) ?? false;
+function isWorkoutShared(state: WorkoutShareState | null, sessionId: string, startedAtMs: number): boolean {
+  if (!state) return false;
+  return (state.shared && state.session_id === sessionId) || state.membership_periods.some(period =>
+    period.joined_at_ms <= startedAtMs && (period.ended_at_ms === null || startedAtMs < period.ended_at_ms));
 }
 
-export function useWorkoutShareEligibility(userId: string | null, startedAtMs: number): boolean {
-  const mine = useGroupResource<GroupListMineResult>({
-    userId, cacheKey: groupCacheKeys.mine, fetcher: listMyGroups, pollIntervalMs: null, diagnosticsActive: false,
+export function useWorkoutShareEligibility(userId: string, sessionId: string, startedAtMs: number): boolean {
+  const fetcher = useCallback(() => getWorkoutShareState(sessionId), [sessionId]);
+  const { data, error, refresh } = useGroupResource({
+    userId, cacheKey: groupCacheKeys.workoutShare, fetcher, pollIntervalMs: null, diagnosticsActive: false,
   });
-  return isWorkoutShared(mine.data, startedAtMs);
+  const shared = isWorkoutShared(data, sessionId, startedAtMs);
+  const shouldRetry = error?.code === 'NETWORK' || (error?.code === 'INTERNAL' && !error.invalidPayload);
+  const interval = shouldRetry ? SHARE_READ_RETRY_MS : shared ? SHARE_REVALIDATE_MS : null;
+  useFocusEffect(useCallback(() => {
+    if (interval === null) return;
+    const timer = setInterval(() => { if (foreground()) void refresh(); }, interval);
+    return () => clearInterval(timer);
+  }, [interval, refresh]));
+  return shared;
 }
 
 export function useWorkoutAudience(sessionId: string, shared: boolean) {

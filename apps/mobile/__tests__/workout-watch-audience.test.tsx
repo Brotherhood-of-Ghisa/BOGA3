@@ -2,21 +2,25 @@ import * as mockReact from 'react';
 import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react-native';
 
 import { WorkoutWatchAudience } from '@/components/groups/workout-watch-audience';
-import { getWorkoutAudience, updateWorkoutWatch } from '@/src/groups/api';
-import type { GroupListMineResult } from '@/src/groups/types';
-import { useWorkoutWatch } from '@/src/groups/use-workout-watch';
-import { isWorkoutAudience, type WorkoutWatch } from '@/src/groups/workout-watch-wire';
+import { getWorkoutAudience, toGroupApiError, updateWorkoutWatch } from '@/src/groups/api';
+import { useWorkoutShareEligibility, useWorkoutWatch } from '@/src/groups/use-workout-watch';
+import { isWorkoutAudience, type WorkoutShareState, type WorkoutWatch } from '@/src/groups/workout-watch-wire';
 import { competitionSession } from './helpers/competition-fixtures';
 
 let mockUser: string | null;
-let mockGroups: GroupListMineResult;
+let mockShareState: WorkoutShareState | null;
+let mockShareError: {code: string} | null;
+const mockRefreshShare = jest.fn(async () => undefined);
 const STARTED_AT = 10_000;
-const group = { group_id: 'g', name: 'Group', description: null, member_count: 2,
-  my_role: 'member' as const, bodyweight_calculations_enabled: false };
+const noShare = { session_id: 'session', shared: false, membership_periods: [] };
 beforeEach(() => {
   mockUser = 'lifter';
-  mockGroups = { groups: [group], workout_memberships: [{ group_id: 'g', joined_at_ms: 1, ended_at_ms: null }] };
-  jest.clearAllMocks();
+  mockShareState = { ...noShare, membership_periods: [{ joined_at_ms: 1, ended_at_ms: null }] };
+  mockShareError = null;
+  jest.mocked(getWorkoutAudience).mockReset();
+  jest.mocked(updateWorkoutWatch).mockReset();
+  mockRefreshShare.mockClear();
+  jest.mocked(toGroupApiError).mockReturnValue({ code: 'NETWORK' } as ReturnType<typeof toGroupApiError>);
 });
 jest.mock('expo-router', () => ({
   useFocusEffect: (run: () => void | (() => void)) => mockReact.useEffect(run, [run]),
@@ -24,9 +28,11 @@ jest.mock('expo-router', () => ({
 jest.mock('@/src/groups/use-group-exercise-linking', () => ({ useGroupLinkingUserId: () => mockUser }));
 jest.mock('@/src/groups/use-network-online', () => ({ useNetworkOnline: () => true }));
 jest.mock('@/src/groups/api', () => ({
-  getWorkoutAudience: jest.fn(), updateWorkoutWatch: jest.fn(), toGroupApiError: () => ({ code: 'NETWORK' }),
+  getWorkoutAudience: jest.fn(), updateWorkoutWatch: jest.fn(), toGroupApiError: jest.fn(), getWorkoutShareState: jest.fn(),
 }));
-jest.mock('@/src/groups/use-group-resource', () => ({ useGroupResource: () => ({ data: mockGroups }) }));
+jest.mock('@/src/groups/use-group-resource', () => ({
+  useGroupResource: () => ({ data: mockShareState, error: mockShareError, refresh: mockRefreshShare }),
+}));
 
 const readAudience = jest.mocked(getWorkoutAudience);
 
@@ -77,24 +83,46 @@ it('keeps a cheer visible when its stored group name contains only whitespace', 
 
 
 it.each([
-  { groups: [], workout_memberships: [] },
-  { groups: [group], workout_memberships: [{ group_id: 'g', joined_at_ms: STARTED_AT + 1, ended_at_ms: null }] },
-  { groups: [group], workout_memberships: [{ group_id: 'g', joined_at_ms: 1, ended_at_ms: STARTED_AT }] },
-])('skips audience polls when no group shares the workout (%j)', async groups => {
+  noShare,
+  { ...noShare, membership_periods: [{ joined_at_ms: STARTED_AT + 1, ended_at_ms: null }] },
+  { ...noShare, membership_periods: [{ joined_at_ms: 1, ended_at_ms: STARTED_AT }] },
+  { ...noShare, session_id: 'another-workout', shared: true },
+])('skips audience polls when no group shares the workout (%j)', async state => {
   jest.useFakeTimers();
   try {
-    mockGroups = groups;
+    mockShareState = state;
     render(<WorkoutWatchAudience sessionId="session" startedAtMs={STARTED_AT} />);
     await act(async () => jest.advanceTimersByTimeAsync(60_000));
     expect(readAudience).not.toHaveBeenCalled();
   } finally { jest.useRealTimers(); }
 });
 
-it('still polls a workout started during an ended membership period because its share persists', async () => {
-  mockGroups = { groups: [], workout_memberships: [{ group_id: 'g', joined_at_ms: 1, ended_at_ms: STARTED_AT + 1 }] };
+it('keeps watching a reopened workout with a permanent share after its start time moves before joining', async () => {
+  mockShareState = { ...noShare, shared: true, membership_periods: [{ joined_at_ms: STARTED_AT + 1, ended_at_ms: null }] };
   readAudience.mockResolvedValueOnce({ viewers: [{ id: 'watcher', name: 'Alex' }], cheers: [] });
   render(<WorkoutWatchAudience sessionId="session" startedAtMs={STARTED_AT} />);
   expect(await screen.findByText('👀 1 watching')).toBeVisible();
+});
+
+it('rechecks a failed share lookup while focused and stops retrying once it learns there is no share', async () => {
+  jest.useFakeTimers();
+  try {
+    mockShareState = null;
+    mockShareError = { code: 'NETWORK' };
+    const view = renderHook(() => useWorkoutShareEligibility('lifter', 'session', STARTED_AT));
+    const advance = (ms: number) => act(async () => jest.advanceTimersByTimeAsync(ms));
+    await advance(59_999);
+    expect(mockRefreshShare).not.toHaveBeenCalled();
+    await advance(1);
+    expect(mockRefreshShare).toHaveBeenCalledTimes(1);
+
+    mockShareError = null;
+    mockShareState = noShare;
+    view.rerender(undefined);
+    await advance(5 * 60_000);
+    expect(mockRefreshShare).toHaveBeenCalledTimes(1);
+    expect(view.result.current).toBe(false);
+  } finally { jest.useRealTimers(); }
 });
 
 it('polls the audience at 15 seconds, backs off to 60 seconds, and resets on success', async () => {
@@ -156,5 +184,33 @@ it('backs off the opted-in viewer and rejoins after the server lease expires', a
     expect(watchCall).toHaveBeenLastCalledWith(scope, 'refresh', 'renewed');
     unmount();
     expect(watchCall).toHaveBeenLastCalledWith(scope, 'leave', 'renewed');
+  } finally { jest.useRealTimers(); }
+});
+
+
+it.each([
+  { code: 'UPDATE_REQUIRED', invalidPayload: false },
+  { code: 'INTERNAL', invalidPayload: true },
+] as const)('stops Watch when the server response is incompatible (%j)', async problem => {
+  jest.useFakeTimers();
+  try {
+    jest.mocked(toGroupApiError).mockReturnValue(problem as ReturnType<typeof toGroupApiError>);
+    const scope = { groupId: 'g', memberId: 'other', sessionId: `incompatible-${problem.code}` };
+    const reload = jest.fn(async () => undefined);
+    const watchCall = jest.mocked(updateWorkoutWatch);
+    watchCall.mockResolvedValueOnce({
+      watch_id: 'first', records: [], cheers: [],
+      session: { ...competitionSession.session, status: 'active', completed_at_ms: null, duration_sec: null },
+    }).mockRejectedValueOnce(new Error('incompatible')).mockResolvedValue(null);
+
+    const { result } = renderHook(() => useWorkoutWatch(scope, true, reload));
+    await act(async () => result.current.join());
+    expect(result.current.watch).not.toBeNull();
+    await act(async () => jest.advanceTimersByTimeAsync(15_000));
+    expect(result.current.watch).toBeNull();
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(watchCall).toHaveBeenLastCalledWith(scope, 'leave', 'first');
+    await act(async () => jest.advanceTimersByTimeAsync(60_000));
+    expect(watchCall).toHaveBeenCalledTimes(3);
   } finally { jest.useRealTimers(); }
 });

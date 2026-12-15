@@ -84,12 +84,7 @@ export type GroupSessionExercise = {
 
 // ---- RPC results ----------------------------------------------------------
 
-export type WorkoutMembershipPeriod = { group_id: string; joined_at_ms: number; ended_at_ms: number | null };
-export type GroupListMineResult = {
-  groups: GroupSummary[];
-  /** Older cached lists are readable while the updated list is loading. */
-  workout_memberships?: WorkoutMembershipPeriod[];
-};
+export type GroupListMineResult = { groups: GroupSummary[] };
 export type GroupGetResult = { group: GroupSummary; members: GroupMember[] };
 export type GroupInvitePreviewResult = {
   group_id: string;

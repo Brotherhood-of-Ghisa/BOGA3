@@ -166,7 +166,7 @@ SYNC_TABLES="'gyms','exercise_definitions','muscle_groups','exercise_tag_definit
      and n.nspname = 'app_public' and r.relname in (${SYNC_TABLES});")" == "0" ]] ||
   fail "a group table has an FK into a Sync v2 table (ground rule 2)"
 
-RPCS=(group_list_mine group_list_mine_v2 group_get group_invite_preview group_invite_get group_create group_update
+RPCS=(group_list_mine group_get group_invite_preview group_invite_get group_create group_update
   group_invite_regenerate group_join group_leave group_remove_member group_set_role group_transfer_ownership
   group_exercise_votes_list group_exercise_vote_set
   group_shared_exercise_publish group_shared_library_list group_shared_exercise_adopt
@@ -175,7 +175,7 @@ RPCS=(group_list_mine group_list_mine_v2 group_get group_invite_preview group_in
   group_shared_technique_video_vote_set group_shared_technique_video_remove
   group_technique_settings_get group_technique_settings_set group_technique_videos_list
   group_technique_video_add group_technique_video_vote_set group_technique_video_remove
-  group_workout_watch group_workout_watch_v2 group_workout_watch_audience group_workout_watch_audience_v2)
+  group_workout_watch group_workout_watch_v2 group_workout_watch_audience group_workout_watch_audience_v2 group_workout_share_state)
 HELPERS=(group_require_app_user group_active_role group_require_member group_require_username
   group_validate_name group_validate_description group_normalize_invite_code group_generate_invite_code
   group_write_invite_code group_summary_json group_members_json group_detail_json group_require_target
@@ -314,18 +314,6 @@ check "list_mine sorts by name case-insensitively and returns GroupSummary" \
 rpc "${OUTSIDER_TOKEN}" group_list_mine '{}'
 expect_ok "outsider list_mine"
 check "outsider has no groups" '.groups == []'
-
-rpc "${OUTSIDER_TOKEN}" group_list_mine_v2 '{}'
-expect_ok "outsider v2 list_mine"
-check "outsider has no workout membership periods" '.groups == [] and .workout_memberships == []'
-
-rpc "${OWNER_TOKEN}" group_list_mine_v2 '{}'
-expect_ok "owner v2 list_mine"
-check "the owner receives only their membership periods alongside the same groups" \
-  '(.groups | map(.group_id)) == [$solo,$g] and
-   ([.workout_memberships[].group_id] | sort) == ([$solo,$g] | sort) and
-   all(.workout_memberships[]; .joined_at_ms > 0 and .ended_at_ms == null)' --arg solo "${SOLO}" --arg g "${G}"
-
 
 rpc "${OWNER_TOKEN}" group_invite_get "$(b_group "${G}")"
 expect_ok "owner invite_get"
@@ -802,6 +790,16 @@ rpc "${VIEWER_TOKEN}" group_competition_session_detail_v2 "${WATCH_SCOPE}"
 expect_ok "read the active summary before joining"
 check "active summary hides exercises" '.session.status=="active" and .session.exercises==[]'
 
+rpc "${ATHLETE_TOKEN}" group_workout_share_state "${AUDIENCE_SCOPE}"
+expect_ok "lifter reads their own workout sharing state"
+check "the ledger match and account-local membership periods are explicit" \
+  '.session_id == $session and .shared and (.membership_periods | length) >= 2 and
+   all(.membership_periods[]; keys == ["ended_at_ms","joined_at_ms"] and .joined_at_ms > 0)' --arg session "${S1}"
+rpc "${OUTSIDER_TOKEN}" group_workout_share_state "${AUDIENCE_SCOPE}"
+expect_ok "other accounts get only their own sharing state"
+check "the same session ID does not disclose another account's shares" \
+  '.session_id == $session and .shared == false and .membership_periods == []' --arg session "${S1}"
+
 rpc "${VIEWER_TOKEN}" group_workout_watch "${WATCH_JOIN}"
 expect_ok "a viewer explicitly joins the active watch"
 check "the installed client's exact live snapshot stays compatible" \
@@ -1005,6 +1003,9 @@ run_psql "begin;
 next_cuam
 push "${ATHLETE_TOKEN}" "S1 completed" \
   "$(e_session "${S1}" "${S1_START}" completed "$((S1_START + HOUR))" 3600 null "${CUAM}" "${GYM}")"
+rpc "${ATHLETE_TOKEN}" group_workout_share_state "${AUDIENCE_SCOPE}"
+expect_ok "a finished workout keeps sharing state for a local reopen"
+check "a completed workout's durable share remains discoverable" '.shared'
 GROUP_INCOGNITO=1 rpc "${VIEWER_TOKEN}" group_competition_session_detail_v2 "${WATCH_SCOPE}"
 check "completed detail keeps the Watch pattern" '.session.exercises[-1]==$pattern' --argjson pattern "${PATTERN}"
 GROUP_INCOGNITO=1 rpc "${VIEWER_TOKEN}" group_competition_stream_v7 '{"p_limit":50}'
@@ -1832,7 +1833,6 @@ SHARED_AUTH_CLIP="$(technique_scope "${MISSING_GROUP}" | jq -c --arg id "${MISSI
 
 RPC_BODIES=(
   "group_list_mine|{}"
-  "group_list_mine_v2|{}"
   "group_get|$(b_group "${G}")"
   "group_invite_preview|$(b_code "${CODE}")"
   "group_invite_get|$(b_group "${G}")"
@@ -1865,6 +1865,7 @@ RPC_BODIES=(
   "group_workout_watch_v2|${WATCH_JOIN}"
   "group_workout_watch_audience|${AUDIENCE_SCOPE}"
   "group_workout_watch_audience_v2|${AUDIENCE_SCOPE}"
+  "group_workout_share_state|${AUDIENCE_SCOPE}"
 )
 [[ ${#RPC_BODIES[@]} -eq ${#RPCS[@]} ]] || fail "RPC_BODIES must cover every RPC"
 for entry in "${RPC_BODIES[@]}"; do

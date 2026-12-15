@@ -21,7 +21,7 @@ export function WorkoutWatchAudience({ sessionId, startedAtMs }: { sessionId: st
 }
 
 function AudienceContent({ sessionId, userId, startedAtMs }: { sessionId: string; userId: string; startedAtMs: number }) {
-  const shared = useWorkoutShareEligibility(userId, startedAtMs);
+  const shared = useWorkoutShareEligibility(userId, sessionId, startedAtMs);
   const audience = useWorkoutAudience(sessionId, shared);
   const [open, setOpen] = useState(false);
   if (!audience) return null;

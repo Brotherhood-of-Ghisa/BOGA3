@@ -39,7 +39,8 @@ export const flushLogs = async (): Promise<void> => {
     return;
   }
 
-  if (getLoggingUserId() === null) {
+  const userId = getLoggingUserId();
+  if (userId === null) {
     return;
   }
 
@@ -50,7 +51,7 @@ export const flushLogs = async (): Promise<void> => {
 
   flushing = true;
   try {
-    const batch = peekPendingLogs(FLUSH_BATCH_SIZE);
+    const batch = peekPendingLogs(FLUSH_BATCH_SIZE, userId);
     const dropped = peekDroppedCount();
     if (batch.length === 0 && dropped === 0) {
       return;

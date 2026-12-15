@@ -155,13 +155,40 @@ describe('logEvent + flush', () => {
     expect(insertedRows()[0]).toEqual(expect.objectContaining({ user_id: 'user-1' }));
   });
 
-  it('honours an explicit userId over the auth mirror', async () => {
+  it('retains an explicit event owner until that account can insert it', async () => {
     setLoggingUserId('mirror-user');
 
     await logEvent({ level: 'warn', source: 'auth', event: 'auth.x', userId: 'explicit-user' });
     await flushLogs();
+    expect(mockInsert).not.toHaveBeenCalled();
 
+    setLoggingUserId('explicit-user');
+    await flushLogs();
     expect(insertedRows()[0]).toEqual(expect.objectContaining({ user_id: 'explicit-user' }));
+  });
+
+  it('flushes the current account past another account’s full batch without relabelling it', async () => {
+    let activeAccount = 'previous-user';
+    mockInsert.mockImplementation(async (rows: { user_id: string | null }[]) => ({
+      error: rows.some(row => row.user_id !== null && row.user_id !== activeAccount) ? new Error('RLS') : null,
+    }));
+    setLoggingUserId(activeAccount);
+    for (let index = 0; index < 50; index += 1) {
+      await logEvent({ level: 'warn', event: 'previous-account' });
+    }
+    activeAccount = 'new-user';
+    setLoggingUserId(activeAccount);
+    await logEvent({ level: 'warn', event: 'current-account' });
+
+    await flushLogs();
+    expect(insertedRows()).toEqual([expect.objectContaining({ event: 'current-account', user_id: 'new-user' })]);
+
+    jest.advanceTimersByTime(FLUSH_INTERVAL_MS);
+    activeAccount = 'previous-user';
+    setLoggingUserId(activeAccount);
+    await flushLogs();
+    expect(insertedRows(1)).toHaveLength(50);
+    expect(insertedRows(1).every(row => row.user_id === 'previous-user')).toBe(true);
   });
 
   it('preserves an explicit null userId while still inserting', async () => {

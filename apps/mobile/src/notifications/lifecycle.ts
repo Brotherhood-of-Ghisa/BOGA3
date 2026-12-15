@@ -16,6 +16,7 @@ export const NOTIFICATION_PREFERENCES_MAX_AGE_MS = 10 * 60_000;
 type RefreshReason = 'foreground' | 'full';
 let refreshQueued: RefreshReason | null = null;
 let lastPreferencesReadAt: number | null = null;
+let registrationNeedsRefresh = true;
 const listeners = new Set<() => void>();
 const publish = (next: Partial<NotificationSnapshot>) => {
   state = { ...state, ...next };
@@ -52,6 +53,7 @@ const register = async (revision: number): Promise<void> => {
     projectId: native.projectId, bundleId: native.bundleId, permission: true, optedIn: true });
   if (revision !== getNotificationAccountRevision()) return;
   native.activateBinding({ ...account, installationId: material.installationId, bindingId, environment: native.environment, encryptionKey: material.encryptionKey });
+  registrationNeedsRefresh = false;
   publish({ registered: true });
 };
 const stopBinding = async (): Promise<void> => {
@@ -71,21 +73,26 @@ const readPreferences = async (revision: number) => {
 
 const readPermission = async (enabled: boolean, revision: number) => {
   const native = getNotificationNativeAdapter();
-  if (!native.supported) return false;
+  if (!native.supported) return;
   const permission = await native.getPermission();
-  if (revision !== getNotificationAccountRevision()) return false;
+  if (revision !== getNotificationAccountRevision()) return;
   const changed = permission !== state.permission;
   publish({ permission });
-  if (changed) lastPreferencesReadAt = null;
+  if (changed) {
+    lastPreferencesReadAt = null;
+    registrationNeedsRefresh = true;
+  }
   if ((!permitted() || !enabled) && (changed || state.registered || native.readBinding())) await stopBinding();
-  return changed;
 };
 
 const preferencesAreStale = () => lastPreferencesReadAt === null ||
   Date.now() - lastPreferencesReadAt >= NOTIFICATION_PREFERENCES_MAX_AGE_MS;
 
 const refreshStatus = (reason: RefreshReason): Promise<void> => {
-  if (reason === 'full') lastPreferencesReadAt = null;
+  if (reason === 'full') {
+    lastPreferencesReadAt = null;
+    registrationNeedsRefresh = true;
+  }
   if (state.busy) {
     if (refreshQueued !== 'full') refreshQueued = reason;
     return Promise.resolve();
@@ -98,11 +105,11 @@ const refreshStatus = (reason: RefreshReason): Promise<void> => {
       publish({ registered: false, preferences: null });
       return;
     }
-    const permissionChanged = await readPermission(enabled, revision);
+    await readPermission(enabled, revision);
     if (revision !== getNotificationAccountRevision()) return;
     if (preferencesAreStale()) await readPreferences(revision);
     if (revision !== getNotificationAccountRevision()) return;
-    if (reason === 'full' || permissionChanged || !state.registered) await register(revision);
+    if (registrationNeedsRefresh || !state.registered) await register(revision);
   });
 };
 
@@ -158,5 +165,6 @@ export const startNotificationLifecycle = (): (() => void) => {
   return stopLifecycle;
 };
 export const __resetNotificationLifecycleForTests = (): void => {
-  stopLifecycle?.(); state = initial(); refreshQueued = null; lastPreferencesReadAt = null; listeners.clear();
+  stopLifecycle?.(); state = initial(); refreshQueued = null; lastPreferencesReadAt = null; registrationNeedsRefresh = true;
+  listeners.clear();
 };

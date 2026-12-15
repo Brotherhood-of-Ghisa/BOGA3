@@ -93,9 +93,7 @@ describe('groups api client', () => {
       data: unknown;
       expected: unknown;
     }[] = [
-      { rpc: 'group_list_mine_v2', invoke: () => listMyGroups(), args: {},
-        data: { groups: [summary], workout_memberships: [{ group_id: summary.group_id, joined_at_ms: 1, ended_at_ms: null }] },
-        expected: { groups: [summary], workout_memberships: [{ group_id: summary.group_id, joined_at_ms: 1, ended_at_ms: null }] } },
+      { rpc: 'group_list_mine', invoke: () => listMyGroups(), args: {}, data: { groups: [summary] }, expected: { groups: [summary] } },
       {
         rpc: 'group_get',
         invoke: () => getGroup('g1'),
@@ -256,7 +254,7 @@ describe('groups api client', () => {
 
     it('fails loud with INTERNAL when a read payload is missing its contract keys', async () => {
       respond({ unexpected: true });
-      await expectRejectsWith(listMyGroups(), 'INTERNAL', 'group_list_mine_v2 returned an unexpected payload.');
+      await expectRejectsWith(listMyGroups(), 'INTERNAL', 'group_list_mine returned an unexpected payload.');
 
       respond(null);
       await expectRejectsWith(getGroup('g1'), 'INTERNAL');

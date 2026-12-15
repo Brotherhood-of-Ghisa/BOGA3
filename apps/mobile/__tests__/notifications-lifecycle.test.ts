@@ -210,7 +210,7 @@ test('a stalled native token releases busy state, never registers late and allow
 
 test('foreground preferences expire after ten minutes and permission or token changes refresh them early', async () => {
   jest.useFakeTimers();
-  const subscribe = jest.spyOn(AppState, 'addEventListener');
+  const subscribe = jest.spyOn(AppState, 'addEventListener').mockReturnValue({ remove: jest.fn() });
   const stop = startNotificationLifecycle();
   try {
     const advance = (ms = 0) => jest.advanceTimersByTimeAsync(ms);
@@ -243,3 +243,44 @@ test('foreground preferences expire after ten minutes and permission or token ch
     jest.useRealTimers();
   }
 });
+
+
+test.each(['notification_preferences_get', 'notification_register'])(
+  'retries registration on foreground after token rotation fails at %s',
+  async failure => {
+    jest.useFakeTimers();
+    const subscribe = jest.spyOn(AppState, 'addEventListener').mockReturnValue({ remove: jest.fn() });
+    await enableNotifications();
+    const stop = startNotificationLifecycle();
+    try {
+      const advance = () => jest.advanceTimersByTimeAsync(0);
+      await advance();
+      const onStateChange = subscribe.mock.calls.find(([event]) => event === 'change')?.[1] as (status: AppStateStatus) => void;
+      const onTokenChanged = jest.mocked(native.listen).mock.calls[0][1];
+      jest.mocked(native.getToken).mockResolvedValue('ExpoPushToken[rotated]');
+
+      const respond = mockRpc.getMockImplementation()!;
+      let failed = false;
+      mockRpc.mockImplementation((name, args) => {
+        if (!failed && name === failure) {
+          failed = true;
+          return Promise.resolve({ data: null, error: { message: 'offline' }, status: 0 });
+        }
+        return respond(name, args);
+      });
+
+      onTokenChanged();
+      await advance();
+      expect(getNotificationSnapshot()).toMatchObject({ registered: true, error: expect.any(String) });
+
+      onStateChange('active');
+      await advance();
+      expect(mockRpc).toHaveBeenLastCalledWith('notification_register', expect.objectContaining({ p_token: 'ExpoPushToken[rotated]' }));
+      expect(getNotificationSnapshot()).toMatchObject({ registered: true, error: null });
+    } finally {
+      stop();
+      subscribe.mockRestore();
+      jest.useRealTimers();
+    }
+  }
+);

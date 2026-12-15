@@ -21,6 +21,7 @@ export type GroupCacheDatabase = BaseSQLiteDatabase<'sync', unknown, typeof sche
 
 export const groupCacheKeys = {
   mine: 'groups:v10:mine',
+  workoutShare: 'workout-share:v10:mine',
   meets: (groupId: string) => `meets:v10:${groupId}:v1`,
   meet: (groupId: string, meetId: string) => `meet:v10:${groupId}:${meetId}:v1`,
   meetLeaderboard: (groupId: string) => `meet-leaderboard:v10:${groupId}:v1`,
