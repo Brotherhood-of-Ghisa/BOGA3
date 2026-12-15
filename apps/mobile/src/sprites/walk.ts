@@ -2,8 +2,8 @@ import { REST_STAND, Timeline, tweenFrames, type Effects, type Keyframe, type Po
 
 /**
  * Walking along a button. The cycle is computed, not keyed: each foot is
- * planted for half the cycle, sliding back under the hip exactly as far as the
- * sprite travels, then swings forward in an arc; the knee follows by two-bone
+ * planted for part of the cycle (`duty`), sliding back under the hip exactly
+ * as far as the sprite travels, then swings forward in an arc; the knee follows by two-bone
  * IK, so the legs keep their length and the planted foot never skates. The
  * sprite moves along the screen; the frames stay in place, facing right (a
  * view mirrors them to walk left).
@@ -37,17 +37,10 @@ const BASE: Gait = {
   heel: false, tiptoe: false, arms: { swing: 0.55, raise: 0, bend: 0.9, bendSwing: 0 },
 };
 
-/** The first prototype, for comparison. */
-export const PLAIN: Gait = BASE;
 /** Heel-toe, a big bounce, the head a beat behind, loose swinging arms. */
 export const BOUNCY: Gait = {
   ...BASE, duty: 0.6, lift: 3, bob: 1.6, lean: 0.08, headLag: 0.7, heel: true,
   arms: { swing: 0.75, raise: 0, bend: 0.6, bendSwing: 0.4 },
-};
-/** Quick short steps, leaning in, elbows at right angles pumping. */
-export const POWER: Gait = {
-  ...BASE, stride: 4.5, frames: 6, duty: 0.62, lift: 2, bob: 0.8, lean: 0.22, headLag: 0.3, heel: true,
-  arms: { swing: 0.9, raise: 0.1, bend: 1.6, bendSwing: 0.2 },
 };
 /** Long slow steps, chest out and leaning back, big arm swing and a nod. */
 export const STRUT: Gait = {
@@ -64,7 +57,6 @@ export const SNEAK: Gait = {
   ...BASE, stride: 9, frames: 12, duty: 0.55, lift: 5, bob: 1, lean: 0.35, tiptoe: true,
   arms: { swing: 0.25, raise: 0.55, bend: 1.6, bendSwing: 0 },
 };
-export const STROLL = BOUNCY;
 export const SHUFFLE: Gait = { ...BOUNCY, stride: 3, lift: 1.4, bob: 0.8, headLag: 0.3, arms: { ...BOUNCY.arms, swing: 0.3 } };
 export const PACE: Gait = { ...BOUNCY, stride: 5, lift: 2.2, bob: 1.1 };
 
@@ -193,14 +185,18 @@ const fxOf = (keyframe: Keyframe): Effects => {
 };
 
 /**
- * Walks from `from` to `to` along the button (units), starting and ending
- * on `rest`'s legs. `upper` gives the upper body frame by frame (an idle
- * clip's looping part), or the walk swings its arms.
+ * A walk along the button from `from` to `to` (units), on the legs of `gait`
+ * with the hip `hipX` across the frame, from the `start` pose into its first
+ * stride and out of its last to `end` (both default to standing). `upper`
+ * gives the upper body frame by frame (an idle clip's looping part), or the
+ * walk swings its arms.
  */
-export const walkBetween = (
-  from: number, to: number, gait: Gait, hipX: number,
-  upper?: (index: number) => Keyframe, rest: Pose = REST_STAND,
-): WalkFrame[] => {
+export type WalkLeg = {
+  from: number; to: number; gait: Gait; hipX: number;
+  upper?: (index: number) => Keyframe; start?: Pose; end?: Pose;
+};
+
+export const walkBetween = ({ from, to, gait, hipX, upper, start = REST_STAND, end = start }: WalkLeg): WalkFrame[] => {
   const left = to < from;
   const steps = Math.max(1, Math.round(Math.abs(to - from) / travelPerFrame(gait) / (gait.frames / 2))) * (gait.frames / 2);
   const speed = (to - from) / steps;
@@ -210,12 +206,12 @@ export const walkBetween = (
   };
   const fx = (index: number) => (upper ? fxOf(upper(index)) : {});
   // Into the first stride and out of the last within the 3-pixel rule.
-  const start = new Timeline().hold(rest, 0).to(pose(0), Math.max(2, tweenFrames(rest, pose(0))), fx(0)).frames;
-  const end = new Timeline().hold(pose(steps), 0).to(rest, Math.max(2, tweenFrames(pose(steps), rest)), fx(steps)).frames;
+  const into = new Timeline().hold(start, 0).to(pose(0), Math.max(2, tweenFrames(start, pose(0))), fx(0)).frames;
+  const out = new Timeline().hold(pose(steps), 0).to(end, Math.max(2, tweenFrames(pose(steps), end)), fx(steps)).frames;
   const walking = Array.from({ length: steps }, (_, index) => ({ pose: pose(index + 1), fx: { ...fx(index + 1), tick: index } }));
   return [
-    ...start.map((keyframe) => ({ keyframe, along: from, left })),
+    ...into.map((keyframe) => ({ keyframe, along: from, left })),
     ...walking.map((keyframe, index) => ({ keyframe, along: from + speed * (index + 1), left })),
-    ...end.map((keyframe) => ({ keyframe, along: to, left })),
+    ...out.map((keyframe) => ({ keyframe, along: to, left })),
   ];
 };

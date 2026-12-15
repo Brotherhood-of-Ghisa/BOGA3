@@ -5,7 +5,7 @@ let mockCatalogExercises: { id: string; spriteAnimation: string | null }[] = [];
 jest.mock('@/src/exercise-catalog/cache', () => ({ useExerciseCatalog: () => ({ exercises: mockCatalogExercises }) }));
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }) }));
 
-import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, renderHook, screen, waitFor, within } from '@testing-library/react-native';
 import * as Reanimated from 'react-native-reanimated';
 import type { ReactNode } from 'react';
 import { AppState, PixelRatio, Pressable, StyleSheet, type AppStateStatus } from 'react-native';
@@ -296,8 +296,10 @@ describe('the exercise page sprite', () => {
     expect(screen.getByTestId('exercise-page-sprite', hidden).props.width).toBe(PAGE_SPRITE_SIZE);
     expect(view.UNSAFE_getByType(RoutineFrame).props.clip).toBe('squat/waiting');
     await waitFor(() => expect(mockLoadRecent).toHaveBeenCalledWith(['def-squat']));
-    const slot = StyleSheet.flatten(screen.getByTestId('exercise-page-sprite-replay', hidden).props.style);
-    expect(slot).toMatchObject({ alignSelf: 'flex-end', marginBottom: -16 });
+    // It rests at the right of the strip it walks along, its feet on the button.
+    const lane = StyleSheet.flatten(screen.getByTestId('walk-lane', hidden).props.style);
+    expect(lane).toMatchObject({ alignSelf: 'stretch', alignItems: 'flex-end', paddingRight: 12, marginBottom: -16 });
+    expect(within(screen.getByTestId('walk-lane', hidden)).getByTestId('exercise-page-sprite-replay', hidden)).toBeTruthy();
   });
 
   // [[sprites.sleep]]: the logger follows the session's clock and the Idle
@@ -764,8 +766,10 @@ describe('the Bottom session sprite', () => {
   it('stands 64 pt on + Add exercise, centred, with its feet on the button', async () => {
     await renderBottom([squatCard()]);
     expect(screen.getByTestId('session-bottom-sprite', hidden).props.width).toBe(64);
-    const slot = StyleSheet.flatten(screen.getByTestId('session-bottom-sprite-replay', hidden).props.style);
-    expect(slot).toMatchObject({ alignSelf: 'center', marginBottom: -16 });
+    // It rests centred on the strip it walks along, its feet on the button.
+    const lane = StyleSheet.flatten(screen.getByTestId('walk-lane', hidden).props.style);
+    expect(lane).toMatchObject({ alignSelf: 'stretch', alignItems: 'center', marginBottom: -16 });
+    expect(within(screen.getByTestId('walk-lane', hidden)).getByTestId('session-bottom-sprite-replay', hidden)).toBeTruthy();
   });
 
   it('plays 3 reps of a newer logged set, whatever its reps, then the recent-form reaction, then idles', async () => {
