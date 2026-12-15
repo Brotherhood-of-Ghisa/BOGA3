@@ -24,8 +24,8 @@ export const rerunDelay = (rerunAt: unknown, now: number): number | null => {
   if (typeof rerunAt !== 'string') return null;
   const at = Date.parse(rerunAt);
   if (!Number.isFinite(at)) return null;
-  const delay = Math.max(0, at - now);
-  return delay <= RERUN_MAX_MS ? delay : null;
+  // A database clock a little ahead of this one must not lose the claimed wake.
+  return Math.min(Math.max(0, at - now), RERUN_MAX_MS);
 };
 const json = (status: number, body: unknown): Response => Response.json(body, { status });
 

@@ -95,7 +95,10 @@ revoke all on function app_public.notification_workout_last_write(uuid, text) fr
 
 -- When the summary may next be ready: two minutes after its last write, and
 -- not before every evaluation job it waits for is due again (a parked job's
--- available_at is infinity). Null while no job is queued and it is quiet.
+-- available_at is infinity). Jobs the evaluator has left overdue for two
+-- minutes are not waited on closely: the summary waits past the worker's
+-- rerun window, for the next kick or sweep. Null while no job is queued and
+-- it is quiet.
 create function app_public.notification_workout_due(p_member uuid, p_session text) returns timestamptz
 language sql stable security definer set search_path = app_public, pg_temp as $$
   with targets as materialized (select * from app_public.notification_summary_targets(p_member, p_session)),
@@ -108,10 +111,11 @@ language sql stable security definer set search_path = app_public, pg_temp as $$
     union all
     select q.available_at, q.claimed_until from app_public.group_metric_eval_queue q join targets t
       on q.group_exercise_id = t.group_exercise_id
-  ), quiet as (select app_public.notification_workout_last_write(p_member, p_session) + interval '2 minutes' as at)
+  ), quiet as (select app_public.notification_workout_last_write(p_member, p_session) + interval '2 minutes' as at),
+  latest as (select max(greatest(j.available_at, coalesce(j.claimed_until, j.available_at))) as at from jobs j)
   select case
-    when exists(select 1 from jobs) then greatest((select at from quiet), now() + interval '30 seconds',
-      (select max(greatest(j.available_at, coalesce(j.claimed_until, j.available_at))) from jobs j))
+    when (select at from latest) < now() - interval '2 minutes' then greatest((select at from quiet), now() + interval '15 minutes')
+    when exists(select 1 from jobs) then greatest((select at from quiet), now() + interval '30 seconds', (select at from latest))
     when (select at from quiet) > now() then (select at from quiet)
   end;
 $$;
@@ -203,16 +207,17 @@ begin
   -- jobs, and the earliest moment a shared one may be ready sets when the
   -- worker runs next (index.ts), so it leaves soon after its quiet period
   -- without a frequent cron.
-  for w in select x.member_user_id,x.session_id,x.generation from notification_workouts x
+  for w in select x.member_user_id,x.session_id,x.generation,x.completion_at from notification_workouts x
       where x.eligible and x.enqueued_generation=0 and x.completion_at is not null and x.completion_at>now()-interval '24 hours'
       order by x.completion_at,x.member_user_id,x.session_id loop
     continue when not notification_workout_sendable(w.member_user_id,w.session_id);
     due:=notification_workout_due(w.member_user_id,w.session_id);
     if due is null then
       -- A full batch leaves ready work: the worker runs again at once. A
-      -- prepared summary is checked again shortly, in case its save is refused.
+      -- recent prepared summary is checked again shortly, in case its save is
+      -- refused; an older one waits for a kick or the sweep.
       if jsonb_array_length(jobs)>=p_limit then next_due:=now(); continue; end if;
-      next_due:=least(next_due,now()+interval '30 seconds');
+      if w.completion_at>now()-interval '30 minutes' then next_due:=least(next_due,now()+interval '30 seconds'); end if;
       jobs:=jobs||jsonb_build_object('member_user_id',w.member_user_id,'session_id',w.session_id,'generation',w.generation,
         'targets',notification_workout_summary(w.member_user_id,w.session_id));
     elsif (next_due is null or due<next_due) and exists(select 1 from group_session_shares sh

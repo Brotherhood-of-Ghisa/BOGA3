@@ -126,7 +126,8 @@ Deno.test('a claimed rerun is scheduled even if the drain fails; a rerun prepare
   equal((await run(new Date(now - 5_000).toISOString(), { source: 'quiet' })).scheduled, [0]);
   const failed = await run(new Date(now + 60_000).toISOString(), { source: 'quiet' }, true);
   equal(failed.status, 500); equal(failed.scheduled, [60_000]);
-  for (const unclaimed of [new Date(now + 62_000).toISOString(), null, 'not a time', 'infinity']) {
+  equal((await run(new Date(now + 62_000).toISOString(), { source: 'quiet' })).scheduled, [61_000]);
+  for (const unclaimed of [null, 'not a time', 'infinity']) {
     equal((await run(unclaimed, { source: 'quiet' })).scheduled, []);
   }
 });

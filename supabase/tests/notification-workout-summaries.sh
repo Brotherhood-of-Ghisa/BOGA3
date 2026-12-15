@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Completion summaries built at send time from the current boards: bests
 # against the stored previous best, place changes, ties, overlapping groups,
-# Incognito and disclosure, and the quiet period and evaluation waits.
+# Incognito, disclosure and Seconds, and the quiet period and evaluation waits.
 set -eEuo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SUPABASE_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
@@ -296,5 +296,48 @@ summarize "${W7}"
 assert_sql 'a day-old completion has no summary' "select not exists(select 1 from app_public.notification_intents
   where lifter_user_id='${L_UID}' and session_id='${W7}');"
 pass 'freshness is unchanged'
+
+# Seconds: a Hold board counts duration bests and places and never shows a
+# logged weight. The lifter holds 30 s past their 28 s and the chaser's 29 s.
+rpc "${R_TOKEN}" group_create '{"p_name":"Hold summary","p_description":""}'; expect_ok 'create Hold group'
+G3="$(jq -r '.group_id' <<<"${BODY}")"; GROUP_IDS+=("${G3}")
+run_psql "insert into app_public.group_memberships(group_id,user_id,role,joined_at) values
+    ('${G3}','${L_UID}','member',now()-interval '3 days'),('${G3}','${Q_UID}','member',now()-interval '3 days');
+  update app_public.group_memberships set joined_at=now()-interval '3 days' where group_id='${G3}';" >/dev/null
+rpc "${R_TOKEN}" group_update "$(jq -nc --arg g "${G3}" '{p_group_id:$g,p_name:"Hold summary",p_description:"",p_bodyweight_calculations_enabled:true}')"
+expect_ok 'enable Hold disclosure policy'
+http_call -X POST -H "apikey: ${ANON_KEY}" -H "Authorization: Bearer ${R_TOKEN}" \
+  -H "${GROUP_CONTRACT_HEADER}" -H 'x-boga-group-seconds: 1' -H 'Content-Type: application/json' -H 'Content-Profile: app_public' \
+  --data "$(jq -nc --arg g "${G3}" '{p_group_id:$g,p_name:"Plank",p_load_input_mode:"total_load",p_bodyweight_contribution:1,p_default_metric:"seconds"}')" \
+  "${API_URL}/rest/v1/rpc/group_competition_exercise_create"
+expect_ok 'create Seconds comparison'; X3="$(jq -r '.exercise.group_exercise_id' <<<"${BODY}")"
+hold_set() { e_set "$1" "$2" 0 "$3" '' '' "${CUAM}" | jq --argjson d "$4" '.fields.recording_mode="hold" | .fields.duration_sec=$d'; }
+for label in L Q; do
+  token_var="${label}_TOKEN"; duration=28; weight=''
+  [[ "${label}" != Q ]] || { duration=29; weight=24; }
+  next_cuam
+  push "${!token_var}" 'Hold baseline' \
+    "$(e_def "hold-${label}-${RUN_TAG}" Plank "${CUAM}" total_load 1 | jq '.fields.recording_mode="hold"')" \
+    "$(e_link "hold-${label}-${RUN_TAG}" "${G3}" "${X3}" "${CUAM}")" \
+    "$(e_session "hold-base-${label}-${RUN_TAG}" "$((NOW_MS-18000000))" completed "$((NOW_MS-14400000))" 60 null "${CUAM}")" \
+    "$(e_se "hold-base-${label}-block" "hold-base-${label}-${RUN_TAG}" "hold-${label}-${RUN_TAG}" 0 Plank "${CUAM}")" \
+    "$(hold_set "hold-base-${label}-set" "hold-base-${label}-block" "${weight}" "${duration}")"
+done
+drain_eval
+WH="wh-${RUN_TAG}"
+next_cuam
+push "${L_TOKEN}" '30 second Hold' "$(e_session "${WH}" "$((NOW_MS+9000))" completed "$((NOW_MS+69000))" 60 null "${CUAM}")" \
+  "$(e_se "${WH}-block" "${WH}" "hold-L-${RUN_TAG}" 0 Plank "${CUAM}")" "$(hold_set "${WH}-set" "${WH}-block" '' 30)"
+summarize "${WH}"
+assert_sql 'the Hold board keeps durations and hides the logged weight' "select count(*)=2 and bool_and(
+    row_json->'performance'->>'duration_sec' is not null and not(row_json->'performance' ? 'weight_value'))
+  from app_public.group_competition_board_rows('${G3}','${X3}',(select rules_revision from app_public.group_exercises where id='${X3}'),'seconds',false);"
+assert_sql 'the Hold summary counts one best and both places' "select contributions=jsonb_build_array(
+    jsonb_build_object('group_id','${G3}','best_count',1,'rank_count',2))
+  from app_public.notification_workouts where member_user_id='${L_UID}' and session_id='${WH}' and enqueued_generation>0;"
+WH_INTENT="$(run_psql "select id from app_public.notification_intents where recipient_user_id='${R_UID}' and session_id='${WH}' and kind='completion';")"
+rpc "${SERVICE_ROLE_KEY}" notification_projection "{\"p_intent_id\":${WH_INTENT}}"; expect_ok 'project the Hold summary'
+check 'the Hold summary carries counts, not weight' '.kind=="completion" and .bestCount==1 and .rankCount==2 and (tostring|test("weight")|not)'
+pass 'a Seconds summary counts duration achievements without disclosing weight'
 COMPLETED=1
-pass 'send-time summaries: bests, places, ties, overlap, Incognito, disclosure, quiet period and evaluation waits'
+pass 'send-time summaries: bests, places, ties, overlap, Incognito, disclosure, Seconds, quiet period and evaluation waits'
