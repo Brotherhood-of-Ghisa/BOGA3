@@ -27,11 +27,25 @@ import { createRandom } from './random.ts';
 export type Plant = 'entry' | 'place' | 'event';
 export const PLANTS: readonly Plant[] = ['entry', 'place', 'event'];
 
+/** What a run's `after` hook gets: the group's state after the last step, in the run's open transaction. */
+export type RunContext = {
+  groupId: string;
+  exercises: string[];
+  memberIds: string[];
+  exec: <T = Record<string, unknown>>(sql: string, params?: unknown[]) => Promise<T[]>;
+  /** Runs `work` in a savepoint that is rolled back, so the hook leaves the run's state as it was. */
+  scope: <T>(work: () => Promise<T>) => Promise<T>;
+};
+
 export type RunOptions = {
   seed: number;
   steps: number;
   plant?: Plant | null;
   log?: (line: string) => void;
+  /** Called once after the last step of a passing run, before the transaction ends. */
+  after?: (context: RunContext) => Promise<void>;
+  /** Commit the run's state instead of rolling it back (the caller deletes it afterwards). */
+  commit?: boolean;
 };
 
 export type RunResult = {
@@ -146,6 +160,7 @@ export class PropertyRun {
     const operations: string[] = [];
     const digests: string[] = [];
     const failures: string[] = [];
+    let committed = false;
     await this.session.begin();
     try {
       // Function call counts in this transaction tell which publish path ran.
@@ -163,14 +178,35 @@ export class PropertyRun {
         const [{ digest }] = await this.session.exec<{ digest: string }>(DIGEST_SQL, [this.fixture.groupId]);
         digests.push(digest);
       }
+      if (this.options.after && failures.length === 0 && !this.divergence) await this.options.after(this.context());
+      if (this.options.commit && failures.length === 0 && !this.divergence) committed = true;
     } catch (error) {
       if (!(error instanceof DivergenceFound)) failures.push(`step ${this.step} (${this.operation}): ${(error as Error).message}`);
     } finally {
-      await this.session.rollback().catch(() => undefined);
+      await (committed ? this.session.commit() : this.session.rollback()).catch(() => undefined);
     }
     return { seed: this.options.seed, steps: this.options.steps, operations, digests, publications: this.publications,
       fullRebuilds: this.fullRebuilds, deltaPublications: this.deltaPublications, planted: this.planted,
       divergence: this.divergence, failures };
+  }
+
+  private context(): RunContext {
+    let scopes = 0;
+    return {
+      groupId: this.fixture.groupId,
+      exercises: this.fixture.exercises,
+      memberIds: Array.from({ length: MEMBER_COUNT }, (_, index) => memberId(index)),
+      exec: (sql, params) => this.session.exec(sql, params),
+      scope: async (work) => {
+        const savepoint = `properties_scope_${(scopes += 1)}`;
+        await this.session.exec(`savepoint ${savepoint}`);
+        try {
+          return await work();
+        } finally {
+          await this.session.exec(`rollback to savepoint ${savepoint}`);
+        }
+      },
+    };
   }
 
   // --- setup -------------------------------------------------------------------

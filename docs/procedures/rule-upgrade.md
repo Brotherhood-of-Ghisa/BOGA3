@@ -55,6 +55,8 @@ Test delayed publication across the upgrade before deploying it.
 
 - `group_eval_queue` and `group_metric_eval_queue` drain to empty; no
   parked jobs.
+- A change to how boards are published: the board cutover compare reports 0
+  differences (`docs/runbook-hosted-operations.md`, "Group board cutover").
 - All `group_set_facts` reach the new `rules_version`.
 - `agent-api` returns the new `metric_revision`.
 - On a device: history, records and PR markers show the new figures.
