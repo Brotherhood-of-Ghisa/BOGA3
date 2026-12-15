@@ -17,10 +17,8 @@
 #     and the publisher finishes after it;
 #   - readers: a screen read holding its member check does not block a
 #     publisher (the old FOR SHARE check, or the old FOR UPDATE publisher, did);
-#   - CoW: CoW publication's KEY SHARE on the group row does not wait for an
-#     in-flight comparison publisher (it did behind FOR UPDATE), and still waits
-#     for a manager holding the row FOR UPDATE, so its group row → CoW fence
-#     order matches management's.
+#   - CoW: lifecycle advance skips a group row held by either publisher or
+#     a manager. After the manager releases it, start waits for queued scoring.
 #   - stream: a reader that builds a page in one statement and decorates it
 #     in a later one sees a publication committed in between (readers no longer
 #     hold it off). A record card's event, record and group records must still
@@ -359,8 +357,12 @@ bg_send R "begin; set local lock_timeout='2s'; $(cow_advance_sql)"
 bg_send R "rollback;"; bg_read R >/dev/null
 bg_send E "rollback;"; bg_read E >/dev/null
 bg_stop E; bg_stop R
-[[ "$(run_psql "$(cow_advance_sql)" | jq -r '.done')" == started ]] || fail "CoW did not start after the manager released the row"
-pass "CoW advance skips a management lock and retries after release"
+[[ "$(run_psql "$(cow_advance_sql)" | jq -r '.done')" == deferred ]] || fail "CoW did not reach its pending score check after the manager released the row"
+# The comparison job above exercises locking only and has no fixture scores.
+run_psql "delete from app_public.group_metric_eval_queue where id=${JOB_A};
+  update app_public.group_cows set available_at=clock_timestamp() where id='${COW_ID}';" >/dev/null
+[[ "$(run_psql "$(cow_advance_sql)" | jq -r '.done')" == started ]] || fail "CoW did not start after the pending score job cleared"
+pass "CoW advance skips a management lock and starts when shared scoring clears"
 
 # =============================================================================
 echo "[${LANE_LABEL}] stream: a record card decorated after a publication"
