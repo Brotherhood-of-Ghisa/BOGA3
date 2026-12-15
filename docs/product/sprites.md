@@ -54,11 +54,6 @@ leaves equipment for standing clips. It waits on it once when shown, or for On
 equipment after unreacted reps; then idles ([[sprites.sleep]]), breathing
 between Phone scroll, Fidget, Thinking, keepy-uppies, juggling, dancing and
 scratching: all rotate, exercise-seeded, none twice running.
-On Bottom and the Default logger, walks along the button alternate with
-them: Jog, Strut, Bouncy or Sneak, never the same twice running; about half
-carry Phone scroll, Thinking, juggling or scratching. Equipment sinks into the
-floor before the first walk; a bar or dumbbell set down goes in a puff. A set
-raises it where the character stands, facing right.
 
 Why: lifters choose how their character waits and reacts.
 Code: `apps/mobile/components/sprites/sprites-settings.tsx`;
@@ -68,8 +63,7 @@ Code: `apps/mobile/components/sprites/sprites-settings.tsx`;
 `apps/mobile/components/sprites/card-sprite.tsx`;
 `apps/mobile/components/sprites/exercise-page-sprite.tsx`;
 `apps/mobile/components/sprites/boga-routine-player.tsx`;
-`apps/mobile/src/sprites/idle-clips.ts`;
-`apps/mobile/src/sprites/walk-plan.ts`.
+`apps/mobile/src/sprites/idle-clips.ts`.
 
 ### sprites.placement · presentation · accepted
 
@@ -78,9 +72,9 @@ Code: `apps/mobile/components/sprites/sprites-settings.tsx`;
 | Timer | Its bar and fullscreen, never Tools' timers. Rest timers sleep per [[sprites.sleep]]. |
 | Session cards | Right after the exercise's name: Small, Medium or Large (32, 48 or 64 pt), Medium by default. Reps: [[mood.card-mood]]. |
 | Platform | Starts at the gym summary. Between cards, three cartwheels on the departure edge precede an aerial to the next edge. Landings play the assigned lift from either library. Missing or unknown assignments get a generic move. |
-| Bottom | On + Add exercise, active sessions only; BoGa Sprites rest centred and walk along it: [[sprites.bottom-replay]] |
-| Default exercise logger | 64 pt above Complete exercise, resting at its right; BoGa Sprites walk along it. Tapping demos one rep or five kettlebell swings. Sleep: [[sprites.sleep]]. A confirmed rep set plays Reps, then any recent-form reaction ([[sprites.workout-reactions]]). |
-| Reduce Motion | Still frames only; no walking. |
+| Bottom | Walks on + Add exercise, active sessions: [[sprites.bottom-replay]] |
+| Default exercise logger | 64 pt above Complete exercise, walking. Tapping demos one rep or five kettlebell swings. Sleep: [[sprites.sleep]]. A confirmed rep set plays Reps, then any recent-form reaction ([[sprites.workout-reactions]]). |
+| Reduce Motion | Still frames only. |
 | Never | The set logger's rows, or a finished session's cards and exercise page |
 
 Why: decorative movement keeps workout controls and figures readable.
