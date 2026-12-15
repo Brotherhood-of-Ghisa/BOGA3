@@ -357,6 +357,7 @@ pass "reads: complete while a publisher is in flight"
 
 # A manager's FOR UPDATE (a rule change takes the same) made the old check, and
 # KEY SHARE before it, wait. The member checks take no lock, so they do not.
+reset_queue # before the manager's hold: queueing a job takes the group row KEY SHARE
 bg_start E; bg_start R
 bg_send E "begin; select app_public.group_require_member('${GID}', '${OWNER_UID}', true);"
 [[ "$(bg_read E)" == owner ]] || fail "manager lock not taken"
@@ -369,7 +370,6 @@ r_out="$(bg_read R)"
 [[ "${r_out}" == *"read done"* && "${r_out}" != *"ERROR"* ]] || fail "a read waited on a manager ('${r_out}')"
 bg_send R "rollback;"; bg_read R >/dev/null
 # A publisher still waits for the manager, which also holds the row FOR UPDATE.
-reset_queue
 bg_send R "begin; set local lock_timeout = '1s'; $(publish_sql new)"
 [[ "$(bg_read R)" == *"lock timeout"* ]] || fail "a publisher did not wait for a manager"
 bg_send R "rollback;"; bg_read R >/dev/null
