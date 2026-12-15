@@ -55,7 +55,7 @@ every 15 seconds. Cheers span polls. Failed polls back off up to 60 seconds
 and reset after success. A viewer who closes the app stays listed up to 90
 seconds.
 
-Code: `apps/mobile/src/groups/use-workout-watch.ts`, `supabase/migrations/20261215210000_group_workout_watch_polling.sql` and `supabase/migrations/20261215221000_group_workout_watch_lease.sql`.
+Code: `apps/mobile/src/groups/use-workout-watch.ts`, `supabase/migrations/20261215210000_group_workout_watch_polling.sql` and `supabase/migrations/20261215231000_group_workout_watch_lease.sql`.
 
 ### notifications.achievements · definition · accepted
 
