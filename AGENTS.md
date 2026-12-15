@@ -97,7 +97,9 @@ place each under `docs/specs/**`, routed from here.
 4. **Sync lanes run locally — do not defer them.** Each worktree has its own
    slot-isolated local Supabase; wrappers export
    `SYNC_TEST_SUPABASE_URL`/`SYNC_TEST_SUPABASE_ANON_KEY` themselves. There is
-   no remote-only test lane in this repo.
+   no remote-only test lane in this repo. While a lane runs, it owns that
+   database: no debug queries, scripts or resets against it until the lane
+   ends or you stop it (spec `02`, "One client per slot database").
 
 5. **You own your worktree from open to merge.** Nothing cleans up after you
    (spec `01`; contract `12`). Use a local worktree unless instructed otherwise;
