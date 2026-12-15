@@ -563,7 +563,29 @@ end_cert "${CERTIFIER_TOKEN}" '"withdraw"' '"volume"' "${RANDOM_ID}"
 expect_message "NOT_FOUND: certification not found" "withdraw an unknown certification"
 expect_sql "no certification was written" \
   "select count(*) from app_public.group_metric_certifications where group_id = '${GID}';" "0"
-pass "non-member and removed NOT_FOUND, self, input, targets, non-record set, token CONFLICT, end input"
+# Certify checks the one set it pins under the group lock, never the whole
+# graph: a raw edit not yet published leaves the stored score stale, and
+# certify refuses it without building a source graph. Rolled back.
+expect_sql "certify refuses a stale score without building the source graph" "begin; set local track_functions = 'all';
+  set local session_replication_role = replica;
+  update app_public.exercise_sets set reps_value = '9' where owner_user_id = '${RIVAL_UID}' and id = '${T}-r1';
+  set local session_replication_role = origin;
+  set local role authenticated;
+  set local request.jwt.claims = '{\"sub\":\"${CERTIFIER_UID}\",\"role\":\"authenticated\"}';
+  set local request.headers = '{\"x-boga-group-contract\":\"4\"}';
+  do \$\$ begin
+    perform app_public.group_competition_certify(p_group_id => '${GID}', p_group_exercise_id => '${GX}',
+      p_member_user_id => '${RIVAL_UID}', p_set_id => '${T}-r1', p_metric => 'volume',
+      p_expected_revision => $(revision), p_write_token => '${R1_SCORE}');
+    raise exception 'a stale score certified';
+  exception when sqlstate 'P0001' then
+    if sqlerrm <> 'CONFLICT: performance changed; refresh before certifying' then raise; end if;
+  end \$\$;
+  reset role;
+  select coalesce(sum(calls), 0) from pg_stat_xact_user_functions
+   where schemaname = 'app_public' and funcname = 'group_metric_eval_source_graph';
+  rollback;" "0"
+pass "non-member and removed NOT_FOUND, self, input, targets, non-record set, token and stale-score CONFLICT, end input"
 
 # =============================================================================
 echo "[${LANE_LABEL}] certify: pinned rows, Certified entries, reads, lead_change{certification}"

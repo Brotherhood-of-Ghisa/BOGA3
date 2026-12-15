@@ -751,6 +751,23 @@ expect_sql 'an edit after the graph was built keeps the bound reading for its ev
   end \$\$;
   select true;
   rollback;" t
+# A delta publication binds only the sets its delta names: another member's
+# missing binding stays missing until a whole-graph publication binds it.
+expect_sql 'both members have bound sets' "select count(distinct member_user_id) from app_public.group_set_body_weight_bindings
+  where member_user_id in ('${ATHLETE_UID}','${RIVAL_UID}');" 2
+RIVAL_BINDINGS="$(run_psql "select jsonb_agg(to_jsonb(b)-'bound_at' order by set_id) from app_public.group_set_body_weight_bindings b where member_user_id='${RIVAL_UID}';")"
+run_psql "delete from app_public.group_set_body_weight_bindings where member_user_id in ('${ATHLETE_UID}','${RIVAL_UID}');
+  select app_public.group_metric_eval_enqueue('${GID}','${GX}','set','${ATHLETE_UID}',array['${T}-ATHLETE-set']);" >/dev/null
+drain 'a delta binds its own sets'
+expect_sql 'a delta binds its own set and no other member'"'"'s' "select
+  (select count(*) from app_public.group_set_body_weight_bindings where member_user_id='${ATHLETE_UID}' and set_id='${T}-ATHLETE-set')
+  ||':'||(select count(*) from app_public.group_set_body_weight_bindings where member_user_id='${RIVAL_UID}');" '1:0'
+run_psql "select app_public.group_metric_eval_enqueue('${GID}','${GX}','set');" >/dev/null
+drain 'a whole-graph publication binds every set'
+expect_sql 'a whole-graph publication binds the other member again, as before' \
+  "select jsonb_agg(to_jsonb(b)-'bound_at' order by set_id) = '${RIVAL_BINDINGS}'::jsonb
+     from app_public.group_set_body_weight_bindings b where member_user_id='${RIVAL_UID}';" t
+[[ "$(athlete_value volume)" == "${BOUND_VOLUME}" ]] || fail 'rebinding the same reading keeps the score'
 # The migration binds every set an enabled positive comparison published, with
 # exactly the context a live lookup gives.
 BACKFILL_SQL="$(sed -n '/^-- Bind what the enabled positive comparisons last published/,/^on conflict (member_user_id, set_id) do nothing;/p' \
@@ -900,6 +917,49 @@ expect_sql 'protocol-4 publication fences and lease reclaim' "begin;
     end if;
   end; \$\$;
   select true; rollback;" t
+# A delta job is fenced the same way, and one more: its partial graph is
+# rebuilt under the locks, so a set whose source changed after prepare (here
+# without the triggers that would also move the generation) changes the
+# token and releases the job without publishing.
+expect_sql 'delta publication fences: claim, generation, token, protocol and a stale set' "begin;
+  do \$\$ declare q app_public.group_metric_eval_queue; graph jsonb; evaluation jsonb; before_rows jsonb; result jsonb; variant text;
+  begin
+    delete from app_public.group_metric_eval_queue where group_exercise_id='${GX}';
+    perform app_public.group_metric_eval_enqueue('${GID}','${GX}','set','${ATHLETE_UID}',array['${T}-ATHLETE-set']);
+    select * into strict q from app_public.group_metric_eval_queue where group_exercise_id='${GX}';
+    if not app_public.group_metric_eval_is_delta(q) then raise exception 'a set job is not a delta'; end if;
+    q.claim_id:=gen_random_uuid();
+    graph:=app_public.group_metric_eval_delta_graph(q);
+    if graph->'delta' is distinct from jsonb_build_object('members','[]'::jsonb,'sets',jsonb_build_array(
+        jsonb_build_object('member_user_id','${ATHLETE_UID}','set_id','${T}-ATHLETE-set'))) then
+      raise exception 'unexpected delta %',graph->'delta'; end if;
+    evaluation:=jsonb_build_object('contract_version',4,'group_id','${GID}','group_exercise_id','${GX}',
+      'rules_revision',graph->'rules'->'rules_revision','source_token',graph->'source_token','scores','[]'::jsonb);
+    select jsonb_agg(to_jsonb(e) order by member_user_id,metric,certified) into before_rows
+      from app_public.group_metric_board_entries e where group_exercise_id='${GX}';
+    foreach variant in array array['claim','generation','source','protocol','stale set'] loop
+      update app_public.group_metric_eval_queue set claim_id=q.claim_id,claimed_until=now()+interval '1 minute' where id=q.id;
+      if variant='stale set' then
+        set local session_replication_role=replica;
+        update app_public.exercise_sets set reps_value='9' where owner_user_id='${ATHLETE_UID}' and id='${T}-ATHLETE-set';
+        set local session_replication_role=origin;
+      end if;
+      result:=app_public.group_metric_eval_publish(q.id,case when variant='generation' then q.generation-1 else q.generation end,
+        case when variant='claim' then gen_random_uuid() else q.claim_id end,
+        evaluation||case variant when 'source' then '{\"source_token\":\"stale\"}'::jsonb
+          when 'protocol' then '{\"contract_version\":3}'::jsonb else '{}'::jsonb end);
+      if (result->>'completed')::boolean or before_rows is distinct from
+        (select jsonb_agg(to_jsonb(e) order by member_user_id,metric,certified) from app_public.group_metric_board_entries e where group_exercise_id='${GX}') then
+        raise exception 'stale % delta publication changed entries',variant;
+      end if;
+      if variant in ('source','stale set') and exists(select 1 from app_public.group_metric_eval_queue
+          where id=q.id and (claim_id is not null or generation<>q.generation)) then
+        raise exception 'a stale % delta publication kept its lease or lost its job',variant;
+      end if;
+    end loop;
+  end; \$\$;
+  select true; rollback;" t
+
 # A real publication fault rolls back the comparison, while Sync and an
 # independent certification commit and the job remains retryable/sanitized.
 run_psql "alter table app_public.group_metric_board_entries add constraint cp_publication_fault

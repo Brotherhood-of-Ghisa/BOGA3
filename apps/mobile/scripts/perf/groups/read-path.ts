@@ -22,7 +22,7 @@ import {
   compareParity, helperParityStatements, missingOutcomes, parityInstallStatements, parityPassed, streamWalk,
   helperConflicts, type HelperParityCase, type ParityCase, type ParityOutcome,
 } from './parity.ts';
-import { PublishParity } from './publish-parity.ts';
+import { PUBLISH_PARITY_OUTCOMES, PublishParity } from './publish-parity.ts';
 import {
   checkBudgets, readPathMarkdown, type BudgetCheck, type BudgetEntry, type PointCost,
 } from './read-path-budgets.ts';
@@ -1030,6 +1030,8 @@ export const runPublishParity = async (historyDays: number, options: Tier1Option
       if (failures.length > 0) point.incomplete = failures.join('; ');
     }
     if (point.incomplete) parity.outcome.error ??= `publish parity point incomplete: ${point.incomplete}`;
+    // Both paths must be held to the old publisher: a logged set's delta and a whole-graph publication.
+    parity.outcome.missing = missingOutcomes(PUBLISH_PARITY_OUTCOMES, parity.outcome.observed);
     options.log(`[${point.name} publish parity] ${parity.outcome.compared} publications compared in ${Math.round((Date.now() - startedAt) / 1000)} s`);
     return parity.outcome;
   } catch (failure) {
