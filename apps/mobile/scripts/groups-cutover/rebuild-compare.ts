@@ -58,8 +58,13 @@ export const listExercises = (db: Db, filter: Filter = {}): Promise<GroupExercis
 export const snapshot = async (db: Db, exerciseId: string): Promise<Snapshot> => {
   const ids = Object.fromEntries((await db.query<{ id: string; position: string }>(EVENT_IDS_SQL, [exerciseId]))
     .map((row) => [row.id, Number(row.position)]));
-  const rows = await Promise.all(SECTIONS.map(async (section) => [section, await db.query(SECTION_SQL[section], [exerciseId])] as const));
-  return Object.fromEntries(rows.map(([section, found]) => [section, withPositions(found.map((row) => row.doc as Row), ids)])) as Snapshot;
+  // One section at a time: one pg client runs one query at a time.
+  const result: Partial<Snapshot> = {};
+  for (const section of SECTIONS) {
+    const found = await db.query(SECTION_SQL[section], [exerciseId]);
+    result[section] = withPositions(found.map((row) => row.doc as Row), ids);
+  }
+  return result as Snapshot;
 };
 
 /**
