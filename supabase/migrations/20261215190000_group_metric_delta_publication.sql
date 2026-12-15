@@ -1016,6 +1016,77 @@ begin
 end;
 $function$;
 
+-- 4c. A member's entries read each metric's best through the best index and
+-- walk it from the top for the previous best, instead of ranking every score
+-- the member holds; certified entries start from the given certifications.
+-- The result is unchanged: rows tied in the index's order take the full order.
+create or replace function app_public.group_metric_compute(p_exercise uuid, p_revision bigint, p_member uuid,
+  p_certification_ids uuid[])
+ returns setof app_public.group_metric_board_entries
+ language sql
+ stable
+ set search_path to 'app_public', 'pg_temp'
+as $function$
+  with certified as (
+    select s.*,c.id as certification_id,
+      row_number() over (partition by s.metric order by s.value desc,s.achieved_at_ms,
+        s.exercise_order_index,s.set_order_index,s.set_created_at_ms,s.set_id collate "C") as n
+    from app_public.group_metric_certifications c
+    join app_public.group_metric_set_scores s on s.group_exercise_id = c.group_exercise_id
+      and s.rules_revision = p_revision and s.member_user_id = c.member_user_id and s.set_id = c.set_id
+      and s.metric = c.metric and s.fingerprint = c.current_fingerprint and s.counting
+    where p_certification_ids is not null and c.id = any(p_certification_ids)
+      and c.group_exercise_id = p_exercise and c.member_user_id = p_member and c.ended_at is null
+      and app_public.group_metric_certification_mode_matches(c)
+  ), top as (
+    select m.metric,t.value,t.achieved_at_ms,t.exercise_order_index,t.set_order_index
+    from unnest(array['weight','volume','e1rm','seconds']) m(metric)
+    cross join lateral (select s.value,s.achieved_at_ms,s.exercise_order_index,s.set_order_index
+      from app_public.group_metric_set_scores s
+      where p_certification_ids is null and s.group_exercise_id = p_exercise and s.rules_revision = p_revision
+        and s.member_user_id = p_member and s.metric = m.metric and s.counting
+      order by s.value desc,s.achieved_at_ms,s.exercise_order_index,s.set_order_index limit 1) t
+  ), candidates as (
+    select * from certified where n = 1
+    union all
+    select x.*,c.id as certification_id,1::bigint as n
+    from top t
+    cross join lateral (select s.* from app_public.group_metric_set_scores s
+      where s.group_exercise_id = p_exercise and s.rules_revision = p_revision
+        and s.member_user_id = p_member and s.metric = t.metric and s.counting
+        and s.value = t.value and s.achieved_at_ms = t.achieved_at_ms
+        and s.exercise_order_index = t.exercise_order_index and s.set_order_index = t.set_order_index
+      order by s.set_created_at_ms,s.set_id collate "C" limit 1) x
+    left join app_public.group_metric_certifications c on c.group_exercise_id = x.group_exercise_id
+      and c.member_user_id = x.member_user_id and c.set_id = x.set_id and c.metric = x.metric
+      and c.current_fingerprint = x.fingerprint and c.ended_at is null
+      and app_public.group_metric_certification_mode_matches(c)
+  ), entries as (
+    -- Each entry is built once (offset 0), then expanded: `(row).*` over the
+    -- builder would run the previous-best walk once per column.
+    select jsonb_populate_record(null::app_public.group_metric_board_entries,
+      to_jsonb(c) || jsonb_build_object('certified',p_certification_ids is not null,'updated_at',now(),
+        -- The walk reads by value from the top and stops at the first score
+        -- from an earlier session (a scalar check, so it is not a join).
+        'previous_value',case when p_certification_ids is null then (
+          select p.value from app_public.group_metric_set_scores p
+            where p.group_exercise_id = p_exercise and p.rules_revision = p_revision
+              and p.member_user_id = p_member and p.metric = c.metric and p.counting
+              and p.session_id <> c.session_id
+              and coalesce((select source.started_at < entry.started_at from app_public.sessions source
+                where source.owner_user_id = p_member and source.id = p.session_id), false)
+            order by p.value desc limit 1) else (
+          select p.value from certified p
+            where p.metric = c.metric and p.session_id <> c.session_id
+              and coalesce((select source.started_at < entry.started_at from app_public.sessions source
+                where source.owner_user_id = p_member and source.id = p.session_id), false)
+            order by p.value desc limit 1) end)) as e
+    from candidates c
+    left join app_public.sessions entry on entry.owner_user_id = p_member and entry.id = c.session_id
+    offset 0
+  ) select (e).* from entries;
+$function$;
+
 -- 5. The partial graph. Rows are built exactly as group_metric_eval_source_graph
 -- builds them (the source_sets expression is copied verbatim); only the reach
 -- differs. Members: the current members among p_members (their whole reach, as
@@ -1711,11 +1782,12 @@ begin
     raise exception 'VALIDATION: baseline does not match previous winner' using errcode='P0001';
   end if;
   _graph:=_graph||jsonb_build_object('baseline_scores',coalesce(p_evaluation->'baseline_scores','[]'::jsonb));
-  -- Bind the trusted graph, not a generation supplied by the worker.
+  -- Bind the trusted graph, not a generation supplied by the worker (a key
+  -- lookup per graph set).
   update app_public.group_metric_set_scores s set source_mode_generation=(r->>'source_mode_generation')::bigint
     from jsonb_array_elements(_graph->'sets') r
     where s.group_exercise_id=_exercise.id and s.rules_revision=_revision
-      and s.member_user_id::text=r->>'member_user_id' and s.set_id=r->>'set_id'
+      and s.member_user_id=(r->>'member_user_id')::uuid and s.set_id=r->>'set_id'
       and s.source_mode_generation is distinct from (r->>'source_mode_generation')::bigint;
   -- Only the changed members. Each apply reads the boards' #1 before and
   -- after its own writes, so a lead change is attributed as before.
