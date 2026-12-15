@@ -146,8 +146,8 @@ describe('domain schema and runtime migrations', () => {
     // m0029 extends the revision fence to the session lifecycle; m0030 mirrors server-owned logging control;
     // m0031 adds combined muscles and the single target map, and re-pulls every row once;
     // m0032 adds training notes; m0033 adds injuries schema; m0038 adds session meet links;
-    // m0039 adds the exercise sprite animation, m0040 adds block visibility.
-    expect(localRuntimeMigrations.journal.entries).toHaveLength(41);
+    // m0039 adds the exercise sprite animation, m0040 adds block visibility and m0041 adds name sharing.
+    expect(localRuntimeMigrations.journal.entries).toHaveLength(42);
     expect(localRuntimeMigrations.journal.entries[0]).toMatchObject({
       idx: 0,
       tag: expect.stringMatching(/^0000_/),
@@ -218,6 +218,7 @@ describe('domain schema and runtime migrations', () => {
       'm0038',
       'm0039',
       'm0040',
+      'm0041',
     ]);
   });
 
@@ -474,6 +475,11 @@ describe('domain schema and runtime migrations', () => {
   it('keeps every existing block ordinary on upgrade', () => {
     expect(localRuntimeMigrations.migrations.m0040.trim())
       .toBe('ALTER TABLE `session_exercises` ADD `exclude_from_groups` integer DEFAULT false NOT NULL;');
+  });
+
+  it('keeps every existing Incognito exercise anonymous on upgrade', () => {
+    expect(localRuntimeMigrations.migrations.m0041.trim())
+      .toBe('ALTER TABLE `session_exercises` ADD `share_incognito_name` integer DEFAULT false NOT NULL;');
   });
 
   it('adds the nullable exercise sprite animation in m0039', () => {

@@ -779,6 +779,7 @@ const ENTITY_FIELDS: Record<EntityTableName, FieldSpec[]> = {
     SC('name', 'name'),
     SC('machine_name', 'machineName'),
     KEEP('exclude_from_groups', 'excludeFromGroups'),
+    KEEP('share_incognito_name', 'shareIncognitoName'),
     TS('created_at', 'createdAt'),
     TS('updated_at', 'updatedAt'),
     TS('deleted_at', 'deletedAt'),

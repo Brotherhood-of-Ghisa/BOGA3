@@ -1,0 +1,1 @@
+ALTER TABLE `session_exercises` ADD `share_incognito_name` integer DEFAULT false NOT NULL;

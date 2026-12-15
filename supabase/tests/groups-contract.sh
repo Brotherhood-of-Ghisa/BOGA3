@@ -976,15 +976,37 @@ run_psql "begin;
   end \$\$;
   rollback;" >/dev/null
 
+# A new occurrence of the same exercise may show only its logged name.
+# Opting in during an update must never reveal the earlier occurrence.
+NAMED="${S1}-named"
+next_cuam
+push "${ATHLETE_TOKEN}" "old and new Incognito occurrences" \
+  "$(e_se "${HIDDEN}" "${S1}" "${DEF_A}" 6 "Secret 98341" "${CUAM}" | jq -c '.fields.share_incognito_name=true')" \
+  "$(e_se "${NAMED}" "${S1}" "${DEF_A}" 7 "Cable row" "${CUAM}" | jq -c '.fields += {exclude_from_groups:true,share_incognito_name:true,machine_name:"Secret machine"}')" \
+  "$(e_set "${NAMED}-1" "${NAMED}" 0 313 8 "" "${CUAM}")"
+eval_drain
+expect_ok "publish the new mask"
+GROUP_INCOGNITO=1 rpc "${VIEWER_TOKEN}" group_workout_watch_v2 "${WATCH_REFRESH}"
+check "old viewers still get the anonymous shape" '.session.exercises[-1] | keys==["size","variant","visibility"]'
+NAMED_PATTERN="$(jq -c '.session.exercises[-1]+{name:"Cable row"}' <<<"${BODY}")"
+MASKS="$(jq -nc --argjson old "${PATTERN}" --argjson new "${NAMED_PATTERN}" '[$old,$new]')"
+GROUP_INCOGNITO=1 GROUP_INCOGNITO_NAMES=1 rpc "${VIEWER_TOKEN}" group_workout_watch_v2 "${WATCH_REFRESH}"
+check "Watch returns the name only on the new card" '.session.exercises[-2:]==$masks' --argjson masks "${MASKS}"
+GROUP_INCOGNITO=1 GROUP_INCOGNITO_NAMES=1 rpc "${VIEWER_TOKEN}" group_competition_session_detail_v2 "${WATCH_SCOPE}"
+check "active summary contains neither card" '.session.exercises==[]'
+next_cuam
+push "${ATHLETE_TOKEN}" "old writer edits the new card" \
+  "$(e_se "${NAMED}" "${S1}" "${DEF_A}" 7 "Cable row" "${CUAM}")"
+
 next_cuam
 push "${ATHLETE_TOKEN}" "S1 completed" \
   "$(e_session "${S1}" "${S1_START}" completed "$((S1_START + HOUR))" 3600 null "${CUAM}" "${GYM}")"
-GROUP_INCOGNITO=1 rpc "${VIEWER_TOKEN}" group_competition_session_detail_v2 "${WATCH_SCOPE}"
-check "completed detail keeps the Watch pattern" '.session.exercises[-1]==$pattern' --argjson pattern "${PATTERN}"
-GROUP_INCOGNITO=1 rpc "${VIEWER_TOKEN}" group_competition_stream_v7 '{"p_limit":50}'
+GROUP_INCOGNITO=1 GROUP_INCOGNITO_NAMES=1 rpc "${VIEWER_TOKEN}" group_competition_session_detail_v2 "${WATCH_SCOPE}"
+check "completed detail keeps the Watch pattern" '.session.exercises[-2:]==$masks' --argjson masks "${MASKS}"
+GROUP_INCOGNITO=1 GROUP_INCOGNITO_NAMES=1 rpc "${VIEWER_TOKEN}" group_competition_stream_v7 '{"p_limit":50}'
 check "stream keeps the Watch projection" \
-  '[.items[]|select(.key==$k)|.session.exercises[-1]]==[$pattern]' --argjson pattern "${PATTERN}" --arg k "${S1_KEY}"
-GROUP_INCOGNITO=1 rpc "${OUTSIDER_TOKEN}" group_competition_session_detail_v2 "${WATCH_SCOPE}"
+  '[.items[]|select(.key==$k)|.session.exercises[-2:]]==[$masks]' --argjson masks "${MASKS}" --arg k "${S1_KEY}"
+GROUP_INCOGNITO=1 GROUP_INCOGNITO_NAMES=1 rpc "${OUTSIDER_TOKEN}" group_competition_session_detail_v2 "${WATCH_SCOPE}"
 expect_error NOT_FOUND "the capability never grants access"
 card "completed card" \
   '.status == "completed" and .completed_at_ms == $done and .duration_sec == 3600

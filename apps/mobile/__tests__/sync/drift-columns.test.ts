@@ -34,6 +34,7 @@ const clientSets = [
 describe('sync drift column rules', () => {
   it('maps the Incognito boolean only on the exercise block', () => {
     expect(isTypeCompatible('integer', 'bool', 'session_exercises', 'exclude_from_groups')).toBe(true);
+    expect(isTypeCompatible('integer', 'bool', 'session_exercises', 'share_incognito_name')).toBe(true);
     expect(isTypeCompatible('integer', 'bool', 'sessions', 'exclude_from_groups')).toBe(false);
     expect(isTypeCompatible('integer', 'bool', 'exercise_sets', 'exclude_from_groups')).toBe(false);
   });

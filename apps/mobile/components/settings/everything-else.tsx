@@ -66,7 +66,7 @@ export function EverythingElseSettingsScreen() {
           density="list"
           divider
           label="Incognito exercises"
-          description="Add a private exercise to a workout. Groups see a blurred block that grows as you log sets. Only your personal stats count them."
+          description="For new exercises, groups see the name and a blurred block that grows as you log sets. Only your personal stats count the sets."
           onValueChange={(incognitoExercises) => updatePreferences({ incognitoExercises })}
           testID="settings-incognito-exercises"
           value={current.incognitoExercises}

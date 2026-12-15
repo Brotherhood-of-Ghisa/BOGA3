@@ -1,3 +1,4 @@
+import { incognitoFields } from './session-inputs';
 import type { RecordingMode } from '@/src/exercise-core/recording-mode';
 import { personalCalculationContext } from '@/src/config/personal-effort';
 import { invalidateBodyWeightContext } from '@/src/bodyweight/invalidation';
@@ -93,6 +94,7 @@ export type SessionDraftExerciseSnapshot = {
   name: string;
   machineName: string | null;
   excludeFromGroups?: boolean;
+  shareIncognitoName?: boolean;
   sourcePlanExerciseId?: string | null;
   sourcePlanUseId?: string | null;
   sets: SessionDraftSetSnapshot[];
@@ -225,6 +227,7 @@ type StoredDraftExerciseRecord = {
   name: string;
   machineName: string | null;
   excludeFromGroups?: boolean;
+  shareIncognitoName?: boolean;
   sourcePlanExerciseId?: string | null;
   sourcePlanUseId?: string | null;
 };
@@ -390,7 +393,7 @@ const mapDraftSnapshot = (graph: StoredDraftGraph): SessionDraftSnapshot => ({
     exerciseDefinitionId: exercise.exerciseDefinitionId,
     mergeRevision: exercise.mergeRevision ?? 0,
     name: exercise.name,
-    ...(exercise.excludeFromGroups ? { excludeFromGroups: true } : {}),
+    ...incognitoFields(exercise),
     machineName: exercise.machineName,
     loadContext: exercise.loadContext,
     recordingMode: exercise.recordingMode,
@@ -441,7 +444,7 @@ const mapSessionGraphSnapshot = (graph: StoredDraftGraph): SessionGraphSnapshot 
     exerciseDefinitionId: exercise.exerciseDefinitionId,
     mergeRevision: exercise.mergeRevision ?? 0,
     name: exercise.name,
-    ...(exercise.excludeFromGroups ? { excludeFromGroups: true } : {}),
+    ...incognitoFields(exercise),
     machineName: exercise.machineName,
     loadContext: exercise.loadContext,
     recordingMode: exercise.recordingMode,
@@ -557,7 +560,7 @@ const loadDraftGraphBySessionId = (database: LocalDatabase, sessionId: string): 
         mergeRevision: exercise.mergeRevision ?? 0,
         orderIndex: exercise.orderIndex,
         name: exercise.name,
-        ...(exercise.excludeFromGroups ? { excludeFromGroups: true } : {}),
+        ...incognitoFields(exercise),
         machineName: exercise.machineName,
         sourcePlanExerciseId: exercise.sourcePlanExerciseId,
         sourcePlanUseId: exercise.sourcePlanUseId,
@@ -777,6 +780,7 @@ const replaceSessionExerciseGraph = (
           id: sessionExerciseId,
           sessionId: input.sessionId,
           excludeFromGroups: exercise.excludeFromGroups ?? false,
+          shareIncognitoName: !!exercise.excludeFromGroups && !!exercise.shareIncognitoName,
           exerciseDefinitionId,
           mergeRevision: exercise.mergeRevision ?? 0,
           orderIndex: exerciseIndex,
