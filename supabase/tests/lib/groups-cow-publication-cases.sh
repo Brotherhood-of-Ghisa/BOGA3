@@ -181,7 +181,7 @@ run_cow_scored_cutoff_cases() {
 }
 
 assert_cow_upload_across_end() {
-  local template="$1" secret="$2" id name set_id upload upload_pid upload_log attempts
+  local template="$1" secret="$2" id name set_id upload upload_pid upload_log attempts deadline
   id="$(node -e 'process.stdout.write(require("node:crypto").randomUUID())')"
   cow_worker_fixture "${template}" "${id}" 46
   run_psql "update app_public.group_cows set ends_at=clock_timestamp()+interval '1 hour' where id='${id}';" >/dev/null
@@ -216,7 +216,13 @@ assert_cow_upload_across_end() {
     fail 'CoW closed while a timely upload was in progress'
   if ! wait "${upload_pid}"; then cat "${upload_log}"; fail 'cutoff fixture upload failed'; fi
   rm -f "${upload_log}"
-  cow_run "${id}" "${secret}"
+  # The session/comparison jobs may still be debouncing or claimed by a kick.
+  deadline=$((SECONDS+25))
+  until [[ "$(run_psql "select finalized_at is not null from app_public.group_cows where id='${id}';")" == t ]]; do
+    [[ ${SECONDS} -lt ${deadline} ]] || fail 'timely upload did not reach a finalized CoW after commit'
+    cow_run "${id}" "${secret}"
+    sleep 0.1
+  done
   [[ "$(run_psql "select exists(select 1 from app_public.group_cow_source_refs
     where cow_id='${id}' and set_id='${set_id}' and metric='e1rm');")" == t ]] ||
     fail 'an upload begun before end was missing after it committed'
