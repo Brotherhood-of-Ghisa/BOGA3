@@ -132,6 +132,7 @@ run_cow_publication_cases() {
   run_cow_scored_cutoff_cases "${g}" "${c}" "${secret}"
   run_cow_stream_final_cases "${g}" "${c}" "${secret}"
   assert_cow_upload_across_end "${c}" "${secret}"
+  assert_cow_upload_waiting_for_account "${c}" "${secret}"
   pass 'CoW elected %BW units, normalized improvement, automatic finalization, frozen results and authorization'
 }
 
@@ -225,8 +226,59 @@ assert_cow_upload_across_end() {
   done
   [[ "$(run_psql "select exists(select 1 from app_public.group_cow_source_refs
     where cow_id='${id}' and set_id='${set_id}' and metric='e1rm');")" == t ]] ||
-    fail 'an upload begun before end was missing after it committed'
+    fail 'an upload received before end was missing after it committed'
   pass 'CoW waits for in-flight sync and publishes its timely upload'
+}
+
+assert_cow_upload_waiting_for_account() {
+  local template="$1" secret="$2" id holder writer lock_pid upload_pid set_id upload deadline
+  id="$(node -e 'process.stdout.write(require("node:crypto").randomUUID())')"
+  cow_worker_fixture "${template}" "${id}" 47
+  run_psql "update app_public.group_cows set ends_at=clock_timestamp()+interval '1 hour' where id='${id}';" >/dev/null
+  cow_run "${id}" "${secret}"
+  holder="cow-account-lock-${RUN_TAG}"
+  writer="cow-waiting-upload-${RUN_TAG}"
+  set_id="cow-pub-waiting-${RUN_TAG}"
+  next_cuam
+  upload="$(jq -cn --argjson set "$(e_set "${set_id}" "cow-pub-owblock-${RUN_TAG}" 5 400 1 '' "${CUAM}" null)" '[$set]')"
+  run_psql "update app_public.group_cows set ends_at=clock_timestamp()+interval '6 seconds' where id='${id}';" >/dev/null
+  run_psql_once "set application_name='${holder}'; begin;
+    select pg_advisory_xact_lock(hashtextextended('exercise-merge:${OWNER_UID}',0));
+    select pg_sleep(greatest(0,extract(epoch from ends_at-clock_timestamp()))+0.5)
+      from app_public.group_cows where id='${id}';
+    commit;" >/dev/null & lock_pid=$!
+  deadline=$((SECONDS+10))
+  until [[ "$(run_psql "select exists(select 1 from pg_stat_activity where application_name='${holder}' and wait_event='PgSleep');")" == t ]]; do
+    [[ ${SECONDS} -lt ${deadline} ]] || fail 'account lock fixture did not start'
+    sleep 0.05
+  done
+  run_psql_once "set application_name='${writer}'; begin;
+    set local request.jwt.claims='{\"sub\":\"${OWNER_UID}\",\"role\":\"authenticated\"}';
+    set local request.headers='{\"x-boga-sync-protocol\":\"${BOGA_TEST_SYNC_PROTOCOL:-8}\"}';
+    set local role authenticated;
+    select app_public.sync_push(\$data\$${upload}\$data\$);
+    commit;" >/dev/null & upload_pid=$!
+  deadline=$((SECONDS+5))
+  until [[ "$(run_psql "select exists(select 1 from pg_stat_activity a cross join app_public.group_cows c
+      where c.id='${id}' and a.application_name='${writer}' and a.wait_event='advisory' and a.xact_start<c.ends_at);")" == t ]]; do
+    [[ ${SECONDS} -lt ${deadline} ]] || fail 'upload was not waiting for its account before cutoff'
+    sleep 0.05
+  done
+  wait "${lock_pid}"
+  wait "${upload_pid}"
+  [[ "$(run_psql "select es.server_received_at>=c.ends_at from app_public.exercise_sets es cross join app_public.group_cows c
+    where c.id='${id}' and es.owner_user_id='${OWNER_UID}' and es.id='${set_id}';")" == t ]] ||
+    fail 'the queued upload did not receive its server timestamp after cutoff'
+  deadline=$((SECONDS+25))
+  until [[ "$(run_psql "select finalized_at is not null from app_public.group_cows where id='${id}';")" == t ]]; do
+    [[ ${SECONDS} -lt ${deadline} ]] || fail 'CoW did not finalize after the late receipt'
+    cow_run "${id}" "${secret}"
+    sleep 0.1
+  done
+  [[ "$(run_psql "select final_outcome='ready' and not exists(select 1 from app_public.group_cow_source_refs
+    where cow_id=c.id and set_id='${set_id}') from app_public.group_cows c where c.id='${id}';")" == t ]] ||
+    fail 'an upload received after cutoff entered the ready final'
+  pass 'CoW excludes an upload that waits for the account lock across cutoff'
 }
 
 assert_cow_legacy_projection_parity() {
@@ -356,7 +408,7 @@ assert_cow_projection_boundaries() {
         where owner_user_id='${OWNER_UID}' and id='cow-pub-reading-${RUN_TAG}';
       delete from app_public.group_set_body_weight_bindings
         where member_user_id='${OWNER_UID}' and set_id='cow-pub-o1-${RUN_TAG}';
-      graph:=app_public.group_metric_eval_source_graph(c.group_id,c.group_exercise_id);
+      graph:=app_public.group_metric_eval_binding_graph(c.group_id,c.group_exercise_id);
       update app_public.body_weight_measurements set server_received_at=c.ends_at+interval '1 second',weight_kg=81
         where owner_user_id='${OWNER_UID}' and id='cow-pub-reading-${RUN_TAG}';
       perform app_public.group_set_body_weight_bind(graph);

@@ -98,16 +98,16 @@ Code: `group_cow_advance_one` in `supabase/migrations/20261214150000_group_cow_s
 ### groups.cow-submissions · definition · accepted
 
 Completed sessions belong wholly to their start week. A set counts when its
-upload started within the week and the qualifying share and completion
+server receipt is within the week and the qualifying share and completion
 were uploaded before the earlier of week end and the member's first
 membership end. There is no late-sync grace. A later edit can supersede a timely
-contribution before the final is published. A replacement upload that starts
-at or after cutoff cannot count. Under the shared-place rule, equal full-precision
+contribution before the final is published. An upload waiting for its account
+lock can receive its timestamp after cutoff and miss the week. Under the shared-place rule, equal full-precision
 scores earn the same place. The next place skips everyone in the tie, as in
 [[groups.medals]]. Ordinal weeks break ties by the earliest winning-set
 receipt for 1RM and improvement, and the latest surviving set receipt for Volume.
 
-Why: use upload start as the cutoff and give matching performances the same place.
+Why: use the server receipt as the cutoff and give matching performances the same place.
 Code: `group_cow_scored_sets` in `supabase/migrations/20261214150000_group_cow_shared_scores.sql`.
 
 ### groups.cow-finality · definition · accepted

@@ -17,7 +17,7 @@
 import { Client } from 'pg';
 
 import { scans, type Counters } from './counters.ts';
-import { fixtureStatements, FIXTURE_COUNTS_SQL } from './fixture.ts';
+import { fixtureReceiptTriggers, fixtureStatements, FIXTURE_COUNTS_SQL } from './fixture.ts';
 import {
   LEASE_DELIVERIES_SQL, NOTIFICATION_FIXTURE_SQL, SCENARIOS, notificationParityCases, scenarioStatements,
   type NotificationFixture,
@@ -136,11 +136,13 @@ export const READ_PATH_RPCS: readonly ReadPathRpc[] = [
   { fn: 'group_competition_session_records', via: 'member',
     args: (c) => ({ p_group_id: c.groupId, p_member_user_id: c.session.member, p_session_id: c.session.sessionId }),
     budget: { kind: 'budgeted', pages: 360, scoped: true } },
+  // Live CoW reads check source receipts for one week. H=90/180 measured
+  // up to 1,905 pages for the summary and 1,852 for one metric page.
   { fn: 'group_cow_summary', via: 'member', args: (c) => ({ p_group_id: c.groupId }),
-    budget: { kind: 'budgeted', pages: 110, scoped: true } },
+    budget: { kind: 'budgeted', pages: 2_400, scoped: true } },
   { fn: 'group_cow_results', via: 'member', args: (c) => ({ p_group_id: c.groupId,
     p_cow_id: c.cows.find((cow) => cow.active)!.id, p_metric: 'volume', p_before: null, p_limit: 20 }),
-    budget: { kind: 'budgeted', pages: 500, scoped: true } },
+    budget: { kind: 'budgeted', pages: 2_350, scoped: true } },
   { fn: 'group_cow_previous_summary', via: 'member', args: (c) => ({ p_group_id: c.groupId }),
     budget: { kind: 'budgeted', pages: 110, scoped: true } },
   { fn: 'group_cow_calendar_get', via: 'member', args: (c) => ({ p_group_id: c.groupId }),
@@ -601,9 +603,6 @@ export const postSteadyPlantStatements = (sharedPlaces: boolean): string[] => [
      where ge.ex=0`,
   `select pg_temp.perf_flush()`,
   `set local session_replication_role=replica`,
-  ...['sessions', 'session_exercises', 'exercise_sets', 'exercise_group_links', 'exercise_definitions'].map((table) =>
-    `update app_public.${table} t set server_received_at=to_timestamp(t.updated_at/1000.0)
-      where t.owner_user_id in (select uid from perf_members)`),
   `update app_public.group_session_shares set shared_at=to_timestamp(session_started_at/1000.0)
     where group_id=(select group_id from perf_fx)`,
   `set local session_replication_role=origin`,
@@ -935,12 +934,17 @@ const buildPoint = async (
     run.serviceWrapper = (rpc, unmeasured) => publishParity.wrap(rpc, unmeasured);
   }
   const spec = { members: READ_PATH_MEMBERS, historyDays: point.historyDays, tag: `r${point.historyDays}` };
-  for (const statement of [...fixtureStatements(spec), ...plantStatements()]) await session.exec(statement);
+  // Insert history with its original receipts, without rewriting every row
+  // and measuring the resulting duplicate tuples. Real measured pushes stamp normally.
+  for (const statement of [...fixtureReceiptTriggers(false), ...fixtureStatements(spec, true), ...plantStatements()]) {
+    await session.exec(statement);
+  }
   // The fixture's deferred constraint checks fire here, planned on fresh
   // statistics and outside any call's budget: left to the first call, they
   // ran on the plans of an emptied database and could outrun it.
   await analyzeAppTables(session);
   await session.exec('select pg_temp.perf_flush()');
+  for (const statement of fixtureReceiptTriggers(true)) await session.exec(statement);
   [point.fixture] = await session.exec<ReadPathPoint['fixture']>(FIXTURE_COUNTS_SQL);
   point.incomplete = await drain(run, session, 'steady state');
   if (point.incomplete) return null;

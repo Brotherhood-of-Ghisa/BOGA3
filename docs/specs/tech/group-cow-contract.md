@@ -11,8 +11,9 @@ and [[groups.cow-finality]]. For group access and protocol rules, load
 
 ## Upload cutoff and retained inputs
 
-An upload's `server_received_at` is the transaction-start timestamp. The CoW
-window includes start and excludes end. The upload must commit and the set
+The server assigns `server_received_at` when it reserves the account's write
+stamp. The CoW window includes start and excludes end. An upload waiting for
+the account lock can miss the window. The upload must commit and the set
 must belong to a completed session that started in the same window. The
 session, block, share and link must qualify by the end of the window or the
 member's first membership end, whichever comes first. Future-dated sets

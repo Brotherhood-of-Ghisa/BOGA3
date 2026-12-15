@@ -158,23 +158,30 @@ set reading_received_at=least(b.bound_at,(
   where r.owner_user_id=b.member_user_id and r.id=b.context->>'body_weight_measurement_id'
 ))
 where b.context->>'body_weight_source'='reading';
+
+-- Only publication needs the reading receipt. Keep it in the same statement
+-- snapshot as the graph that chose the reading without rebuilding it on
+-- every notification proof or evaluator prepare.
+create function app_public.group_metric_eval_binding_graph(p_group_id uuid,p_exercise_id uuid)
+returns jsonb language sql stable set search_path=app_public,pg_temp as $$
+  with source as materialized (
+    select app_public.group_metric_eval_source_graph(p_group_id,p_exercise_id) as graph
+  )
+  select graph||jsonb_build_object('binding_receipts',case
+    when (graph->'rules'->>'bodyweight_calculations_enabled')::boolean
+      and (graph->'rules'->>'bodyweight_contribution')::numeric>0 then (
+      select jsonb_object_agg(r.owner_user_id::text||'/'||r.id,r.server_received_at)
+      from (select distinct (x->>'member_user_id')::uuid as member_id,x->>'body_weight_measurement_id' as reading_id
+        from jsonb_array_elements(graph->'sets') x where x->>'body_weight_measurement_id' is not null) readings
+      join app_public.body_weight_measurements r on r.owner_user_id=readings.member_id and r.id=readings.reading_id
+    ) end)
+  from source;
+$$;
+revoke all on function app_public.group_metric_eval_binding_graph(uuid,uuid) from public,anon,authenticated,service_role;
+
 do $$
 declare definition text; anchor text; replacement text;
 begin
-  definition:=pg_get_functiondef('app_public.group_metric_eval_source_graph(uuid,uuid)'::regprocedure);
-  anchor:=$a$  return _graph||jsonb_build_object('source_token',encode(extensions.digest(_graph::text,'sha256'),'hex'));$a$;
-  if position(anchor in definition)=0 then raise exception 'Comparison graph receipt anchor missing'; end if;
-  execute replace(definition,anchor,$a$
-  return _graph||jsonb_build_object('source_token',encode(extensions.digest(_graph::text,'sha256'),'hex'),
-    'binding_receipts', case when (_graph->'rules'->>'bodyweight_calculations_enabled')::boolean
-      and (_graph->'rules'->>'bodyweight_contribution')::numeric>0 then (
-        select jsonb_object_agg(r.owner_user_id::text||'/'||r.id,r.server_received_at)
-        from (select distinct (x->>'member_user_id')::uuid as member_id,x->>'body_weight_measurement_id' as reading_id
-          from jsonb_array_elements(_graph->'sets') x where x->>'body_weight_measurement_id' is not null) readings
-        join app_public.body_weight_measurements r on r.owner_user_id=readings.member_id and r.id=readings.reading_id
-      ) end);
-  $a$);
-
   -- Receipt provenance is private to binding. It cannot invalidate a stable
   -- notification comparison whose selected reading and scoring did not move.
   definition:=pg_get_functiondef('app_public.notification_comparison_digest(jsonb)'::regprocedure);
@@ -341,7 +348,7 @@ begin
       where id=q.id;
     return jsonb_build_object('completed',false);
   end if;
-  g:=group_metric_eval_source_graph(q.group_id,q.group_exercise_id);$a$);
+  g:=group_metric_eval_binding_graph(q.group_id,q.group_exercise_id);$a$);
   execute replace(definition,'    perform group_set_body_weight_bind(g);',
     E'    perform group_set_body_weight_bind(g);\n    perform group_metric_publish_score_exceptions(g,p_evaluation->''score_exceptions'',coalesce((p_evaluation->>''scorer_version'')::integer,9));');
 
@@ -581,7 +588,7 @@ begin
     join pg_catalog.pg_locks l on l.locktype='advisory' and l.objsubid=1
       and l.classid=((owner_lock.key>>32)&4294967295)::oid and l.objid=(owner_lock.key&4294967295)::oid
     join pg_catalog.pg_stat_activity a on a.pid=l.pid
-    where p.cow_id=p_cow.id and a.xact_start>=p_cow.starts_at and a.xact_start<p_cow.ends_at
+    where p.cow_id=p_cow.id and a.xact_start<p_cow.ends_at
       and a.datname=current_database() and a.pid<>pg_backend_pid()
   ) then return true; end if;
 
