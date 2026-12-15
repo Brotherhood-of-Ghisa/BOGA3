@@ -32,6 +32,9 @@ load_supabase_status_env
 : "${SERVICE_ROLE_KEY:?[test-sync-infra] supabase status did not yield SERVICE_ROLE_KEY — is the local stack running?}"
 export SYNC_TEST_SUPABASE_URL="${API_URL}"
 export SYNC_TEST_SUPABASE_ANON_KEY="${ANON_KEY}"
+# The writer-order contract holds one second database transaction open while
+# exercising the app RPC and observing its committed cursor over HTTP.
+export SYNC_TEST_SUPABASE_DB_URL="${DB_URL}"
 # The fresh-device / account-switch suite resets its dedicated fixture users'
 # server rows with the service role (local stack only), so each test starts from
 # the same server state.

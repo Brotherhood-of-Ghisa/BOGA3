@@ -203,7 +203,7 @@ export const runBootstrapper = async (database: LocalDatabase, transfer?: SyncTr
       publish('pull');
     },
     onLayerDrained: (completed) => {
-      layersCompleted = completed;
+      layersCompleted = Math.max(layersCompleted, completed);
       publish('pull');
     },
   }, transfer);

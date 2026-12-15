@@ -21,7 +21,7 @@ import { eq } from 'drizzle-orm';
 import { setLoggingUserId } from '@/src/logging/currentUser';
 import type { LogEventParams } from '@/src/logging/logEvent';
 import { __resetClockForTests, PRIMARY_RUNTIME_STATE_ID } from '@/src/data/clock';
-import { gyms, sessions, syncRuntimeState } from '@/src/data/schema';
+import { exerciseSets, gyms, sessionExercises, sessions, syncRuntimeState } from '@/src/data/schema';
 import { CURRENT_APP_VERSION } from '@/src/data/exercise-catalog-seeds';
 // Bound to the stubbed bootstrap/supabase modules below; babel-jest hoists the
 // jest.mock calls above every import so the cycle resolves the stubs.
@@ -56,6 +56,7 @@ jest.mock('@/src/data/bootstrap', () => ({
 }));
 
 const mockRpc = jest.fn();
+let mockVersionedPull = false;
 const mockNotificationSession = jest.fn();
 
 // The cycle selects the RPC schema before dispatching: `client.schema(...).rpc(...)`.
@@ -63,7 +64,7 @@ const mockNotificationSession = jest.fn();
 // same spy so the existing call assertions are unaffected.
 jest.mock('@/src/auth/supabase', () => ({
   getRequiredSupabaseMobileClient: jest.fn(() => ({
-    ...jest.requireActual('./helpers/sync-cycle-mocks').syncRpcClient(mockRpc),
+    ...jest.requireActual('./helpers/sync-cycle-mocks').syncRpcClient(mockRpc, mockVersionedPull),
     auth: { getSession: mockNotificationSession },
   })),
 }));
@@ -87,6 +88,8 @@ beforeEach(() => {
   }).run();
   mockBootstrapState.database = database;
   mockRpc.mockReset();
+  jest.mocked(getSignedInUserId).mockResolvedValue(null);
+  mockVersionedPull = false;
   mockNotificationSession.mockReset();
   mockNotificationSession.mockResolvedValue({ data: { session: null }, error: null });
   mockLogEvent.mockReset();
@@ -787,4 +790,166 @@ it('confirms only after quiet convergence, keeps the local-data lock, and ignore
   await expect(cycle).resolves.toBe('converged');
   await afterLock; expect(enteredAfterLock).toBe(true);
   expect(getCycleErrorCode()).toBeNull();
+});
+
+
+describe.each([false, true])('sync call counts (versioned = %s)', versioned => {
+  it('measures one idle scheduler tick and one logged set in the real cycle', async () => {
+    markBootstrapDone();
+    mockVersionedPull = versioned;
+    let serverVersion = '1';
+    mockRpc.mockImplementation(async (name: string, args: VersionedRequest) => {
+      if (name === 'sync_pull_layers') {
+        return versionedPages(serverVersion, args);
+      }
+      if (name === 'sync_pull') return { data: emptyPage, error: null };
+      const before = serverVersion;
+      serverVersion = '2';
+      return pushVersion(before, serverVersion);
+    });
+    database.insert(sessions).values({ id: 'workout', status: 'active', startedAt: new Date(10) }).run();
+    database.insert(sessionExercises).values({ id: 'bench', sessionId: 'workout', orderIndex: 0, name: 'Bench' }).run();
+
+    // Complete capability discovery and the one-time replay ahead of the idle tick.
+    await expect(runSyncCycle()).resolves.toBe('converged');
+    mockRpc.mockClear();
+    await expect(runSyncCycle()).resolves.toBe('converged');
+    expect(syncRequests()).toEqual(versioned ? ['sync_pull_layers'] : Array(12).fill('sync_pull'));
+
+    mockRpc.mockClear();
+    database.insert(exerciseSets).values({
+      id: 'logged', sessionExerciseId: 'bench', orderIndex: 0, weightValue: '80', repsValue: '8',
+      localUpdatedAtMs: 100, localDirty: true,
+    }).run();
+    await expect(runSyncCycle()).resolves.toBe('converged');
+    expect(database.select().from(exerciseSets).get()?.localDirty).toBe(false);
+    expect(syncRequests()).toEqual(versioned
+      ? ['sync_pull_layers', 'sync_push']
+      : [...Array(6).fill('sync_pull'), 'sync_push', ...Array(18).fill('sync_pull')]);
+    if (versioned) expect(readPullCursorJson()).toHaveProperty('applied_version', '2');
+  });
+});
+
+const syncRequests = () => mockRpc.mock.calls.map(([name]) => name).filter(name => name.startsWith('sync_'));
+
+const pushVersion = (before: string, after: string) => ({
+  data: { ok: true, version_before: before, version_after: after, version_needs_pull: false },
+  error: null,
+});
+
+const gymPage = (id: string) => ({
+  entities: [gymEntity(id, 200)],
+  has_more: false,
+  next_cursor: { id, type: 'gyms', owner_user_id: 'u', server_received_at: '2026-12-14T12:00:00Z' },
+});
+
+type VersionedRequest = { known_version?: string; expected_version?: string; cursors: Record<string, unknown> };
+
+const versionedPages = (
+  version: string,
+  request: Pick<Partial<VersionedRequest>, 'known_version' | 'cursors'>,
+  changed: Record<string, unknown> = {},
+) => ({
+  data: {
+    version,
+    unchanged: request.known_version === version || undefined,
+    merge_sequence: 0,
+    merge_conflict_count: 0,
+    pages: Object.fromEntries(Object.keys(request.cursors ?? {}).map(layer => [layer, changed[layer] ?? emptyPage])),
+  },
+  error: null,
+});
+
+describe('version-aware cycle', () => {
+  beforeEach(() => {
+    markBootstrapDone();
+    mockVersionedPull = true;
+  });
+
+  it('replays a legacy cursor once to recover a row that committed behind it', async () => {
+    const missed = gymPage('missed-by-legacy');
+    const ahead = { ...missed.next_cursor, server_received_at: '2026-12-14T13:00:00Z' };
+    database.update(syncRuntimeState).set({ pullCursor: { 0: ahead } as never }).run();
+    mockRpc.mockImplementation(async (_name: string, args: VersionedRequest) =>
+      versionedPages('3', args, { 0: missed }));
+    await expect(runSyncCycle()).resolves.toBe('converged');
+    expect(mockRpc).toHaveBeenCalledWith('sync_pull_layers', expect.objectContaining({ cursors: { 0: null, 1: null,
+      2: null, 3: null, 4: null, 5: null } }));
+    expect(database.select().from(gyms).get()?.id).toBe('missed-by-legacy');
+    mockRpc.mockClear();
+    await expect(runSyncCycle()).resolves.toBe('converged');
+    expect(mockRpc).toHaveBeenCalledWith('sync_pull_layers', expect.objectContaining({
+      known_version: '3', cursors: expect.objectContaining({ 0: missed.next_cursor }),
+    }));
+    expect(readPullCursorJson()).toHaveProperty('0', missed.next_cursor);
+  });
+
+  it('drains another device’s write committed between the check and push', async () => {
+    database.insert(gyms).values({ id: 'my-gym', name: 'Mine', localDirty: true, localUpdatedAtMs: 101 }).run();
+    let version = '4';
+    mockRpc.mockImplementation(async (name: string, args: VersionedRequest) => {
+      if (name === 'sync_push') {
+        version = '6';
+        return pushVersion('5', '6');
+      }
+      return versionedPages(version, args, version === '6' ? { 0: gymPage('other-device') } : {});
+    });
+    await expect(runSyncCycle()).resolves.toBe('converged');
+    expect(syncRequests()).toEqual(['sync_pull_layers', 'sync_push', 'sync_pull_layers']);
+    expect(database.select().from(gyms).where(eq(gyms.id, 'other-device')).get()?.name).toBe('Server other-device');
+    expect(readPullCursorJson()).toHaveProperty('applied_version', '6');
+  });
+
+  it('fetches a new remote version on an idle cycle after an agent write', async () => {
+    mockRpc.mockImplementation(async (_name: string, request: VersionedRequest) => versionedPages('7', request));
+    await expect(runSyncCycle()).resolves.toBe('converged');
+    mockRpc.mockClear();
+    mockRpc.mockImplementation(async (_name: string, request: VersionedRequest) =>
+      versionedPages('8', request, { 0: gymPage('agent-gym') }));
+    await expect(runSyncCycle()).resolves.toBe('converged');
+    expect(syncRequests()).toEqual(['sync_pull_layers']);
+    expect(mockRpc).toHaveBeenCalledWith('sync_pull_layers', expect.objectContaining({ known_version: '7' }));
+    expect(database.select().from(gyms).get()?.id).toBe('agent-gym');
+  });
+
+  it('restarts a paginated snapshot from committed cursors when the version changes', async () => {
+    const first = gymPage('first-page');
+    const next = gymPage('during-drain');
+    let requests = 0;
+    mockRpc.mockImplementation(async (_name: string, args: VersionedRequest) => {
+      requests += 1;
+      if (requests === 1) return versionedPages('2', args, {
+        0: { ...first, has_more: true },
+        3: { ...emptyPage, entities: [orphanSessionEntity('discarded-prefetch', 200)] },
+      });
+      if (requests === 2) {
+        expect(args).toMatchObject({ expected_version: '2', cursors: { 0: first.next_cursor } });
+        expect(Object.keys(args.cursors)).toEqual(['0']);
+        expect(readPullCursorJson()).not.toHaveProperty('applied_version');
+        return { data: { version: '3', restart: true, pages: {} }, error: null };
+      }
+      expect(args.cursors).toMatchObject({ 0: first.next_cursor, 5: null });
+      return versionedPages('3', args, { 0: next });
+    });
+    await expect(runSyncCycle()).resolves.toBe('converged');
+    expect(syncRequests()).toEqual(Array(3).fill('sync_pull_layers'));
+    expect(database.select().from(gyms).all().map(row => row.id).sort()).toEqual(['during-drain', 'first-page']);
+    expect(readPullCursorJson()).toHaveProperty('applied_version', '3');
+    expect(mockLogEvent).toHaveBeenCalledWith(expect.objectContaining({
+      event: 'sync.cycle_result', context: expect.objectContaining({ pulled_rows: 3 }),
+    }));
+  });
+
+  it('counts the full received payload when a local apply fails', async () => {
+    mockRpc.mockImplementation(async (_name: string, args: VersionedRequest) => versionedPages('2', args, {
+      3: { ...emptyPage, entities: [orphanSessionEntity('local-fk-failure', 200)] },
+      5: { ...emptyPage, entities: [{ type: 'body_weight_measurements', id: 'received-before-apply',
+        client_updated_at_ms: 100, fields: { weight_kg: 80, measured_at: 1000, created_at: 1000, updated_at: 1000 } }] },
+    }));
+    await expect(runSyncCycle()).resolves.toBe('fk-violation');
+    expect(readPullCursorJson()).not.toHaveProperty('applied_version');
+    expect(mockLogEvent).toHaveBeenCalledWith(expect.objectContaining({
+      event: 'sync.cycle_result', context: expect.objectContaining({ pulled_rows: 2 }),
+    }));
+  });
 });
