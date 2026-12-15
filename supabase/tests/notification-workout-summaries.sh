@@ -155,7 +155,7 @@ assert_sql 'no summary while a board evaluation of a target is queued' "select e
   where member_user_id='${L_UID}' and session_id='${W1}';"
 pass 'a queued evaluation holds the summary'
 # The rerun is scheduled only when the worker URL is configured, two minutes
-# after the last write, one hop (110 s) at a time, and at most one at once.
+# after the last write, one hop (60 s) at a time, and at most one at once.
 run_psql "begin;
   select vault.create_secret('http://127.0.0.1:9/summary-probe','notification_worker_url');
   set local session_replication_role=replica;
@@ -167,22 +167,48 @@ run_psql "begin;
       raise exception 'a summary held past ten minutes scheduled a rerun: %',answer; end if;
     update app_public.group_metric_eval_queue set available_at=now()+interval '5 minutes' where group_exercise_id='${X2}';
     rerun_at:=app_public.notification_workout_prepare(20)->>'rerun_at';
-    if rerun_at is distinct from now()+interval '110 seconds' then
+    if rerun_at is distinct from now()+interval '60 seconds' then
       raise exception 'a held summary did not wait one hop: %',rerun_at; end if;
     answer:=app_public.notification_workout_prepare(20);
     if answer->'rerun_at'<>'null'::jsonb then
       raise exception 'a second kick scheduled a second rerun: %',answer; end if;
     delete from app_public.group_metric_eval_queue where group_exercise_id='${X2}';
+    update app_public.sessions set server_received_at=now()-interval '115 seconds' where owner_user_id='${L_UID}' and id='${W1}';
     rerun_at:=app_public.notification_workout_prepare(20)->>'rerun_at';
-    if rerun_at is distinct from now()+interval '91 seconds' then
-      raise exception 'a sooner summary did not move the rerun two minutes after the last write: %',rerun_at; end if;
+    if rerun_at is distinct from now()+interval '6 seconds' then
+      raise exception 'a sooner summary did not move the rerun to two minutes after the last write: %',rerun_at; end if;
     update app_public.notification_rerun set wake_at=now()-interval '1 second';
+    update app_public.sessions set server_received_at=now()-interval '30 seconds' where owner_user_id='${L_UID}' and id='${W1}';
     rerun_at:=app_public.notification_workout_prepare(20)->>'rerun_at';
-    if rerun_at is distinct from now()+interval '91 seconds' then
+    if rerun_at is distinct from now()+interval '60 seconds' then
       raise exception 'the rerun that woke did not claim the next: %',rerun_at; end if;
   end \$\$;
   rollback;" >/dev/null
 assert_sql 'without a worker URL no rerun is scheduled' "select app_public.notification_workout_prepare(20)->'rerun_at'='null'::jsonb;"
+# An agent's release of a finished workout kicks the worker, and a summary due
+# soon with no rerun waiting is work until a run claims one.
+run_psql "begin;
+  select vault.create_secret('http://127.0.0.1:9/summary-probe','notification_worker_url');
+  select vault.create_secret('summary-probe-key','notification_worker_key');
+  set local session_replication_role=replica;
+  update app_public.sessions set server_received_at=now()-interval '30 seconds',logging_client_id='summary-probe-agent'
+    where owner_user_id='${L_UID}' and id='${W1}';
+  delete from app_public.group_metric_eval_queue where group_exercise_id='${X2}';
+  set local session_replication_role=origin;
+  -- The release as the control action writes it: the owner's request, control writes allowed.
+  select set_config('request.jwt.claims',jsonb_build_object('sub','${L_UID}','role','authenticated')::text,true),
+    set_config('boga.workout_control_write','on',true);
+  do \$\$ declare kicks bigint; begin
+    if app_public.notification_work_pending() then raise exception 'a workout under agent control woke the worker'; end if;
+    select count(*) into kicks from net.http_request_queue;
+    update app_public.sessions set logging_client_id=null where owner_user_id='${L_UID}' and id='${W1}';
+    if (select count(*) from net.http_request_queue)<>kicks+1 then
+      raise exception 'releasing a finished workout did not kick the worker'; end if;
+    if not app_public.notification_work_pending() then raise exception 'a summary due soon with no rerun waiting is not work'; end if;
+    if app_public.notification_workout_prepare(20)->'rerun_at'='null'::jsonb then raise exception 'the kicked run claimed no rerun'; end if;
+    if app_public.notification_work_pending() then raise exception 'a claimed rerun still wakes the worker'; end if;
+  end \$\$;
+  rollback;" >/dev/null
 pass 'the worker reruns when the quiet period ends'
 
 # Best and place up/down in two groups: 115 beats 100 and passes the chaser.
@@ -197,17 +223,24 @@ assert_sql 'the summary reached the local sink once' "select count(*)=1 and bool
   where d.intent_id=${W1_INTENT};"
 pass 'a best moves the lifter up and the member passed down, in each group'
 
-# Tie: 120 is a best and shares first place; only the lifter moves.
-W2="w2-${RUN_TAG}"
+# Tie: 120 is a best and shares first place; only the lifter moves. Equal to
+# the lifter's own best is no best, and the earlier set keeps the entry. Both
+# are ready at once: a batch that leaves one behind reruns the worker at once.
+W2="w2-${RUN_TAG}"; W3="w3-${RUN_TAG}"
 workout "${W2}" 2000 "${DEF}" 120
-summarize "${W2}"
-expect_counts "${W2}" 2 2 2 2
-# Equal to the lifter's own best is no best, and the earlier set keeps the entry.
-W3="w3-${RUN_TAG}"
 workout "${W3}" 3000 "${DEF}" 120
-summarize "${W3}"
+drain_eval; settle_quiet "${W2}"; settle_quiet "${W3}"
+run_psql "begin;
+  select vault.create_secret('http://127.0.0.1:9/summary-probe','notification_worker_url');
+  do \$\$ declare answer jsonb:=app_public.notification_workout_prepare(1); begin
+    if jsonb_array_length(answer->'jobs')<>1 or (answer->>'rerun_at')::timestamptz is distinct from now()+interval '1 second' then
+      raise exception 'a full batch did not rerun the worker at once: %',answer; end if;
+  end \$\$;
+  rollback;" >/dev/null
+drain_worker
+expect_counts "${W2}" 2 2 2 2
 expect_counts "${W3}" 0 0 0 0
-pass 'a tie shares a place; equalling an own best is no best'
+pass 'a tie shares a place; equalling an own best is no best; a full batch reruns at once'
 
 # Previous best kept across a second improvement in the same workout.
 W4="w4-${RUN_TAG}"

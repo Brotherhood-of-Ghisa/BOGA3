@@ -13,7 +13,7 @@ type WorkoutJob = { member_user_id: string; session_id: string; generation: numb
 /** Runs the worker again after `delayMs`, outliving this request (index.ts: EdgeRuntime.waitUntil). */
 export type Schedule = (delayMs: number) => void;
 /** The longest wait prepare claims (one hop inside the Edge wall-clock limit), plus clock slack. */
-export const RERUN_MAX_MS = 111_000;
+export const RERUN_MAX_MS = 61_000;
 
 /**
  * How long until the rerun prepare claimed for this run: a finished workout

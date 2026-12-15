@@ -209,7 +209,10 @@ begin
     continue when not notification_workout_sendable(w.member_user_id,w.session_id);
     due:=notification_workout_due(w.member_user_id,w.session_id);
     if due is null then
-      continue when jsonb_array_length(jobs)>=p_limit;
+      -- A full batch leaves ready work: the worker runs again at once. A
+      -- prepared summary is checked again shortly, in case its save is refused.
+      if jsonb_array_length(jobs)>=p_limit then next_due:=now(); continue; end if;
+      next_due:=least(next_due,now()+interval '30 seconds');
       jobs:=jobs||jsonb_build_object('member_user_id',w.member_user_id,'session_id',w.session_id,'generation',w.generation,
         'targets',notification_workout_summary(w.member_user_id,w.session_id));
     elsif (next_due is null or due<next_due) and exists(select 1 from group_session_shares sh
@@ -220,11 +223,11 @@ begin
   end loop;
   -- With no worker URL configured the worker runs only when called. Further
   -- than ten minutes ahead, the next kick or the hourly sweep sends it. One
-  -- wait lasts at most 110 seconds, inside the Edge wall-clock limit; the
+  -- wait lasts at most 60 seconds, well inside the Edge wall-clock limit; the
   -- rerun then claims the next. A rerun claims while its own wake is due.
   if next_due<=now()+interval '10 minutes' and exists(select 1 from vault.secrets where name='notification_worker_url') then
     insert into notification_rerun as r(id,wake_at)
-      values(true,least(next_due+interval '1 second',now()+interval '110 seconds'))
+      values(true,least(next_due+interval '1 second',now()+interval '60 seconds'))
       on conflict(id) do update set wake_at=excluded.wake_at
         where r.wake_at<=now()+interval '2 seconds' or excluded.wake_at<r.wake_at
       returning r.wake_at into rerun_at;
@@ -359,6 +362,50 @@ begin
     'projection',p||jsonb_build_object('bindingId',i.binding_id));
 end $function$;
 
+-- Live definition from 20261022201529_notification_moment_admission.sql, plus the kick on
+-- an agent's release of a finished workout.
+create or replace function app_public.notification_on_workout_row()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'app_public', 'pg_temp'
+AS $function$
+declare code text; moment_kind text; queued boolean:=false;
+begin
+  if tg_op='UPDATE' and to_jsonb(new)-array['client_updated_at_ms','server_received_at']=
+      to_jsonb(old)-array['client_updated_at_ms','server_received_at'] then return null; end if;
+  begin
+    -- Capture the value about to be erased before a reopen or completed_at edit.
+    if tg_op='UPDATE' and old.completed_at is not null and abs(old.completed_at::numeric)<=8640000000000000 then
+      moment_kind:='completion';
+      queued:=notification_append_moment(new.owner_user_id,new.id,moment_kind,old.completed_at) or queued;
+    end if;
+    if new.status='active' and new.deleted_at is null and abs(new.started_at::numeric)<=8640000000000000
+      and not exists(select 1 from notification_workout_moments where member_user_id=new.owner_user_id and session_id=new.id and kind='completion')
+      and not exists(select 1 from notification_workouts where member_user_id=new.owner_user_id and session_id=new.id and completion_at is not null) then
+      moment_kind:='start';
+      queued:=notification_append_moment(new.owner_user_id,new.id,moment_kind,
+        case when tg_op='UPDATE' then old.started_at else new.started_at end) or queued;
+    elsif new.status='completed' and new.deleted_at is null and abs(new.completed_at::numeric)<=8640000000000000 then
+      moment_kind:='completion';
+      queued:=notification_append_moment(new.owner_user_id,new.id,moment_kind,new.completed_at) or queued;
+    end if;
+    -- An agent releasing a finished workout starts its quiet period: the kick
+    -- lets the worker schedule its summary.
+    if tg_op='UPDATE' and old.logging_client_id is not null and new.logging_client_id is null
+        and new.status='completed' and new.deleted_at is null then queued:=true; end if;
+    if queued and exists(select 1 from group_session_shares sh join groups g on g.id=sh.group_id
+      where sh.member_user_id=new.owner_user_id and sh.session_id=new.id and g.deleted_at is null) then
+      perform notification_kick_once();
+    end if;
+  exception when others then
+    get stacked diagnostics code=returned_sqlstate;
+    perform group_eval_log_failure('notification.intake_failed',new.owner_user_id,
+      jsonb_build_object('table',tg_table_name,'row_id',new.id,'moment_kind',moment_kind,'sqlstate',code));
+  end;
+  return null;
+end $function$;
+
 create or replace function app_public.notification_work_pending()
  returns boolean
  language sql
@@ -369,6 +416,16 @@ as $function$
     or exists(select 1 from notification_workouts w where w.eligible and w.enqueued_generation=0
       and w.completion_at is not null and w.completion_at>now()-interval '24 hours'
       and notification_workout_ready(w.member_user_id,w.session_id))
+    -- A shared summary due within ten minutes with no worker rerun waiting:
+    -- the run this starts claims one (notification_workout_prepare).
+    or (exists(select 1 from vault.secrets where name='notification_worker_url')
+      and not exists(select 1 from notification_rerun where wake_at>now())
+      and exists(select 1 from notification_workouts w where w.eligible and w.enqueued_generation=0
+        and w.completion_at is not null and w.completion_at>now()-interval '24 hours'
+        and notification_workout_sendable(w.member_user_id,w.session_id)
+        and notification_workout_due(w.member_user_id,w.session_id)<=now()+interval '10 minutes'
+        and exists(select 1 from group_session_shares sh join groups g on g.id=sh.group_id and g.deleted_at is null
+          where sh.member_user_id=w.member_user_id and sh.session_id=w.session_id)))
     or exists(select 1 from notification_deliveries d join notification_intents n on n.id=d.intent_id where
       (d.state='sending' and d.lease_until<=now()) or
       (d.state in ('pending','retry','disabled','leased') and n.expires_at<=now()) or

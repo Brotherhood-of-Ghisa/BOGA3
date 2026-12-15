@@ -121,12 +121,12 @@ Deno.test('a claimed rerun is scheduled even if the drain fails; a rerun prepare
   };
   const idle = await run(new Date(now + 90_000).toISOString());
   equal(idle.calls, ['notification_work_pending']); equal(idle.scheduled, []); equal(idle.body.idle, true);
-  const rerun = await run(new Date(now + 91_000).toISOString(), { source: 'quiet' });
-  assert(rerun.calls.includes('notification_workout_prepare')); equal(rerun.scheduled, [91_000]); equal(rerun.body.rerun_in_ms, 91_000);
+  const rerun = await run(new Date(now + 31_000).toISOString(), { source: 'quiet' });
+  assert(rerun.calls.includes('notification_workout_prepare')); equal(rerun.scheduled, [31_000]); equal(rerun.body.rerun_in_ms, 31_000);
   equal((await run(new Date(now - 5_000).toISOString(), { source: 'quiet' })).scheduled, [0]);
-  const failed = await run(new Date(now + 110_000).toISOString(), { source: 'quiet' }, true);
-  equal(failed.status, 500); equal(failed.scheduled, [110_000]);
-  for (const unclaimed of [new Date(now + 5 * 60_000).toISOString(), null, 'not a time', 'infinity']) {
+  const failed = await run(new Date(now + 60_000).toISOString(), { source: 'quiet' }, true);
+  equal(failed.status, 500); equal(failed.scheduled, [60_000]);
+  for (const unclaimed of [new Date(now + 62_000).toISOString(), null, 'not a time', 'infinity']) {
     equal((await run(unclaimed, { source: 'quiet' })).scheduled, []);
   }
 });

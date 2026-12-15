@@ -43,12 +43,15 @@ The migration that introduced this marked every pending completion as handed
 off without a summary.
 
 When the worker URL is configured and the next shared summary may be ready
-within ten minutes, `notification_workout_prepare` also claims the single
-`notification_rerun` wake: the worker waits for it inside its own invocation
-(at most 110 seconds a hop) and runs again, so no frequent cron runs. A run
-claims it only when no wake is pending or its own comes sooner, so concurrent
-kicks never wait twice, and the next kick replaces a lost wait. A summary held
-longer waits for the next kick or the hourly sweep.
+within ten minutes (or a prepared one may need another try),
+`notification_workout_prepare` also claims the single `notification_rerun`
+wake: the worker waits for it inside its own invocation (at most 60 seconds a
+hop) and runs again, so no frequent cron runs. A run claims it only when no
+wake is pending or its own comes sooner, so concurrent kicks never wait twice.
+While such a summary has no wake pending, `notification_work_pending` reports
+work, so the next kick or sweep replaces a lost wait; an agent releasing a
+finished workout kicks too. A summary held longer waits for the next kick or
+the hourly sweep. A parked evaluation holds it until its freshness lapses.
 
 Older apps still call `notification_pending_completions` and
 `notification_confirm_completion` after sync. Both keep their grants and
