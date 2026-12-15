@@ -139,7 +139,7 @@ No RPC carries an exception: every one the set measures is under the
 ceiling and scoped, and `__tests__/groups-perf-read-path.test.ts` pins that,
 so adding an exception is a reviewed change. A logged set's comparison
 publication is a delta: it costs at most about 2,550 pages and does not grow
-with history (at most 0.78× per doubling; prepare: at most about 260, 1.09×).
+with history (at most 0.78× per doubling; prepare: at most about 285, 1.09×).
 
 **Warm reads.** Before any read is measured, each is called once, unmeasured
 and rolled back, on the same connection. A connection's first call of a read

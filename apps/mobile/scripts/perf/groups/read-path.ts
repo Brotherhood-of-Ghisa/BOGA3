@@ -150,9 +150,9 @@ export const READ_PATH_RPCS: readonly ReadPathRpc[] = [
   // A logged set's comparison job is a delta: prepare ships the changed sets
   // and what their member's board holds, publish diffs and applies that
   // member only, reading the member's bests through the best index. Neither
-  // reads the exercise's history. Measured warm at most 262 and 2,545 pages,
-  // at most 1.09× and 0.78× per doubling (budget = +25% over the highest
-  // across runs, 261 and 3,098).
+  // reads the exercise's history. Measured warm at most 285 and 2,545 pages,
+  // 1.09× and 0.78× per doubling (budgets: about +25% over 261 and 2,978
+  // pages).
   { fn: 'group_metric_eval_prepare', via: 'cascade', budget: { kind: 'budgeted', pages: 330, scoped: true } },
   { fn: 'group_metric_eval_publish', via: 'cascade', budget: { kind: 'budgeted', pages: 3_720, scoped: true } },
   // A completion summary, built once from its targets' current boards: their
