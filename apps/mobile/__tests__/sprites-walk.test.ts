@@ -5,7 +5,7 @@ import { drawPose } from '@/src/sprites/raster';
 import { MAX_STEP_PX, poseStep, REST_STAND, type Keyframe, type Point } from '@/src/sprites/rig';
 import { BOUNCY, JOG, kneeFor, PACE, SHUFFLE, SNEAK, STRUT, travelPerFrame, walkBetween, walkPose } from '@/src/sprites/walk';
 import {
-  anchorOf, bareKeyframes, GAITS, isBare, LAYERED, MIN_WALK_UNITS, nextWalk, riseFrames, sinkFrames, standingBare,
+  anchorOf, bareKeyframes, finishFrames, GAITS, isBare, LAYERED, MIN_WALK_UNITS, nextWalk, riseFrames, sinkFrames, standingBare,
   walkFrames, walkRange, walkRotation, withPoofs, WALK_EDGE_UNITS,
 } from '@/src/sprites/walk-plan';
 
@@ -146,6 +146,16 @@ describe('the equipment going and coming', () => {
     const halfway = sinkFrames('bench')[9];
     const rise = riseFrames('bench', halfway);
     expect(rise[0].fx.sink!).toBeLessThan(halfway.fx.sink!);
+  });
+
+  it('finishes a move cut short from where it is: back up for the lift, on down otherwise', () => {
+    const halfway = sinkFrames('bench')[9];
+    expect(finishFrames('bench', halfway, true)).toEqual(riseFrames('bench', halfway));
+    const down = finishFrames('bench', halfway, false);
+    expect(down[0].fx.sink).toBe(halfway.fx.sink);
+    expect(down.at(-1)!.fx.sink).toBe(32);
+    expect(finishFrames('bench', standingBare('bench'), false)).toEqual([]);
+    expect(finishFrames('bench', riseFrames('bench', null).at(-1)!, false)).toEqual([]);
   });
 
   it('has nothing to sink for a lift off equipment', () => {

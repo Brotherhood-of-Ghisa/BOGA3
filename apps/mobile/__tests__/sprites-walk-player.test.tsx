@@ -131,8 +131,32 @@ it('goes bored mid-walk where it is, not back where it rests', () => {
   until(() => shown().keyframe.fx.scene === undefined && along() < -10);
   const at = along();
   update({ rest: 'bored' });
-  frames(5);
+  until(() => shown().clip === 'long-idle/bored' && !shown().bridge);
   expect(along()).toBeCloseTo(at, 5);
+});
+
+it('goes bored mid-sink: the equipment carries on down out of sight, never cut away', () => {
+  const { shown, update } = renderPlayer('bench');
+  until(() => (shown().keyframe.fx.sink ?? 0) > 8);
+  const depth = shown().keyframe.fx.sink!;
+  update({ rest: 'bored' });
+  const seen: Keyframe[] = [];
+  until(() => {
+    seen.push(shown().keyframe);
+    return shown().clip === 'long-idle/bored' && !shown().bridge;
+  });
+  const gone = seen.findIndex((keyframe) => keyframe.fx.scene === undefined);
+  expect(gone).toBeGreaterThan(0);
+  expect(seen.slice(0, gone).every((keyframe) => keyframe.fx.scene === 'bench' && keyframe.fx.sink! >= depth)).toBe(true);
+  expect(seen[gone - 1].fx.sink).toBe(32);
+});
+
+it('goes back where it rests, facing right, when Reduce Motion turns on while it is away', () => {
+  const { along, place, shown, update } = renderPlayer('bench');
+  until(() => place().scaleX === -1 && shown().keyframe.fx.scene === undefined && along() < -4);
+  jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
+  update({});
+  until(() => along() === 0 && place().scaleX === 1 && shown().keyframe.fx.scene === 'bench');
 });
 
 it('falls asleep facing right where it is, so its Zs read the right way round', () => {

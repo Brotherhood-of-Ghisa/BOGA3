@@ -19,7 +19,7 @@ import { CardSprite } from '@/components/sprites/card-sprite';
 import { ExercisePageSprite, PAGE_SPRITE_SIZE, useExercisePageSpritePlayback, usePageSpriteLift } from '@/components/sprites/exercise-page-sprite';
 import { PickUpBarSprite, ReactionSprite } from '@/components/sprites/reaction-sprite';
 import { __resetBottomSpriteForTests, bottomSpriteSet, BOTTOM_SPRITE_REPS, SessionBottomSprite } from '@/components/sprites/session-bottom-sprite';
-import { RoutineFrame } from '@/components/sprites/boga-routine-player';
+import { BoGaRoutinePlayer, RoutineFrame } from '@/components/sprites/boga-routine-player';
 import { SpriteView, useSpriteFrame } from '@/components/sprites/sprite-view';
 import { SpritesSettingsScreen } from '@/components/sprites/sprites-settings';
 import { TimerSprite } from '@/components/sprites/timer-sprite';
@@ -55,6 +55,9 @@ import { renderWithTheme } from './helpers/theme';
 
 const values = () => getAccountLocalPreferenceState().values;
 const hidden = { includeHiddenElements: true };
+// The walk lane laid out `width` points across, as the screen lays out its button.
+const layOut = (width: number) =>
+  fireEvent(screen.getByTestId('walk-lane', hidden), 'layout', { nativeEvent: { layout: { width, height: 64, x: 0, y: 0 } } });
 
 const card = (overrides: Partial<SessionViewExerciseCard> = {}): SessionViewExerciseCard => ({
   id: 'se-1', name: 'Barbell Back Squat', doneCount: 0, totalCount: 3, rows: [], record: [],
@@ -300,6 +303,10 @@ describe('the exercise page sprite', () => {
     const lane = StyleSheet.flatten(screen.getByTestId('walk-lane', hidden).props.style);
     expect(lane).toMatchObject({ alignSelf: 'stretch', alignItems: 'flex-end', paddingRight: 12, marginBottom: -16 });
     expect(within(screen.getByTestId('walk-lane', hidden)).getByTestId('exercise-page-sprite-replay', hidden)).toBeTruthy();
+    // Once laid out, it may walk the whole button from there, less the edges, never past its right end.
+    expect(view.UNSAFE_getByType(BoGaRoutinePlayer).props.walk).toBeNull();
+    layOut(390);
+    expect(view.UNSAFE_getByType(BoGaRoutinePlayer).props.walk).toEqual({ min: -(390 - 12 - 64) / 2 + 4, max: 12 / 2 - 4 });
   });
 
   // [[sprites.sleep]]: the logger follows the session's clock and the Idle
@@ -729,6 +736,7 @@ describe('the logger\'s BoGa routine', () => {
     const view = renderWithTheme(<ExerciseSpriteFixture lift="barbell-back-squat" />);
     await act(async () => {});
     expect(view.UNSAFE_queryByType(RoutineFrame)).toBeNull();
+    expect(screen.queryByTestId('walk-lane', hidden)).toBeNull();
     expect(view.UNSAFE_getByType(ExerciseRepSprite).props).toMatchObject({ animation: 'barbell-back-squat', still: true });
   });
 });
@@ -764,12 +772,18 @@ describe('the Bottom session sprite', () => {
   });
 
   it('stands 64 pt on + Add exercise, centred, with its feet on the button', async () => {
-    await renderBottom([squatCard()]);
+    const view = await renderBottom([squatCard()]);
     expect(screen.getByTestId('session-bottom-sprite', hidden).props.width).toBe(64);
     // It rests centred on the strip it walks along, its feet on the button.
     const lane = StyleSheet.flatten(screen.getByTestId('walk-lane', hidden).props.style);
     expect(lane).toMatchObject({ alignSelf: 'stretch', alignItems: 'center', marginBottom: -16 });
     expect(within(screen.getByTestId('walk-lane', hidden)).getByTestId('session-bottom-sprite-replay', hidden)).toBeTruthy();
+    // Once laid out, it may walk either way from the centre, less the edges; a button too narrow for a walk keeps it still.
+    const walk = () => view.UNSAFE_getByType(BoGaRoutinePlayer).props.walk;
+    layOut(390);
+    expect(walk()).toEqual({ min: -(390 - 64) / 4 + 4, max: (390 - 64) / 4 - 4 });
+    layOut(100);
+    expect(walk()).toBeNull();
   });
 
   it('plays 3 reps of a newer logged set, whatever its reps, then the recent-form reaction, then idles', async () => {

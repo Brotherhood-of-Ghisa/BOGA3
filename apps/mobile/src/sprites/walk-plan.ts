@@ -146,6 +146,21 @@ export const riseFrames = (lift: BoGaAnimation | null, onScreen: Keyframe | null
   return from === -1 ? frames.slice(-1) : frames.slice(from);
 };
 
+/** Whether a frame shows the equipment partway down: sinking, or rising. */
+export const midway = (keyframe: Keyframe | null): boolean => Boolean(keyframe?.fx.scene) && (keyframe?.fx.sink ?? 0) > 0;
+
+/**
+ * The rest of the move a frame partway down is in, from its depth, before
+ * whatever plays next: the equipment back up for the lift's own clips (`own`),
+ * else on down out of sight. None from a frame not partway down, so nothing cuts.
+ */
+export const finishFrames = (lift: BoGaAnimation | null, onScreen: Keyframe | null, own: boolean): Keyframe[] => {
+  if (!midway(onScreen)) return [];
+  if (own) return riseFrames(lift, onScreen);
+  const down = onScreen?.fx.sink ?? 0;
+  return sinkFrames(lift).filter((frame, index) => index >= 4 && (frame.fx.sink ?? 0) >= down);
+};
+
 /** Standing at the spot, the equipment gone: where a set starts when the sprite is bare. */
 export const standingBare = (lift: BoGaAnimation | null): Keyframe => bareKeyframes([{ pose: REST_STAND, fx: { tick: 0 } }], lift)[0];
 

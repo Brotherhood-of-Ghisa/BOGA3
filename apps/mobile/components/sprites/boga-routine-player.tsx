@@ -13,7 +13,7 @@ import type { Keyframe } from '@/src/sprites/rig';
 import { clipSegment, routine, withHold, type Routine, type Segment } from '@/src/sprites/routine';
 import { DEFAULT_ON_EQUIPMENT_SEC } from '@/src/sprites/routine-settings';
 import {
-  anchorOf, bareKeyframes, HOME, isBare, nextWalk, riseFrames, sinkFrames, standingBare, walkFrames, walkRotation, withPoofs,
+  anchorOf, bareKeyframes, finishFrames, HOME, isBare, nextWalk, riseFrames, sinkFrames, standingBare, walkFrames, walkRotation, withPoofs,
   type Place, type WalkRange, type WalkRotation,
 } from '@/src/sprites/walk-plan';
 
@@ -163,7 +163,11 @@ function built(previous: Playing | null, rotation: IdleRotation, planned: Routin
 function play(previous: Playing | null, here: Here, rotation: IdleRotation, plan: Plan): Playing {
   const { key, part, clip, repeat = 1, stage = 'waiting', walk = false, before = [] } = plan;
   const onScreen = here?.keyframe ?? null;
-  const planned = routine(onScreen, [...before, segmentOf(plan, walk && isBare(plan.lift, onScreen))]);
+  const own = plan.lift !== null && clip.startsWith(`${plan.lift}/`);
+  // Partway down, the equipment finishes its move first (`finishFrames`), so it never cuts.
+  const finish = walk && before.length === 0 ? finishFrames(plan.lift, onScreen, own) : [];
+  const first = finish.length ? [oneShot(STANDING_CLIP_ID, finish)] : before;
+  const planned = routine(onScreen, [...first, segmentOf(plan, walk && isBare(plan.lift, onScreen))]);
   const place = plan.place ?? here?.place ?? HOME;
   const path = planned.frames.map(() => place);
   const walkNext = plan.walkNext ?? previous?.walkNext ?? false;
@@ -208,11 +212,11 @@ const pause = (playing: Playing | null, here: Here, rotation: IdleRotation, requ
   play(playing, here, rotation, { ...base(request), part: 'rest', stage, clip: STANDING_CLIP_ID, once: true, length: pauseFrames(rotation) });
 
 /** The lift's waiting loop on its equipment: one pass, or `frames` frames; looping under Reduce Motion. */
-function onEquipment(playing: Playing | null, here: Here, rotation: IdleRotation, request: Request, frames?: number): Playing {
+function onEquipment(playing: Playing | null, here: Here, rotation: IdleRotation, request: Request, { frames, place }: { frames?: number; place?: Place } = {}): Playing {
   const { lift, reduced } = request;
   const clip = lift ? cardClipId(lift, 'waiting') : STANDING_CLIP_ID;
   const repeat = frames === undefined ? 1 : Math.ceil(frames / clipById(clip).keyframes.length);
-  return play(playing, here, rotation, { ...base(request), part: 'rest', clip, once: !reduced, repeat, length: frames });
+  return play(playing, here, rotation, { ...base(request), part: 'rest', clip, once: !reduced, repeat, length: frames, place });
 }
 
 /** The stage to play: getting up only from asleep (else it is up already, and waits). */
@@ -233,14 +237,16 @@ function settle(playing: Playing | null, here: Here, request: Request): Playing 
   const rotation = playing ? reseeded(playing.rotation, seed) : idleRotation(seed);
   const loop = LOOPS[stage];
   const rest = { ...base(request), part: 'rest' as const, stage };
-  // Sitting and asleep face right wherever it stands, so the Zs read the right way round.
-  if (loop) return play(playing, here, rotation, { ...rest, clip: loop, place: here ? { ...here.place, left: false } : undefined });
-  if (reduced) return onEquipment(playing, here, rotation, request);
+  // Sitting and asleep face right wherever it stands, so the Zs read the right way round;
+  // under Reduce Motion it is back where it rests.
+  const right = reduced ? HOME : here ? { ...here.place, left: false } : undefined;
+  if (loop) return play(playing, here, rotation, { ...rest, clip: loop, place: right });
+  if (reduced) return onEquipment(playing, here, rotation, request, { place: HOME });
   if (stage === 'bored' && playing?.part !== 'reps') return play(playing, here, rotation, { ...rest, clip: BORED_CLIP_ID });
   if (!playing) return onEquipment(playing, here, rotation, request);
   if (stage === 'getting-up') return play(playing, here, rotation, { ...rest, clip: GETTING_UP_CLIP_ID });
   if (playing.part === 'reps' && lift && request.onEquipmentSec > 0) {
-    return onEquipment(playing, here, rotation, request, Math.round(request.onEquipmentSec * SPRITE_FPS));
+    return onEquipment(playing, here, rotation, request, { frames: Math.round(request.onEquipmentSec * SPRITE_FPS) });
   }
   return pause(playing, here, rotation, request, awake(stage));
 }

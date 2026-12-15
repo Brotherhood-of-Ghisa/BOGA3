@@ -100,7 +100,9 @@ reaction.
 
 Why: one character recaps the set you just logged, not on every visit.
 Code: `apps/mobile/components/sprites/session-bottom-sprite.tsx`;
-`apps/mobile/src/sprites/last-activity.ts`.
+`apps/mobile/src/sprites/last-activity.ts`;
+`apps/mobile/src/sprites/walk-plan.ts`;
+`apps/mobile/components/sprites/walk-lane.tsx`.
 
 ### sprites.sleep · calculation · accepted
 
