@@ -10,23 +10,9 @@ type Prepared = {
 };
 type ReceiptJob = { id: number; receipt_claim_id: string; ticket_id: string; provider: 'local' | 'expo' };
 type WorkoutJob = { member_user_id: string; session_id: string; generation: number; targets: SummaryTarget[] };
-/** Runs the worker again after `delayMs`, outliving this request (index.ts: EdgeRuntime.waitUntil). */
-export type Schedule = (delayMs: number) => void;
-/** The longest wait prepare claims (one hop inside the Edge wall-clock limit), plus clock slack. */
-export const RERUN_MAX_MS = 61_000;
-
-/**
- * How long until the rerun prepare claimed for this run: a finished workout
- * waits two minutes without writes, then for its queued evaluation. Only one
- * run holds the claim, so concurrent kicks never wait twice.
- */
-export const rerunDelay = (rerunAt: unknown, now: number): number | null => {
-  if (typeof rerunAt !== 'string') return null;
-  const at = Date.parse(rerunAt);
-  if (!Number.isFinite(at)) return null;
-  // A database clock a little ahead of this one must not lose the claimed wake.
-  return Math.min(Math.max(0, at - now), RERUN_MAX_MS);
-};
+/** Preparation rounds per run: a burst larger than one batch still leaves in this run. */
+export const PREPARE_ROUNDS = 5;
+const PREPARE_LIMIT = 20;
 const json = (status: number, body: unknown): Response => Response.json(body, { status });
 
 export const notificationServiceKeys = (legacyKey = '', secretKeysJson = '{}'): string[] => {
@@ -71,43 +57,64 @@ const processReceipt = async (rpc: Rpc, job: ReceiptJob, accessToken?: string): 
   return saved ? outcome : 'fenced';
 };
 
+/**
+ * Admits queued moments and enqueues the ready summaries preparation claims,
+ * in rounds while a full batch moved; returns how many moments it admitted.
+ * A refused save stays ready for the next kick or sweep.
+ */
+const enqueueReadySummaries = async (rpc: Rpc, record: (outcome: string) => void): Promise<number> => {
+  let admitted = 0;
+  for (let round = 0; round < PREPARE_ROUNDS; round += 1) {
+    const workouts = await rpc<{ jobs: WorkoutJob[]; admitted?: number }>('notification_workout_prepare', { p_limit: PREPARE_LIMIT });
+    const admittedNow = workouts.admitted ?? 0;
+    admitted += admittedNow;
+    let saved = 0;
+    for (const workout of workouts.jobs) {
+      try {
+        const accepted = await rpc<boolean>('notification_workout_enqueue', {
+          p_member: workout.member_user_id, p_session: workout.session_id, p_generation: workout.generation,
+          p_contributions: summaryContributions(workout.targets, workout.member_user_id),
+        });
+        record(accepted ? 'workout_ready' : 'workout_requeued');
+        if (accepted) saved += 1;
+      } catch { record('workout_save_failed'); }
+    }
+    const full = workouts.jobs.length === PREPARE_LIMIT || admittedNow === PREPARE_LIMIT;
+    if (!full || saved + admittedNow === 0) break;
+  }
+  return admitted;
+};
+
+/**
+ * One plain run: admit queued moments and enqueue ready summaries, collect
+ * receipts, send due deliveries (start alerts, summaries, meets), then exit.
+ * It never schedules itself: the write that makes work ready kicks it, and
+ * the hourly sweep is the backstop. Only a sweep-started run prunes.
+ */
 export const handleNotificationRequest = async (request: Request, dependencies: {
-  serviceKeys: readonly string[]; rpc: Rpc; accessToken?: string; schedule?: Schedule; now?: () => number;
+  serviceKeys: readonly string[]; rpc: Rpc; accessToken?: string;
 }): Promise<Response> => {
   if (request.method !== 'POST' && request.method !== 'GET') return json(405, { error: 'METHOD_NOT_ALLOWED' });
   if (!dependencies.serviceKeys.some(key => key.length > 0 && equalSecret(request.headers.get('apikey') ?? '', key))) {
     return json(401, { error: 'UNAUTHORIZED' });
   }
   if (request.method === 'GET') return json(200, { ok: true });
-  // The hourly pg_cron sweep and the worker's own quiet-period reruns mark their calls; transaction kicks send an empty body.
+  // The hourly pg_cron sweep posts source 'sweep'; transaction kicks post 'kick'.
   const source = ((await request.json().catch(() => null)) as { source?: unknown } | null)?.source;
   const fromSweep = source === 'sweep';
   const outcomes: Record<string, number> = {};
   const record = (outcome: string) => { outcomes[outcome] = (outcomes[outcome] ?? 0) + 1; };
   try {
-    // A rerun waits for a summary that is not yet work, so it always prepares.
-    if (source !== 'quiet' && !await dependencies.rpc<boolean>('notification_work_pending')) {
+    // Sends come first; only a sweep-started run checks pruning, and only an
+    // idle one checks it before deciding whether to run at all.
+    const pending = await dependencies.rpc<boolean>('notification_work_pending');
+    let pruneDue: boolean | null = !pending && fromSweep ? await dependencies.rpc<boolean>('notification_prune_due') : null;
+    if (!pending && !pruneDue) {
       return json(200, { claimed: 0, receipts: 0, outcomes, idle: true });
     }
     let admitted = 0;
-    let rerunIn: number | null = null;
-    try {
-      const workouts = await dependencies.rpc<{ jobs: WorkoutJob[]; admitted?: number; rerun_at?: unknown }>(
-        'notification_workout_prepare', { p_limit: 20 });
-      admitted = workouts.admitted ?? 0;
-      rerunIn = rerunDelay(workouts.rerun_at, (dependencies.now ?? Date.now)());
-      // Scheduled before any later step can fail: this run holds the only claim.
-      if (rerunIn !== null) dependencies.schedule?.(rerunIn);
-      for (const workout of workouts.jobs) {
-        try {
-          const accepted = await dependencies.rpc<boolean>('notification_workout_enqueue', {
-            p_member: workout.member_user_id, p_session: workout.session_id, p_generation: workout.generation,
-            p_contributions: summaryContributions(workout.targets, workout.member_user_id),
-          });
-          record(accepted ? 'workout_ready' : 'workout_requeued');
-        } catch { record('workout_save_failed'); }
-      }
-    } catch { record('workout_prepare_failed'); }
+    try { admitted = await enqueueReadySummaries(dependencies.rpc, record); }
+    catch { record('workout_prepare_failed'); }
     let receiptCount = 0;
     let sendCount = 0;
     let disabled = false;
@@ -131,17 +138,17 @@ export const handleNotificationRequest = async (request: Request, dependencies: 
         catch { record('send_save_failed'); }
       }));
     }
-    const pruned = fromSweep && await dependencies.rpc<boolean>('notification_prune_due');
-    await dependencies.rpc('notification_prune');
+    if (fromSweep && pruneDue === null) pruneDue = await dependencies.rpc<boolean>('notification_prune_due');
+    if (pruneDue) await dependencies.rpc('notification_prune');
     // A sweep-started run that did anything records how much; its work stands
     // even if the record fails.
     const total = Object.values(outcomes).reduce((sum, n) => sum + n, 0);
-    if (fromSweep && (admitted + receiptCount + sendCount + total > 0 || pruned)) {
+    if (fromSweep && (admitted + receiptCount + sendCount + total > 0 || pruneDue === true)) {
       await dependencies.rpc('sweep_record_work', { p_event: 'notification.sweep_work', p_work: {
-        admitted, receipts: receiptCount, sends: sendCount, pruned, outcomes,
+        admitted, receipts: receiptCount, sends: sendCount, pruned: pruneDue === true, outcomes,
       } }).catch(() => console.error('notification-worker: sweep work record failed'));
     }
-    return json(200, { claimed: sendCount, receipts: receiptCount, disabled, outcomes, ...(rerunIn === null ? {} : { rerun_in_ms: rerunIn }) });
+    return json(200, { claimed: sendCount, receipts: receiptCount, disabled, outcomes });
   } catch {
     // Provider/DB errors may contain tokens or private row data; retain only a fixed diagnostic.
     console.error('notification-worker: drain failed');

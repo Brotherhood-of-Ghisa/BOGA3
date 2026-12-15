@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Completion summaries built at send time from the current boards: bests
 # against the stored previous best, place changes, ties, overlapping groups,
-# Incognito, disclosure and Seconds, and the quiet period and evaluation waits.
+# Incognito, disclosure and Seconds; which evaluation jobs hold a summary, and
+# the publication, park and release that mark it ready and kick the worker.
 set -eEuo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SUPABASE_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
@@ -46,18 +47,6 @@ drain_worker() {
   http_call -X POST -H "apikey: ${SERVICE_ROLE_KEY}" -H 'Content-Type: application/json' --data '{}' "${API_URL}/functions/v1/notification-worker"
   expect_ok 'local notification worker'
 }
-# settle_quiet <session>: move the lifter's last write of the session three
-# minutes back, past the quiet period, and admit queued moments as the worker
-# does first. Triggers would re-stamp the write, so they are off for it.
-settle_quiet() {
-  run_psql "select app_public.notification_admit_moments(20);" >/dev/null
-  run_psql "begin; set local session_replication_role=replica;
-    update app_public.sessions set server_received_at=now()-interval '3 minutes' where owner_user_id='${L_UID}' and id='$1';
-    update app_public.session_exercises set server_received_at=now()-interval '3 minutes' where owner_user_id='${L_UID}' and session_id='$1';
-    update app_public.exercise_sets es set server_received_at=now()-interval '3 minutes' from app_public.session_exercises se
-      where se.owner_user_id='${L_UID}' and se.session_id='$1' and es.owner_user_id=se.owner_user_id and es.session_exercise_id=se.id;
-    commit;" >/dev/null
-}
 # workout <session> <start-offset-ms> <block-def> <set-weights...>: one completed
 # workout of the lifter, pushed whole (no start alert), one rep per set.
 workout() {
@@ -71,8 +60,9 @@ workout() {
   done
   push "${L_TOKEN}" "workout ${session}" "${entities[@]}"
 }
-# summarize <session>: evaluate, let the quiet period pass, run the real worker.
-summarize() { drain_eval; settle_quiet "$1"; drain_worker; }
+# summarize: evaluate, then one run of the real worker admits the completion,
+# marks it ready and sends it.
+summarize() { drain_eval; drain_worker; }
 # expect_counts <session> <G1 best> <G1 rank> <G2 best> <G2 rank>: the summary as built.
 expect_counts() {
   local actual
@@ -134,98 +124,64 @@ assert_sql 'the boards start with leader 120, chaser 110 and lifter 100 in both 
   where group_exercise_id in('${X1}','${X2}') and metric='e1rm' and not certified and previous_value is null
     and value=case member_user_id when '${P_UID}' then 120 when '${Q_UID}' then 110 when '${L_UID}' then 100 end;"
 
-# Quiet period: no summary until two minutes pass with no writes.
+# Held: the workout's queued session evaluation holds its summary; the
+# publication that drains its last job marks it ready.
 W1="w1-${RUN_TAG}"
 workout "${W1}" 1000 "${DEF}" 115
+drain_worker
+assert_sql 'no summary while the session evaluation is queued' "select ready_at is null and enqueued_generation=0
+  from app_public.notification_workouts where member_user_id='${L_UID}' and session_id='${W1}';"
 drain_eval
-drain_worker
-assert_sql 'no summary inside the quiet period' "select not exists(select 1 from app_public.notification_intents
-  where lifter_user_id='${L_UID}' and session_id='${W1}' and kind='completion');"
-pass 'a completed workout waits out its quiet period'
-# A queued session evaluation, then a queued board evaluation, each holds it.
-settle_quiet "${W1}"
-run_psql "select app_public.group_eval_enqueue_session('${L_UID}','${W1}','set',array['${DEF}']);" >/dev/null
-drain_worker
-assert_sql 'no summary while the session evaluation is queued' "select enqueued_generation=0 from app_public.notification_workouts
-  where member_user_id='${L_UID}' and session_id='${W1}';"
-drain_eval
-run_psql "select app_public.group_metric_eval_enqueue('${G2}','${X2}','set');" >/dev/null
-drain_worker
-assert_sql 'no summary while a board evaluation of a target is queued' "select enqueued_generation=0 from app_public.notification_workouts
-  where member_user_id='${L_UID}' and session_id='${W1}';"
-pass 'a queued evaluation holds the summary'
-# The rerun is scheduled only when the worker URL is configured, two minutes
-# after the last write, one hop (60 s) at a time, and at most one at once.
-run_psql "begin;
-  select vault.create_secret('http://127.0.0.1:9/summary-probe','notification_worker_url');
-  set local session_replication_role=replica;
-  update app_public.sessions set server_received_at=now()-interval '30 seconds' where owner_user_id='${L_UID}' and id='${W1}';
-  update app_public.group_metric_eval_queue set available_at=now()+interval '11 minutes',claimed_until=null where group_exercise_id='${X2}';
-  do \$\$ declare answer jsonb:=app_public.notification_workout_prepare(20);
-    rerun_at timestamptz; begin
-    if answer->'rerun_at'<>'null'::jsonb then
-      raise exception 'a summary held past ten minutes scheduled a rerun: %',answer; end if;
-    update app_public.group_metric_eval_queue set available_at=now()+interval '5 minutes' where group_exercise_id='${X2}';
-    rerun_at:=app_public.notification_workout_prepare(20)->>'rerun_at';
-    if rerun_at is distinct from now()+interval '60 seconds' then
-      raise exception 'a held summary did not wait one hop: %',rerun_at; end if;
-    answer:=app_public.notification_workout_prepare(20);
-    if answer->'rerun_at'<>'null'::jsonb then
-      raise exception 'a second kick scheduled a second rerun: %',answer; end if;
-    delete from app_public.group_metric_eval_queue where group_exercise_id='${X2}';
-    update app_public.sessions set server_received_at=now()-interval '115 seconds' where owner_user_id='${L_UID}' and id='${W1}';
-    rerun_at:=app_public.notification_workout_prepare(20)->>'rerun_at';
-    if rerun_at is distinct from now()+interval '6 seconds' then
-      raise exception 'a sooner summary did not move the rerun to two minutes after the last write: %',rerun_at; end if;
-    update app_public.notification_rerun set wake_at=now()-interval '1 second';
-    update app_public.sessions set server_received_at=now()-interval '30 seconds' where owner_user_id='${L_UID}' and id='${W1}';
-    rerun_at:=app_public.notification_workout_prepare(20)->>'rerun_at';
-    if rerun_at is distinct from now()+interval '60 seconds' then
-      raise exception 'the rerun that woke did not claim the next: %',rerun_at; end if;
-  end \$\$;
-  rollback;" >/dev/null
-assert_sql 'without a worker URL no rerun is scheduled' "select app_public.notification_workout_prepare(20)->'rerun_at'='null'::jsonb;"
-# An agent's release of a finished workout kicks the worker, and a summary due
-# soon with no rerun waiting is work until a run claims one.
-run_psql "begin;
-  select vault.create_secret('http://127.0.0.1:9/summary-probe','notification_worker_url');
-  select vault.create_secret('summary-probe-key','notification_worker_key');
-  set local session_replication_role=replica;
-  update app_public.sessions set server_received_at=now()-interval '30 seconds',logging_client_id='summary-probe-agent'
-    where owner_user_id='${L_UID}' and id='${W1}';
-  delete from app_public.group_metric_eval_queue where group_exercise_id='${X2}';
-  set local session_replication_role=origin;
-  -- The release as the control action writes it: the owner's request, control writes allowed.
-  select set_config('request.jwt.claims',jsonb_build_object('sub','${L_UID}','role','authenticated')::text,true),
-    set_config('boga.workout_control_write','on',true);
-  do \$\$ declare kicks bigint; begin
-    if app_public.notification_work_pending() then raise exception 'a workout under agent control woke the worker'; end if;
-    select count(*) into kicks from net.http_request_queue;
-    update app_public.sessions set logging_client_id=null where owner_user_id='${L_UID}' and id='${W1}';
-    if (select count(*) from net.http_request_queue)<>kicks+1 then
-      raise exception 'releasing a finished workout did not kick the worker'; end if;
-    if not app_public.notification_work_pending() then raise exception 'a summary due soon with no rerun waiting is not work'; end if;
-    if app_public.notification_workout_prepare(20)->'rerun_at'='null'::jsonb then raise exception 'the kicked run claimed no rerun'; end if;
-    if app_public.notification_work_pending() then raise exception 'a claimed rerun still wakes the worker'; end if;
-  end \$\$;
-  rollback;" >/dev/null
-pass 'the worker reruns when the quiet period ends'
-# A completed comparison publication wakes the worker while a shared summary
-# in its group is unsent, so a summary that publication held leaves without
-# waiting for the sweep. Each case publishes G2's board in its own rolled-back
-# transaction and counts the requests to the worker URL. A case expecting none
-# first proves the worker has work, so the publisher's own check decides it.
-publish_kicks() {
+assert_sql 'the draining publication marked it ready' "select ready_at is not null and enqueued_generation=0
+  from app_public.notification_workouts where member_user_id='${L_UID}' and session_id='${W1}';"
+pass 'a queued evaluation holds the summary until the publication that drains it'
+# Which jobs hold it: a comparison job naming the lifter's set or whole reach,
+# a full rebuild, a target job; not a teammate's delta, nor any parked job.
+held() {
+  run_psql "begin; $1
+    select app_public.notification_workout_held('${L_UID}','${W1}'); rollback;" | grep -E '^[tf]$' | tail -1
+}
+W1_SET="${W1}-set-0"
+[[ "$(held '')" == f ]] || fail 'a drained workout is held'
+[[ "$(held "select app_public.group_metric_eval_enqueue('${G2}','${X2}','set','${L_UID}',array['${W1_SET}']);")" == t ]] ||
+  fail "a comparison job naming the lifter's set does not hold"
+[[ "$(held "select app_public.group_metric_eval_enqueue('${G2}','${X2}','link','${L_UID}',null);")" == t ]] ||
+  fail "a comparison job over the lifter's whole reach does not hold"
+[[ "$(held "select app_public.group_metric_eval_enqueue('${G2}','${X2}','set','${P_UID}',array['teammate-set']);")" == f ]] ||
+  fail "a teammate's comparison job holds"
+[[ "$(held "select app_public.group_metric_eval_enqueue('${G2}','${X2}','set','${P_UID}',array[]::text[]);")" == f ]] ||
+  fail "an empty delta (a teammate's block with no sets yet) holds"
+[[ "$(held "select app_public.group_metric_eval_enqueue('${G2}','${X2}','set','${L_UID}',array['another-session-set']);")" == f ]] ||
+  fail "a comparison job naming another session's set holds"
+[[ "$(held "select app_public.group_metric_eval_enqueue('${G2}','${X2}','rules');")" == t ]] || fail 'a full rebuild does not hold'
+[[ "$(held "select app_public.group_metric_eval_enqueue('${G2}','${X2}','rules');
+  update app_public.group_metric_eval_queue set available_at='infinity' where group_exercise_id='${X2}';")" == f ]] ||
+  fail 'a parked comparison job holds'
+[[ "$(held "select app_public.group_eval_enqueue_session('${L_UID}','${W1}','set',array['${DEF}']);")" == t ]] ||
+  fail 'a session job does not hold'
+[[ "$(held "select app_public.group_eval_enqueue_session('${L_UID}','${W1}','set',array['${DEF}']);
+  update app_public.group_eval_queue set available_at='infinity' where member_user_id='${L_UID}' and session_id='${W1}';")" == f ]] ||
+  fail 'a parked session job holds'
+[[ "$(held "insert into app_public.group_eval_queue(kind,member_user_id,group_id,group_exercise_id,causes)
+  values('target','${L_UID}','${G2}','${X2}',array['link']);")" == t ]] || fail 'a target job does not hold'
+[[ "$(held "insert into app_public.group_eval_queue(kind,member_user_id,group_id,group_exercise_id,causes)
+  values('target','${P_UID}','${G2}','${X2}',array['link']);")" == f ]] || fail "a teammate's target job holds"
+pass 'only the jobs holding the lifter'"'"'s sets hold the summary'
+# Each trigger point marks the workout ready and kicks the worker once. Each
+# case runs in its own rolled-back transaction with a worker URL: W1 is
+# unmarked, the setup queues what holds it, the action is the trigger, and
+# the requests to the worker URL are counted.
+kicks() {
   run_psql "begin;
-    select vault.create_secret('http://127.0.0.1:9/publish-probe','notification_worker_url');
-    select vault.create_secret('publish-probe-key','notification_worker_key');
-    delete from app_public.notification_rerun;
-    $2
-    do \$\$ declare job app_public.group_metric_eval_queue; graph jsonb; evaluation jsonb; result jsonb; kicks bigint; begin
-      perform app_public.group_metric_eval_enqueue('${G2}','${X2}','set');
+    select vault.create_secret('http://127.0.0.1:9/summary-probe','notification_worker_url');
+    select vault.create_secret('summary-probe-key','notification_worker_key');
+    create function pg_temp.publish_probe(p_exercise uuid) returns void language plpgsql as \$probe\$
+    declare job app_public.group_metric_eval_queue; graph jsonb; evaluation jsonb; result jsonb; begin
       update app_public.group_metric_eval_queue set claim_id=gen_random_uuid(),claimed_until=now()+interval '5 minutes'
-        where group_exercise_id='${X2}' returning * into strict job;
-      graph:=app_public.group_metric_eval_source_graph(job.group_id,job.group_exercise_id);
+        where group_exercise_id=p_exercise returning * into strict job;
+      -- A delta job is checked against its partial graph, any other against the whole one.
+      graph:=case when app_public.group_metric_eval_is_delta(job) then app_public.group_metric_eval_delta_graph(job)
+        else app_public.group_metric_eval_source_graph(job.group_id,job.group_exercise_id) end;
       select jsonb_build_object('contract_version',graph->'contract_version','source_token',graph->'source_token',
           'rules_revision',graph->'rules'->>'rules_revision','group_id',graph->>'group_id','group_exercise_id',graph->>'group_exercise_id',
           'scores',coalesce(jsonb_agg(jsonb_build_object('member_user_id',r->>'member_user_id','set_id',r->>'set_id',
@@ -234,22 +190,81 @@ publish_kicks() {
               and (graph->'rules'->>'bodyweight_contribution')::double precision>0),
             'working',true,'value',100,'fingerprint',r->'fingerprints'->>m)),'[]'::jsonb))
         into evaluation from jsonb_array_elements(graph->'sets') r cross join unnest(array['volume','e1rm']) m where (r->>'live')::boolean;
-      if $3=0 and not app_public.notification_work_pending() then raise exception 'no worker work to tell the probe apart'; end if;
-      select count(*) into kicks from net.http_request_queue where url='http://127.0.0.1:9/publish-probe';
       result:=app_public.group_metric_eval_publish(job.id,job.generation,job.claim_id,evaluation);
       if not coalesce((result->>'completed')::boolean,false) then raise exception 'probe publication did not complete: %',result; end if;
-      if (select count(*) from net.http_request_queue where url='http://127.0.0.1:9/publish-probe')-kicks<>$3 then
-        raise exception '$1'; end if;
+    end \$probe\$;
+    update app_public.notification_workouts set ready_at=null where member_user_id='${L_UID}' and session_id='${W1}';
+    $2
+    do \$\$ declare before bigint; sent bigint; marked boolean; begin
+      select count(*) into before from net.http_request_queue where url='http://127.0.0.1:9/summary-probe';
+      $3
+      select count(*)-before into sent from net.http_request_queue where url='http://127.0.0.1:9/summary-probe';
+      select ready_at is not null into marked from app_public.notification_workouts where member_user_id='${L_UID}' and session_id='${W1}';
+      if marked is distinct from ($4>0) or sent<>$4 then raise exception '$1 (marked %, kicks %)',marked,sent; end if;
+      if sent>0 and (select convert_from(body,'utf8')::jsonb->>'source' from net.http_request_queue
+          where url='http://127.0.0.1:9/summary-probe' order by id desc limit 1) is distinct from 'kick' then
+        raise exception '$1: the kick is not marked as one'; end if;
     end \$\$;
   rollback;" >/dev/null
 }
-publish_kicks 'a publication holding an unsent shared summary did not wake the worker' '' 1
-publish_kicks 'a publication woke the worker for an enqueued summary' \
-  "update app_public.notification_workouts set enqueued_generation=generation where member_user_id='${L_UID}' and session_id='${W1}';
-    insert into app_public.notification_moment_queue(member_user_id,session_id) values('${L_UID}','publish-probe-moment');" 0
-publish_kicks 'a publication woke the worker for a summary shared only to another group' \
-  "delete from app_public.group_session_shares where group_id='${G2}' and member_user_id='${L_UID}' and session_id='${W1}';" 0
-pass 'a completed publication wakes the worker only for an unsent summary shared to its group'
+FULL_X2="select app_public.group_metric_eval_enqueue('${G2}','${X2}','rules');"
+DELTA_X2="select app_public.group_metric_eval_enqueue('${G2}','${X2}','set','${L_UID}',array['${W1_SET}']);"
+kicks 'a full rebuild draining the last job holding the summary did not release it once' "${FULL_X2}" \
+  "perform pg_temp.publish_probe('${X2}');" 1
+kicks 'a delta publication naming a set of the lifter did not release it once' "${DELTA_X2}" \
+  "perform pg_temp.publish_probe('${X2}');" 1
+kicks "a delta publication naming only a teammate released it" \
+  "select app_public.group_metric_eval_enqueue('${G2}','${X2}','set','${P_UID}',array['teammate-set']);" \
+  "perform pg_temp.publish_probe('${X2}');" 0
+kicks 'a publication kicked for a summary already enqueued' \
+  "update app_public.notification_workouts set enqueued_generation=generation where member_user_id='${L_UID}' and session_id='${W1}'; ${FULL_X2}" \
+  "perform pg_temp.publish_probe('${X2}');" 0
+kicks 'a publication released a summary shared only to another group' \
+  "delete from app_public.group_session_shares where group_id='${G2}' and member_user_id='${L_UID}' and session_id='${W1}'; ${FULL_X2}" \
+  "perform pg_temp.publish_probe('${X2}');" 0
+kicks 'a publication released a summary another job still holds' \
+  "${FULL_X2} select app_public.group_eval_enqueue_session('${L_UID}','${W1}','set',array['${DEF}']);" \
+  "perform pg_temp.publish_probe('${X2}');" 0
+kicks 'a publication released a summary under agent control' \
+  "set local session_replication_role=replica;
+   update app_public.sessions set logging_client_id='summary-probe-agent' where owner_user_id='${L_UID}' and id='${W1}';
+   set local session_replication_role=origin; ${FULL_X2}" \
+  "perform pg_temp.publish_probe('${X2}');" 0
+kicks 'a parked comparison job did not release the summary once' "${DELTA_X2}
+   update app_public.group_metric_eval_queue set claim_id=gen_random_uuid(),claimed_until=now()+interval '5 minutes',
+     attempts=app_public.group_eval_max_attempts()-1
+     where group_exercise_id='${X2}';" \
+  "perform app_public.group_metric_eval_fail(q.id,q.generation,q.claim_id,'XX000') from app_public.group_metric_eval_queue q
+     where q.group_exercise_id='${X2}';" 1
+kicks 'a completed target evaluation did not release the summary once' \
+  "insert into app_public.group_eval_queue(kind,member_user_id,group_id,group_exercise_id,causes)
+     values('target','${L_UID}','${G2}','${X1}',array['link']);" \
+  "perform app_public.group_eval_complete(q.id,q.generation,null) from app_public.group_eval_queue q
+     where q.kind='target' and q.member_user_id='${L_UID}' and q.group_id='${G2}';" 1
+kicks 'an empty teammate delta kept the summary from its last evaluation' \
+  "select app_public.group_metric_eval_enqueue('${G2}','${X2}','set','${P_UID}',array[]::text[]);
+   insert into app_public.group_eval_queue(kind,member_user_id,group_id,group_exercise_id,causes)
+     values('target','${L_UID}','${G2}','${X1}',array['link']);" \
+  "perform app_public.group_eval_complete(q.id,q.generation,null) from app_public.group_eval_queue q
+     where q.kind='target' and q.member_user_id='${L_UID}' and q.group_id='${G2}';" 1
+kicks 'a parked session evaluation did not release the summary once' \
+  "select app_public.group_eval_enqueue_session('${L_UID}','${W1}','set',array['${DEF}']);
+   update app_public.group_eval_queue set attempts=app_public.group_eval_max_attempts()-1
+     where member_user_id='${L_UID}' and session_id='${W1}';" \
+  "perform app_public.group_eval_fail(q.id,'XX000') from app_public.group_eval_queue q
+     where q.member_user_id='${L_UID}' and q.session_id='${W1}';" 1
+# The release as the control action writes it: the owner's request, control
+# writes allowed. It queues admission and kicks; the run it starts marks it.
+kicks 'an agent release did not make the summary ready with one kick' \
+  "set local session_replication_role=replica;
+   update app_public.sessions set logging_client_id='summary-probe-agent' where owner_user_id='${L_UID}' and id='${W1}';
+   set local session_replication_role=origin;
+   select set_config('request.jwt.claims',jsonb_build_object('sub','${L_UID}','role','authenticated')::text,true),
+     set_config('boga.workout_control_write','on',true);" \
+  "if app_public.notification_work_pending() then raise exception 'a workout under agent control is worker work'; end if;
+   update app_public.sessions set logging_client_id=null where owner_user_id='${L_UID}' and id='${W1}';
+   perform app_public.notification_workout_prepare(20);" 1
+pass 'publication, park, evaluation and release each mark the summary ready and kick once'
 
 # Best and place up/down in two groups: 115 beats 100 and passes the chaser.
 drain_eval
@@ -265,22 +280,21 @@ pass 'a best moves the lifter up and the member passed down, in each group'
 
 # Tie: 120 is a best and shares first place; only the lifter moves. Equal to
 # the lifter's own best is no best, and the earlier set keeps the entry. Both
-# are ready at once: a batch that leaves one behind reruns the worker at once.
+# are ready at once; a preparation takes at most its limit and schedules nothing.
 W2="w2-${RUN_TAG}"; W3="w3-${RUN_TAG}"
 workout "${W2}" 2000 "${DEF}" 120
 workout "${W3}" 3000 "${DEF}" 120
-drain_eval; settle_quiet "${W2}"; settle_quiet "${W3}"
+drain_eval
 run_psql "begin;
-  select vault.create_secret('http://127.0.0.1:9/summary-probe','notification_worker_url');
   do \$\$ declare answer jsonb:=app_public.notification_workout_prepare(1); begin
-    if jsonb_array_length(answer->'jobs')<>1 or (answer->>'rerun_at')::timestamptz is distinct from now()+interval '1 second' then
-      raise exception 'a full batch did not rerun the worker at once: %',answer; end if;
+    if jsonb_array_length(answer->'jobs')<>1 or answer ? 'rerun_at' then
+      raise exception 'preparation took more than its limit or scheduled a rerun: %',answer; end if;
   end \$\$;
   rollback;" >/dev/null
 drain_worker
 expect_counts "${W2}" 2 2 2 2
 expect_counts "${W3}" 0 0 0 0
-pass 'a tie shares a place; equalling an own best is no best; a full batch reruns at once'
+pass 'a tie shares a place; equalling an own best is no best; a preparation takes at most its limit'
 
 # Previous best kept across a second improvement in the same workout.
 W4="w4-${RUN_TAG}"
@@ -290,7 +304,7 @@ next_cuam
 push "${L_TOKEN}" 'second improvement in the same workout' "$(e_set "${W4}-set-1" "${W4}-block" 1 130 1 '' "${CUAM}")"
 drain_eval
 [[ "$(entry "${X1}")" == "{\"value\": 130, \"session\": \"${W4}\", \"previous\": 120}" ]] || fail "W4 entry: $(entry "${X1}")"
-settle_quiet "${W4}"; drain_worker
+drain_worker
 # The 120 tie with the leader becomes a lead: only the leader moves.
 expect_counts "${W4}" 2 2 2 2
 pass 'the previous best survives a second improvement'
@@ -380,4 +394,4 @@ rpc "${SERVICE_ROLE_KEY}" notification_projection "{\"p_intent_id\":${WH_INTENT}
 check 'the Hold summary carries counts, not weight' '.kind=="completion" and .bestCount==1 and .rankCount==2 and (tostring|test("weight")|not)'
 pass 'a Seconds summary counts duration achievements without disclosing weight'
 COMPLETED=1
-pass 'send-time summaries: bests, places, ties, overlap, Incognito, disclosure, Seconds, quiet period and evaluation waits'
+pass 'send-time summaries: bests, places, ties, overlap, Incognito, disclosure, Seconds, holds and trigger points'

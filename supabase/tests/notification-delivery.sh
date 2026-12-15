@@ -303,7 +303,12 @@ rpc "${SERVICE_ROLE_KEY}" notification_receipt_claim '{}'; expect_ok 'exhausted 
   do \$\$ begin if not app_public.notification_work_pending() then raise exception 'disabled expiry cleanup skipped'; end if; end \$\$;
   update app_public.notification_deliveries set state='receipt_ok',ticket_id='old-secret' where id=${CD};
   update app_public.notification_intents set event_at=now()-interval '32 days',expires_at=now()-interval '31 days' where id=${COMPLETION};
-  do \$\$ begin if not app_public.notification_work_pending() then raise exception 'old secret pruning skipped'; end if; end \$\$;
+  -- Pruning is the sweep's own work: a kick does not wake for it, the sweep does.
+  do \$\$ begin
+    if app_public.notification_work_pending() then raise exception 'pruning woke a kicked run'; end if;
+    if not app_public.notification_prune_due() or app_public.notification_sweep() is null then
+      raise exception 'old secret pruning skipped by the sweep'; end if;
+  end \$\$;
   rollback;")" == t ]] || fail 'disabled sending stopped receipt/prune sweep'
 run_psql "update app_public.notification_config set sending_enabled=true,provider='local';" >/dev/null
 # Enqueue and handoff take the workout lock before the installation FK/row lock.
