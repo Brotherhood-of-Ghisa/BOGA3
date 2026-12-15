@@ -330,7 +330,7 @@ export const appendSuggestedPlan = (
   const plannedSets = suggestedSets.map(createPlannedSetFromSuggestedSet);
   const lastExercise = session.exercises[session.exercises.length - 1];
 
-  // A repeat added today must never append to a legacy anonymous occurrence.
+  // Card reuse follows [[exercise.incognito]].
   if (lastExercise?.exerciseDefinitionId === exercise.id &&
       (exercise.excludeFromGroups ? lastExercise.shareIncognitoName : !lastExercise.excludeFromGroups)) {
     return {

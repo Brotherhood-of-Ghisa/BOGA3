@@ -504,7 +504,7 @@ it('keeps experimental shortcuts off by default and saves each choice per accoun
   renderWithTheme(<EverythingElseSettingsScreen />);
   const shortcut = screen.getByTestId('settings-incognito-exercises');
   expect(shortcut).toHaveProp('accessibilityState', { checked: false });
-  expect(shortcut.props.accessibilityLabel).toContain('For new exercises, groups see the name and a blurred block');
+  expect(shortcut.props.accessibilityLabel).toContain('Groups see new exercise names. Set details stay hidden.');
   fireEvent.press(shortcut);
   expect(Storage.getItemSync('boga3.accountPreferences.v1.account%3AA.incognitoExercises')).toBe('true');
   fireEvent.press(shortcut);

@@ -1401,6 +1401,16 @@ interface OrderedPullOptions {
   force?: boolean;
 }
 
+/** Recover immutable permission skipped by older readers, even when local edits win. */
+const hydrateIncognitoName = (tx: Transaction, envelope: WireEntity, existing: EntityRow | undefined): number => {
+  if (envelope.type !== 'session_exercises' || !existing?.excludeFromGroups || existing.shareIncognitoName ||
+      envelope.fields.exclude_from_groups !== true || envelope.fields.share_incognito_name !== true ||
+      envelope.client_updated_at_ms > Number(existing.localUpdatedAtMs)) return 0;
+  tx.update(schema.sessionExercises).set({ shareIncognitoName: true })
+    .where(eq(schema.sessionExercises.id, envelope.id)).run();
+  return 1;
+};
+
 const applyOrderedPullPage = (
   tx: Transaction,
   entities: WireEntity[],
@@ -1413,6 +1423,7 @@ const applyOrderedPullPage = (
 
   const byParent = new Map<string, WireEntity[]>();
   const orphaned: WireEntity[] = [];
+  let changed = 0;
 
   for (const envelope of entities) {
     const existing = tx
@@ -1421,6 +1432,7 @@ const applyOrderedPullPage = (
       .where(eq(config.table.id, envelope.id))
       .get() as EntityRow | undefined;
     if (!force && !mergePullCanApply(tx, envelope, existing)) continue;
+    changed += hydrateIncognitoName(tx, envelope, existing);
 
     const values = wireToEntity(envelope, type) as Record<string, unknown>;
     const parentId = values[config.parentField];
@@ -1432,8 +1444,6 @@ const applyOrderedPullPage = (
       orphaned.push(envelope);
     }
   }
-
-  let changed = 0;
 
   for (const [parentId, incomingEnvelopes] of byParent.entries()) {
     const parentCol = config.parentCol(config.table) as never;
@@ -1540,8 +1550,8 @@ const applyUnorderedPullPage = (
  *    overwrite local with incoming; clear `local_dirty` (the server caught up
  *    to or beat whatever local edit was there).
  *  - Known id locally and `incoming.client_updated_at_ms <= local.local_updated_at_ms`:
- *    ignore the incoming row entirely; keep the local row untouched (its local
- *    dirty bit and timestamp survive so it wins on the next push leg).
+ *    keep local edits, dirty bit and timestamp. Replays may fill missing
+ *    Incognito permission or Health metadata skipped by earlier builds.
  *  - Reordering pulls on ordered entities reconcile siblings holistically,
  *    preserving local winners, conflict-repairing slot collisions, and ensuring
  *    scratch slots never leak outside the transaction.

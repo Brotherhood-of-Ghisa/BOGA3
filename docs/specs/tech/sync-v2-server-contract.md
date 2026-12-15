@@ -278,7 +278,9 @@ An older device gets UPDATE_REQUIRED before it can discard a flag and reuse
 that history in ordinary Repeat last. Only the initial insert chooses
 `exclude_from_groups` and `share_incognito_name`. Missing name permission
 defaults to false, including saved conflicts. Pull and merge snapshots
-include both flags. Deploy the migration and compatible
+include both flags. Devices with Incognito history replay layer 4 on upgrade
+to recover permissions skipped by older readers, preserving pending edits.
+Deploy the migration and compatible
 worker before enabling creation on clients.
 
 ## `sync_pull`

@@ -477,9 +477,20 @@ describe('domain schema and runtime migrations', () => {
       .toBe('ALTER TABLE `session_exercises` ADD `exclude_from_groups` integer DEFAULT false NOT NULL;');
   });
 
-  it('keeps every existing Incognito exercise anonymous on upgrade', () => {
-    expect(localRuntimeMigrations.migrations.m0041.trim())
-      .toBe('ALTER TABLE `session_exercises` ADD `share_incognito_name` integer DEFAULT false NOT NULL;');
+  it.each([0, 1])('defaults to anonymous and replays only for Incognito history (excluded=%i)', (excluded) => {
+    const { m0041, ...earlier } = localRuntimeMigrations.migrations;
+    const client = new Database(':memory:');
+    for (const migration of Object.values(earlier)) client.exec(migration);
+    const cursor = { '4': 'blocks', '5': 'sets', applied_version: '19', versioned_pull: true };
+    client.prepare('INSERT INTO sync_runtime_state (id, pull_cursor) VALUES (?, ?)').run('test', JSON.stringify(cursor));
+    client.exec("INSERT INTO sessions (id, started_at) VALUES ('s', 1)");
+    client.prepare(`INSERT INTO session_exercises (id, session_id, name, order_index, exclude_from_groups)
+      VALUES ('se', 's', 'Row', 0, ?)`).run(excluded);
+    client.exec(m0041);
+    expect(client.prepare('SELECT share_incognito_name FROM session_exercises').pluck().get()).toBe(0);
+    const stored = client.prepare("SELECT pull_cursor FROM sync_runtime_state WHERE id = 'test'").pluck().get();
+    expect(JSON.parse(String(stored))).toEqual(excluded ? { '5': 'sets', versioned_pull: true } : cursor);
+    client.close();
   });
 
   it('adds the nullable exercise sprite animation in m0039', () => {
