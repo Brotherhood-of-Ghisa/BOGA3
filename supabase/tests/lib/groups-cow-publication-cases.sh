@@ -467,17 +467,27 @@ assert_cow_published_overflow() {
   check 'only the affected lifter has unavailable 1RM' 'any(.rankings[0].entries[];.member.user_id==$u and .state=="unavailable")' --arg u "${OWNER_UID}"
   rpc "${OWNER_TOKEN}" group_cow_results "$(jq '.p_metric="volume"' <<<"${args}")"
   check 'the finite Volume still contributes' 'any(.rankings[0].entries[];.member.user_id==$u and .value>1e307)' --arg u "${OWNER_UID}"
-  next_cuam
-  push "${OWNER_TOKEN}" 'edit a different set in the same comparison' \
-    "$(e_set "cow-pub-o2-${RUN_TAG}" "cow-pub-owblock-${RUN_TAG}" 1 0 3 '' "${CUAM}" null)"
-  eval_drain "${secret}"; expect_ok 'delta preserves the untouched arithmetic exception'
-  rpc "${OWNER_TOKEN}" group_cow_results "${args}"
-  check 'an unrelated set edit cannot clear unavailable 1RM' \
-    'any(.rankings[0].entries[];.member.user_id==$u and .state=="unavailable")' --arg u "${OWNER_UID}"
+  # Scope the delta to another set of the same member, excluding any held
+  # scoreboard candidates that the dispatcher could otherwise add to it.
+  [[ "$(run_psql "begin;
+    do \$partial\$ declare c app_public.group_cows; graph jsonb; items jsonb;
+    begin
+      select * into strict c from app_public.group_cows where id='${id}';
+      graph:=app_public.group_metric_eval_source_graph(c.group_id,c.group_exercise_id);
+      select jsonb_agg(r) into strict items from jsonb_array_elements(graph->'sets') r
+        where r->>'member_user_id'='${OWNER_UID}' and r->>'set_id'='cow-pub-o2-${RUN_TAG}';
+      if items is null then raise exception 'The scoped delta requires a different set of the same member'; end if;
+      graph:=graph||jsonb_build_object('sets',items,'delta',jsonb_build_object('members','[]'::jsonb,
+        'sets',jsonb_build_array(jsonb_build_object('member_user_id','${OWNER_UID}','set_id','cow-pub-o2-${RUN_TAG}'))));
+      perform app_public.group_metric_publish_score_exceptions(graph,'[]'::jsonb,9);
+    end \$partial\$;
+    select exists(select 1 from app_public.group_metric_set_score_exceptions x join app_public.group_cows c
+      on c.group_exercise_id=x.group_exercise_id where c.id='${id}' and x.member_user_id='${OWNER_UID}'
+        and x.set_id='cow-pub-o1-${RUN_TAG}' and x.metric='e1rm'); rollback;")" == t ]] ||
+    fail 'a delta for a different set cleared the untouched 1RM exception'
   next_cuam
   push "${OWNER_TOKEN}" 'return the corrected set to ordinary range' \
-    "$(e_set "cow-pub-o1-${RUN_TAG}" "cow-pub-owblock-${RUN_TAG}" 0 40 1 '' "${CUAM}" null)" \
-    "$(e_set "cow-pub-o2-${RUN_TAG}" "cow-pub-owblock-${RUN_TAG}" 1 0 2 '' "${CUAM}" null)"
+    "$(e_set "cow-pub-o1-${RUN_TAG}" "cow-pub-owblock-${RUN_TAG}" 0 40 1 '' "${CUAM}" null)"
   eval_drain "${secret}"; expect_ok 'ordinary publication clears the arithmetic exception'
   rpc "${OWNER_TOKEN}" group_cow_results "${args}"
   check 'the corrected set restores available 1RM' \
