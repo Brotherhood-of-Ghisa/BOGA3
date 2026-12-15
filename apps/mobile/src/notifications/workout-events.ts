@@ -1,31 +1,4 @@
-/** Older builds' completion manifest, and the completion summary's counts built at send time; no scoring arithmetic. */
-type Scalar = string | number | boolean | null;
-export type CompletionEntity = { type: string; id: string; fields: Record<string, Scalar> };
-const COMPLETION_TYPES = new Set(['sessions', 'session_exercises', 'exercise_sets', 'exercise_definitions', 'exercise_group_links']);
-
-export const buildCompletionManifest = (entities: readonly CompletionEntity[]): CompletionEntity[] => {
-  const keys = new Set<string>();
-  const manifest = entities.map(entity => {
-    const key = JSON.stringify([entity.type, entity.id]);
-    if (!COMPLETION_TYPES.has(entity.type) || !entity.id || entity.id.length > 160 || keys.has(key)) {
-      throw new Error('Invalid completion graph identity');
-    }
-    keys.add(key);
-    for (const [name, value] of Object.entries(entity.fields)) {
-      if (name === 'id' || name === 'owner_user_id' || name === 'client_updated_at_ms' || name === 'server_received_at' ||
-          name.startsWith('local_') || (value !== null && !['string', 'number', 'boolean'].includes(typeof value)) ||
-          (typeof value === 'number' && !Number.isFinite(value))) throw new Error('Invalid completion graph fields');
-    }
-    return { type: entity.type, id: entity.id, fields: { ...entity.fields } };
-  });
-  const sessions = manifest.filter(entity => entity.type === 'sessions');
-  if (sessions.length !== 1 || sessions[0].fields.status !== 'completed' ||
-      typeof sessions[0].fields.completed_at !== 'number' || sessions[0].fields.deleted_at !== null) {
-    throw new Error('Completion requires one live completed session');
-  }
-  return manifest.sort((a, b) => a.type === b.type ? (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : (a.type < b.type ? -1 : 1));
-};
-
+/** The completion summary's counts, built at send time; no scoring arithmetic. */
 type SummaryMetric = 'volume' | 'e1rm' | 'seconds';
 const SUMMARY_METRICS = new Set<string>(['volume', 'e1rm', 'seconds']);
 

@@ -55,10 +55,10 @@ overdue for two minutes, waits for the next kick (today the publisher's capture
 pass kicks after each publication) or the hourly sweep. A parked evaluation
 holds it until its freshness lapses.
 
-Older apps still call `notification_pending_completions` and
-`notification_confirm_completion` after sync. Both keep their grants and
-identity checks, return an empty page and an acknowledgement, and read or write
-nothing else.
+The app confirms nothing after sync. Only older builds call
+`notification_pending_completions` and `notification_confirm_completion`; both
+keep their grants and identity checks, return an empty page and an
+acknowledgement, and read or write nothing else.
 
 The publisher still captures rank baselines atomically with each comparison
 publication (one source graph per publication, raw sources revalidated after
