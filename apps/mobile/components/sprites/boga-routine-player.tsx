@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { useEffect, useState, type ReactNode } from 'react';
+import { View, type ViewStyle } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
 import type { BoGaAnimation } from '@/src/sprites/animations';
@@ -68,7 +68,8 @@ import { useSpriteActive } from './use-sprite-active';
  *   walks with the idle clips; its equipment sinks away before it leaves and
  *   a set raises it wherever it stands. Left out (cards, Geezer, the
  *   showcase) or under Reduce Motion, it stays where it is.
- * - `press`: makes the character a button that moves with it.
+ * - `wrap`: what holds the frame where it stands (a button that moves with
+ *   it, `walk-lane.tsx`); else a plain view.
  *
  * For the animation showcase only: `clock` pauses, steps and slows it, and
  * `onShown` hears what each frame shown belongs to.
@@ -327,11 +328,11 @@ function afterPart(playing: Playing, request: Request): Playing {
   return settle(playing, here, request);
 }
 
-/** The button a walking character is: it moves with it. */
-export type SpritePress = { onPress: () => void; label: string; testID: string };
+/** Holds a walking character's frame at its place (`style`): a button that moves with it. */
+export type SpriteWrap = (frame: ReactNode, style: ViewStyle) => ReactNode;
 
 export function BoGaRoutinePlayer({
-  character, clock, cue: given, lift, onCueEnd, onEquipmentSec = DEFAULT_ON_EQUIPMENT_SEC, onShown, press, rest, seed, size, testID, walk,
+  character, clock, cue: given, lift, onCueEnd, onEquipmentSec = DEFAULT_ON_EQUIPMENT_SEC, onShown, rest, seed, size, testID, walk, wrap,
 }: {
   character: SpriteCharacter;
   clock?: SpriteClock;
@@ -340,12 +341,12 @@ export function BoGaRoutinePlayer({
   onCueEnd?: (id: number, onEquipment: boolean) => void;
   onEquipmentSec?: number;
   onShown?: (shown: BoGaShown) => void;
-  press?: SpritePress;
   rest: BoGaRest;
   seed: string;
   size: number;
   testID?: string;
   walk?: WalkRange | null;
+  wrap?: SpriteWrap;
 }) {
   const reduced = useReducedMotion();
   const cue = lift ? given : undefined;
@@ -388,12 +389,8 @@ export function BoGaRoutinePlayer({
     />
   );
   const style = { transform: placeTransform(playing.path[shown], anchorOf(lift), size) };
-  if (!press) return walk ? <View style={style}>{frame}</View> : frame;
-  return (
-    <Pressable accessibilityLabel={press.label} accessibilityRole="button" onPress={press.onPress} style={style} testID={press.testID}>
-      {frame}
-    </Pressable>
-  );
+  if (wrap) return wrap(frame, style);
+  return walk ? <View style={style}>{frame}</View> : frame;
 }
 
 /**

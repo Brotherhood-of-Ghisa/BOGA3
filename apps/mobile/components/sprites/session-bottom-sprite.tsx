@@ -9,7 +9,7 @@ import { lastLoggedSet, type LoggedSet } from '@/src/sprites/last-activity';
 
 import { useDefinitionLifts, useRecentForm } from './card-sprite';
 import { BoGaStage, SpriteStage, STANDING_SPRITE_SIZE, useLongIdle, type SpriteCue } from './sprite-set-playback';
-import { WalkLane } from './walk-lane';
+import { pressableSprite, WalkLane } from './walk-lane';
 
 /** Every play of the Bottom sprite is this many reps, whatever the set logged ([[sprites.bottom-replay]]). */
 export const BOTTOM_SPRITE_REPS = 3;
@@ -96,7 +96,7 @@ export function SessionBottomSprite({ cards, sessionId }: {
   if (lift === null || isBoGaAnimation(lift)) {
     return (
       <WalkLane rest="centre">
-        {(walk) => <BoGaStage {...stage} key={lift ?? 'none'} lift={lift} press={press} walk={walk} />}
+        {(walk) => <BoGaStage {...stage} key={lift ?? 'none'} lift={lift} walk={walk} wrap={pressableSprite(press)} />}
       </WalkLane>
     );
   }

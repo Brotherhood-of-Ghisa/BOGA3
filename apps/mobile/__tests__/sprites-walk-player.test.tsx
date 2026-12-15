@@ -3,6 +3,7 @@ import { StyleSheet } from 'react-native';
 import * as Reanimated from 'react-native-reanimated';
 
 import { BoGaRoutinePlayer, placeTransform, RoutineFrame, type BoGaCue } from '@/components/sprites/boga-routine-player';
+import { pressableSprite } from '@/components/sprites/walk-lane';
 import type { BoGaAnimation } from '@/src/sprites/animations';
 import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
 import { SPRITE_FPS } from '@/src/sprites/clips';
@@ -20,7 +21,7 @@ function renderPlayer(lift: BoGaAnimation, props: { cue?: BoGaCue; walk?: typeof
   const onPress = jest.fn();
   const player = (next: typeof props) => (
     <BoGaRoutinePlayer
-      character={DEFAULT_SPRITE_CHARACTER} lift={lift} onCueEnd={() => {}} press={{ onPress, label: 'Play a demo rep', testID: 'button' }}
+      character={DEFAULT_SPRITE_CHARACTER} lift={lift} onCueEnd={() => {}} wrap={pressableSprite({ onPress, label: 'Play a demo rep', testID: 'button' })}
       rest="waiting" seed="def-bench" size={64} testID="player" walk={RANGE} {...next}
     />
   );

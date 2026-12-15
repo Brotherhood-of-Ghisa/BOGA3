@@ -1,10 +1,21 @@
 import { useState, type ReactNode } from 'react';
-import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 
 import { uiSpace } from '@/components/ui/tokens';
 import { walkRange, type WalkRange } from '@/src/sprites/walk-plan';
 
+import type { SpriteWrap } from './boga-routine-player';
 import { STANDING_SPRITE_SIZE } from './sprite-set-playback';
+
+/** The sprite as a button that walks with it: a tap anywhere it stands. */
+export const pressableSprite = ({ onPress, label, testID }: { onPress: () => void; label: string; testID: string }): SpriteWrap =>
+  function PressableSprite(frame, style) {
+    return (
+      <Pressable accessibilityLabel={label} accessibilityRole="button" onPress={onPress} style={style} testID={testID}>
+        {frame}
+      </Pressable>
+    );
+  };
 
 /**
  * The strip above a button a standing BoGa sprite walks along

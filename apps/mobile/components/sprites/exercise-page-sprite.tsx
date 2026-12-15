@@ -9,7 +9,7 @@ import { playedReps } from '@/src/sprites/routine-settings';
 import { useDefinitionLifts, useRecentForm } from './card-sprite';
 import { BoGaStage, SpriteStage, STANDING_SPRITE_SIZE, useLongIdle, type SpriteCue } from './sprite-set-playback';
 import { useSpriteSettings } from './use-sprite-settings';
-import { WalkLane } from './walk-lane';
+import { pressableSprite, WalkLane } from './walk-lane';
 
 export const PAGE_SPRITE_SIZE = STANDING_SPRITE_SIZE;
 const NO_IDS: readonly string[] = [];
@@ -93,7 +93,7 @@ export function ExercisePageSprite({ lift, playback }: {
   const stage = { cue, end, recentBestsKg, rest, seed, testID: SPRITE_ID };
   if (isBoGaAnimation(lift)) {
     const press = { onPress: demo, label, testID: `${SPRITE_ID}-replay` };
-    return <WalkLane rest="right">{(walk) => <BoGaStage {...stage} key={lift} lift={lift} press={press} walk={walk} />}</WalkLane>;
+    return <WalkLane rest="right">{(walk) => <BoGaStage {...stage} key={lift} lift={lift} walk={walk} wrap={pressableSprite(press)} />}</WalkLane>;
   }
   return (
     <Pressable accessibilityLabel={label} accessibilityRole="button" onPress={demo} style={styles.slot} testID={`${SPRITE_ID}-replay`}>
