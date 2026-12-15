@@ -9,7 +9,9 @@ test.each(['sb_secret_worker', 'runtime-service-key'])('the worker accepts a con
     method: 'POST', headers: { apikey },
   }), { serviceKeys: notificationServiceKeys('runtime-service-key', secretKeys), rpc });
   expect(response.status).toBe(200);
-  expect(rpc).toHaveBeenCalledWith('notification_prune');
+  // An authenticated kick reaches the worker's RPCs; only a sweep-started run prunes.
+  expect(rpc).toHaveBeenCalledWith('notification_work_pending');
+  expect(rpc).not.toHaveBeenCalledWith('notification_prune');
 });
 
 test.each(['', 'normal-user-jwt', 'sb_publishable_public', 'sb_secret_other', 'old-management-service-key'])(

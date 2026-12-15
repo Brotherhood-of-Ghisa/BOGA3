@@ -106,14 +106,14 @@ export const MAX_PAUSE_FRAMES = 96;
 export type IdleRotation = { seed: string; state: number; last: number };
 
 // FNV-1a, 32 bits.
-const hash = (text: string): number => {
+export const hash = (text: string): number => {
   let value = 0x811c9dc5;
   for (let index = 0; index < text.length; index += 1) value = Math.imul(value ^ text.charCodeAt(index), 0x01000193);
   return value >>> 0;
 };
 
 // Mulberry32: a number in [0, 1) and the next state.
-const random = (state: number): [number, number] => {
+export const random = (state: number): [number, number] => {
   const next = (state + 0x6d2b79f5) >>> 0;
   let value = Math.imul(next ^ (next >>> 15), next | 1);
   value ^= value + Math.imul(value ^ (value >>> 7), value | 61);

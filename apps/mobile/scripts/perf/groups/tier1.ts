@@ -44,7 +44,8 @@ export type Tier1Scenario = {
   setupMs: number;
 };
 
-type NewKick = { id: number; url: string };
+/** One pg_net request: its URL, and the body a notification kick or sweep marks its source with. */
+type NewKick = { id: number; url: string; body: string | null };
 
 const mergeSummary = (into: Omit<DrainSummary, 'failures'>, from: DrainSummary): void => {
   into.claimed += from.claimed;
@@ -89,10 +90,10 @@ export class Tier1Run {
   }
 
   private async newKicks(): Promise<NewKick[]> {
-    const rows = await this.session.exec<{ id: string; url: string }>(
-      'select id, url from net.http_request_queue where id > $1 order by id', [this.lastKickId]);
+    const rows = await this.session.exec<{ id: string; url: string; body: string | null }>(
+      `select id, url, convert_from(body, 'utf8') as body from net.http_request_queue where id > $1 order by id`, [this.lastKickId]);
     if (rows.length > 0) this.lastKickId = Number(rows[rows.length - 1].id);
-    return rows.map((row) => ({ id: Number(row.id), url: row.url }));
+    return rows.map((row) => ({ id: Number(row.id), url: row.url, body: row.body }));
   }
 
   /**
@@ -139,7 +140,7 @@ export class Tier1Run {
         } else if (kick.url === NOTIFICATION_WORKER_URL) {
           result.edgeRuns.notificationWorker += 1;
           const response = await handleNotificationRequest(
-            new Request(NOTIFICATION_WORKER_URL, { method: 'POST', headers: { apikey: NOTIFICATION_KEY } }),
+            new Request(NOTIFICATION_WORKER_URL, { method: 'POST', headers: { apikey: NOTIFICATION_KEY }, body: kick.body }),
             { serviceKeys: [NOTIFICATION_KEY], rpc: this.notificationRpc(service) as never });
           const body = (await response.json()) as { outcomes?: Record<string, number> };
           for (const [outcome, count] of Object.entries(body.outcomes ?? {})) {

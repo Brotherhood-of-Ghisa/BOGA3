@@ -29,13 +29,14 @@ Code: `apps/mobile/src/notifications/lifecycle.ts`; `supabase/migrations/2026101
 A recipient gets at most two logical notifications for the same lifter's
 workout. Sharing through several groups does not multiply that recipient's
 alerts; each summary contains only information from groups they can access.
-The summary is built once, after two minutes without writes, any dated MCP
-entry's control release and group evaluation; later edits never revise it.
-Workouts pending when this shipped forfeited theirs.
+The summary is built once the workout is completed, any dated MCP entry's
+control released and the workout's own sets' group evaluation done or failed
+for good (then with what is scored); later sets never revise it.
+Workouts pending when summaries first shipped forfeited theirs.
 Achievements during training are collected for it, not sent as separate alerts.
 
 Why: limits are logical; external push providers may still show one twice.
-Code: `supabase/migrations/20261014133141_notification_workout_events.sql`, `supabase/migrations/20261215090000_notification_send_time_summaries.sql`.
+Code: `supabase/migrations/20261014133141_notification_workout_events.sql`, `supabase/migrations/20261215090000_notification_send_time_summaries.sql`, `supabase/migrations/20261215220000_notification_pushed_summaries.sql`.
 
 ### notifications.workout-watch · definition · accepted
 

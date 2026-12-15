@@ -169,6 +169,7 @@ describe('the group read, evaluator write and notification RPCs the lane budgets
     'notification_workout_enqueue', 'notification_workout_prepare', 'notification_begin_send',
     'group_workout_watch_v2', 'group_workout_watch_audience_v2', 'group_workout_share_state',
     'notification_register', 'notification_preferences_get',
+    'notification_work_pending', 'notification_claim', 'notification_receipt_claim', 'notification_prune_due', 'notification_prune',
   ];
 
   test('each has exactly one scenario and a budget entry, and nothing else is measured', () => {

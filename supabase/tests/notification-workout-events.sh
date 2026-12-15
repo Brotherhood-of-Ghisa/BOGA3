@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Real sync intake, start admission, completion summaries after the quiet period,
+# Real sync intake, start admission, completion summaries pushed by the write
+# that makes their session caught up,
 # a publisher that writes no notification rows, and encrypted local-sink lifecycle.
 set -eEuo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -53,19 +54,9 @@ cleanup_on_exit() {
 trap cleanup_on_exit EXIT
 trap 'echo "[${LANE_LABEL}] command failed at line ${LINENO}" >&2' ERR
 assert_sql() { [[ "$(run_psql "$2")" == t ]] || fail "$1"; }
-# settle_quiet <member> <session>: move the session's last accepted write three
-# minutes back, past the summary's quiet period, then admit queued moments as
-# the worker's first step does. The Sync v2 BEFORE UPDATE trigger would
-# re-stamp the write, so triggers are off for that one transaction.
-settle_quiet() {
-  run_psql "select app_public.notification_admit_moments(20);" >/dev/null
-  run_psql "begin; set local session_replication_role=replica;
-    update app_public.sessions set server_received_at=now()-interval '3 minutes' where owner_user_id='$1' and id='$2';
-    update app_public.session_exercises set server_received_at=now()-interval '3 minutes' where owner_user_id='$1' and session_id='$2';
-    update app_public.exercise_sets es set server_received_at=now()-interval '3 minutes' from app_public.session_exercises se
-      where se.owner_user_id='$1' and se.session_id='$2' and es.owner_user_id=se.owner_user_id and es.session_exercise_id=se.id;
-    commit;" >/dev/null
-}
+# admit: admit queued moments as the worker's first step does; a completion
+# nothing holds is marked ready.
+admit() { run_psql "select app_public.notification_admit_moments(20);" >/dev/null; }
 drain_eval() { eval_drain; expect_ok 'comparison evaluator'; }
 drain_worker() {
   http_call -X POST -H "apikey: ${SERVICE_ROLE_KEY}" -H 'Content-Type: application/json' --data '{}' "${API_URL}/functions/v1/notification-worker"
@@ -77,8 +68,7 @@ prepare_outcome() {
   TARGETS="$(jq --arg u "$1" --arg s "$2" '.jobs[]|select(.member_user_id==$u and .session_id==$s)' <<<"${BODY}")"
   if [[ -z "${TARGETS}" ]]; then
     run_psql "select jsonb_build_object('eligible',w.eligible,'completion',w.completion_at,'enqueued_generation',w.enqueued_generation,
-      'last_write',app_public.notification_workout_last_write(w.member_user_id,w.session_id),
-      'due',app_public.notification_workout_due(w.member_user_id,w.session_id),
+      'ready_at',w.ready_at,'held',app_public.notification_workout_held(w.member_user_id,w.session_id),
       'ready',app_public.notification_workout_ready(w.member_user_id,w.session_id))
       from app_public.notification_workouts w where w.member_user_id='$1' and w.session_id='$2';" >&2
     fail "ready workout missing from prepare: $2"
@@ -229,7 +219,7 @@ assert_sql 'completed upload still has no producer ledger and retains both origi
   not exists(select 1 from app_public.notification_workouts where member_user_id='${B_UID}' and session_id='${DELAYED}')
   and (select count(*)=2 from app_public.notification_workout_moments where member_user_id='${B_UID}' and session_id='${DELAYED}');"
 drain_eval
-settle_quiet "${B_UID}" "${DELAYED}"
+admit
 # An already-applied producer could have persisted can_start=false before admission; the original moment repairs it.
 run_psql "update app_public.notification_workouts set can_start=false where member_user_id='${B_UID}' and session_id='${DELAYED}';
   insert into app_public.notification_moment_queue(member_user_id,session_id) values('${B_UID}','${DELAYED}') on conflict do nothing;" >/dev/null
@@ -331,7 +321,7 @@ assert_sql 'private-only workout produces no achievement targets' "select not ex
 next_cuam
 push "${B_TOKEN}" 'fresh completion follows the expired original start' "$(e_session "${EXPIRED_START}" "${EXPIRED_START_MS}" completed "${NOW_MS}" 90000 null "${CUAM}")"
 drain_eval
-settle_quiet "${B_UID}" "${EXPIRED_START}"
+admit
 prepare_outcome "${B_UID}" "${EXPIRED_START}"; enqueue_outcome "${B_UID}" "${EXPIRED_START}"
 assert_sql 'expired original start is unchanged and produces no renewed start alert' "select w.start_at=to_timestamp(${EXPIRED_START_MS}/1000.0)
   and m.event_at=w.start_at and w.start_at>=(select started_at from app_public.notification_workout_epoch)
@@ -434,22 +424,26 @@ assert_sql 'publication writes the board and leaves the workout ledger untouched
 next_cuam
 push "${B_TOKEN}" 'complete the performed graph' "$(e_session "${SESSION}" "${NOW_MS}" completed "$((NOW_MS+60000))" 60 null "${CUAM}")"
 drain_worker
-assert_sql 'no summary inside the quiet period' "select not app_public.notification_workout_ready('${B_UID}','${SESSION}')
+assert_sql 'the finish queued its own evaluation, which holds the summary' "select not app_public.notification_workout_ready('${B_UID}','${SESSION}')
+  and app_public.notification_workout_held('${B_UID}','${SESSION}')
   and not exists(select 1 from app_public.notification_intents where lifter_user_id='${B_UID}' and session_id='${SESSION}' and kind='completion');"
-# A dated agent entry holds the summary until it releases control.
+# A dated agent entry holds the summary until it releases control; the release
+# queues its admission again, which marks it ready.
 run_psql "begin; set local request.jwt.claim.sub='${B_UID}'; set local boga.exercise_merge_internal='on'; set local boga.workout_control_write='on';
   update app_public.sessions set logging_client_id='dated-entry-probe',logging_granted_at=now()::text
     where owner_user_id='${B_UID}' and id='${SESSION}'; commit;" >/dev/null
-settle_quiet "${B_UID}" "${SESSION}"
-assert_sql 'an agent-controlled completed workout is not ready' "select not app_public.notification_workout_ready('${B_UID}','${SESSION}');"
+drain_eval
+admit
+assert_sql 'an evaluated agent-controlled workout is not ready' "select ready_at is null and not app_public.notification_workout_held(member_user_id,session_id)
+  from app_public.notification_workouts where member_user_id='${B_UID}' and session_id='${SESSION}';"
 run_psql "begin; set local request.jwt.claim.sub='${B_UID}'; set local boga.exercise_merge_internal='on'; set local boga.workout_control_write='on';
   update app_public.sessions set logging_client_id=null,logging_granted_at=null
     where owner_user_id='${B_UID}' and id='${SESSION}'; commit;" >/dev/null
-settle_quiet "${B_UID}" "${SESSION}"
-run_psql "select app_public.group_eval_enqueue_session('${B_UID}','${SESSION}','set',array['def-B-${RUN_TAG}']);" >/dev/null
-assert_sql 'a queued evaluation is not zero achievements' "select not app_public.notification_workout_ready('${B_UID}','${SESSION}');"
-drain_eval
-assert_sql 'quiet and evaluated workout is ready' "select app_public.notification_workout_ready('${B_UID}','${SESSION}');"
+assert_sql 'the release queues its source for admission' "select exists(select 1 from app_public.notification_moment_queue
+  where member_user_id='${B_UID}' and session_id='${SESSION}');"
+admit
+assert_sql 'the release made the summary ready' "select app_public.notification_workout_ready('${B_UID}','${SESSION}');"
+pass 'an agent API workout is ready on its control release'
 # Presentation-only comparison changes do not hold the summary.
 run_psql "update app_public.group_exercises set name='Renamed bench',default_metric='volume' where id='${X1}';
   update app_public.groups set name='Current group name' where id='${G1}';" >/dev/null
@@ -503,7 +497,7 @@ push "${D_TOKEN}" 'peer workout returns original rank' \
   "$(e_se "peer-block-${RUN_TAG}" "peer-${RUN_TAG}" "def-D-${RUN_TAG}" 0 Bench "${CUAM}")" \
   "$(e_set "peer-set-${RUN_TAG}" "peer-block-${RUN_TAG}" 0 195 1 '' "${CUAM}")"
 drain_eval
-settle_quiet "${B_UID}" "${OFFLINE}"
+admit
 prepare_outcome "${B_UID}" "${OFFLINE}"
 jq -e 'length==2 and all(.[];.best_count==2 and .rank_count==0)' <<<"${COUNTS}" >/dev/null || fail "place already lost again counted as a change: ${COUNTS}"
 enqueue_outcome "${B_UID}" "${OFFLINE}"
@@ -517,7 +511,7 @@ run_psql 'select app_public.notification_admit_moments(20);' >/dev/null
 next_cuam
 push "${B_TOKEN}" 'complete reopened workout' "$(e_session "${OFFLINE}" "$((NOW_MS+70000))" completed "$((NOW_MS+110000))" 40 null "${CUAM}")"
 drain_eval
-settle_quiet "${B_UID}" "${OFFLINE}"
+admit
 rpc "${SERVICE_ROLE_KEY}" notification_workout_prepare '{"p_limit":20}'; expect_ok 'prepare after recompletion'
 check 'a recompleted workout keeps its one summary' '[.jobs[]|select(.session_id==$s)]|length==0' --arg s "${OFFLINE}"
 assert_sql 'recompletion preserves the logical identity and original expiry' "select count(*)=1 and bool_and(expires_at='${OFFLINE_DEADLINE}'::timestamptz)
@@ -566,7 +560,7 @@ next_cuam
 push "${B_TOKEN}" 'complete before rebuilt revision publishes' \
   "$(e_session "${COLD_SESSION}" "$((NOW_MS+120000))" completed "$((NOW_MS+130000))" 10 null "${CUAM}")"
 drain_eval
-settle_quiet "${B_UID}" "${COLD_SESSION}"
+admit
 assert_sql 'unlinked shared evaluator inputs never expand the summary targets' "select count(*)=1
   and bool_and(group_id='${COLD_GROUP}' and group_exercise_id='${COLD_EXERCISE}')
   from app_public.notification_summary_targets('${B_UID}','${COLD_SESSION}');"
@@ -589,7 +583,7 @@ DUAL="dual-retry-${RUN_TAG}"
 next_cuam
 push "${B_TOKEN}" 'two-installation completed graph' "$(e_session "${DUAL}" "${NOW_MS}" completed "$((NOW_MS+1000))" 1 null "${CUAM}")"
 drain_eval
-settle_quiet "${B_UID}" "${DUAL}"
+admit
 assert_sql 'empty workout ignores unrelated historical comparison state' "select not exists(select 1
     from app_public.notification_summary_targets('${B_UID}','${DUAL}'))
   and app_public.notification_workout_ready('${B_UID}','${DUAL}');"
@@ -610,7 +604,7 @@ expect_ok 'explicit rate-limit rejection'; [[ "${BODY}" == true ]] || fail 'hand
 next_cuam
 push "${B_TOKEN}" 'newer two-installation graph' "$(e_session "${DUAL}" "${NOW_MS}" completed "$((NOW_MS+1000))" 2 null "${CUAM}")"
 drain_eval
-settle_quiet "${B_UID}" "${DUAL}"
+admit
 rpc "${SERVICE_ROLE_KEY}" notification_workout_prepare '{"p_limit":20}'; expect_ok 'prepare after a newer graph'
 check 'a newer graph never rebuilds a built summary' '[.jobs[]|select(.session_id==$s)]|length==0' --arg s "${DUAL}"
 assert_sql 'both installations keep the summary as built' "select n.generation=${OLD_GEN} and n.workout_generation=${OLD_GEN}
@@ -736,6 +730,142 @@ expect_ok 'fresh probe handoff'; [[ "${BODY}" != null ]] || fail 'fresh probe un
 assert_sql 'fresh provider handoff receives a full lease' "select state='sending' and lease_until>='${HANDOFF_START}'::timestamptz+interval '59 seconds'
   from app_public.notification_deliveries where id=${FIRST_DELIVERY};"
 run_psql 'update app_public.notification_config set sending_enabled=false;' >/dev/null
+# Summaries are pushed: the write that makes a session caught up marks it
+# ready, and one worker run sends it. Nothing waits for a due time or reruns.
+upload() { # <session> <start offset ms> <weight> [definition]: a completed workout of B uploaded whole
+  next_cuam
+  push "${B_TOKEN}" "completed upload $1" "$(e_session "$1" "$((NOW_MS+$2))" completed "$((NOW_MS+$2+10000))" 10 null "${CUAM}")" \
+    "$(e_se "$1-block" "$1" "${4:-def-B-${RUN_TAG}}" 0 Bench "${CUAM}")" "$(e_set "$1-set" "$1-block" 0 "$3" 1 '' "${CUAM}")"
+}
+workout_is() { # <session> <ready> <sent>
+  assert_sql "$4" "select (ready_at is not null)=$2 and (enqueued_generation>0)=$3
+    and exists(select 1 from app_public.notification_intents n where n.recipient_user_id='${A_UID}' and n.lifter_user_id='${B_UID}'
+      and n.session_id='$1' and n.kind='completion')=$3
+    from app_public.notification_workouts where member_user_id='${B_UID}' and session_id='$1';"
+}
+one_run() { drain_worker; check 'a worker run schedules nothing' 'has("rerun_in_ms")|not'; }
+# Online finish: sets synced as they were logged and evaluated; once the
+# finish's own evaluation has drained, its admission finds nothing queued.
+ONLINE="online-finish-${RUN_TAG}"
+next_cuam
+push "${B_TOKEN}" 'online workout' "$(e_session "${ONLINE}" "$((NOW_MS+200000))" active null null null "${CUAM}")" \
+  "$(e_se "${ONLINE}-block" "${ONLINE}" "def-B-${RUN_TAG}" 0 Bench "${CUAM}")" "$(e_set "${ONLINE}-set" "${ONLINE}-block" 0 100 1 '' "${CUAM}")"
+drain_eval; one_run
+next_cuam
+push "${B_TOKEN}" 'online finish' "$(e_session "${ONLINE}" "$((NOW_MS+200000))" completed "$((NOW_MS+210000))" 10 null "${CUAM}")"
+drain_eval
+workout_is "${ONLINE}" false false 'an online finish is not ready before its admission'
+one_run
+workout_is "${ONLINE}" true true 'an online finish is sent by the run its completion kicked'
+pass 'online finish: admission marks the summary ready and the same run sends it'
+# Offline upload: admitted while its evaluation is queued; the publication
+# that drains the last job holding its sets marks it ready.
+OFFLINE_PUSH="offline-push-${RUN_TAG}"
+upload "${OFFLINE_PUSH}" 220000 100
+one_run
+workout_is "${OFFLINE_PUSH}" false false 'an upload held by its queued evaluation is not ready'
+drain_eval
+workout_is "${OFFLINE_PUSH}" true false 'the publication that drained its last job marked it ready'
+one_run
+workout_is "${OFFLINE_PUSH}" true true 'one worker run sends the summary the publication released'
+pass 'offline upload: the draining publication releases the summary'
+# A set reaching the server after readiness is evaluated as usual and never
+# revises the summary.
+SENT_COUNTS="$(run_psql "select contributions from app_public.notification_workouts where member_user_id='${B_UID}' and session_id='${OFFLINE_PUSH}';")"
+next_cuam
+push "${B_TOKEN}" 'late set after the summary' "$(e_set "${OFFLINE_PUSH}-late" "${OFFLINE_PUSH}-block" 1 250 1 '' "${CUAM}")"
+drain_eval; one_run
+assert_sql 'the late set is scored' "select exists(select 1 from app_public.group_metric_board_entries where group_exercise_id='${X1}'
+  and member_user_id='${B_UID}' and set_id='${OFFLINE_PUSH}-late' and metric='e1rm' and not certified);"
+assert_sql 'the late set never revises the summary' "select w.contributions='${SENT_COUNTS}'::jsonb and w.enqueued_generation=w.generation
+  and (select count(*)=1 from app_public.notification_intents n where n.recipient_user_id='${A_UID}' and n.session_id=w.session_id)
+  from app_public.notification_workouts w where w.member_user_id='${B_UID}' and w.session_id='${OFFLINE_PUSH}';"
+pass 'a set after readiness never revises the summary'
+# A teammate still logging the same group exercise never delays it: their
+# session job and a comparison job naming only them hold nothing of B's.
+TEAMMATE="teammate-${RUN_TAG}"
+upload "${TEAMMATE}" 230000 100
+drain_eval
+next_cuam
+push "${C_TOKEN}" 'teammate still logging' "$(e_session "teammate-live-${RUN_TAG}" "$((NOW_MS+230000))" active null null null "${CUAM}")" \
+  "$(e_se "teammate-live-block-${RUN_TAG}" "teammate-live-${RUN_TAG}" "def-C-${RUN_TAG}" 0 Bench "${CUAM}")" \
+  "$(e_set "teammate-live-set-${RUN_TAG}" "teammate-live-block-${RUN_TAG}" 0 120 1 '' "${CUAM}")"
+run_psql "select app_public.group_metric_eval_enqueue('${G1}','${X1}','set','${C_UID}',array['teammate-live-set-${RUN_TAG}']);" >/dev/null
+assert_sql 'the teammate jobs are queued' "select exists(select 1 from app_public.group_eval_queue where member_user_id='${C_UID}')
+  and exists(select 1 from app_public.group_metric_eval_queue q join app_public.group_metric_eval_delta d on d.job_id=q.id
+    where q.group_exercise_id='${X1}' and d.member_user_id='${C_UID}')
+  and not exists(select 1 from app_public.group_metric_eval_delta d join app_public.group_metric_eval_queue q on q.id=d.job_id
+    where q.group_exercise_id='${X1}' and d.member_user_id='${B_UID}');"
+one_run
+workout_is "${TEAMMATE}" true true 'a teammate still logging the same exercise does not delay the summary'
+drain_eval
+pass 'a teammate job never delays a summary'
+# A parked job counts as drained: the summary goes out with what is scored.
+PARKED="parked-${RUN_TAG}"
+upload "${PARKED}" 240000 100
+one_run
+workout_is "${PARKED}" false false 'an upload held by its queued evaluation is not ready'
+run_psql "update app_public.group_eval_queue set attempts=app_public.group_eval_max_attempts()-1
+    where kind='session' and member_user_id='${B_UID}' and session_id='${PARKED}';
+  select app_public.group_eval_fail(id,'XX000') from app_public.group_eval_queue
+    where kind='session' and member_user_id='${B_UID}' and session_id='${PARKED}';" >/dev/null
+assert_sql 'the job parked' "select available_at='infinity' from app_public.group_eval_queue
+  where kind='session' and member_user_id='${B_UID}' and session_id='${PARKED}';"
+workout_is "${PARKED}" true false 'the park released the summary'
+one_run
+workout_is "${PARKED}" true true 'the released summary is sent'
+assert_sql 'it carries what is scored: the unscored set counts nothing' "select coalesce(bool_and((c->>'best_count')::int=0),true)
+  from app_public.notification_workouts w cross join jsonb_array_elements(w.contributions) c
+  where w.member_user_id='${B_UID}' and w.session_id='${PARKED}';"
+run_psql "delete from app_public.group_eval_queue where member_user_id='${B_UID}' and session_id='${PARKED}';" >/dev/null
+pass 'a parked job releases the summary with what is scored'
+# Its own evaluation as the last holder: a shared workout whose blocks link no
+# comparison is held only by its session job, whose completion marks it.
+UNLINKED_DEF="unlinked-def-B-${RUN_TAG}"
+next_cuam
+push "${B_TOKEN}" 'an exercise linked to no comparison' "$(e_def "${UNLINKED_DEF}" Curl "${CUAM}")"
+UNLINKED="unlinked-${RUN_TAG}"
+upload "${UNLINKED}" 245000 20 "${UNLINKED_DEF}"
+one_run
+workout_is "${UNLINKED}" false false 'a workout held by its own queued evaluation is not ready'
+drain_eval
+workout_is "${UNLINKED}" true false 'its completed evaluation marked it ready'
+one_run
+workout_is "${UNLINKED}" true true 'one worker run sends it'
+# The race: the completion's admission is still open (it holds the source
+# lock and saw the queued evaluation) while that evaluation completes. The
+# evaluation's mark waits for the admission and sees what it committed.
+RACE="race-${RUN_TAG}"
+upload "${RACE}" 247000 20 "${UNLINKED_DEF}"
+run_psql_once "begin;
+  select app_public.notification_admit_moments(20);
+  select pg_sleep(5);
+  commit;" >/dev/null &
+ADMISSION=$!
+for _ in $(seq 100); do
+  [[ "$(run_psql "select exists(select 1 from pg_stat_activity where query like 'select pg_sleep(5)%' and state='active');")" == t ]] && break
+  sleep 0.1
+done
+assert_sql 'the open admission tracked nothing visible yet' "select not exists(select 1 from app_public.notification_workouts
+  where member_user_id='${B_UID}' and session_id='${RACE}');"
+drain_eval
+wait "${ADMISSION}"
+workout_is "${RACE}" true false 'an evaluation completing during an open admission still marked it'
+one_run
+workout_is "${RACE}" true true 'and a run sends it'
+pass 'a completed evaluation releases a summary it alone held, even while its admission is open'
+# The hourly sweep is the backstop: a caught-up workout a lost kick left
+# unmarked is marked by the sweep, and the run it starts sends it.
+MISSED="missed-kick-${RUN_TAG}"
+upload "${MISSED}" 250000 100
+one_run
+run_psql "delete from app_public.group_eval_queue where member_user_id='${B_UID}' and session_id='${MISSED}';" >/dev/null
+workout_is "${MISSED}" false false 'a drain whose mark was lost leaves it unmarked'
+run_psql 'select app_public.notification_sweep();' >/dev/null
+workout_is "${MISSED}" true false 'the sweep marks the caught-up workout'
+one_run
+workout_is "${MISSED}" true true 'and a run sends it'
+pass 'the sweep marks a caught-up workout that missed its kick'
 # A publication builds its source graph once and writes no notification row.
 # A source moved after that graph was built still publishes, and the job it
 # requeued evaluates the move next.
@@ -747,13 +877,16 @@ jq -e 'length==5 and all(.[];.graph_calls==1 and .notification_writes==0 and .co
   fail "publish graph reuse or notification-free publication regressed: ${PUBLISH_SAMPLES}"
 # With nobody training, a sweep writes nothing and calls no worker, and worker
 # preparation reads the same few pages however many workouts, sessions and
-# accepted pushes exist.
+# accepted pushes exist. With 32 workouts held unready, the sweep's readiness
+# backstop marks none and reads the same pages however much history exists.
 IDLE_SAMPLES="$(docker exec -i "${DB_CONTAINER}" psql -X -U postgres -d postgres -Atq -v ON_ERROR_STOP=1 -f - \
   <"${SUPABASE_DIR}/tests/notification-idle-benchmark.sql" | grep '^\[')" || fail 'idle benchmark fixture failed'
-jq -e 'length==9 and all(.[0:8][];.rows_written==0 and .ready_calls==0 and .graph_calls==0 and .worker_posts==0 and .temp_pages==0)
+jq -e 'length==11 and all(.[0:8][];.rows_written==0 and .ready_calls==0 and .graph_calls==0 and .worker_posts==0 and .temp_pages==0)
   and all(.[]|select(.step=="prepare");.pages<=20) and all(.[]|select(.step=="sweep" or .step=="receipts_sweep");.pages<=1000)
   and .[4].sessions>2*.[2].sessions and .[4].pages<=.[2].pages*1.25
-  and ([.[]|select(.step=="receipts_sweep")]|length==2 and .[1].pages<=.[0].pages+5) and .[8].worker_posts==1' <<<"${IDLE_SAMPLES}" >/dev/null ||
+  and ([.[]|select(.step=="receipts_sweep")]|length==2 and .[1].pages<=.[0].pages+5) and .[8].worker_posts==1
+  and all(.[9:][];.step=="backstop_sweep" and .recent==32 and .rows_written==.worker_posts and .temp_pages==0 and .pages<=1000)
+  and .[10].sessions>1.5*.[9].sessions and .[10].pages<=.[9].pages+5' <<<"${IDLE_SAMPLES}" >/dev/null ||
   fail "idle notification background regressed: ${IDLE_SAMPLES}"
 printf '[notification-workout-events] idle benchmark (server-wide WAL is diagnostic): %s\n' "${IDLE_SAMPLES}"
 rpc "${SERVICE_ROLE_KEY}" notification_projection "{\"p_intent_id\":${INTENT}}"; expect_ok 'public preview at the end of the suite'
@@ -763,4 +896,4 @@ assert_sql 'forfeited start remains absent after later admission and worker prep
 assert_sql 'diagnostic is sanitized' "select exists(select 1 from public.app_logs where event='notification.intake_failed'
   and user_id='${B_UID}' and context? 'sqlstate' and not context? 'error');"
 COMPLETED=1
-pass 'start admission, quiet-period summary, notification-free publication, overlap, ownership, expiry, sink and admission contracts'
+pass 'start admission, pushed summaries, notification-free publication, overlap, ownership, expiry, sink and admission contracts'

@@ -1,11 +1,11 @@
 import type { Accessory, HairStyle } from './character';
 import type { Material, RampStep } from './palette';
 import {
-  Canvas, clearGround, drawGround, NEIGHBOURS, paint, scaleOverlay, SPRITE_GRID, type Cell, type Grid, type OverlayPixel,
+  Canvas, clearGround, drawGround, FLOOR_ROW, NEIGHBOURS, paint, scaleOverlay, SPRITE_GRID, type Cell, type Grid, type OverlayPixel,
 } from './raster-canvas';
 import { drawnPose, paintBody, shifted } from './raster-body';
 import { drawHeadEffects, drawSceneEffects, drawThought } from './raster-effects';
-import { drawEquipment } from './raster-equipment';
+import { drawEquipment, NOTHING, type Equipment } from './raster-equipment';
 import { headOf, paintHead } from './raster-head';
 import { equipmentOf, farWrist } from './raster-held';
 import { paintLayer, polygon } from './raster-shapes';
@@ -77,6 +77,51 @@ const drawProps = (canvas: Canvas, pose: Pose, fx: Effects, look: SpriteLook) =>
   canvas.set(hx + (fx.paper === 2 ? 2 : 0), hy - 2, paint('paper', 3, true));
 };
 
+// ---- equipment through the floor ----
+
+const DUST = '#c9c1b4';
+
+/**
+ * Paints the equipment `sink` units lower (higher, if negative), clipped at
+ * the floor, behind the character; returns its span in units across, so the
+ * dust can cover it.
+ */
+const drawSunk = (canvas: Canvas, layers: readonly Equipment[], sink: number): [number, number] | null => {
+  const below = new Canvas(canvas.scale);
+  layers.forEach((layer) => drawEquipment(below, layer));
+  const shift = Math.round(sink * canvas.scale);
+  const floor = FLOOR_ROW * canvas.scale;
+  let span: [number, number] | null = null;
+  below.grid.forEach((row, y) => row.forEach((cell, x) => {
+    if (!cell) return;
+    span = span ? [Math.min(span[0], x), Math.max(span[1], x)] : [x, x];
+    if (y + shift >= 0 && y + shift < floor) canvas.grid[y + shift][x] = cell;
+  }));
+  // The cable's fine pixels go down with it.
+  below.fine.forEach((pixel) => { if (pixel.y + shift >= 0 && pixel.y + shift < floor) canvas.fine.push({ ...pixel, y: pixel.y + shift }); });
+  return span && [span[0] / canvas.scale, span[1] / canvas.scale];
+};
+
+// A puff's blobs, as unit offsets from its centre, grown by its phase.
+const PUFF: readonly (readonly [number, number])[] = [
+  [0, 0], [-1, 0], [1, 0], [0, -1], [-1, -1], [1, -1], [-2, 0], [2, 0], [0, 1], [-1, 1], [1, 1], [0, -2],
+];
+
+const drawPuff = (canvas: Canvas, x: number, y: number, t: number, size: number) => {
+  if (t <= 0 || t >= 1) return;
+  const grow = 1 + t * size;
+  const alpha = t < 0.3 ? 0.9 : 0.9 * (1 - (t - 0.3) / 0.7);
+  for (const [dx, dy] of PUFF) canvas.fx(Math.round(x + dx * grow), Math.min(29, Math.round(y + dy * grow - t * 1.5)), DUST, alpha);
+};
+
+/** Dust along the floor under the equipment's span, rising and spreading as `t` runs 0 → 1. */
+const drawDust = (canvas: Canvas, [from, to]: [number, number], t: number) => {
+  for (let x = Math.floor(from); x <= Math.ceil(to); x += 4) {
+    const out = x < (from + to) / 2 ? -1 : 1;
+    drawPuff(canvas, x + out * t * 3, FLOOR_ROW - 2, t, 1.2);
+  }
+};
+
 // ---- shading ----
 
 const litStep = (grid: Grid, x: number, y: number, cell: Cell): RampStep => {
@@ -127,12 +172,15 @@ export const drawPose = (source: Pose, fx: Effects & { tick: number }, look: Spr
   const pose = drawnPose(source, fx);
   const canvas = new Canvas(scale);
   const equipment = equipmentOf(pose, fx);
-  drawEquipment(canvas, equipment.scene);
-  if (equipment.farHand && !fx.dumbbellsDown) drawFarPressArm(canvas, pose);
-  if (equipment.farHand) drawEquipment(canvas, equipment.farHand);
+  const sinking = fx.sink !== undefined;
+  // Sinking, the equipment is all behind the character: it stands beside it.
+  const span = sinking ? drawSunk(canvas, [equipment.scene, equipment.farHand ?? NOTHING, ...equipment.held], fx.sink ?? 0) : null;
+  if (!sinking) drawEquipment(canvas, equipment.scene);
+  if (!sinking && equipment.farHand && !fx.dumbbellsDown) drawFarPressArm(canvas, pose);
+  if (!sinking && equipment.farHand) drawEquipment(canvas, equipment.farHand);
   drawFarLimbs(canvas, pose);
   paintBody(canvas, pose, look);
-  equipment.held.forEach((held) => drawEquipment(canvas, held));
+  if (!sinking) equipment.held.forEach((held) => drawEquipment(canvas, held));
   const head = headOf(canvas, pose);
   paintHead(canvas, head, fx, look);
   if (fx.armFront) {
@@ -146,6 +194,8 @@ export const drawPose = (source: Pose, fx: Effects & { tick: number }, look: Spr
   const pixels = toRuns(clearGround(shadeGrid(canvas.grid), look.floor, scale));
   drawHeadEffects(canvas, head, fx);
   drawSceneEffects(canvas, pose, fx);
+  if (span && fx.dust) drawDust(canvas, span, fx.dust);
+  if (fx.poof) drawPuff(canvas, fx.poof.x, fx.poof.y, fx.poof.t, 1.6);
   // The cable's own pixels lie under the effects.
   const frame = { pixels, overlay: [...canvas.fine, ...scaleOverlay(canvas.overlay.filter(inside), scale)] };
   // Left off at scale 1, so those frames are exactly what they always were.

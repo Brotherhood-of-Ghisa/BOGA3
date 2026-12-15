@@ -116,11 +116,17 @@ The point fails if a planted case is missing after steady state. Reads run
 first, as the owner calls them through PostgREST. Week and period arguments
 are rolling 7-day windows ending at the fixture's clock, so a run's cost does
 not depend on the weekday. Then the owner's workout runs as the app syncs
-it: its start, a logged set and its finish, then its completion summary
-(its last write moved two quiet minutes back, unmeasured, then the sweep's
-worker run). The cascades of the start, the set and the summary are measured, and the write RPCs inside them run with the service role, as
-their Edge callers run them; the costliest call counts. The report adds WAL
-per logged set (headline a).
+it: its start, a logged set and its finish, whose evaluation releases the
+completion summary, so the finish's cascade builds and sends it. Then the
+hourly sweep runs, with a lapsed workout of the owner planted so its worker run
+also checks and runs pruning. Each cascade follows every Edge run its kicks
+start, each with the request body the kick posted. The four cascades are
+measured, and the write RPCs inside them run with the service role, as their
+Edge callers run them; the costliest call counts. The notification worker's
+queue reads are budgeted with them: `notification_work_pending`,
+`notification_claim` and `notification_receipt_claim` on every run,
+`notification_prune_due` and `notification_prune` on the sweep's. The report
+adds WAL per logged set (headline a).
 
 **Budgets** sit beside each scenario in `READ_PATH_RPCS`. A budget is the
 costliest call measured at either point plus about 25%. Every entry is

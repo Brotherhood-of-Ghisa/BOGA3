@@ -31,8 +31,9 @@ export { MAX_STEP_PX, MIN_BRIDGE_FRAMES, tweenFrames } from './rig';
 export const LYING_HEAD_Y = 20;
 export const FLOOR_HIP_Y = 27;
 // Effects a bridge never carries: the flash is one frame, the Zzz belongs to sleep,
-// the thought bubble to thinking, the balls and the arm over the head to their clips.
-const STATE_ONLY: readonly (keyof Effects)[] = ['flash', 'zzz', 'thought', 'balls', 'armFront'];
+// the thought bubble to thinking, the balls and the arm over the head to their clips,
+// the equipment going through the floor and the puffs to their moments.
+const STATE_ONLY: readonly (keyof Effects)[] = ['flash', 'zzz', 'thought', 'balls', 'armFront', 'sink', 'dust', 'poof'];
 
 /** What a routine plays: a clip's keyframes, once or (the last segment only) looping. */
 export type Segment = { clip: ClipId; keyframes: readonly Keyframe[]; loop: boolean; still: number };

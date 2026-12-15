@@ -12,7 +12,8 @@
 // own-contribution and tombstoned-link exercises, a voided record, a live and
 // a finished CoW, notification installations), drains to steady state, then measures: every read once as
 // a member calls it, then the cascades of one workout's start, logged set
-// and completion summary, which is where the write RPCs run.
+// and finish (whose evaluation releases its summary) and an hourly sweep,
+// which is where the write RPCs run.
 
 import { Client } from 'pg';
 
@@ -189,6 +190,14 @@ export const READ_PATH_RPCS: readonly ReadPathRpc[] = [
   { fn: 'notification_workout_prepare', via: 'cascade', budget: { kind: 'budgeted', pages: 1_120, scoped: true } },
   { fn: 'notification_workout_enqueue', via: 'cascade', budget: { kind: 'budgeted', pages: 490, scoped: true } },
   { fn: 'notification_begin_send', via: 'cascade', budget: { kind: 'budgeted', pages: 350, scoped: true } },
+  // The worker's queue reads: every run checks for work and claims receipts
+  // and sends; only the hourly sweep's run checks and runs pruning, after its
+  // sends. Measured 18 / 100 / 14 / 18 / 68 pages at most (budget = +25%).
+  { fn: 'notification_work_pending', via: 'cascade', budget: { kind: 'budgeted', pages: 25, scoped: true } },
+  { fn: 'notification_claim', via: 'cascade', budget: { kind: 'budgeted', pages: 125, scoped: true } },
+  { fn: 'notification_receipt_claim', via: 'cascade', budget: { kind: 'budgeted', pages: 20, scoped: true } },
+  { fn: 'notification_prune_due', via: 'cascade', budget: { kind: 'budgeted', pages: 25, scoped: true } },
+  { fn: 'notification_prune', via: 'cascade', budget: { kind: 'budgeted', pages: 85, scoped: true } },
 ];
 
 /**
@@ -968,9 +977,10 @@ const sumCascades = (steps: readonly StepResult[]): NonNullable<ReadPathPoint['c
 /**
  * The viewer's workout as the app syncs it: its start, a logged set and its
  * finish, each with every Edge run its kicks start and every kick those
- * start, then its completion summary. The write RPCs are measured inside
- * these cascades (the finish push itself is not); a workout's start and its
- * summary are what run the notification worker.
+ * start; then the hourly sweep. The write RPCs are measured inside these
+ * cascades (the pushes themselves are not). The finish's evaluation releases
+ * its summary, so the finish cascade builds and sends it; the sweep's run is
+ * the one that prunes.
  */
 const measureWorkout = async (
   session: Tier1Session, run: Tier1Run, context: ReadPathContext, viewer: Viewer,
@@ -991,34 +1001,19 @@ const measureWorkout = async (
   ] }));
   const logged = await run.step('logged_set', true, () => lifter(
     'sync_push', { entities: [pushEntities.set('perf-live-b0-x1', 'perf-live-b0', 1, '82.5', '5', (clock += 1))] }));
-  await run.step('workout_finish', false, () => lifter('sync_push', { entities: [live('completed')] }));
-  // Two quiet minutes later the worker runs again (hosted: its own rerun; here
-  // the sweep's kick). The transaction's clock stands still, so the workout's
-  // last write is moved back instead, unmeasured.
-  const summary = await run.step('workout_summary', true, async () => {
-    for (const sql of QUIET_STATEMENTS) await session.exec(sql, sql.includes('$1') ? [context.viewer] : []);
-    await run.rpc({ role: 'postgres' }, false)('notification_sweep', {});
-  });
-  return [started, logged, summary];
+  const finished = await run.step('workout_finish', true, () => lifter('sync_push', { entities: [live('completed')] }));
+  // The hourly sweep, with yesterday's workout past its window: its run prunes.
+  for (const sql of LAPSED_STATEMENTS) await session.exec(sql, [context.viewer]);
+  const sweep = await run.step('hourly_sweep', true, () => run.rpc({ role: 'postgres' }, false)('notification_sweep', {}));
+  return [started, logged, finished, sweep];
 };
 
-/**
- * The live workout's last write, two quiet minutes back. The sync triggers
- * would re-stamp it, so they are off for these updates; the harness role owns
- * the tables but may not set `session_replication_role`. Disabling a trigger
- * needs no pending deferred checks, so they run first; every deferrable
- * constraint is initially deferred, so `all deferred` restores the mode.
- */
-const SYNC_TABLES = ['sessions', 'session_exercises', 'exercise_sets'];
-const QUIET_STATEMENTS = [
-  'set constraints all immediate',
-  ...SYNC_TABLES.map((table) => `alter table app_public.${table} disable trigger user`),
-  `update app_public.sessions set server_received_at=now()-interval '3 minutes' where owner_user_id=$1 and id='perf-live'`,
-  `update app_public.session_exercises set server_received_at=now()-interval '3 minutes' where owner_user_id=$1 and session_id='perf-live'`,
-  `update app_public.exercise_sets es set server_received_at=now()-interval '3 minutes' from app_public.session_exercises se
-    where se.owner_user_id=$1 and se.session_id='perf-live' and es.owner_user_id=se.owner_user_id and es.session_exercise_id=se.id`,
-  ...SYNC_TABLES.map((table) => `alter table app_public.${table} enable trigger user`),
-  'set constraints all deferred',
+/** A workout of the viewer's that completed 25 hours ago and is still tracked: what the hourly sweep prunes. */
+const LAPSED_STATEMENTS = [
+  `insert into app_public.notification_workouts(member_user_id,session_id,completion_at,can_start,eligible)
+    values ($1,'perf-lapsed',now()-interval '25 hours',false,true)`,
+  `insert into app_public.notification_workout_moments(member_user_id,session_id,kind,event_at)
+    values ($1,'perf-lapsed','completion',now()-interval '25 hours')`,
 ];
 
 /** A point's connection and run, opened after a full vacuum, and its empty record. */

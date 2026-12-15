@@ -87,9 +87,10 @@ import { SessionCompareScreen } from '../app/session/[sessionId]/compare';
 import { SessionViewScreen } from '@/components/session-view/session-view-screen';
 import { RoutineFrame } from '@/components/sprites/boga-routine-player';
 import { __resetCardSpritesForTests } from '@/components/sprites/card-sprite';
+import { SessionBottomSprite } from '@/components/sprites/session-bottom-sprite';
 import { __resetLastActivityForTests, recordActivity, recordLoggedSet } from '@/src/sprites/last-activity';
 import { ExercisePageScreen } from '@/components/exercise-page/exercise-page-screen';
-import { uiFonts, uiTypography } from '@/components/ui/tokens';
+import { uiFonts, uiGeometry, uiSpace, uiTypography } from '@/components/ui/tokens';
 import { upsertLocalGym, setLocalGymArchived } from '@/src/data/local-gyms';
 import { exerciseDefinitions, exerciseSets, gyms, muscleGroups, sessionExercises, sessionExerciseTags, sessions, syncRuntimeState } from '@/src/data/schema';
 import { getSignedInUserId } from '@/src/auth/session-user';
@@ -443,7 +444,12 @@ describe('Session view', () => {
       expect(screen.getByTestId('session-bottom-sprite', hidden).props.width).toBe(64);
       expect(screen.queryByTestId(`session-view-exercise-${BENCH}-sprite`, hidden)).toBeNull();
       expect(screen.queryByTestId('session-platform', hidden)).toBeNull();
+      // It walks + Add exercise only, never onto the incognito button beside it.
+      expect(screen.UNSAFE_getByType(SessionBottomSprite).props.endInset).toBe(0);
+      act(() => updatePreferences({ incognitoExercises: true }));
+      expect(screen.UNSAFE_getByType(SessionBottomSprite).props.endInset).toBe(uiGeometry.squareControl + uiSpace.sm);
     } finally {
+      updatePreferences({ incognitoExercises: false });
       updatePreferences({ spritesEnabled: false, sessionSpriteMode: 'cards' });
       await setSpriteAnimation(EXERCISE_BLOCK_HISTORY_FIXTURE.secondaryExerciseId, null);
     }

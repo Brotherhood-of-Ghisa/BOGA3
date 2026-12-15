@@ -1,4 +1,4 @@
-import { handleNotificationRequest, type Rpc } from './handler.ts';
+import { handleNotificationRequest, PREPARE_ROUNDS, type Rpc } from './handler.ts';
 import { encryptProjection, sendPush, fetchReceipt, type PushMessage } from './provider.ts';
 const assert = (condition: boolean, message = 'assertion failed') => { if (!condition) throw new Error(message); };
 const equal = (a: unknown, b: unknown) => assert(JSON.stringify(a) === JSON.stringify(b));
@@ -104,32 +104,93 @@ Deno.test('real worker counts the summary from the boards read at send time and 
   equal(response.status,200); assert(!(await response.text()).includes('PRIVATE')); equal(sends,2);
 });
 
-Deno.test('a claimed rerun is scheduled even if the drain fails; a rerun prepares even when no work is pending', async () => {
-  const now = Date.UTC(2026, 11, 15, 10);
-  const run = async (rerunAt: unknown, body?: unknown, failClaim = false) => {
-    const calls: string[] = []; const scheduled: number[] = [];
+Deno.test('a run never schedules itself, and only a sweep-started run checks or runs pruning', async () => {
+  const realFetch = globalThis.fetch; const realTimeout = globalThis.setTimeout;
+  let fetches = 0; let timers = 0;
+  globalThis.fetch = () => { fetches += 1; throw new Error('a run must not call out'); };
+  globalThis.setTimeout = ((...args: Parameters<typeof setTimeout>) => { timers += 1; return realTimeout(...args); }) as typeof setTimeout;
+  const run = async (body: unknown, pending: boolean, pruneDue = true) => {
+    const calls: string[] = [];
     const rpc: Rpc = async <T>(name: string) => {
       calls.push(name);
-      if (name === 'notification_work_pending') return false as T;
-      if (name === 'notification_workout_prepare') return { jobs: [], rerun_at: rerunAt } as T;
-      if (name === 'notification_claim' && failClaim) throw new Error('db down');
+      if (name === 'notification_work_pending') return pending as T;
+      if (name === 'notification_prune_due') return pruneDue as T;
+      if (name === 'notification_workout_prepare') return { jobs: [], admitted: 0, rerun_at: '2026-12-15T10:00:00Z' } as T;
       return { jobs: [], disabled: false } as T;
     };
-    const response = await handleNotificationRequest(new Request('https://local/worker', { method: 'POST', headers: { apikey: 'service-key' },
-      body: body === undefined ? undefined : JSON.stringify(body) }), { serviceKeys: ['service-key'], rpc, schedule: (ms) => scheduled.push(ms), now: () => now });
-    return { calls, scheduled, status: response.status, body: await response.json() };
+    const response = await handleNotificationRequest(new Request('https://local/worker', { method: 'POST',
+      headers: { apikey: 'service-key' }, body: body === undefined ? undefined : JSON.stringify(body) }), { serviceKeys: ['service-key'], rpc });
+    equal(response.status, 200);
+    const result = await response.json();
+    assert(!('rerun_in_ms' in result), 'a run reported a rerun');
+    return calls;
   };
-  const idle = await run(new Date(now + 90_000).toISOString());
-  equal(idle.calls, ['notification_work_pending']); equal(idle.scheduled, []); equal(idle.body.idle, true);
-  const rerun = await run(new Date(now + 31_000).toISOString(), { source: 'quiet' });
-  assert(rerun.calls.includes('notification_workout_prepare')); equal(rerun.scheduled, [31_000]); equal(rerun.body.rerun_in_ms, 31_000);
-  equal((await run(new Date(now - 5_000).toISOString(), { source: 'quiet' })).scheduled, [0]);
-  const failed = await run(new Date(now + 60_000).toISOString(), { source: 'quiet' }, true);
-  equal(failed.status, 500); equal(failed.scheduled, [60_000]);
-  equal((await run(new Date(now + 62_000).toISOString(), { source: 'quiet' })).scheduled, [61_000]);
-  for (const unclaimed of [null, 'not a time', 'infinity']) {
-    equal((await run(unclaimed, { source: 'quiet' })).scheduled, []);
-  }
+  try {
+    const drain = ['notification_work_pending', 'notification_workout_prepare', 'notification_receipt_claim', 'notification_claim'];
+    for (const body of [{ source: 'kick' }, {}, undefined, { source: 'quiet' }]) {
+      equal(await run(body, true), drain);
+      equal(await run(body, false), ['notification_work_pending']);
+    }
+    // A sweep with only pruning due runs for it; with sends due it sends first,
+    // then checks pruning; with nothing due it stays idle.
+    equal(await run({ source: 'sweep' }, false), ['notification_work_pending', 'notification_prune_due',
+      'notification_workout_prepare', 'notification_receipt_claim', 'notification_claim', 'notification_prune', 'sweep_record_work']);
+    equal(await run({ source: 'sweep' }, true), [...drain, 'notification_prune_due', 'notification_prune', 'sweep_record_work']);
+    equal(await run({ source: 'sweep' }, true, false), [...drain, 'notification_prune_due']);
+    equal(await run({ source: 'sweep' }, false, false), ['notification_work_pending', 'notification_prune_due']);
+    equal(fetches, 0); equal(timers, 0);
+  } finally { globalThis.fetch = realFetch; globalThis.setTimeout = realTimeout; }
+});
+
+Deno.test('a run sends summaries, start alerts, meets and receipts, then exits', async () => {
+  const calls: [string, Record<string, unknown> | undefined][] = [];
+  const count = (name: string) => calls.filter(([n]) => n === name).length;
+  const deliveries = [1, 2, 3]; // a start alert, a completion summary and a meet push share the delivery queue
+  const rpc: Rpc = async <T>(name: string, args?: Record<string, unknown>) => {
+    calls.push([name, args]);
+    if (name === 'notification_work_pending') return true as T;
+    if (name === 'notification_workout_prepare') return { admitted: 1, jobs: count(name) > 1 ? [] : [{ member_user_id: 'lifter',
+      session_id: 'workout', generation: 1, targets: [] }] } as T;
+    if (name === 'notification_receipt_claim') return { jobs: count(name) > 1 ? []
+      : [{ id: 9, receipt_claim_id: 'receipt', ticket_id: 'local-ticket', provider: 'local' }] } as T;
+    if (name === 'notification_claim') return { jobs: count(name) > 1 ? []
+      : deliveries.map((id) => ({ id, claim_id: `claim-${id}`, generation: 1 })), disabled: false } as T;
+    if (name === 'notification_begin_send') return { delivery_id: args?.p_delivery_id, claim_id: args?.p_claim_id, generation: 1,
+      binding_id: binding, encryption_key: key, token: 'LocalPushToken[ok]', provider: 'local',
+      expires_at: new Date(Date.now() + 60000).toISOString(), projection: { v: 1 } } as T;
+    return true as T;
+  };
+  const response = await handleNotificationRequest(new Request('https://local/worker', { method: 'POST',
+    headers: { apikey: 'service-key' }, body: JSON.stringify({ source: 'kick' }) }), { serviceKeys: ['service-key'], rpc });
+  equal(response.status, 200);
+  const result = await response.json();
+  equal(result.claimed, 3); equal(result.receipts, 1); equal(result.outcomes.workout_ready, 1);
+  equal(count('notification_workout_enqueue'), 1); equal(count('notification_receipt_result'), 1);
+  equal(calls.filter(([name, args]) => name === 'notification_send_result' && args?.p_outcome === 'ticket').length, 3);
+  // A batch smaller than the limit is the last preparation; the run ends on an empty claim.
+  equal(count('notification_workout_prepare'), 1); equal(calls.at(-1)?.[0], 'notification_claim');
+});
+
+Deno.test('a burst larger than one batch is prepared again in the same run, and a refused batch is not', async () => {
+  const run = async (batches: number[], accepted = true) => {
+    let rounds = 0;
+    const rpc: Rpc = async <T>(name: string) => {
+      if (name === 'notification_work_pending') return true as T;
+      if (name === 'notification_workout_prepare') {
+        const size = batches[rounds] ?? 0; rounds += 1;
+        return { admitted: 0, jobs: Array.from({ length: size }, (_, index) => ({ member_user_id: 'lifter',
+          session_id: `workout-${rounds}-${index}`, generation: 1, targets: [] })) } as T;
+      }
+      if (name === 'notification_workout_enqueue') return accepted as T;
+      return { jobs: [], disabled: false } as T;
+    };
+    await handleNotificationRequest(new Request('https://local/worker', { method: 'POST', headers: { apikey: 'service-key' } }),
+      { serviceKeys: ['service-key'], rpc });
+    return rounds;
+  };
+  equal(await run([20, 3]), 2);
+  equal(await run([20, 20, 20, 20, 20, 20, 20]), PREPARE_ROUNDS);
+  equal(await run([20, 20], false), 1);
 });
 
 Deno.test('provider handoff preserves the absolute deadline and never uses a renewing TTL', async () => {
