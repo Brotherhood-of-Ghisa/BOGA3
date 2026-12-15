@@ -245,9 +245,12 @@ protocols are separate. No bodyweight or performance read, Sync v2 entity,
 snapshot, reading schema or stored achievement belongs to it.
 
 The worker evaluates protocol-4 graphs with the shared competition scorer
-(`competition-evaluation.ts`). SQL checks the evaluation contract,
-claim/generation, revision and complete source token before publishing
-unrounded scores in one transaction; it writes no notification rows (completion
+(`competition-evaluation.ts`): the whole source graph, or a job's partial
+graph of the sets its delta changed (groups contract, Evaluator), scored set
+by set exactly as the whole graph scores them. SQL checks the evaluation
+contract, claim/generation, revision and the source token of the graph it
+rebuilds under the locks before publishing unrounded scores in one
+transaction, and applies only the members that graph holds; it writes no notification rows (completion
 summaries read current boards when sent: load
 [notification-delivery-contract.md](notification-delivery-contract.md) if changing them). Previous ordinary winners are rescored
 by the same kernel using current source modes, as comparison baselines only;

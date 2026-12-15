@@ -103,6 +103,11 @@ export class Tier1Session {
     await this.client.query('rollback');
   }
 
+  /** Keeps what the transaction wrote; only a harness that cleans up after itself does. */
+  async commit(): Promise<void> {
+    await this.client.query('commit');
+  }
+
   /** A plain statement outside any measurement (fixture, setup), in turn with every call. */
   exec<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T[]> {
     return this.enqueue(async () => (await this.client.query(sql, params)).rows as T[]);

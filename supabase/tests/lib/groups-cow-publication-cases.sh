@@ -468,9 +468,20 @@ assert_cow_published_overflow() {
   rpc "${OWNER_TOKEN}" group_cow_results "$(jq '.p_metric="volume"' <<<"${args}")"
   check 'the finite Volume still contributes' 'any(.rankings[0].entries[];.member.user_id==$u and .value>1e307)' --arg u "${OWNER_UID}"
   next_cuam
+  push "${OWNER_TOKEN}" 'edit a different set in the same comparison' \
+    "$(e_set "cow-pub-o2-${RUN_TAG}" "cow-pub-owblock-${RUN_TAG}" 1 0 3 '' "${CUAM}" null)"
+  eval_drain "${secret}"; expect_ok 'delta preserves the untouched arithmetic exception'
+  rpc "${OWNER_TOKEN}" group_cow_results "${args}"
+  check 'an unrelated set edit cannot clear unavailable 1RM' \
+    'any(.rankings[0].entries[];.member.user_id==$u and .state=="unavailable")' --arg u "${OWNER_UID}"
+  next_cuam
   push "${OWNER_TOKEN}" 'return the corrected set to ordinary range' \
-    "$(e_set "cow-pub-o1-${RUN_TAG}" "cow-pub-owblock-${RUN_TAG}" 0 40 1 '' "${CUAM}" null)"
+    "$(e_set "cow-pub-o1-${RUN_TAG}" "cow-pub-owblock-${RUN_TAG}" 0 40 1 '' "${CUAM}" null)" \
+    "$(e_set "cow-pub-o2-${RUN_TAG}" "cow-pub-owblock-${RUN_TAG}" 1 0 2 '' "${CUAM}" null)"
   eval_drain "${secret}"; expect_ok 'ordinary publication clears the arithmetic exception'
+  rpc "${OWNER_TOKEN}" group_cow_results "${args}"
+  check 'the corrected set restores available 1RM' \
+    'any(.rankings[0].entries[];.member.user_id==$u and .value==150)' --arg u "${OWNER_UID}"
 }
 
 assert_cow_final_shared_places() {

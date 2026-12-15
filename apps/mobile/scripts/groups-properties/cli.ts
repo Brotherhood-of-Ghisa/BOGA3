@@ -60,7 +60,7 @@ const main = async (): Promise<number> => {
       kinds.set(key, (kinds.get(key) ?? 0) + 1);
     }
     console.log(`[groups-board-properties] ok: ${result.operations.length} steps, ${result.publications} publications equal to the full rebuild `
-      + `(${result.fullRebuilds} of them marked full_rebuild) `
+      + `(${result.deltaPublications} delta, ${result.fullRebuilds} marked full_rebuild) `
       + `(${((Date.now() - started) / 1000).toFixed(1)} s)`);
     console.log(`  operations: ${[...kinds].sort().map(([kind, n]) => `${kind} ${n}`).join(', ')}`);
     if (plant) {

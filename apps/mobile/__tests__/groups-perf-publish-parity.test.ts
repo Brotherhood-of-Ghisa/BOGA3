@@ -8,7 +8,9 @@ import { join } from 'node:path';
 import type { Rpc } from '../scripts/perf/groups/group-eval-mirror';
 import {
   canonicalSnapshot,
+  DELTA_JOB_SQL,
   PUBLISH_PARITY_CASE,
+  PUBLISH_PARITY_OUTCOMES,
   PUBLISH_SNAPSHOT_SQL,
   PublishParity,
   publishRunDifference,
@@ -69,6 +71,18 @@ describe('publish parity helpers', () => {
     expect(publishRunDifference(run(), run({ state: { s: 2 } }))).toBe('state.s: 1 ≠ 2');
   });
 
+  test('a delta publication is held to the old run’s state and completion, not its scored count or writes', () => {
+    const run = (extra: Partial<PublishRun> = {}): PublishRun => ({
+      result: { completed: true, rules_revision: 1, scores: 40 }, error: null, state: { s: 1 }, writes: { 'app_public.t': [40, 0, 0] }, ...extra });
+    const delta = run({ result: { completed: true, rules_revision: 1, scores: 2 }, writes: { 'app_public.t': [2, 0, 0] } });
+    expect(publishRunDifference(run(), delta, true)).toBeNull();
+    expect(publishRunDifference(run(), delta)).toBe('result.scores: 40 ≠ 2');
+    expect(publishRunDifference(run(), run({ result: { completed: false } }), true)).toBe('result.completed: true ≠ false');
+    expect(publishRunDifference(run(), run({ state: { s: 2 } }), true)).toBe('state.s: 1 ≠ 2');
+    expect(publishRunDifference(run(), run({ error: 'P0001 x' }), true)).toBe('error: none ≠ P0001 x');
+    expect(publishRunDifference({ ...run(), result: null }, { ...run(), result: null }, true)).toBeNull();
+  });
+
   test('the publisher’s case installs its old helpers first, renamed into pg_temp, and its plant matches once', () => {
     const parity = new PublishParity({ exec: async () => [] });
     const sql = parity.installStatements();
@@ -100,7 +114,7 @@ describe('publish parity helpers', () => {
  * A session whose state is a counter of rows each publication wrote: a fake
  * savepoint stack restores it, so each run starts from the same state.
  */
-const fakeSession = () => {
+const fakeSession = (job: { delta: boolean; graph: unknown } = { delta: false, graph: null }) => {
   const log: string[] = [];
   let state = { rows: 0, digest: 'd' };
   const saved: Record<string, typeof state> = {};
@@ -115,6 +129,7 @@ const fakeSession = () => {
     }
     if (sql === TABLE_WRITES_SQL) return [{ writes: { 'app_public.group_metric_set_scores': [writes, 0, 0] } }] as T[];
     if (sql === PUBLISH_SNAPSHOT_SQL) return [{ snapshot: { event_ids: {}, ...state } }] as T[];
+    if (sql === DELTA_JOB_SQL('group_metric_eval_source_graph__legacy')) return [job] as T[];
     throw new Error(`unexpected statement: ${sql}`);
   };
   const publisher = (name: string, rows: number, digest = 'd') => {
@@ -127,6 +142,30 @@ const fakeSession = () => {
 };
 
 describe('PublishParity.wrap', () => {
+  test('a delta job’s old run gets the whole graph’s evaluation, and only state and completion are compared', async () => {
+    const graph = {
+      contract_version: 4, group_id: 'g', group_exercise_id: 'x', name: 'Bench', source_token: 'whole', sets: [],
+      rules: { load_input_mode: 'total_load', bodyweight_calculations_enabled: false, bodyweight_contribution: 0,
+        default_metric: 'volume', rules_revision: 3 },
+    };
+    const session = fakeSession({ delta: true, graph });
+    const seen: Record<string, unknown>[] = [];
+    const unmeasured = (async (name: string, callArgs: Record<string, unknown>) => {
+      seen.push(callArgs);
+      return session.publisher(name, 5, name.endsWith('__planted') ? 'planted' : 'd');
+    }) as Rpc;
+    const live = (async (name: string, callArgs: Record<string, unknown>) => {
+      seen.push(callArgs);
+      return session.publisher(name, 5);
+    }) as Rpc;
+    const parity = new PublishParity(session);
+    await parity.wrap(live, unmeasured)('group_metric_eval_publish', args);
+    expect(seen[0].p_evaluation).toMatchObject({ source_token: 'whole', rules_revision: 3, scores: [] });
+    expect(seen[2].p_evaluation).toBe(args.p_evaluation);
+    expect(parity.outcome).toMatchObject({ compared: 1, differences: [], plantDetected: true, observed: { delta: 1 } });
+    expect(PUBLISH_PARITY_OUTCOMES).toEqual(['delta']);
+  });
+
   const args = { p_job_id: 7, p_generation: 1, p_claim_id: 'c', p_evaluation: {} };
 
   test('other calls pass straight through', async () => {
@@ -151,7 +190,8 @@ describe('PublishParity.wrap', () => {
     await wrapped('group_metric_eval_publish', args);
     expect(session.log.slice(7)).toEqual(['savepoint', 'pg_temp.group_metric_eval_publish__legacy', 'rollback to savepoint',
       'group_metric_eval_publish', 'release savepoint']);
-    expect(parity.outcome).toEqual({ fn: 'group_metric_eval_publish', compared: 2, differences: [], plantDetected: true, error: null });
+    expect(parity.outcome).toEqual({ fn: 'group_metric_eval_publish', compared: 2, differences: [], plantDetected: true, error: null,
+      observed: { 'whole graph': 2 } });
     expect(parityPassed(parity.outcome)).toBe(true);
   });
 

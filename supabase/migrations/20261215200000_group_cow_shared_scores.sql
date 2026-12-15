@@ -86,29 +86,33 @@ create index group_metric_set_scores_cow_week on app_public.group_metric_set_sco
 alter table app_public.group_metric_set_scores add column scorer_version integer not null default 9;
 
 do $$
-declare definition text; anchor text; replacement text;
+declare publisher regprocedure; definition text; anchor text; replacement text;
 begin
-  definition:=pg_get_functiondef(
-    'app_public.group_metric_eval_publish_without_notifications(bigint,bigint,uuid,jsonb,jsonb)'::regprocedure);
-  for anchor,replacement in select * from (values
-    ('source_mode_generation) as materialized (','source_mode_generation,scorer_version) as materialized ('),
-    ($a$    (r->>'source_mode_generation')::bigint
+  foreach publisher in array array[
+    'app_public.group_metric_eval_publish_without_notifications(bigint,bigint,uuid,jsonb,jsonb)'::regprocedure,
+    'app_public.group_metric_eval_publish_delta(bigint,jsonb)'::regprocedure
+  ] loop
+    definition:=pg_get_functiondef(publisher);
+    for anchor,replacement in select * from (values
+      ('source_mode_generation) as materialized (','source_mode_generation,scorer_version) as materialized ('),
+      ($a$    (r->>'source_mode_generation')::bigint
   from jsonb_array_elements(p_evaluation->'scores')$a$,$b$    (r->>'source_mode_generation')::bigint,coalesce((p_evaluation->>'scorer_version')::integer,9)
   from jsonb_array_elements(p_evaluation->'scores')$b$),
-    ('s.performance,s.source_mode_generation)','s.performance,s.source_mode_generation,s.scorer_version)'),
-    ('f.performance,f.source_mode_generation))','f.performance,f.source_mode_generation,f.scorer_version))'),
-    ($a$      source_mode_generation)
+      ('s.performance,s.source_mode_generation)','s.performance,s.source_mode_generation,s.scorer_version)'),
+      ('f.performance,f.source_mode_generation))','f.performance,f.source_mode_generation,f.scorer_version))'),
+      ($a$      source_mode_generation)
     select * from changed$a$,$b$      source_mode_generation,scorer_version)
     select * from changed$b$),
-    ('evaluated_at=now(),write_token=gen_random_uuid())',
-      'scorer_version=excluded.scorer_version,evaluated_at=now(),write_token=gen_random_uuid())')
-  ) changes(anchor,replacement) loop
-    if (length(definition)-length(replace(definition,anchor,'')))<>length(anchor) then
-      raise exception 'Comparison scorer version anchor missing or ambiguous';
-    end if;
-    definition:=replace(definition,anchor,replacement);
+      ('evaluated_at=now(),write_token=gen_random_uuid())',
+        'scorer_version=excluded.scorer_version,evaluated_at=now(),write_token=gen_random_uuid())')
+    ) changes(anchor,replacement) loop
+      if (length(definition)-length(replace(definition,anchor,'')))<>length(anchor) then
+        raise exception 'Comparison scorer version anchor missing or ambiguous in %',publisher;
+      end if;
+      definition:=replace(definition,anchor,replacement);
+    end loop;
+    execute definition;
   end loop;
-  execute definition;
 
   definition:=pg_get_functiondef('app_public.group_cow_context(app_public.group_cows)'::regprocedure);
   if position('version:=7;' in definition)=0 then raise exception 'Retired CoW scorer pin missing'; end if;
@@ -162,11 +166,8 @@ where b.context->>'body_weight_source'='reading';
 -- Only publication needs the reading receipt. Keep it in the same statement
 -- snapshot as the graph that chose the reading without rebuilding it on
 -- every notification proof or evaluator prepare.
-create function app_public.group_metric_eval_binding_graph(p_group_id uuid,p_exercise_id uuid)
+create function app_public.group_metric_graph_with_binding_receipts(graph jsonb)
 returns jsonb language sql stable set search_path=app_public,pg_temp as $$
-  with source as materialized (
-    select app_public.group_metric_eval_source_graph(p_group_id,p_exercise_id) as graph
-  )
   select graph||jsonb_build_object('binding_receipts',case
     when (graph->'rules'->>'bodyweight_calculations_enabled')::boolean
       and (graph->'rules'->>'bodyweight_contribution')::numeric>0 then (
@@ -174,10 +175,15 @@ returns jsonb language sql stable set search_path=app_public,pg_temp as $$
       from (select distinct (x->>'member_user_id')::uuid as member_id,x->>'body_weight_measurement_id' as reading_id
         from jsonb_array_elements(graph->'sets') x where x->>'body_weight_measurement_id' is not null) readings
       join app_public.body_weight_measurements r on r.owner_user_id=readings.member_id and r.id=readings.reading_id
-    ) end)
-  from source;
+    ) end);
 $$;
-revoke all on function app_public.group_metric_eval_binding_graph(uuid,uuid) from public,anon,authenticated,service_role;
+create function app_public.group_metric_eval_binding_graph(p_group_id uuid,p_exercise_id uuid)
+returns jsonb language sql stable set search_path=app_public,pg_temp as $$
+  select app_public.group_metric_graph_with_binding_receipts(
+    app_public.group_metric_eval_source_graph(p_group_id,p_exercise_id));
+$$;
+revoke all on function app_public.group_metric_graph_with_binding_receipts(jsonb),
+  app_public.group_metric_eval_binding_graph(uuid,uuid) from public,anon,authenticated,service_role;
 
 do $$
 declare definition text; anchor text; replacement text;
@@ -303,7 +309,12 @@ begin
 
   delete from app_public.group_metric_set_score_exceptions e
     where e.group_exercise_id=exercise_id and e.rules_revision=published_revision
-      and exists(select 1 from jsonb_array_elements(p_graph->'members') m where m->>'member_user_id'=e.member_user_id::text);
+      and exists(select 1 from jsonb_array_elements(p_graph->'members') m where m->>'member_user_id'=e.member_user_id::text)
+      and (not (p_graph ? 'delta') or (p_graph->'delta'->'members') ? e.member_user_id::text
+        or exists(select 1 from jsonb_array_elements(p_graph->'delta'->'sets') k
+          where k->>'member_user_id'=e.member_user_id::text and k->>'set_id'=e.set_id)
+        or exists(select 1 from jsonb_array_elements(p_graph->'sets') k
+          where k->>'member_user_id'=e.member_user_id::text and k->>'set_id'=e.set_id));
 
   insert into app_public.group_metric_set_score_exceptions(
     group_exercise_id,rules_revision,scorer_version,member_user_id,set_id,session_id,session_exercise_id,exercise_definition_id,
@@ -320,6 +331,24 @@ begin
 end $$;
 revoke all on function app_public.group_metric_publish_score_exceptions(jsonb,jsonb,integer) from public,anon,authenticated,service_role;
 
+-- Older workers cannot consume an unfinished CoW's required publication.
+-- Keep the same claim backoff on both publisher paths during rollout.
+create function app_public.group_metric_wait_for_cow_worker(p_job app_public.group_metric_eval_queue,p_evaluation jsonb)
+returns boolean language plpgsql set search_path=app_public,pg_temp as $$
+begin
+  if p_evaluation is not null and not (p_evaluation ? 'score_exceptions') and exists(
+    select 1 from group_cows c where c.group_id=p_job.group_id and c.group_exercise_id=p_job.group_exercise_id
+      and c.cancelled_at is null and c.finalized_at is null
+  ) then
+    update group_metric_eval_queue set claim_id=null,claimed_until=null,available_at=clock_timestamp()+interval '5 seconds'
+      where id=p_job.id;
+    return true;
+  end if;
+  return false;
+end $$;
+revoke all on function app_public.group_metric_wait_for_cow_worker(app_public.group_metric_eval_queue,jsonb)
+  from public,anon,authenticated,service_role;
+
 do $$
 declare definition text;
 begin
@@ -331,19 +360,26 @@ begin
     raise exception 'Comparison refresh anchor missing';
   end if;
   definition:=replace(definition,'  g:=group_metric_eval_source_graph(q.group_id,q.group_exercise_id);',$a$
-  -- An older invocation cannot consume an unfinished CoW's required
-  -- publication, even when the comparison was requeued after its refill.
-  if p_evaluation is not null and not (p_evaluation ? 'score_exceptions') and exists(
-    select 1 from group_cows c where c.group_id=q.group_id and c.group_exercise_id=q.group_exercise_id
-      and c.cancelled_at is null and c.finalized_at is null
-  ) then
-    update group_metric_eval_queue set claim_id=null,claimed_until=null,available_at=clock_timestamp()+interval '5 seconds'
-      where id=q.id;
+  if group_metric_wait_for_cow_worker(q,p_evaluation) then
     return jsonb_build_object('completed',false);
   end if;
   g:=group_metric_eval_binding_graph(q.group_id,q.group_exercise_id);$a$);
   execute replace(definition,'    perform group_set_body_weight_bind(g);',
     E'    perform group_set_body_weight_bind(g);\n    perform group_metric_publish_score_exceptions(g,p_evaluation->''score_exceptions'',coalesce((p_evaluation->>''scorer_version'')::integer,9));');
+
+  definition:=pg_get_functiondef('app_public.group_metric_eval_publish_delta(bigint,jsonb)'::regprocedure);
+  if position('  _graph:=app_public.group_metric_eval_delta_graph(_job);' in definition)=0
+    or position('  -- Bodyweight binds on the delta' in definition)=0 then
+    raise exception 'Comparison delta publication anchors missing';
+  end if;
+  definition:=replace(definition,'  _graph:=app_public.group_metric_eval_delta_graph(_job);',$a$
+  if group_metric_wait_for_cow_worker(_job,p_evaluation) then
+    return jsonb_build_object('completed',false);
+  end if;
+  _graph:=group_metric_graph_with_binding_receipts(app_public.group_metric_eval_delta_graph(_job));$a$);
+  execute replace(definition,'  -- Bodyweight binds on the delta',$a$
+  perform group_metric_publish_score_exceptions(_graph,p_evaluation->'score_exceptions',coalesce((p_evaluation->>'scorer_version')::integer,9));
+  -- Bodyweight binds on the delta$a$);
 
   definition:=pg_get_functiondef('app_public.dev_wipe_my_data()'::regprocedure);
   if position('  delete from app_public.group_set_body_weight_bindings where member_user_id = _uid;' in definition)=0 then

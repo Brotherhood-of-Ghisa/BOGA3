@@ -27,11 +27,25 @@ import { createRandom } from './random.ts';
 export type Plant = 'entry' | 'place' | 'event';
 export const PLANTS: readonly Plant[] = ['entry', 'place', 'event'];
 
+/** What a run's `after` hook gets: the group's state after the last step, in the run's open transaction. */
+export type RunContext = {
+  groupId: string;
+  exercises: string[];
+  memberIds: string[];
+  exec: <T = Record<string, unknown>>(sql: string, params?: unknown[]) => Promise<T[]>;
+  /** Runs `work` in a savepoint that is rolled back, so the hook leaves the run's state as it was. */
+  scope: <T>(work: () => Promise<T>) => Promise<T>;
+};
+
 export type RunOptions = {
   seed: number;
   steps: number;
   plant?: Plant | null;
   log?: (line: string) => void;
+  /** Called once after the last step of a passing run, before the transaction ends. */
+  after?: (context: RunContext) => Promise<void>;
+  /** Commit the run's state instead of rolling it back (the caller deletes it afterwards). */
+  commit?: boolean;
 };
 
 export type RunResult = {
@@ -44,6 +58,8 @@ export type RunResult = {
   publications: number;
   /** Publications of jobs marked full_rebuild. */
   fullRebuilds: number;
+  /** Publications that published their delta (the rest took the full rebuild). */
+  deltaPublications: number;
   planted: boolean;
   divergence: Divergence | null;
   /** Evaluator failures or harness errors; a passing run has none. */
@@ -87,6 +103,23 @@ const PLANT_SQL: Record<Plant, string> = {
       and x.kind in ('record','lead_change') order by x.seq desc limit 1)`,
 };
 
+/** The first partial-graph entry ($1: job id) that is not the whole graph's entry for its key, or null. */
+export const GRAPH_DRIFT_SQL = `with q as (select * from app_public.group_metric_eval_queue where id=$1),
+  graphs as (select app_public.group_metric_eval_delta_graph(q) as partial,
+      app_public.group_metric_eval_source_graph(q.group_id,q.group_exercise_id) as whole from q)
+select coalesce(
+  (select 'set '||(r->>'member_user_id')||'/'||(r->>'set_id')||' differs from the whole graph'
+     from graphs g, jsonb_array_elements(g.partial->'sets') r
+    where not exists(select 1 from jsonb_array_elements(g.whole->'sets') w where w=r) limit 1),
+  (select 'member '||(m->>'member_user_id')||' differs from the whole graph'
+     from graphs g, jsonb_array_elements(g.partial->'members') m
+    where not exists(select 1 from jsonb_array_elements(g.whole->'members') w where w=m) limit 1),
+  (select 'previous winner '||(b->>'member_user_id')||'/'||(b->>'set_id')||' differs from the whole graph'
+     from graphs g, jsonb_array_elements(g.partial->'ordinary_baselines') b
+    where not exists(select 1 from jsonb_array_elements(g.whole->'ordinary_baselines') w where w=b) limit 1),
+  (select 'the rules differ from the whole graph' from graphs g where g.partial->'rules' is distinct from g.whole->'rules')
+) as drift`;
+
 export class PropertyRun {
   private readonly session: Tier1Session;
   private readonly random;
@@ -96,6 +129,7 @@ export class PropertyRun {
   private operation = 'setup';
   private publications = 0;
   private fullRebuilds = 0;
+  private deltaPublications = 0;
   private planted = false;
   private divergence: Divergence | null = null;
   /** Publications that took the wrong path for their causes. */
@@ -126,6 +160,7 @@ export class PropertyRun {
     const operations: string[] = [];
     const digests: string[] = [];
     const failures: string[] = [];
+    let committed = false;
     await this.session.begin();
     try {
       // Function call counts in this transaction tell which publish path ran.
@@ -143,13 +178,36 @@ export class PropertyRun {
         const [{ digest }] = await this.session.exec<{ digest: string }>(DIGEST_SQL, [this.fixture.groupId]);
         digests.push(digest);
       }
+      if (this.options.after && failures.length === 0 && !this.divergence) await this.options.after(this.context());
+      if (this.options.commit && failures.length === 0 && !this.divergence) committed = true;
     } catch (error) {
       if (!(error instanceof DivergenceFound)) failures.push(`step ${this.step} (${this.operation}): ${(error as Error).message}`);
     } finally {
-      await this.session.rollback().catch(() => undefined);
+      if (committed) await this.session.commit().catch((error: Error) => { failures.push(`commit failed: ${error.message}`); });
+      else await this.session.rollback().catch(() => undefined);
     }
     return { seed: this.options.seed, steps: this.options.steps, operations, digests, publications: this.publications,
-      fullRebuilds: this.fullRebuilds, planted: this.planted, divergence: this.divergence, failures };
+      fullRebuilds: this.fullRebuilds, deltaPublications: this.deltaPublications, planted: this.planted,
+      divergence: this.divergence, failures };
+  }
+
+  private context(): RunContext {
+    let scopes = 0;
+    return {
+      groupId: this.fixture.groupId,
+      exercises: this.fixture.exercises,
+      memberIds: Array.from({ length: MEMBER_COUNT }, (_, index) => memberId(index)),
+      exec: (sql, params) => this.session.exec(sql, params),
+      scope: async (work) => {
+        const savepoint = `properties_scope_${(scopes += 1)}`;
+        await this.session.exec(`savepoint ${savepoint}`);
+        try {
+          return await work();
+        } finally {
+          await this.session.exec(`rollback to savepoint ${savepoint}`);
+        }
+      },
+    };
   }
 
   // --- setup -------------------------------------------------------------------
@@ -312,8 +370,14 @@ export class PropertyRun {
     return async <T>(name: string, args: Record<string, unknown> = {}): Promise<T> => {
       if (name !== 'group_metric_eval_publish') return service<T>(name, args);
       this.publications += 1;
-      const [job] = await this.session.exec<{ group_exercise_id: string; causes: string[]; full_rebuild: boolean }>(
-        'select group_exercise_id, causes, full_rebuild from app_public.group_metric_eval_queue where id=$1', [args.p_job_id]);
+      const [job] = await this.session.exec<{ group_exercise_id: string; causes: string[]; full_rebuild: boolean; delta: boolean }>(
+        `select q.group_exercise_id, q.causes, q.full_rebuild, app_public.group_metric_eval_is_delta(q) as delta
+           from app_public.group_metric_eval_queue q where q.id=$1`, [args.p_job_id]);
+      if (job?.delta) {
+        this.deltaPublications += 1;
+        const drift = await this.graphDrift(args.p_job_id);
+        if (drift) this.problems.push(`step ${this.step} (${this.operation}), job ${String(args.p_job_id)}: ${drift}`);
+      }
       const savepoint = `properties_publish_${this.publications}`;
       await this.session.exec(`savepoint ${savepoint}`);
       const full = await this.rebuild(service, args, job?.group_exercise_id);
@@ -338,6 +402,16 @@ export class PropertyRun {
       }
       return live as T;
     };
+  }
+
+  /**
+   * A delta job's partial graph must hold the whole graph's rows: every set,
+   * member and previous winner it ships is the whole graph's entry for that
+   * key, so the two builders cannot drift apart. Null when they agree.
+   */
+  private async graphDrift(jobId: unknown): Promise<string | null> {
+    const [row] = await this.session.exec<{ drift: string | null }>(GRAPH_DRIFT_SQL, [jobId]);
+    return row?.drift ?? null;
   }
 
   /** Calls of the full-rebuild function so far in this transaction (track_functions is on for the run). */

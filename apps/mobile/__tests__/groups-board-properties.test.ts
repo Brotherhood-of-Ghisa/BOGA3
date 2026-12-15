@@ -188,7 +188,7 @@ describe('comparison and reports', () => {
 
 describe('the self-checks', () => {
   const result = (overrides: Partial<RunResult> = {}): RunResult => ({ seed: 5, steps: 3, operations: ['a', 'b', 'c'],
-    digests: ['1', '2', '3'], publications: 3, fullRebuilds: 1, planted: false, divergence: null, failures: [], ...overrides });
+    digests: ['1', '2', '3'], publications: 3, fullRebuilds: 1, deltaPublications: 2, planted: false, divergence: null, failures: [], ...overrides });
 
   test('a replay must repeat the operations and outcomes it covers', () => {
     expect(checkReplay(result(), result({ operations: ['a', 'b'], digests: ['1', '2'] }))).toEqual([]);
@@ -218,13 +218,21 @@ describe('the publish path', () => {
     [['compatibility'], true],
     [['set', 'link', 'membership', 'certification'], false],
   ])('causes %p mark a full rebuild: %p', (causes, full) => {
-    expect(routingProblem({ causes, full_rebuild: full }, full ? 1 : 0)).toBeNull();
-    expect(routingProblem({ causes, full_rebuild: !full }, 1)).toBe(`causes ${causes.join(',')} marked full_rebuild=${!full}`);
+    expect(routingProblem({ causes, full_rebuild: full, delta: !full }, full ? 1 : 0)).toBeNull();
+    expect(routingProblem({ causes, full_rebuild: !full, delta: full }, 1)).toBe(`causes ${causes.join(',')} marked full_rebuild=${!full}`);
   });
 
   test('a full rebuild must publish through group_metric_eval_rebuild once', () => {
-    expect(routingProblem({ causes: ['rules'], full_rebuild: true }, 0))
+    expect(routingProblem({ causes: ['rules'], full_rebuild: true, delta: false }, 0))
       .toBe('a full-rebuild job published with 0 calls of group_metric_eval_rebuild');
-    expect(routingProblem({ causes: ['set'], full_rebuild: false }, 1)).toBeNull();
+    expect(routingProblem({ causes: ['rules'], full_rebuild: true, delta: true }, 0))
+      .toBe('a full-rebuild job was routed to its delta');
+  });
+
+  test('a delta job never calls the full rebuild; an unmarked job that is not a delta (a first publication) calls it once', () => {
+    expect(routingProblem({ causes: ['set'], full_rebuild: false, delta: true }, 0)).toBeNull();
+    expect(routingProblem({ causes: ['set'], full_rebuild: false, delta: true }, 1))
+      .toBe('a delta job published with 1 calls of group_metric_eval_rebuild');
+    expect(routingProblem({ causes: ['set'], full_rebuild: false, delta: false }, 1)).toBeNull();
   });
 });

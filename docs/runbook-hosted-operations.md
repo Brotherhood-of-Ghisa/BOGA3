@@ -183,6 +183,54 @@ setting per hosted project. Locally the shared baseline does this for you
 
 Queue triage once it is live: `RUNBOOK.md`, "Diagnostic rows".
 
+## Group board cutover
+
+Run when a release changes how comparison boards are published (incremental
+evaluation, previous bests on entries). The operator runs every step; a hosted
+deploy needs their explicit authority
+(`docs/specs/tech/group-competition-contract.md`, "Hosted changes"). Stop at
+the first step that fails; repair forward.
+
+1. **Ship the migrations** from the pinned checkout ("Mobile release database gate", steps 1–3).
+2. **Deploy `group-eval` and `notification-worker` together**, in the same
+   sitting, from the same checkout: `group_eval` against newer SQL, or the
+   reverse, fails jobs (`docs/procedures/rule-upgrade.md`, "Roll out").
+   `bash -lc 'source supabase/scripts/_common.sh && run_supabase functions deploy group-eval --no-verify-jwt'`
+   and `... functions deploy notification-worker` (its `verify_jwt = false`
+   comes from `supabase/config.toml`). A completion summary still queued when
+   the new SQL lands may be dropped, never sent twice; say so in the release
+   notes.
+3. **Run the compare once**, after `group_eval_queue` and
+   `group_metric_eval_queue` have drained (`select count(*) from
+   app_public.group_metric_eval_queue;` is 0): from the same checkout, with the
+   project's postgres connection string (Dashboard → Connect; session pooler or
+   direct) in `DB_URL`, read without echo, never pasted into a note:
+   ```bash
+   read -rs DB_URL && export DB_URL   # paste the string, Enter
+   cd apps/mobile && npm ci && npx tsx scripts/groups-cutover/cli.ts
+   ```
+   It rebuilds every group exercise with the full-rebuild path, scoring with the
+   app's own code, in a transaction it always rolls back, and compares the
+   result with the stored boards: scores, entries (rebuilt again from
+   scratch), Certified scope and board state, and each record's rescore
+   baseline. Events are history: a missing or extra record, void or
+   lead-change event is not detected. Stored boards are never changed.
+   `--group <uuid>` or `--exercise <uuid>` narrows a rerun.
+   - **Exit 0, "0 differences":** the rollout may continue.
+   - **Exit 1:** each `DIFF` line names the group, exercise and row. Any
+     difference or `FAILED` line stops the rollout; keep the output (it holds
+     ids, not credentials) and do not run later steps. A lone `FAILED` line
+     naming a serialization error means a sync write or publication landed meanwhile: rerun
+     that exercise before treating it as real.
+   - **Exit 2:** an exercise still had a queued job and was not compared. Wait
+     for the queue to drain and run it again.
+4. Verify as "Group evaluator" step 4 and `docs/procedures/rule-upgrade.md`,
+   "Verify".
+
+Locally, `supabase/scripts/groups-cutover-compare.sh` runs step 3 against the
+worktree's stack, and `./boga test groups-cutover` proves the compare on a
+seeded history, including a planted entry, score and event.
+
 ## Agent / MCP hosted rollout checklist
 
 1. Apply the migration chain and deploy `agent-api` from the repository root

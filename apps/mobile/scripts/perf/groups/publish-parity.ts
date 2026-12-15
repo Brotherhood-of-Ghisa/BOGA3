@@ -7,7 +7,16 @@
 // value, the group's published rows and queue state, and its row writes per
 // table are compared. Old and new run in one transaction, so new rows differ
 // only in generated identifiers; those are compared by position.
+//
+// A delta job's evaluation scores only its partial graph, which the old
+// definition (it checks the whole graph's source token) would refuse. The old
+// run gets the whole graph's evaluation instead, built from its own source
+// graph by the same scorer, and the two runs are held to the same published
+// state and completion; their scored-row counts and row writes differ by
+// design (the delta writes only what it changed), so a delta job's result
+// count and writes are not compared.
 
+import { evaluateCompetitionGraph, type CompetitionEvaluationGraph } from '../../../src/groups/competition-evaluation.ts';
 import type { Rpc } from './group-eval-mirror.ts';
 import { jsonDifference, parityInstallStatements, type ParityOutcome } from './parity.ts';
 
@@ -19,6 +28,17 @@ export type PublishParityCase = {
   /** One text replacement in the old definition that must change what it writes. */
   plant?: { from: string; to: string };
 };
+
+/**
+ * The publication paths a publish parity run must compare at least once: the
+ * workout's publications are deltas. Whole-graph publications are compared
+ * when they occur; the board property suite holds every path to the full
+ * rebuild.
+ */
+export const PUBLISH_PARITY_OUTCOMES: readonly string[] = ['delta'];
+
+/** The old source graph the old publisher checks its evaluation against (installed as `<name>__legacy`). */
+const SOURCE_GRAPH = 'group_metric_eval_source_graph';
 
 /**
  * The comparison publisher before its source graph was driven from its
@@ -124,14 +144,38 @@ export const canonicalSnapshot = (snapshot: Record<string, unknown>): unknown =>
 
 export type PublishRun = { result: unknown; error: string | null; state: unknown; writes: Writes };
 
-/** The first difference between two runs of the same publication, or null. */
-export const publishRunDifference = (old: PublishRun, live: PublishRun): string | null => {
+/** What a delta publication's result shares with the whole graph's: completion and revision, not how many rows it scored. */
+const deltaComparable = (result: unknown): unknown => {
+  if (!result || typeof result !== 'object') return result;
+  const { completed, rules_revision: revision } = result as { completed?: unknown; rules_revision?: unknown };
+  return { completed, rules_revision: revision };
+};
+
+/**
+ * The first difference between two runs of the same publication, or null. A
+ * delta publication (`delta`) is held to the old run's state and completion
+ * only (see the header).
+ */
+export const publishRunDifference = (old: PublishRun, live: PublishRun, delta = false): string | null => {
   if (old.error !== live.error) return `error: ${old.error ?? 'none'} ≠ ${live.error ?? 'none'}`;
+  if (delta) {
+    return jsonDifference(deltaComparable(old.result), deltaComparable(live.result))?.replace(/^\$/, 'result')
+      ?? jsonDifference(old.state, live.state)?.replace(/^\$/, 'state')
+      ?? null;
+  }
   return jsonDifference(old.result, live.result)?.replace(/^\$/, 'result')
     ?? jsonDifference(old.writes, live.writes)?.replace(/^\$/, 'writes')
     ?? jsonDifference(old.state, live.state)?.replace(/^\$/, 'state')
     ?? null;
 };
+
+/**
+ * Whether the job publishes its delta, and the old definition's whole source
+ * graph for it ($1: job id; `graph` is null for a job that is not a delta).
+ */
+export const DELTA_JOB_SQL = (sourceGraph: string) => `select app_public.group_metric_eval_is_delta(q) as delta,
+    case when app_public.group_metric_eval_is_delta(q) then pg_temp.${sourceGraph}(q.group_id,q.group_exercise_id) end as graph
+  from app_public.group_metric_eval_queue q where q.id=$1`;
 
 /** What the wrapper needs from the session: plain statements outside any measurement. */
 export type ParitySession = { exec: <T = Record<string, unknown>>(sql: string, params?: unknown[]) => Promise<T[]> };
@@ -180,17 +224,23 @@ export class PublishParity {
       if (name !== this.item.fn) return rpc<T>(name, args);
       const savepoint = `perf_publish_parity_${(this.calls += 1)}`;
       await this.session.exec(`savepoint ${savepoint}`);
-      const old = await this.run(unmeasured, `pg_temp.${this.installed.legacy}`, args);
+      const [job] = await this.session.exec<{ delta: boolean; graph: CompetitionEvaluationGraph | null }>(
+        DELTA_JOB_SQL(`${SOURCE_GRAPH}__legacy`), [args.p_job_id]);
+      const delta = job?.delta === true;
+      const oldArgs = delta && job.graph ? { ...args, p_evaluation: evaluateCompetitionGraph(job.graph) } : args;
+      const old = await this.run(unmeasured, `pg_temp.${this.installed.legacy}`, oldArgs);
       await this.session.exec(`rollback to savepoint ${savepoint}`);
       let planted: PublishRun | null = null;
       if (this.installed.planted && !this.outcome.plantDetected) {
-        planted = await this.run(unmeasured, `pg_temp.${this.installed.planted}`, args);
+        planted = await this.run(unmeasured, `pg_temp.${this.installed.planted}`, oldArgs);
         await this.session.exec(`rollback to savepoint ${savepoint}`);
       }
       const live = await this.run(rpc, name, args);
       await this.session.exec(`release savepoint ${savepoint}`);
       this.outcome.compared += 1;
-      const found = publishRunDifference(old, live);
+      const label = delta ? 'delta' : 'whole graph';
+      this.outcome.observed = { ...this.outcome.observed, [label]: (this.outcome.observed?.[label] ?? 0) + 1 };
+      const found = publishRunDifference(old, live, delta);
       if (found) this.outcome.differences.push(`call #${this.calls} (job ${String(args.p_job_id)}): ${found}`);
       // The plant must change what the old definition writes, whatever the live one does.
       if (planted && publishRunDifference(old, planted) !== null) this.outcome.plantDetected = true;

@@ -149,3 +149,32 @@ it('publishes no strength or certification candidate for a hold, even with malfo
     expect(evaluateCompetitionGraph({ ...graph, sets: [hold] }).scores).toEqual([]);
   }
 });
+
+describe('a delta evaluation scores the sets it ships exactly as the whole graph scores them', () => {
+  const members = ['member-a', 'member-b', 'member-c'];
+  const whole: CompetitionSourceSet[] = members.flatMap((member_user_id, m) => [0, 1, 2].map(n => ({
+    ...source, member_user_id, set_id: `set-${n}`, weight_value: String(20 + 5 * m + n), reps_value: String(3 + n),
+    source_load_input_mode: m === 1 ? 'per_side_load' as const : 'total_load' as const,
+    body_weight_kg: 70 + 10 * m, set_type: n === 0 ? 'warm_up' : 'rir_1', counting: n !== 0,
+    fingerprints: { volume: `volume-${m}-${n}`, e1rm: `rm-${m}-${n}` },
+  })));
+  const baselines = members.map(member_user_id => ({ member_user_id, set_id: 'set-1', metric: 'volume' as const,
+    fingerprint: `old-${member_user_id}`, performance: { ...source, member_user_id, weight_value: '15', reps_value: '6', reps: 6 } }));
+  const key = (row: { member_user_id: string; set_id: string }) => `${row.member_user_id}/${row.set_id}`;
+
+  it.each([
+    ['one logged set', ['member-b/set-2']],
+    ['a member\'s whole reach', ['member-c/set-0', 'member-c/set-1', 'member-c/set-2']],
+    ['sets of two members', ['member-a/set-1', 'member-c/set-0']],
+  ])('%s', (_name, keys) => {
+    for (const rules of [graph.rules, { ...graph.rules, bodyweight_calculations_enabled: false, load_input_mode: 'per_side_load' as const }]) {
+      const full = evaluateCompetitionGraph({ ...graph, rules, sets: whole, ordinary_baselines: baselines });
+      const shipped = whole.filter(row => keys.includes(key(row)));
+      const shippedMembers = new Set(shipped.map(row => row.member_user_id));
+      const partial = evaluateCompetitionGraph({ ...graph, rules, sets: shipped,
+        ordinary_baselines: baselines.filter(row => shippedMembers.has(row.member_user_id)) });
+      expect(partial.scores).toEqual(full.scores.filter(score => keys.includes(key(score))));
+      expect(partial.baseline_scores).toEqual(full.baseline_scores.filter(score => shippedMembers.has(score.member_user_id)));
+    }
+  });
+});

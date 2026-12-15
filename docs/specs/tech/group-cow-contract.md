@@ -20,7 +20,9 @@ member's first membership end, whichever comes first. Future-dated sets
 uploaded before the start cannot enter. Worker and device clocks assign no
 submission priority.
 
-The ordinary group evaluator publishes the only per-set scores. The CoW joins
+The ordinary group evaluator publishes the only per-set scores. Both full
+rebuilds and delta publications retain scorer provenance and sparse arithmetic
+exceptions for the rows they replace. The CoW joins
 those scores to the current source identity, receipt, working-set fact and
 share. Incognito, stale and noncounting scores cannot enter. The live query
 uses the comparison, revision and session-start index range for the week.
