@@ -8,11 +8,21 @@
 
 ## The cycle
 
-`apps/mobile/src/sync/cycle.ts` runs PULL → PUSH → PULL and repeats until a
-whole round is quiet: both pull legs wrote nothing and the push leg sent
-nothing. Quiet counts rows **applied**, not returned, so an echo of
-rows already held is quiet. The first-sign-in seed decision instead counts rows
-**received**, so a resumed bootstrap is not mistaken for an empty account.
+`apps/mobile/src/sync/cycle.ts` checks the account version and drains any
+changed layers before pushing. It persists a version after the full drain
+and merge reconciliation. Resetting a layer cursor invalidates that version.
+Merge discovery still runs on a version match, including uncertain receipts.
+
+An ordinary push can adopt its acknowledged version when the before-version
+equals the fully applied one and every local acknowledgement has committed.
+A gap, missing version, preserved merge edit, lifecycle action or nested
+server write triggers a drain. A local edit during push stays dirty and is
+sent before convergence. Servers missing the multi-layer RPC use the legacy
+PULL → PUSH → PULL loop, repeating until neither pull applies rows and nothing
+was pushed.
+
+First sign-in counts rows **received**, so replay of rows already held is
+distinguishable from an empty account.
 
 Guarantees:
 

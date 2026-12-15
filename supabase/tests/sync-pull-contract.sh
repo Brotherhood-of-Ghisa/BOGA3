@@ -112,6 +112,7 @@ sync_pull() {
   # $2: optional bearer (defaults to USER_A_TOKEN)
   local payload="$1"
   local bearer="${2:-${USER_A_TOKEN}}"
+  local endpoint="${3:-sync_pull}"
   local response_file
   response_file="$(mktemp)"
   REQUEST_STATUS="$(curl --silent --show-error \
@@ -126,7 +127,7 @@ sync_pull() {
     -o "${response_file}" \
     -w "%{http_code}" \
     --data "${payload}" \
-    "${API_URL}/rest/v1/rpc/sync_pull")"
+    "${API_URL}/rest/v1/rpc/${endpoint}")"
   REQUEST_BODY="$(cat "${response_file}")"
   rm -f "${response_file}"
 }
@@ -255,42 +256,42 @@ cleanup_on_exit() {
 }
 trap cleanup_on_exit EXIT
 
+# Capture an exclusive boundary above all committed rows before inserting this
+# scenario's fixture. Cursor timestamps are assigned under the owner lock.
+cursor_before_writes() {
+  run_psql "select jsonb_build_object(
+    'server_received_at', greatest(clock_timestamp(), app_public.sync_legacy_stamp_floor('${USER_A_UUID}'::uuid) + interval '1 microsecond'),
+    'owner_user_id', '00000000-0000-0000-0000-000000000000', 'type', 'gyms', 'id', ''
+  )"
+}
+
 # Common epoch ms for created_at/updated_at/client_updated_at_ms fields.
 NOW_MS="$(($(date +%s) * 1000))"
 
 # -----------------------------------------------------------------------------
 # Scenario 1: Snapshot pull.
 #
-# Seed three Layer-0 rows for user A (one gyms, two exercise_definitions) with
-# strictly-increasing server_received_at FAR in the future (2098) so any other
-# Layer-0 rows already on this DB (baseline seeds, residue from other contract
-# suites) sort strictly BEFORE ours. A pull from a cursor positioned just
-# before our first seeded instant then returns EXACTLY our three rows.
-#
-# This makes the has_more=false assertion hermetic: with a small enough seed
-# set fully inside one page, has_more is false regardless of how many OTHER
-# Layer-0 rows exist for this owner. (A cursor=null snapshot would set
-# has_more=true whenever >limit Layer-0 rows exist in total — a non-hermetic
-# false-fail that leftover rows from a dirty DB can trigger.)
+# Seed three Layer-0 rows for user A after a cursor beyond previously
+# committed rows. Expect a complete page regardless of baseline fixture size.
 #
 # Expect: 3 entities in sort order; has_more=false; next_cursor = last row.
 # -----------------------------------------------------------------------------
 
 echo "[sync-pull-contract] scenario 1: snapshot pull"
+SNAPSHOT_CURSOR="$(cursor_before_writes)"
 run_psql_sql "
-  insert into app_public.gyms (owner_user_id, id, name, created_at, updated_at, client_updated_at_ms, server_received_at)
+  insert into app_public.gyms (owner_user_id, id, name, created_at, updated_at, client_updated_at_ms)
     values ('${USER_A_UUID}'::uuid, 'pull-${RUN_TAG}-gym-1', 'Gym 1',
-            ${NOW_MS}, ${NOW_MS}, ${NOW_MS}, '2098-01-01 10:00:00.000+00');
-  insert into app_public.exercise_definitions (owner_user_id, id, name, split_by_gym, rest_timer_sec, sprite_animation, created_at, updated_at, client_updated_at_ms, server_received_at)
+            ${NOW_MS}, ${NOW_MS}, ${NOW_MS});
+  insert into app_public.exercise_definitions (owner_user_id, id, name, split_by_gym, rest_timer_sec, sprite_animation, created_at, updated_at, client_updated_at_ms)
     values ('${USER_A_UUID}'::uuid, 'pull-${RUN_TAG}-ed-1', 'Bench', false, null, null,
-            ${NOW_MS}, ${NOW_MS}, ${NOW_MS}, '2098-01-01 10:00:01.000+00'),
+            ${NOW_MS}, ${NOW_MS}, ${NOW_MS}),
            ('${USER_A_UUID}'::uuid, 'pull-${RUN_TAG}-ed-2', 'Squat', true, 150, 'squat',
-            ${NOW_MS}, ${NOW_MS}, ${NOW_MS}, '2098-01-01 10:00:02.000+00');
+            ${NOW_MS}, ${NOW_MS}, ${NOW_MS});
 " >/dev/null
 
 # Cursor positioned just before our first seeded instant; limit 10 comfortably
 # holds all three rows so the page is complete (has_more=false) hermetically.
-SNAPSHOT_CURSOR='{"server_received_at":"2097-12-31T23:59:59.999+00:00","owner_user_id":"00000000-0000-0000-0000-000000000000","type":"gyms","id":""}'
 sync_pull '{"layer":0,"cursor":'"${SNAPSHOT_CURSOR}"',"limit":10}'
 assert_status "200" "scenario 1 status"
 # The window contains exactly our three rows: assert both the run-tag-scoped
@@ -327,25 +328,21 @@ cleanup_run_rows
 # -----------------------------------------------------------------------------
 # Scenario 2: Paginated drain.
 #
-# Seed five Layer-0 rows with strictly-increasing server_received_at. Pull
+# Seed five Layer-0 rows sharing one stamp, ordered by id. Pull
 # with limit=2 three times; expect 2 + 2 + 1, union equals seeded set in
 # cursor order.
 # -----------------------------------------------------------------------------
 
 echo "[sync-pull-contract] scenario 2: paginated drain"
-# We seed five rows far in the future (server_received_at = 2099-02-01) so any
-# baseline rows from earlier suites (with server_received_at = now()) sort
-# strictly BEFORE ours; the initial cursor sits just before our seeded
-# instants. This makes the drain assertions deterministic regardless of what
-# else lives in the local DB at run time.
-INITIAL_CURSOR='{"server_received_at":"2099-01-31T23:59:59.999+00:00","owner_user_id":"00000000-0000-0000-0000-000000000000","type":"gyms","id":""}'
+# The cursor is past any baseline rows for this fixture user.
+INITIAL_CURSOR="$(cursor_before_writes)"
 run_psql_sql "
-  insert into app_public.gyms (owner_user_id, id, name, created_at, updated_at, client_updated_at_ms, server_received_at)
-    values ('${USER_A_UUID}'::uuid, 'pull-${RUN_TAG}-pg-1', 'G1', ${NOW_MS}, ${NOW_MS}, ${NOW_MS}, '2099-02-01 10:00:01.000+00'),
-           ('${USER_A_UUID}'::uuid, 'pull-${RUN_TAG}-pg-2', 'G2', ${NOW_MS}, ${NOW_MS}, ${NOW_MS}, '2099-02-01 10:00:02.000+00'),
-           ('${USER_A_UUID}'::uuid, 'pull-${RUN_TAG}-pg-3', 'G3', ${NOW_MS}, ${NOW_MS}, ${NOW_MS}, '2099-02-01 10:00:03.000+00'),
-           ('${USER_A_UUID}'::uuid, 'pull-${RUN_TAG}-pg-4', 'G4', ${NOW_MS}, ${NOW_MS}, ${NOW_MS}, '2099-02-01 10:00:04.000+00'),
-           ('${USER_A_UUID}'::uuid, 'pull-${RUN_TAG}-pg-5', 'G5', ${NOW_MS}, ${NOW_MS}, ${NOW_MS}, '2099-02-01 10:00:05.000+00');
+  insert into app_public.gyms (owner_user_id, id, name, created_at, updated_at, client_updated_at_ms)
+    values ('${USER_A_UUID}'::uuid, 'pull-${RUN_TAG}-pg-1', 'G1', ${NOW_MS}, ${NOW_MS}, ${NOW_MS}),
+           ('${USER_A_UUID}'::uuid, 'pull-${RUN_TAG}-pg-2', 'G2', ${NOW_MS}, ${NOW_MS}, ${NOW_MS}),
+           ('${USER_A_UUID}'::uuid, 'pull-${RUN_TAG}-pg-3', 'G3', ${NOW_MS}, ${NOW_MS}, ${NOW_MS}),
+           ('${USER_A_UUID}'::uuid, 'pull-${RUN_TAG}-pg-4', 'G4', ${NOW_MS}, ${NOW_MS}, ${NOW_MS}),
+           ('${USER_A_UUID}'::uuid, 'pull-${RUN_TAG}-pg-5', 'G5', ${NOW_MS}, ${NOW_MS}, ${NOW_MS});
 " >/dev/null
 
 sync_pull '{"layer":0,"cursor":'"${INITIAL_CURSOR}"',"limit":2}'
@@ -612,14 +609,14 @@ cleanup_run_rows
 # -----------------------------------------------------------------------------
 
 echo "[sync-pull-contract] scenario 6: empty page after drain"
+INITIAL_CURSOR="$(cursor_before_writes)"
 # Seed one row at a known time, drain, then re-pull with the returned cursor.
 run_psql_sql "
-  insert into app_public.gyms (owner_user_id, id, name, created_at, updated_at, client_updated_at_ms, server_received_at)
-    values ('${USER_A_UUID}'::uuid, 'pull-${RUN_TAG}-empty-1', 'Empty1', ${NOW_MS}, ${NOW_MS}, ${NOW_MS}, '2099-01-01 00:00:00.000+00');
+  insert into app_public.gyms (owner_user_id, id, name, created_at, updated_at, client_updated_at_ms)
+    values ('${USER_A_UUID}'::uuid, 'pull-${RUN_TAG}-empty-1', 'Empty1', ${NOW_MS}, ${NOW_MS}, ${NOW_MS});
 " >/dev/null
 
 # Pull beyond a cursor positioned just before this row.
-INITIAL_CURSOR='{"server_received_at":"2098-12-31T23:59:59.999+00:00","owner_user_id":"00000000-0000-0000-0000-000000000000","type":"gyms","id":""}'
 sync_pull '{"layer":0,"cursor":'"${INITIAL_CURSOR}"',"limit":10}'
 assert_status "200" "scenario 6 first pull status"
 assert_jq '.entities | length == 1' "scenario 6 first pull length"
@@ -648,17 +645,17 @@ cleanup_run_rows
 # -----------------------------------------------------------------------------
 
 echo "[sync-pull-contract] scenario 7: same-millisecond tiebreak"
+INITIAL_CURSOR="$(cursor_before_writes)"
 run_psql_sql "
   begin;
-  insert into app_public.gyms (owner_user_id, id, name, created_at, updated_at, client_updated_at_ms, server_received_at)
-    values ('${USER_A_UUID}'::uuid, 'pull-${RUN_TAG}-tie-a', 'A', ${NOW_MS}, ${NOW_MS}, ${NOW_MS}, '2097-01-01 00:00:00.000+00');
-  insert into app_public.exercise_definitions (owner_user_id, id, name, created_at, updated_at, client_updated_at_ms, server_received_at)
-    values ('${USER_A_UUID}'::uuid, 'pull-${RUN_TAG}-tie-b', 'B', ${NOW_MS}, ${NOW_MS}, ${NOW_MS}, '2097-01-01 00:00:00.000+00');
+  insert into app_public.gyms (owner_user_id, id, name, created_at, updated_at, client_updated_at_ms)
+    values ('${USER_A_UUID}'::uuid, 'pull-${RUN_TAG}-tie-a', 'A', ${NOW_MS}, ${NOW_MS}, ${NOW_MS});
+  insert into app_public.exercise_definitions (owner_user_id, id, name, created_at, updated_at, client_updated_at_ms)
+    values ('${USER_A_UUID}'::uuid, 'pull-${RUN_TAG}-tie-b', 'B', ${NOW_MS}, ${NOW_MS}, ${NOW_MS});
   commit;
 " >/dev/null
 
 # Cursor positioned just before the shared instant.
-INITIAL_CURSOR='{"server_received_at":"2096-12-31T23:59:59.999+00:00","owner_user_id":"00000000-0000-0000-0000-000000000000","type":"gyms","id":""}'
 sync_pull '{"layer":0,"cursor":'"${INITIAL_CURSOR}"',"limit":1}'
 assert_status "200" "scenario 7 page 1 status"
 assert_jq '.entities | length == 1' "scenario 7 page 1 length"
@@ -722,6 +719,65 @@ sync_pull_anon '{"layer":0,"cursor":null,"limit":10}'
 assert_status "200" "scenario 10 status"
 assert_jq '.error.code == "AUTH_REQUIRED"' "scenario 10 AUTH_REQUIRED envelope"
 pass "scenario 10: AUTH_REQUIRED"
+
+echo "[sync-pull-contract] scenario 11: version check and a later server write"
+VERSION_CURSOR="$(cursor_before_writes)"
+CATCH_UP="$(jq -nc --argjson cursor "${VERSION_CURSOR}" '{cursors: {"0": $cursor, "5": $cursor}}')"
+sync_pull "${CATCH_UP}" "${USER_A_TOKEN}" sync_pull_layers
+assert_status "200" "scenario 11 versioned drain status"
+assert_jq '.version | test("^[0-9]+$")' "scenario 11 initial version"
+assert_jq '.pages | keys == ["0","5"]' "scenario 11 returns only requested layers"
+DRAINED_VERSION="$(jq -r '.version' <<<"${REQUEST_BODY}")"
+CHECK_PAYLOAD="$(jq -c --arg version "${DRAINED_VERSION}" '. + {known_version: $version}' <<<"${CATCH_UP}")"
+
+# A different owner and a rolled-back write cannot change A's version.
+run_psql_sql "
+  insert into app_public.gyms (owner_user_id, id, name, created_at, updated_at, client_updated_at_ms)
+    values ('${USER_B_UUID}', 'pull-${RUN_TAG}-version-b', 'B', ${NOW_MS}, ${NOW_MS}, ${NOW_MS});
+  begin;
+  insert into app_public.gyms (owner_user_id, id, name, created_at, updated_at, client_updated_at_ms)
+    values ('${USER_A_UUID}', 'pull-${RUN_TAG}-rollback', 'Rollback', ${NOW_MS}, ${NOW_MS}, ${NOW_MS});
+  rollback;
+" >/dev/null
+sync_pull "${CHECK_PAYLOAD}" "${USER_A_TOKEN}" sync_pull_layers
+assert_jq '.unchanged == true and .pages == {}' "scenario 11 unchanged after foreign and rolled-back writes"
+
+# One transaction changes two entity rows through SQL, outside sync_push.
+# A deliberately old input stamp cannot put either below the existing cursor.
+run_psql_sql "
+  insert into app_public.gyms
+    (owner_user_id, id, name, created_at, updated_at, client_updated_at_ms, server_received_at)
+  values
+    ('${USER_A_UUID}', 'pull-${RUN_TAG}-version-a1', 'A1', ${NOW_MS}, ${NOW_MS}, ${NOW_MS}, '2000-01-01'),
+    ('${USER_A_UUID}', 'pull-${RUN_TAG}-version-a2', 'A2', ${NOW_MS}, ${NOW_MS}, ${NOW_MS}, '2000-01-01');
+" >/dev/null
+sync_pull "${CHECK_PAYLOAD}" "${USER_A_TOKEN}" sync_pull_layers
+assert_status "200" "scenario 11 fetch after server write status"
+assert_jq '(.version | tonumber) == ('"${DRAINED_VERSION}"' + 1)' "scenario 11 transaction bumps version once"
+assert_jq '[.pages["0"].entities[].id] == ["pull-'"${RUN_TAG}"'-version-a1","pull-'"${RUN_TAG}"'-version-a2"]' \
+  "scenario 11 both rows visible beyond the existing cursor"
+
+CONTINUATION="$(jq -c --arg version "${DRAINED_VERSION}" '. + {expected_version: $version}' <<<"${CATCH_UP}")"
+sync_pull "${CONTINUATION}" "${USER_A_TOKEN}" sync_pull_layers
+assert_jq '.restart == true and .pages == {}' "scenario 11 stale continuation asks client to restart"
+pass "scenario 11: committed server writes invalidate the version check and preserve cursor order"
+
+echo "[sync-pull-contract] scenario 12: version trigger respects write authorization"
+for foreign_owner in "${USER_B_UUID}" 'ffffffff-ffff-ffff-ffff-ffffffffffff'; do
+  payload="$(jq -nc --arg owner "${foreign_owner}" --arg id "pull-${RUN_TAG}-foreign-write" \
+    --argjson stamp "${NOW_MS}" \
+    '{owner_user_id: $owner, id: $id, name: "Forbidden", created_at: $stamp, updated_at: $stamp, client_updated_at_ms: $stamp}')"
+  response_file="$(mktemp)"
+  REQUEST_STATUS="$(curl --silent --show-error \
+    -H "apikey: ${ANON_KEY}" -H "Authorization: Bearer ${USER_A_TOKEN}" \
+    -H 'Content-Type: application/json' -H 'Content-Profile: app_public' \
+    -o "${response_file}" -w '%{http_code}' --data "${payload}" "${API_URL}/rest/v1/gyms")"
+  REQUEST_BODY="$(cat "${response_file}")"
+  rm -f "${response_file}"
+  assert_status "403" "scenario 12 foreign INSERT denied regardless of owner existence"
+  assert_jq '.code == "42501"' "scenario 12 denial does not disclose whether another owner exists"
+done
+pass "scenario 12: trigger rejects foreign owners before probing their counter"
 
 COMPLETED=1
 echo "[sync-pull-contract] all scenarios passed"

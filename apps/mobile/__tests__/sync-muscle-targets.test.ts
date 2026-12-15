@@ -57,7 +57,9 @@ jest.mock('@/src/auth/supabase', () => ({
     return {
       auth: { getSession: async () => ({ data: { session: { user: { id: 'user-a' }, access_token: 'fixture' } } }) },
       schema: () => ({
-        rpc: (name: string, args?: unknown) => thenable(() => mockRpc(name, args)),
+        rpc: (name: string, args?: unknown) => thenable(() => name === 'sync_pull_layers'
+          ? Promise.resolve(jest.requireActual('./helpers/sync-cycle-mocks').missingVersionedPull)
+          : mockRpc(name, args)),
         from: (table: string) => ({
           select: (columns: string) => ({
             eq: (column: string, value: string) => ({

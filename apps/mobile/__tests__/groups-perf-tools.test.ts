@@ -102,6 +102,12 @@ describe('fixture', () => {
 });
 
 describe('rpcCall', () => {
+  it.each(['sync_pull', 'sync_pull_layers'])('passes the entire %s request as one JSON argument', fn => {
+    expect(rpcCall(fn, { limit: 10 })).toEqual({
+      sql: `app_public.${fn}($1::jsonb)`, params: ['{"limit":10}'],
+    });
+  });
+
   test('names every argument and serializes objects as JSON', () => {
     expect(rpcCall('sync_push', { entities: [{ id: 'a' }] })).toEqual({
       sql: 'app_public.sync_push(entities => $1)', params: ['[{"id":"a"}]'],

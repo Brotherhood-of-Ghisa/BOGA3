@@ -715,6 +715,12 @@ async function checkEntity(ctx: EntityContext): Promise<void> {
     addError(findings, `${entity}: missing trigger ${expectedImmut} (docs/specs/tech/sync-v2-server-contract.md, "RLS and owner immutability")`);
   }
 
+  for (const trigger of ['exercise_merge_writer_lock', 'zz_sync_stamp_insert', 'zz_sync_stamp_update', 'sync_record_change']) {
+    if (!pgTrigs.includes(trigger)) {
+      addError(findings, `${entity}: missing sync change version trigger ${trigger}`);
+    }
+  }
+
   // ---- 4f sanity: RLS enabled with owner + agent-boundary policies --------
   if (!rlsEnabled) {
     addError(findings, `${entity}: RLS not enabled (docs/specs/tech/sync-v2-server-contract.md, "RLS and owner immutability")`);

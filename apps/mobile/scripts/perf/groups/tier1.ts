@@ -307,7 +307,31 @@ export const runTier1Scenario = async (
     const lifter = run.rpc({ role: 'authenticated', userId: member.uid }, true);
     const quiet = run.rpc({ role: 'authenticated', userId: member.uid }, false);
     let clock = Number(member.now_ms);
-    const push = (rpc: Rpc, entities: unknown[]) => rpc('sync_push', { entities });
+    const [syncState] = await session.exec<{ version: string; stamp: string }>(
+      'select version::text, stamp::text from app_public.sync_change_versions where user_id = $1',
+      [member.uid],
+    );
+    const caughtUpCursor = {
+      server_received_at: syncState.stamp,
+      owner_user_id: 'ffffffff-ffff-ffff-ffff-ffffffffffff',
+      type: 'gyms',
+      id: '',
+    };
+    const cursors = Object.fromEntries(Array.from({ length: 6 }, (_, layer) => [layer, caughtUpCursor]));
+    await record('idle_legacy_sync_pull', async () => {
+      for (const layer of Object.keys(cursors)) {
+        await lifter('sync_pull', { layer: Number(layer), cursor: caughtUpCursor });
+      }
+    });
+    await record('idle_sync_version_check', () => lifter('sync_pull_layers', { cursors, known_version: syncState.version }));
+    await record('sync_layers_caught_up_fetch', () => lifter('sync_pull_layers', { cursors }));
+    const push = async (rpc: Rpc, entities: unknown[]) => {
+      // Savepoints share the fixture's xid. Reset the markers outside EXPLAIN
+      // so each measured push pays for reserving its own stamp and version.
+      await session.exec('update app_public.sync_change_versions set stamped_by = null, changed_by = null where user_id = $1',
+        [member.uid]);
+      return rpc('sync_push', { entities });
+    };
     // A workout ten minutes old: its session and first (warm-up) set, then a
     // working set on the same linked exercise, then a set on an unlinked one.
     await record('workout_start', () => push(lifter, [
