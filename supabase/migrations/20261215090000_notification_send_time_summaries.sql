@@ -110,7 +110,7 @@ language sql stable security definer set search_path = app_public, pg_temp as $$
       on q.group_exercise_id = t.group_exercise_id
   ), quiet as (select app_public.notification_workout_last_write(p_member, p_session) + interval '2 minutes' as at)
   select case
-    when exists(select 1 from jobs) then greatest((select at from quiet), now() + interval '10 seconds',
+    when exists(select 1 from jobs) then greatest((select at from quiet), now() + interval '30 seconds',
       (select max(greatest(j.available_at, coalesce(j.claimed_until, j.available_at))) from jobs j))
     when (select at from quiet) > now() then (select at from quiet)
   end;
@@ -178,19 +178,30 @@ $$;
 revoke all on function app_public.notification_workout_summary(uuid, text) from public, anon, authenticated, service_role;
 
 -- 5. The send path. Live definitions re-read before each rewrite.
+
+-- At most one scheduled worker rerun: prepare claims the next wake only when
+-- none is pending or its own comes sooner, so concurrent kicks never start a
+-- second waiting worker, and a lost one is replaced by the next kick.
+create table app_public.notification_rerun (
+  id boolean primary key default true constraint notification_rerun_singleton check (id),
+  wake_at timestamptz not null
+);
+alter table app_public.notification_rerun enable row level security;
+revoke all on table app_public.notification_rerun from public, anon, authenticated, service_role;
+
 create or replace function app_public.notification_workout_prepare(p_limit integer default 20)
  returns jsonb
  language plpgsql
  security definer
  set search_path to 'app_public', 'pg_temp'
 as $function$
-declare jobs jsonb:='[]'::jsonb; admitted integer; w record; due timestamptz; next_due timestamptz;
+declare jobs jsonb:='[]'::jsonb; admitted integer; w record; due timestamptz; next_due timestamptz; rerun_at timestamptz;
 begin
   if p_limit not between 1 and 20 or p_limit is null then raise exception 'VALIDATION: invalid preparation limit'; end if;
   admitted:=notification_admit_moments_counted(p_limit);
   -- One pass over the workouts still owed a summary: the ready ones become
-  -- jobs, and the earliest moment a shared one may be ready schedules the
-  -- worker's next run (index.ts), so it leaves soon after its quiet period
+  -- jobs, and the earliest moment a shared one may be ready sets when the
+  -- worker runs next (index.ts), so it leaves soon after its quiet period
   -- without a frequent cron.
   for w in select x.member_user_id,x.session_id,x.generation from notification_workouts x
       where x.eligible and x.enqueued_generation=0 and x.completion_at is not null and x.completion_at>now()-interval '24 hours'
@@ -207,9 +218,18 @@ begin
       next_due:=due;
     end if;
   end loop;
-  -- The rerun belongs to the kick: with no worker URL configured, the worker runs only when called.
-  if next_due is not null and not exists(select 1 from vault.secrets where name='notification_worker_url') then next_due:=null; end if;
-  return jsonb_build_object('jobs',jobs,'admitted',admitted,'next_due_at',next_due);
+  -- With no worker URL configured the worker runs only when called. Further
+  -- than ten minutes ahead, the next kick or the hourly sweep sends it. One
+  -- wait lasts at most 110 seconds, inside the Edge wall-clock limit; the
+  -- rerun then claims the next. A rerun claims while its own wake is due.
+  if next_due<=now()+interval '10 minutes' and exists(select 1 from vault.secrets where name='notification_worker_url') then
+    insert into notification_rerun as r(id,wake_at)
+      values(true,least(next_due+interval '1 second',now()+interval '110 seconds'))
+      on conflict(id) do update set wake_at=excluded.wake_at
+        where r.wake_at<=now()+interval '2 seconds' or excluded.wake_at<r.wake_at
+      returning r.wake_at into rerun_at;
+  end if;
+  return jsonb_build_object('jobs',jobs,'admitted',admitted,'rerun_at',rerun_at);
 end $function$;
 
 create or replace function app_public.notification_workout_enqueue(p_member uuid, p_session text, p_generation bigint, p_contributions jsonb)

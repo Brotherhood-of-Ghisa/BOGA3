@@ -55,8 +55,8 @@ Code: `supabase/migrations/20261203160704_group_workout_watch.sql`, `supabase/mi
 
 ### notifications.achievements · definition · accepted
 
-The summary's bests are entries from the workout that beat the member's own
-best from before the workout started on a linked group exercise, under group
+A best is an All-board entry from the workout that beats the member's own best
+from before the workout started on a linked group exercise, under group
 competition rules, including below first place; equalling it is no best. A
 workout counts one best per group × group exercise × metric. A place change is
 a member whose place on the current board differs from the place they would

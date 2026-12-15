@@ -30,24 +30,25 @@ known failed admissions become immutable forfeiture markers, never newer source
 timestamps. If both the isolated write and its diagnostic fail, erased earlier
 timing cannot be reconstructed.
 
-A completion summary is built once, from the boards as they stand
-([[notifications.achievements]]). It waits until the session is completed, no
-dated agent entry controls it, its session, blocks and sets have had no write
-for two minutes, and no evaluation it depends on is queued: no session job for
-it, and no board or target job for a comparison its linked, non-Incognito
-blocks reach (a parked job holds it). `notification_workout_prepare` serves each
+A completion summary follows [[notifications.workout-delivery]] and
+[[notifications.achievements]]. Its quiet period reads the latest
+`server_received_at` of the session, its blocks and sets; the evaluation it
+waits for is a session job for it, or a board or target job for a comparison
+its linked, non-Incognito blocks reach (a parked job holds it). `notification_workout_prepare` serves each
 ready workout with every live, published target's visible board rows and the
 lifter's entry; the worker counts it (`apps/mobile/src/notifications/workout-events.ts`)
 and `notification_workout_enqueue` stores the counts. Handoff checks only that
 the session is still completed and not deleted; otherwise the delivery retries.
-Later edits never revise a built summary. Workouts pending when this rule
-shipped forfeit their summary.
+The migration that introduced this marked every pending completion as handed
+off without a summary.
 
-`notification_workout_prepare` also returns when the next pending shared
-summary may be ready. Only when the worker URL is configured, the worker
-waits for that moment inside its own invocation (at most 110 seconds a hop,
-ten minutes ahead) and runs again, so no frequent cron runs; the hourly sweep
-stays the backstop.
+When the worker URL is configured and the next shared summary may be ready
+within ten minutes, `notification_workout_prepare` also claims the single
+`notification_rerun` wake: the worker waits for it inside its own invocation
+(at most 110 seconds a hop) and runs again, so no frequent cron runs. A run
+claims it only when no wake is pending or its own comes sooner, so concurrent
+kicks never wait twice, and the next kick replaces a lost wait. A summary held
+longer waits for the next kick or the hourly sweep.
 
 Older apps still call `notification_pending_completions` and
 `notification_confirm_completion` after sync. Both keep their grants and

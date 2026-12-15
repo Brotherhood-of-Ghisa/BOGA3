@@ -104,27 +104,30 @@ Deno.test('real worker counts the summary from the boards read at send time and 
   equal(response.status,200); assert(!(await response.text()).includes('PRIVATE')); equal(sends,2);
 });
 
-Deno.test('a summary due soon schedules one rerun; a rerun prepares even when no work is pending', async () => {
+Deno.test('a claimed rerun is scheduled even if the drain fails; a rerun prepares even when no work is pending', async () => {
   const now = Date.UTC(2026, 11, 15, 10);
-  const run = async (nextDue: unknown, body?: unknown) => {
+  const run = async (rerunAt: unknown, body?: unknown, failClaim = false) => {
     const calls: string[] = []; const scheduled: number[] = [];
     const rpc: Rpc = async <T>(name: string) => {
       calls.push(name);
       if (name === 'notification_work_pending') return false as T;
-      if (name === 'notification_workout_prepare') return { jobs: [], next_due_at: nextDue } as T;
+      if (name === 'notification_workout_prepare') return { jobs: [], rerun_at: rerunAt } as T;
+      if (name === 'notification_claim' && failClaim) throw new Error('db down');
       return { jobs: [], disabled: false } as T;
     };
     const response = await handleNotificationRequest(new Request('https://local/worker', { method: 'POST', headers: { apikey: 'service-key' },
       body: body === undefined ? undefined : JSON.stringify(body) }), { serviceKeys: ['service-key'], rpc, schedule: (ms) => scheduled.push(ms), now: () => now });
-    return { calls, scheduled, body: await response.json() };
+    return { calls, scheduled, status: response.status, body: await response.json() };
   };
   const idle = await run(new Date(now + 90_000).toISOString());
   equal(idle.calls, ['notification_work_pending']); equal(idle.scheduled, []); equal(idle.body.idle, true);
-  const rerun = await run(new Date(now + 90_000).toISOString(), { source: 'quiet' });
-  assert(rerun.calls.includes('notification_workout_prepare')); equal(rerun.scheduled, [90_000]); equal(rerun.body.rerun_in_ms, 90_000);
+  const rerun = await run(new Date(now + 91_000).toISOString(), { source: 'quiet' });
+  assert(rerun.calls.includes('notification_workout_prepare')); equal(rerun.scheduled, [91_000]); equal(rerun.body.rerun_in_ms, 91_000);
   equal((await run(new Date(now - 5_000).toISOString(), { source: 'quiet' })).scheduled, [0]);
-  for (const later of [new Date(now + 11 * 60_000).toISOString(), null, 'not a time', 'infinity']) {
-    equal((await run(later, { source: 'quiet' })).scheduled, []);
+  const failed = await run(new Date(now + 110_000).toISOString(), { source: 'quiet' }, true);
+  equal(failed.status, 500); equal(failed.scheduled, [110_000]);
+  for (const unclaimed of [new Date(now + 5 * 60_000).toISOString(), null, 'not a time', 'infinity']) {
+    equal((await run(unclaimed, { source: 'quiet' })).scheduled, []);
   }
 });
 

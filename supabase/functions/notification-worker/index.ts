@@ -1,8 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.98.0';
 import { handleNotificationRequest, notificationServiceKeys, type Rpc, type Schedule } from './handler.ts';
 
-/** One wait stays well inside the Edge wall-clock limit; a longer delay reruns early and waits again. */
-const RERUN_HOP_MS = 110_000;
 type Runtime = { waitUntil(task: Promise<unknown>): void };
 
 Deno.serve(async (request: Request): Promise<Response> => {
@@ -16,9 +14,10 @@ Deno.serve(async (request: Request): Promise<Response> => {
     if (error) throw new Error('NOTIFICATION_RPC_FAILED');
     return data as T;
   };
-  // A finished workout's summary waits two minutes without writes; rerun this worker when it is due.
+  // A finished workout's summary waits two minutes without writes; rerun this
+  // worker at the wake prepare claimed (at most one hop inside the Edge limit).
   const schedule: Schedule = (delayMs) => {
-    const task = new Promise((resolve) => setTimeout(resolve, Math.min(delayMs + 1000, RERUN_HOP_MS)))
+    const task = new Promise((resolve) => setTimeout(resolve, delayMs))
       .then(() => fetch(`${Deno.env.get('SUPABASE_URL') ?? ''}/functions/v1/notification-worker`, {
         method: 'POST', headers: { apikey: serviceKeys[0] ?? '', 'Content-Type': 'application/json' }, body: JSON.stringify({ source: 'quiet' }),
       }))

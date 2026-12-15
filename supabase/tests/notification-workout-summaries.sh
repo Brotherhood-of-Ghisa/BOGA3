@@ -154,22 +154,35 @@ drain_worker
 assert_sql 'no summary while a board evaluation of a target is queued' "select enqueued_generation=0 from app_public.notification_workouts
   where member_user_id='${L_UID}' and session_id='${W1}';"
 pass 'a queued evaluation holds the summary'
-# The rerun is scheduled only when the worker is kicked (its URL configured): two minutes after the last write.
+# The rerun is scheduled only when the worker URL is configured, two minutes
+# after the last write, one hop (110 s) at a time, and at most one at once.
 run_psql "begin;
   select vault.create_secret('http://127.0.0.1:9/summary-probe','notification_worker_url');
   set local session_replication_role=replica;
   update app_public.sessions set server_received_at=now()-interval '30 seconds' where owner_user_id='${L_UID}' and id='${W1}';
-  update app_public.group_metric_eval_queue set available_at=now()+interval '5 minutes',claimed_until=null where group_exercise_id='${X2}';
-  do \$\$ declare answer jsonb:=app_public.notification_workout_prepare(20); begin
-    if (answer->>'next_due_at')::timestamptz<>now()+interval '5 minutes' then
-      raise exception 'queued evaluation did not hold the rerun: %',answer; end if;
-    delete from app_public.group_metric_eval_queue where group_exercise_id='${X2}';
+  update app_public.group_metric_eval_queue set available_at=now()+interval '11 minutes',claimed_until=null where group_exercise_id='${X2}';
+  do \$\$ declare answer jsonb:=app_public.notification_workout_prepare(20);
+    rerun_at timestamptz; begin
+    if answer->'rerun_at'<>'null'::jsonb then
+      raise exception 'a summary held past ten minutes scheduled a rerun: %',answer; end if;
+    update app_public.group_metric_eval_queue set available_at=now()+interval '5 minutes' where group_exercise_id='${X2}';
+    rerun_at:=app_public.notification_workout_prepare(20)->>'rerun_at';
+    if rerun_at is distinct from now()+interval '110 seconds' then
+      raise exception 'a held summary did not wait one hop: %',rerun_at; end if;
     answer:=app_public.notification_workout_prepare(20);
-    if (answer->>'next_due_at')::timestamptz<>now()+interval '90 seconds' then
-      raise exception 'quiet period rerun not two minutes after the last write: %',answer; end if;
+    if answer->'rerun_at'<>'null'::jsonb then
+      raise exception 'a second kick scheduled a second rerun: %',answer; end if;
+    delete from app_public.group_metric_eval_queue where group_exercise_id='${X2}';
+    rerun_at:=app_public.notification_workout_prepare(20)->>'rerun_at';
+    if rerun_at is distinct from now()+interval '91 seconds' then
+      raise exception 'a sooner summary did not move the rerun two minutes after the last write: %',rerun_at; end if;
+    update app_public.notification_rerun set wake_at=now()-interval '1 second';
+    rerun_at:=app_public.notification_workout_prepare(20)->>'rerun_at';
+    if rerun_at is distinct from now()+interval '91 seconds' then
+      raise exception 'the rerun that woke did not claim the next: %',rerun_at; end if;
   end \$\$;
   rollback;" >/dev/null
-assert_sql 'without a worker URL no rerun is scheduled' "select app_public.notification_workout_prepare(20)->'next_due_at'='null'::jsonb;"
+assert_sql 'without a worker URL no rerun is scheduled' "select app_public.notification_workout_prepare(20)->'rerun_at'='null'::jsonb;"
 pass 'the worker reruns when the quiet period ends'
 
 # Best and place up/down in two groups: 115 beats 100 and passes the chaser.

@@ -12,20 +12,20 @@ type ReceiptJob = { id: number; receipt_claim_id: string; ticket_id: string; pro
 type WorkoutJob = { member_user_id: string; session_id: string; generation: number; targets: SummaryTarget[] };
 /** Runs the worker again after `delayMs`, outliving this request (index.ts: EdgeRuntime.waitUntil). */
 export type Schedule = (delayMs: number) => void;
-/** Workouts due later than this wait for a kick or the hourly sweep. */
-export const RERUN_WINDOW_MS = 10 * 60_000;
+/** The longest wait prepare claims (one hop inside the Edge wall-clock limit), plus clock slack. */
+export const RERUN_MAX_MS = 111_000;
 
 /**
- * How long until the next summary may be ready, when that is soon enough to
- * wait for: a finished workout waits two minutes without writes, then for
- * its queued evaluation.
+ * How long until the rerun prepare claimed for this run: a finished workout
+ * waits two minutes without writes, then for its queued evaluation. Only one
+ * run holds the claim, so concurrent kicks never wait twice.
  */
-export const rerunDelay = (nextDueAt: unknown, now: number): number | null => {
-  if (typeof nextDueAt !== 'string') return null;
-  const due = Date.parse(nextDueAt);
-  if (!Number.isFinite(due)) return null;
-  const delay = Math.max(0, due - now);
-  return delay <= RERUN_WINDOW_MS ? delay : null;
+export const rerunDelay = (rerunAt: unknown, now: number): number | null => {
+  if (typeof rerunAt !== 'string') return null;
+  const at = Date.parse(rerunAt);
+  if (!Number.isFinite(at)) return null;
+  const delay = Math.max(0, at - now);
+  return delay <= RERUN_MAX_MS ? delay : null;
 };
 const json = (status: number, body: unknown): Response => Response.json(body, { status });
 
@@ -92,10 +92,12 @@ export const handleNotificationRequest = async (request: Request, dependencies: 
     let admitted = 0;
     let rerunIn: number | null = null;
     try {
-      const workouts = await dependencies.rpc<{ jobs: WorkoutJob[]; admitted?: number; next_due_at?: unknown }>(
+      const workouts = await dependencies.rpc<{ jobs: WorkoutJob[]; admitted?: number; rerun_at?: unknown }>(
         'notification_workout_prepare', { p_limit: 20 });
       admitted = workouts.admitted ?? 0;
-      rerunIn = rerunDelay(workouts.next_due_at, (dependencies.now ?? Date.now)());
+      rerunIn = rerunDelay(workouts.rerun_at, (dependencies.now ?? Date.now)());
+      // Scheduled before any later step can fail: this run holds the only claim.
+      if (rerunIn !== null) dependencies.schedule?.(rerunIn);
       for (const workout of workouts.jobs) {
         try {
           const accepted = await dependencies.rpc<boolean>('notification_workout_enqueue', {
@@ -139,7 +141,6 @@ export const handleNotificationRequest = async (request: Request, dependencies: 
         admitted, receipts: receiptCount, sends: sendCount, pruned, outcomes,
       } }).catch(() => console.error('notification-worker: sweep work record failed'));
     }
-    if (rerunIn !== null) dependencies.schedule?.(rerunIn);
     return json(200, { claimed: sendCount, receipts: receiptCount, disabled, outcomes, ...(rerunIn === null ? {} : { rerun_in_ms: rerunIn }) });
   } catch {
     // Provider/DB errors may contain tokens or private row data; retain only a fixed diagnostic.
