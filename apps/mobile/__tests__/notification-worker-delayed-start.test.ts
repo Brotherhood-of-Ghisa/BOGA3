@@ -135,8 +135,8 @@ describe('worker after an admitted start has already completed', () => {
     const rpc: Rpc = async <T>(name: string, args?: Record<string, unknown>): Promise<T> => {
       if (name === 'notification_workout_prepare') return { jobs: prepareCalls++ === 0 ? [] : [{
         member_user_id: 'lifter', session_id: 'completed-source', generation: 3,
-        targets: [{ group_id: 'linked-group', group_exercise_id: 'linked-comparison', best_metrics: ['e1rm', 'volume'],
-          before: [], final: [], without_workout: [] }],
+        targets: [{ group_id: 'linked-group', group_exercise_id: 'linked-comparison', boards: (['e1rm', 'volume'] as const).map(metric => ({
+          metric, certified: false, rows: [{ member_user_id: 'lifter', value: 120 }], lifter: { from_session: true, previous_value: 100 } })) }],
       }] } as T;
       if (name === 'notification_workout_enqueue') { saved.push(args!); return true as T; }
       return { jobs: [], disabled: false } as T;

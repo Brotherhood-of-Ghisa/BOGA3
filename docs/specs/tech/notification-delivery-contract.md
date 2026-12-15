@@ -13,100 +13,61 @@ Group preferences use the existing indistinguishable membership boundary.
 The service-only worker never participates in personal sync. No event producer
 automatically enables hosted sending.
 
-## Workout source and confirmation
+## Workout source and summaries
 
 The source ledger records original activity times and a migration cutover.
 Pre-cutover completed history never replays; a pre-cutover active workout can
-complete freshly without replaying its start. Its rank baseline starts at the
-cutover's current coherent board, or the first trustworthy later publication
-if rebuilding; unavailable earlier ranks are never invented.
+complete freshly without replaying its start.
 An isolated session trigger appends immutable activity moments and queues each
 fresh, non-forfeited moment once; shared sources kick the worker. Start admission
 survives completion before admission. Descendant writes queue and kick nothing. Raw intake
-retains no source/workout/allocator locks. Exact current digests reject changed
-graphs even if intake failed. Admission claims a bounded batch of queued sources,
+retains no source/workout/allocator locks. Admission claims a bounded batch of queued sources,
 locks their share groups then all sources before enqueue, tracks and starts each
 once, then forgets it; it never rescans recent sessions or replays stream
 history. Nothing repairs a failed trigger later: a missed share or a failed
 admission loses that alert and is logged. Missing first moments fail closed;
 known failed admissions become immutable forfeiture markers, never newer source
-timestamps. A first capture failure can forfeit that alert. If both the isolated
-write and its diagnostic fail, erased earlier timing cannot be reconstructed.
+timestamps. If both the isolated write and its diagnostic fail, erased earlier
+timing cannot be reconstructed.
 
-A completion summary needs the app to confirm its uploaded workout graph (older
-apps send none); that check uses a separate authenticated RPC after ordinary
-sync converges. The client declares canonical session, exercise, set,
-definition and link domain rows, including tombstones. The server compares exact
-membership and contents; sync clocks and bookkeeping are excluded because the
-existing future-clock clamp can leave their values different after convergence.
-Only digests persist. Current scoring dependencies and comparison publications
-are fenced independently; capture uses the exact evaluated graph and one stable
-snapshot of live disclosure/evidence, with safe ranks rechecked at readiness; no private Sync v2 envelope changes.
-New comparison targets require a live workout-definition link; unlinked evaluator
-inputs cannot expand confirmation context. Older unrelated captures retain their
-baselines until normal pruning because unlink history is ambiguous; completions
-may require reconfirmation within their original delivery window.
+A completion summary follows [[notifications.workout-delivery]] and
+[[notifications.achievements]]. Its quiet period reads the latest
+`server_received_at` of the session, its blocks and sets; the evaluation it
+waits for is a session job for it, or a board or target job for a comparison
+its linked, non-Incognito blocks reach (a parked job holds it). `notification_workout_prepare` serves each
+ready workout with every live, published target's visible board rows and the
+lifter's entry; the worker counts it (`apps/mobile/src/notifications/workout-events.ts`)
+and `notification_workout_enqueue` stores the counts. Handoff checks only that
+the session is still completed and not deleted; otherwise the delivery retries.
+The migration that introduced this marked every pending completion as handed
+off without a summary.
 
-Confirmation proves the declared graph at that instant, not that another
-device can never add a future row. A change before handoff makes the completion
-pending until reconfirmed and re-evaluated. The final readiness/generation check
-uses one stable MVCC snapshot at the logical handoff; later raw writes remain
-later edits even when intake was deferred. Missing/parked evaluation remains
-pending, never an empty-achievement success. Accepted summaries retain their
-identity after later edits or reopen/completion cycles.
+When the worker URL is configured and the next shared summary may be ready
+within ten minutes (or a prepared one may need another try),
+`notification_workout_prepare` also claims the single `notification_rerun`
+wake: the worker waits for it inside its own invocation (at most 60 seconds a
+hop) and runs again, so no frequent cron runs. A run claims it only when no
+wake is pending or its own comes sooner, so concurrent kicks never wait twice.
+While such a summary has no wake pending, `notification_work_pending` reports
+work, so the next kick or sweep replaces a lost wait; an agent releasing a
+finished workout kicks too. A summary held longer, or by an evaluation left
+overdue for two minutes, waits for the next kick (today the publisher's capture
+pass kicks after each publication) or the hourly sweep. A parked evaluation
+holds it until its freshness lapses.
 
-The authenticated `notification_pending_completions` reader selects the
-caller's live completed sessions using immutable captured completion time,
-retaining epoch, eligibility, forfeiture and original deadline guards. It pages
-ten IDs in stable ID order. A keyset
-cursor prevents an unprovable early graph from starving later candidates;
-confirmed graphs with unfinished completion deliveries remain candidates because
-their context can change; settled summaries leave this polling backlog. The
-mobile quiet-round hook reads one page under the existing local-data lock,
-captures the five domain types including tombstones through `entityToWire`,
-and omits dirty/quarantined graphs. It excludes clocks/bookkeeping, pins the
-request's account token and bounds acknowledgement requests; an acknowledgement
-failure never changes personal sync's converged outcome.
+Older apps still call `notification_pending_completions` and
+`notification_confirm_completion` after sync. Both keep their grants and
+identity checks, return an empty page and an acknowledgement, and read or write
+nothing else.
 
-The publisher captures a full actual rank baseline before a workout's first
-affected comparison publication, outside its member loop. Baseline capture and
-publication commit atomically; failure retries asynchronous publication without
-failing personal sync. A publication builds its source graph once and shares
-it with its score writes and both capture passes for all workouts; raw sources
-are revalidated once, after all of its writes, over the sets the rebuilt graph
-still reaches (its writes can end a reference), and the rebuilt graph's digest
-is the one persisted for readiness. Each pass rechecks live
-disclosure per workout and at its final boundary; a mismatch rolls back the
-publication.
-Standalone rank/capture helpers still resolve current sources and
-revalidate them at both boundaries.
-Final net movements are intersected with a same-direction
-causal comparison that restores its original published contribution while
-keeping other workouts and control eligibility current. Four private original
-source best/tie rows cover a workout below its member's board winner. Up to four
-additional rows freeze the first coherent link/membership admission; later
-performed edits cannot claim the admission itself. Original per-set performed
-and control pins also cover non-winners. Unchanged original performances use
-current qualified scorer rows, including metadata rescoring and witnesses;
-changed performances restore comparable frozen contributions. These proofs never
-enter jobs or provider data. Both scopes reuse applicable frozen scores under
-current witnesses for the original performed pin, including re-certification;
-original scope constrains which unknown lower scores they can bound.
-An incomparable source mode, dated reading context
-or achieved instant suppresses that board's rank attribution, while current
-activity/bests can still deliver; the same applies when eligibility reselection
-needs an unfrozen lower original score. SQL never reinterprets an old numeric score. Initial/lost
-placement requires that workout's own eligibility transition; another member's
-new placement is not attributed merely because its numeric position shifts.
-This excludes unrelated coalesced causes while preserving
-[[notifications.achievements]]. Unchanged evidence-set performance may retain only the same
-non-voided record identity or initial-set fingerprint; changing another set cannot
-admit a recompute-created replacement. Standalone rank changes (certification,
-corrections, links, membership, rules) send no alert yet (#737). Operational snapshots are pruned after the
-original completion delivery window; minimal workout/intent tombstones preserve
-deduplication. Unfinished, abandoned or hard-missing sources retain their actual
-baselines until completion; no maximum active age is imposed. Account deletion
-cascades them. This can grow operational storage for unfinished workouts.
+The publisher still captures rank baselines atomically with each comparison
+publication (one source graph per publication, raw sources revalidated after
+its writes, live disclosure rechecked at both boundaries; a mismatch rolls the
+publication back), but nothing on the send path reads the capture, its digests
+or pins. Standalone rank changes (certification, corrections, links,
+membership, rules) send no alert yet (#737). Operational snapshots are pruned
+after the original completion delivery window; minimal workout/intent
+tombstones preserve deduplication. Account deletion cascades them.
 
 ## Installation lifecycle
 
@@ -237,9 +198,8 @@ Provider sending defaults off. A service-only due-work check gates both the
 hourly backstop's HTTP invocation and duplicate worker requests; a worker run
 the backstop starts logs its work (`app_logs`) only when it did some. It keeps
 due sends, expired leases and deliveries, receipts (including exhausted or
-expired receipt windows), queued admissions and pruning independent from new-send
-enablement. Identical valid confirmations retain their generation without a
-tuple rewrite; they can still wake unfinished work after a missed kick.
+expired receipt windows), queued admissions, ready summaries and pruning
+independent from new-send enablement.
 Private-only source edits do not kick the worker. A transaction consumes its
 kick only after a request is queued, so an idle early row cannot suppress later
 work in the same transaction. The backstop uses Vault entries
@@ -247,13 +207,14 @@ work in the same transaction. The backstop uses Vault entries
 nothing. The key matches the runtime's default secret API key, with legacy
 service-role fallback for projects without one. The worker accepts both runtime
 credentials. Releases authenticate a read-only worker probe before building. Configure
-credentials only under explicit hosted rollout authority. Tests use real sync intake, confirmation,
+credentials only under explicit hosted rollout authority. Tests use real sync intake,
 publication and service boundaries, with synthetic local registrations.
 Use `./boga test fast` plus the operator-agreed backend lane set; registration,
 claims and the sink contract live in `supabase/tests/notification-delivery.sh`;
-workout proof/publication fixtures in `supabase/tests/notification-workout-events.sh`,
-which also asserts `supabase/tests/notification-idle-benchmark.sql`: idle work
-must not grow with recent workouts or history.
+start admission and publication capture in `supabase/tests/notification-workout-events.sh`,
+which also asserts `supabase/tests/notification-idle-benchmark.sql` (idle work
+must not grow with recent workouts or history); summary content, the quiet
+period and evaluation waits in `supabase/tests/notification-workout-summaries.sh`.
 
 ## Rollout boundary
 

@@ -44,8 +44,10 @@ app_public_request PATCH "exercise_sets?id=eq.${DATED_SET}" "${APP_ACCESS_TOKEN}
 assert_non_2xx 'completed AI-owned graph is locked against app writes'
 DATED_MANIFEST="$(run_psql "select app_public.notification_source_manifest('${USER_A_UUID}','${DATED_ID}');")"
 app_public_request POST 'rpc/notification_confirm_completion' "${APP_ACCESS_TOKEN}" "$(jq -nc --arg id "${DATED_ID}" --argjson graph "${DATED_MANIFEST}" '{p_session_id:$id,p_entities:$graph}')"
-assert_status 200 'app may attempt exact dated completion proof'
-jq -e '.confirmed==false' <<<"${RESPONSE_BODY}" >/dev/null || fail 'partial dated entry was confirmed for notifications'
+assert_status 200 'an older app may still send its completion graph'
+jq -e '.confirmed==true' <<<"${RESPONSE_BODY}" >/dev/null || fail 'graph confirmation is no longer a plain acknowledgement'
+[[ "$(run_psql "select not app_public.notification_workout_ready('${USER_A_UUID}','${DATED_ID}');")" == t ]] ||
+  fail 'a partial dated entry is ready for its completion summary while the agent holds it'
 agent_post 'workouts/update-set' "$(jq -nc --arg id "${DATED_ID}" --arg rev "${DATED_REV}" --arg set "${DATED_SET}" '{session_id:$id,expected_revision:$rev,set_id:$set,set:{recording_mode:"hold",duration_sec:38,weight_kg:"82"}}')" "${RUN_TAG}-dated-edit"
 assert_status 200 'correct dated performance'
 DATED_REV="$(jq -er '.data.revision' <<<"${RESPONSE_BODY}")"

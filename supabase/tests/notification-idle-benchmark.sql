@@ -85,7 +85,8 @@ begin
   end if;
 end $$;
 -- Brings the fixture to the hosted steady state: every moment admitted, recent
--- workouts confirmed by the app with their completion summaries enqueued.
+-- workouts with their completion summaries enqueued. The confirmation columns
+-- are still written so older schemas, which read them, measure the same state.
 create function pg_temp.settle() returns void language plpgsql as $$
 begin
   for i in 1..10 loop perform app_public.notification_workout_prepare(20); end loop;
