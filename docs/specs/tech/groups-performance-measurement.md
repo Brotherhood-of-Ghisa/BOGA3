@@ -140,7 +140,7 @@ The exceptions the operator agreed, each justified in code, and pinned by
 
 | RPC | Budget | Exception and cause |
 | --- | --: | --- |
-| `group_metric_eval_publish` | 53,000 | over the ceiling: a background evaluator job; its notification captures and source graph read the exercise's shared history |
+| `group_metric_eval_publish` | 27,200 | over the ceiling: a background evaluator job; its source graph reads the exercise's shared history |
 
 Every other RPC the set measures is under the ceiling, and every other
 screen read is scoped. `group_metric_eval_prepare`, an evaluator write, is

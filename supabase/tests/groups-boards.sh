@@ -659,12 +659,9 @@ expect_since "${GX5}" "unlink@A,lead_change:link:volume@A,lead_change:link:e1rm@
 expect_entry "${GX5}" A volume "250@r5b1" "R5 unlink falls back to the still-linked exercise"
 expect_sql "R5 unlink never voids a record" \
   "select count(*) from app_public.group_events where group_exercise_id = '${GX5}' and kind = 'record_voided';" "0"
-# That publication ended r5a1's last reference; it still published, and
-# persisted the digest of the graph as it now stands, which readiness rebuilds.
+# That publication ended r5a1's last reference; it still published, and the
+# graph as it now stands no longer reaches the set.
 [[ "$(graph_sets "${GX5}" A)" == "r5b1" ]] || fail "R5 an unreferenced unlinked set leaves the graph after the unlink publishes"
-expect_sql "R5 the persisted source digest matches the graph after the unlink" \
-  "select p.source_digest = app_public.notification_comparison_digest('${GID}', '${GX5}')
-     from app_public.notification_comparison_publications p where p.group_exercise_id = '${GX5}';" "t"
 
 # Retarget within the group: the same deterministic link id moves GX5 → GX5B.
 mark

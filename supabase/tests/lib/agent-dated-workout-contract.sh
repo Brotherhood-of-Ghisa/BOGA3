@@ -42,8 +42,8 @@ agent_post 'workouts/log-sets' "${DATED_LOG}" "${RUN_TAG}-dated-stale"
 assert_status 409 'stale dated graph revision is rejected'
 app_public_request PATCH "exercise_sets?id=eq.${DATED_SET}" "${APP_ACCESS_TOKEN}" '{"weight_value":"999"}'
 assert_non_2xx 'completed AI-owned graph is locked against app writes'
-DATED_MANIFEST="$(run_psql "select app_public.notification_source_manifest('${USER_A_UUID}','${DATED_ID}');")"
-app_public_request POST 'rpc/notification_confirm_completion' "${APP_ACCESS_TOKEN}" "$(jq -nc --arg id "${DATED_ID}" --argjson graph "${DATED_MANIFEST}" '{p_session_id:$id,p_entities:$graph}')"
+# The graph an older app sends: its session's entities, which the server no longer reads.
+app_public_request POST 'rpc/notification_confirm_completion' "${APP_ACCESS_TOKEN}" "$(jq -nc --arg id "${DATED_ID}" '{p_session_id:$id,p_entities:[{type:"sessions",id:$id}]}')"
 assert_status 200 'an older app may still send its completion graph'
 jq -e '.confirmed==true' <<<"${RESPONSE_BODY}" >/dev/null || fail 'graph confirmation is no longer a plain acknowledgement'
 [[ "$(run_psql "select not app_public.notification_workout_ready('${USER_A_UUID}','${DATED_ID}');")" == t ]] ||

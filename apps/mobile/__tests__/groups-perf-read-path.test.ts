@@ -206,7 +206,7 @@ describe('the group read, evaluator write and notification RPCs the lane budgets
   test('the exceptions are exactly the ones the operator approved', () => {
     const over = READ_PATH_RPCS.filter((rpc) => rpc.budget.pages > PAGE_CEILING).map((rpc) => [rpc.fn, rpc.budget.pages]);
     expect(Object.fromEntries(over)).toEqual({
-      group_metric_eval_publish: 53_000,
+      group_metric_eval_publish: 27_200,
     });
     const unscopedReads = READ_PATH_RPCS.filter((rpc) => rpc.via === 'member' && !rpc.budget.scoped).map((rpc) => [rpc.fn, rpc.budget.pages]);
     expect(Object.fromEntries(unscopedReads)).toEqual({});

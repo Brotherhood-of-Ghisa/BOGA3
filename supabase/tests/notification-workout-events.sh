@@ -23,6 +23,7 @@ psql_session_start
 EPOCH_AT="$(run_psql 'select started_at from app_public.notification_workout_epoch;')"
 KICK_URL="$(run_psql "select coalesce(app_public.group_eval_config('group_eval_url'),'');")"
 SWEEP_ACTIVE="$(run_psql "select active::text from cron.job where jobname='group-eval-sweep';")"
+EVAL_SECRET="$(run_psql "select app_public.group_eval_config('group_eval_secret');")"
 cleanup() {
   if [[ -n "${HOLDER_PID}" ]]; then
     printf 'rollback;\n\\q\n' >&9 || true
