@@ -44,11 +44,11 @@ end $function$;
 
 -- The bodyweight binding takes its context from the publisher's graph, so it
 -- binds only sets whose raw values still match that graph: key and context
--- then come from one snapshot. The digest check above used to roll back a
--- publication whose source moved; now a set edited after the graph was built
--- is left for the evaluation its edit queued, which binds it with the reading
--- its new values select. Live definition from
--- 20261023120000_group_bodyweight_bind_probe.sql.
+-- then come from one snapshot. A set edited after the graph was built is not
+-- bound here; the evaluation its edit queued binds it with the reading its new
+-- values select. Live definition from
+-- 20261023120000_group_bodyweight_bind_probe.sql with the seconds guard of
+-- 20261120170306_groups_hold_seconds.sql.
 create or replace function app_public.group_set_body_weight_bind(p_graph jsonb)
 returns void language plpgsql security definer set search_path=app_public,pg_temp as $$
 begin

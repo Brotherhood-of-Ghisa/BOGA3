@@ -734,6 +734,14 @@ expect_sql 'an edit after the graph was built keeps the bound reading for its ev
     if (select source_key from app_public.group_set_body_weight_bindings
         where member_user_id='${ATHLETE_UID}' and set_id='${T}-ATHLETE-set') is distinct from bound then
       raise exception 'an unchanged set bound again'; end if;
+    delete from app_public.group_set_body_weight_bindings where member_user_id='${ATHLETE_UID}' and set_id='${T}-ATHLETE-set';
+    perform app_public.group_set_body_weight_bind(graph);
+    if not exists(select 1 from app_public.group_set_body_weight_bindings b, jsonb_array_elements(graph->'sets') r
+        where b.member_user_id='${ATHLETE_UID}' and b.set_id='${T}-ATHLETE-set' and b.source_key=bound
+          and r->>'member_user_id'='${ATHLETE_UID}' and r->>'set_id'='${T}-ATHLETE-set'
+          and b.context=jsonb_build_object('body_weight_kg',r->'body_weight_kg','body_weight_source',r->'body_weight_source',
+            'body_weight_measurement_id',r->'body_weight_measurement_id','body_weight_measured_at',r->'body_weight_measured_at_ms')) then
+      raise exception 'an unchanged set was not bound with the graph''s reading'; end if;
     set local session_replication_role=replica;
     update app_public.exercise_sets set reps_value='7' where owner_user_id='${ATHLETE_UID}' and id='${T}-ATHLETE-set';
     perform app_public.group_set_body_weight_bind(graph);
