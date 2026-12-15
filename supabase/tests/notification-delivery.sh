@@ -70,6 +70,36 @@ rpc "${ANON_KEY}" notification_pending_completions '{}'
 [[ "${STATUS}" == 401 || "${STATUS}" == 403 ]] || fail 'anonymous completion reader was not denied'
 check 'anonymous completion reader has no execute grant' '.code=="42501"'
 rpc "${AGENT}" notification_pending_completions '{}'; expect_error AGENT_FORBIDDEN 'OAuth completion reader'
+# Older builds still confirm their completed graph. Both RPCs keep their grants
+# and identity checks, answer empty or acknowledged, and write nothing.
+assert_sql() { [[ "$(run_psql "$2")" == t ]] || fail "$1"; }
+assert_sql 'graph confirmation RPCs keep their grants' "select
+  has_function_privilege('authenticated','app_public.notification_pending_completions(text)','execute')
+  and not has_function_privilege('anon','app_public.notification_pending_completions(text)','execute')
+  and not has_function_privilege('service_role','app_public.notification_pending_completions(text)','execute')
+  and has_function_privilege('authenticated','app_public.notification_confirm_completion(text,jsonb)','execute')
+  and has_function_privilege('anon','app_public.notification_confirm_completion(text,jsonb)','execute')
+  and not has_function_privilege('service_role','app_public.notification_confirm_completion(text,jsonb)','execute');"
+CONFIRM_BODY="$(jq -nc --arg s "notification-${RUN_TAG}" '{p_session_id:$s,p_entities:[{type:"sessions",id:"x",fields:{}}]}')"
+rpc "${ANON_KEY}" notification_confirm_completion "${CONFIRM_BODY}"; expect_error AUTH_REQUIRED 'anonymous confirmation'
+rpc "${AGENT}" notification_confirm_completion "${CONFIRM_BODY}"; expect_error AGENT_FORBIDDEN 'OAuth confirmation'
+rpc "${B_TOKEN}" notification_pending_completions '{}'; expect_ok 'completion reader'
+check 'no completion waits for the app' '.==({session_ids:[],next_session_id:null})'
+for token in "${B_TOKEN}" "${C_TOKEN}"; do
+  rpc "${token}" notification_confirm_completion "${CONFIRM_BODY}"; expect_ok 'graph confirmation'
+  check 'any graph is acknowledged, whoever owns the session' '.==({confirmed:true})'
+done
+run_psql "begin;
+  select set_config('request.jwt.claims',jsonb_build_object('sub','${B_UID}','role','authenticated',
+    'session_id',(select id from auth.sessions where user_id='${B_UID}' limit 1))::text,true);
+  do \$\$ declare written bigint; answer jsonb; begin
+    select coalesce(sum(n_tup_ins+n_tup_upd+n_tup_del),0) into written from pg_stat_xact_user_tables;
+    answer:=app_public.notification_confirm_completion('notification-${RUN_TAG}','[]'::jsonb);
+    perform app_public.notification_pending_completions();
+    if answer<>'{\"confirmed\":true}'::jsonb or (select coalesce(sum(n_tup_ins+n_tup_upd+n_tup_del),0) from pg_stat_xact_user_tables)<>written then
+      raise exception 'graph confirmation wrote or refused: %',answer; end if;
+  end \$\$;
+  rollback;" >/dev/null || fail 'graph confirmation and completion polling write nothing'
 rpc "${A_TOKEN}" notification_register "${REGISTER}"; expect_ok register
 BINDING="$(jq -r '.binding_id' <<<"${BODY}")"
 check 'register response contains no token/key/account' 'keys|sort == ["binding_id","opted_in","payload_version","permission"]'
@@ -225,9 +255,8 @@ rpc "${SERVICE_ROLE_KEY}" notification_receipt_claim '{}'; expect_ok 'exhausted 
   insert into app_public.notification_workouts(member_user_id,session_id,eligible)
     select owner_user_id,id,false from app_public.sessions on conflict do nothing;
   delete from app_public.notification_moment_queue;
-  delete from app_public.notification_workout_targets;
   delete from app_public.notification_workout_moments;
-  update app_public.notification_workouts set eligible=false,completion_at=null,manifest_digest=null,context_digest=null,confirmed_at=null,contributions='[]';
+  update app_public.notification_workouts set eligible=false,completion_at=null,contributions='[]';
   update app_public.notification_intents set contributions='[]',event_at=now(),expires_at=now()+interval '24 hours';
   update app_public.notification_installations set updated_at=now();
   update app_public.notification_deliveries set state='receipt_ok',ticket_id=null,error_code=null;

@@ -5,8 +5,8 @@
 -- members with linked history. notification-workout-events.sh asserts its
 -- output: an idle sweep writes nothing and calls no worker, and preparation
 -- work does not grow with recent workouts or history. Each sample reports
--- buffer pages (EXPLAIN BUFFERS, nested calls included), rows written, proof/graph
--- calls and worker posts. Server-wide WAL growth is diagnostic only. Accepted
+-- buffer pages (EXPLAIN BUFFERS, nested calls included), rows written, readiness
+-- checks, source-graph builds and worker posts. Server-wide WAL growth is diagnostic only. Accepted
 -- pushes of the last 30 days stay ticketed until pruning, so the idle sweep is
 -- measured again over 100 and then 1,000 of them. It touches
 -- no admission internals, so it also measures schemas that predate them. A final positive control starts a workout, so that sweep
@@ -85,18 +85,15 @@ begin
   end if;
 end $$;
 -- Brings the fixture to the hosted steady state: every moment admitted, recent
--- workouts confirmed by the app with their completion summaries enqueued.
+-- workouts with their completion summaries enqueued.
 create function pg_temp.settle() returns void language plpgsql as $$
 begin
   for i in 1..10 loop perform app_public.notification_workout_prepare(20); end loop;
-  update app_public.notification_workouts w set confirmed_at=now(),
-    manifest_digest=app_public.notification_manifest_digest(w.member_user_id,w.session_id),
-    context_digest=app_public.notification_context_digest(w.member_user_id,w.session_id),
-    enqueued_generation=w.generation
-  where w.member_user_id in(select member from idle_members) and w.confirmed_at is null
+  update app_public.notification_workouts w set enqueued_generation=w.generation
+  where w.member_user_id in(select member from idle_members) and w.enqueued_generation=0
     and w.completion_at+interval '24 hours'>now();
   -- Hosted autovacuum keeps statistics current; a fixture built in one transaction must do it itself.
-  analyze app_public.notification_workouts,app_public.notification_workout_moments,app_public.notification_workout_targets,
+  analyze app_public.notification_workouts,app_public.notification_workout_moments,
     app_public.notification_intents,app_public.notification_deliveries,app_public.notification_installations;
 end $$;
 
@@ -121,13 +118,13 @@ begin
 end $$;
 
 create temporary table idle_samples(step text,sessions int,recent int,pages bigint,temp_pages bigint,
-  rows_written bigint,wal_kb numeric,worker_posts bigint,proof_calls bigint,graph_calls bigint);
+  rows_written bigint,wal_kb numeric,worker_posts bigint,ready_calls bigint,graph_calls bigint);
 create function pg_temp.measure(p_step text,p_sql text) returns void language plpgsql as $$
-declare plan json; lsn pg_lsn; written_before bigint; posts_before bigint; proofs_before bigint; graphs_before bigint;
+declare plan json; lsn pg_lsn; written_before bigint; posts_before bigint; ready_before bigint; graphs_before bigint;
 begin
   select coalesce(sum(n_tup_ins+n_tup_upd+n_tup_del),0) into written_before from pg_stat_xact_user_tables;
   select count(*) into posts_before from net.http_request_queue;
-  select coalesce(sum(calls),0) into proofs_before from pg_stat_xact_user_functions
+  select coalesce(sum(calls),0) into ready_before from pg_stat_xact_user_functions
     where funcid='app_public.notification_workout_ready(uuid,text)'::regprocedure;
   select coalesce(sum(calls),0) into graphs_before from pg_stat_xact_user_functions
     where funcid='app_public.group_metric_eval_source_graph(uuid,uuid)'::regprocedure;
@@ -147,7 +144,7 @@ begin
     round(pg_wal_lsn_diff(pg_current_wal_insert_lsn(),lsn)/1024.0,1),
     (select count(*) from net.http_request_queue)-posts_before,
     (select coalesce(sum(calls),0) from pg_stat_xact_user_functions
-      where funcid='app_public.notification_workout_ready(uuid,text)'::regprocedure)-proofs_before,
+      where funcid='app_public.notification_workout_ready(uuid,text)'::regprocedure)-ready_before,
     (select coalesce(sum(calls),0) from pg_stat_xact_user_functions
       where funcid='app_public.group_metric_eval_source_graph(uuid,uuid)'::regprocedure)-graphs_before;
 end $$;

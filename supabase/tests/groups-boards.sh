@@ -13,7 +13,8 @@
 #   - every row of the change table (R1–R10), one section each, through the
 #     comparison job (group_metric_eval_publish → group_metric_apply_member);
 #     a load-mode change rescores silently and a rules change publishes a new
-#     revision with one rules_change event;
+#     revision with one rules_change event; rules, load-mode and compatibility
+#     causes mark their job a full rebuild, and coalescing keeps the mark;
 #   - a comparison's source graph holds only the sets it reaches (linked, or
 #     linked at the last apply, or referenced by set id), and an unlink's own
 #     publication completes and persists the digest of the graph it leaves;
@@ -659,12 +660,9 @@ expect_since "${GX5}" "unlink@A,lead_change:link:volume@A,lead_change:link:e1rm@
 expect_entry "${GX5}" A volume "250@r5b1" "R5 unlink falls back to the still-linked exercise"
 expect_sql "R5 unlink never voids a record" \
   "select count(*) from app_public.group_events where group_exercise_id = '${GX5}' and kind = 'record_voided';" "0"
-# That publication ended r5a1's last reference; it still published, and
-# persisted the digest of the graph as it now stands, which readiness rebuilds.
+# That publication ended r5a1's last reference; it still published, and the
+# graph as it now stands no longer reaches the set.
 [[ "$(graph_sets "${GX5}" A)" == "r5b1" ]] || fail "R5 an unreferenced unlinked set leaves the graph after the unlink publishes"
-expect_sql "R5 the persisted source digest matches the graph after the unlink" \
-  "select p.source_digest = app_public.notification_comparison_digest('${GID}', '${GX5}')
-     from app_public.notification_comparison_publications p where p.group_exercise_id = '${GX5}';" "t"
 
 # Retarget within the group: the same deterministic link id moves GX5 → GX5B.
 mark
@@ -796,6 +794,8 @@ rpc "${OWNER_TOKEN}" group_competition_exercise_update "$(jq -nc --arg g "${GID}
   '{p_group_id: $g, p_exercise_id: $x, p_expected_revision: $r, p_name: "R1 bench", p_load_input_mode: "total_load",
     p_bodyweight_contribution: 0.5, p_default_metric: "volume"}')"
 expect_ok "R10 rules change"
+expect_sql "R10 a rules change queues a full rebuild" \
+  "select full_rebuild from app_public.group_metric_eval_queue where group_exercise_id = '${GX1}';" "t"
 drain "R10 rules"
 expect_sql "R10 the new revision is published" \
   "select rules_revision || ':' || published_rules_revision from app_public.group_exercises where id = '${GX1}';" "2:2"
@@ -805,6 +805,26 @@ expect_sql "R10 the recompute writes no event in the group but its rules change"
   "select string_agg(kind, ',' order by seq) from app_public.group_events where group_id = '${GID}' and seq > ${MARK};" \
   "rules_change"
 pass "R10: a rules change recomputes entries silently on a new revision"
+
+# Which causes mark a comparison job a full rebuild (group_metric_eval_rebuild
+# over the whole source graph), and that coalescing keeps the mark. A rolled-
+# back transaction, so no job is left queued.
+expect_sql "full rebuild: rules, load_mode and compatibility mark the job; other causes do not; coalescing keeps it" \
+  "begin;
+   create temporary table full_marks(cause text, marked boolean) on commit drop;
+   do \$marks\$ declare _cause text; begin
+     foreach _cause in array array['set','link','certification','membership','rules','load_mode','compatibility'] loop
+       delete from app_public.group_metric_eval_queue where group_exercise_id = '${GX1}';
+       perform app_public.group_metric_eval_enqueue('${GID}', '${GX1}', _cause);
+       insert into full_marks select _cause, full_rebuild from app_public.group_metric_eval_queue where group_exercise_id = '${GX1}';
+     end loop;
+     perform app_public.group_metric_eval_enqueue('${GID}', '${GX1}', 'set');
+     insert into full_marks select 'compatibility+set', full_rebuild from app_public.group_metric_eval_queue where group_exercise_id = '${GX1}';
+   end \$marks\$;
+   select string_agg(cause || ':' || marked, ',' order by cause) from full_marks;
+   rollback;" \
+  "certification:false,compatibility:true,compatibility+set:true,link:false,load_mode:true,membership:false,rules:true,set:false"
+pass "full rebuild: rules, load-mode and compatibility causes take the full-rebuild path, which coalescing keeps"
 
 # =============================================================================
 echo "[${LANE_LABEL}] working sets only — a warm-up never counts, forward only"

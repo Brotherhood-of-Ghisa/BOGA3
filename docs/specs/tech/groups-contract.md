@@ -186,9 +186,18 @@ bumps `generation` and is available now; completion writes only if
 `generation` is unchanged. Failures back off (2 s … 5 min) and
 park at `group_eval_max_attempts()`.
 
-**Notification capture.** If changing workout notifications, load
-[notification-delivery-contract.md](notification-delivery-contract.md): isolated
-intake and atomic whole-board snapshots.
+**Full rebuild.** `group_metric_eval_rebuild` is each comparison's full-rebuild
+path: it rescores the whole source graph and rebuilds scores, entries (All and
+Certified, every metric, with previous best), Certified scope and events. Jobs
+whose causes change every set's score (`rules`, from rules edits and the
+bodyweight toggle; a member's `load_mode`; `compatibility`) are marked
+`full_rebuild`; coalescing keeps the mark. Every job publishes this way today;
+any other path must match it, publication by publication
+(`groups-board-properties`).
+
+**Notifications.** Publication writes no notification rows; completion
+summaries read current boards when sent. If changing workout notifications, load
+[notification-delivery-contract.md](notification-delivery-contract.md).
 
 **Enqueue.** Isolated triggers on sessions, session exercises, sets,
 `load_input_mode` changes and links, plus catch-up on unarchive and a
@@ -226,6 +235,12 @@ exercise; any other board is frozen.
 `group_metric_board_entries` holds each member's best counting set per group
 exercise × rules revision × metric (`volume`, `e1rm`, `seconds`) × scope (All,
 Certified). Legacy `group_board_entries` rows are frozen history.
+
+Each entry also stores `previous_value`: the member's best counting score in
+that scope from sets whose session started before the entry's session started
+(null when none). The apply recomputes it from stored scores, so a second
+improvement in the same session keeps it. Completion summaries compare
+against it ([[notifications.achievements]]).
 
 - **Counting set:** performed, working, live, its set row present, in a session
   shared into the group, under an exercise with a live link to the target.

@@ -12,16 +12,12 @@
 // own-contribution and tombstoned-link exercises, a voided record, a live and
 // a finished CoW, notification installations), drains to steady state, then measures: every read once as
 // a member calls it, then the cascades of one workout's start, logged set
-// and confirmation, which is where the write RPCs run.
+// and completion summary, which is where the write RPCs run.
 
 import { Client } from 'pg';
 
 import { scans, type Counters } from './counters.ts';
 import { fixtureReceiptTriggers, fixtureStatements, FIXTURE_COUNTS_SQL } from './fixture.ts';
-import {
-  LEASE_DELIVERIES_SQL, NOTIFICATION_FIXTURE_SQL, SCENARIOS, notificationParityCases, scenarioStatements,
-  type NotificationFixture,
-} from './notification-parity.ts';
 import {
   compareParity, helperParityStatements, missingOutcomes, parityInstallStatements, parityPassed, streamWalk,
   helperConflicts, type HelperParityCase, type ParityCase, type ParityOutcome,
@@ -69,10 +65,6 @@ export type ReadPathContext = {
   liveMeet: string;
   /** The member with the most meet trophies: the one whose trophies page is read. */
   trophyMember: string;
-  /** The workout the viewer finishes and its synced graph, as the app confirms it; set once it is finished. */
-  completion: { sessionId: string; entities: unknown } | null;
-  /** What the notification parity cases call with; set when parity runs. */
-  notification: NotificationFixture | null;
   /**
    * Rolling 7-day windows ending at the fixture's clock, oldest first. The
    * app sends Monday-aligned local weeks; rolling ones hold the same number of
@@ -96,11 +88,6 @@ export type ReadPathRpc = {
 const stream = (fn: string, budget: BudgetEntry): ReadPathRpc => ({
   fn, via: 'member', args: (c) => ({ p_group_id: c.groupId, p_before: null, p_limit: 20 }), budget,
 });
-
-/** Readiness proof (graph once per target): its budget is over the ceiling because the graph reads the exercise's whole shared history. */
-const NOTIFICATION_PROOF: BudgetEntry = { kind: 'budgeted', pages: 5_700, scoped: false,
-  justification: 'Measured warm (4.4-4.5k pages at H=180, budget = warm +25%); the budget is over the 5,000 ceiling by operator agreement. The proof that the captured comparison still holds compares the digest of the group\'s whole source graph '
-    + '(every shared set of the exercise, about 2.2 pages a set, so linear in history) and ranks the exercise from it.' };
 
 /**
  * Every RPC the set measures, with its budget beside it. A budget is the
@@ -166,20 +153,15 @@ export const READ_PATH_RPCS: readonly ReadPathRpc[] = [
     budget: { kind: 'budgeted', pages: 20, scoped: true } },
   { fn: 'group_eval_complete', via: 'cascade', budget: { kind: 'budgeted', pages: 400, scoped: true } },
   { fn: 'group_metric_eval_prepare', via: 'cascade', budget: { kind: 'budgeted', pages: 3_600, scoped: false } },
-  { fn: 'group_metric_eval_publish', via: 'cascade', budget: { kind: 'budgeted', pages: 53_000, scoped: false,
-    justification: 'Measured 41.7k pages at H=180 (budget = measured +25%). A background evaluator job, never a screen read. Most of its pages are the notification capture it runs '
-      + 'before and after publishing: every source session\'s boards with and without its workout. Each capture also builds the source graph, which reads every shared set of the exercise (linear in history). '
-      + 'Score writes and board apply are a small share of the cost.' } },
-  // Each of these three proves the captured comparison still holds: it builds
-  // the group's source graph once per target (every shared set of the exercise,
-  // so its cost grows with that history, about 2.2 pages a set) and ranks the
-  // exercise twice. Not week-scoped, so no slope check.
-  { fn: 'notification_workout_prepare', via: 'cascade', budget: NOTIFICATION_PROOF },
-  { fn: 'notification_workout_enqueue', via: 'cascade', budget: NOTIFICATION_PROOF },
-  { fn: 'notification_begin_send', via: 'cascade', budget: NOTIFICATION_PROOF },
-  { fn: 'notification_confirm_completion', via: 'member',
-    args: (c) => ({ p_session_id: c.completion!.sessionId, p_entities: c.completion!.entities }),
-    budget: { kind: 'budgeted', pages: 280, scoped: true } },
+  { fn: 'group_metric_eval_publish', via: 'cascade', budget: { kind: 'budgeted', pages: 27_200, scoped: false,
+    justification: 'Measured 21.7k pages at H=180 (budget = measured +25%). A background evaluator job, never a screen read. Most of its pages are the source graph it builds once, '
+      + 'which reads every shared set of the exercise (linear in history), and the score diff over that graph. Board apply is a small share of the cost.' } },
+  // A completion summary, built once from its targets' current boards: their
+  // visible rows and the lifter's entry, so its cost follows members, not
+  // history. Measured warm 894 / 389 / 275 pages at most (budget = +25%).
+  { fn: 'notification_workout_prepare', via: 'cascade', budget: { kind: 'budgeted', pages: 1_120, scoped: true } },
+  { fn: 'notification_workout_enqueue', via: 'cascade', budget: { kind: 'budgeted', pages: 490, scoped: true } },
+  { fn: 'notification_begin_send', via: 'cascade', budget: { kind: 'budgeted', pages: 350, scoped: true } },
 ];
 
 /**
@@ -374,8 +356,6 @@ export const PARITY_CASES: readonly ParityCase<ReadPathContext>[] = [
     helpers: { group_competition_event_json: READ_DEFINITIONS },
     argumentSets: (context) => sessionArguments(context),
   },
-  // The notification RPCs and the readiness and context-digest helpers they share (notification-parity.ts).
-  ...notificationParityCases<ReadPathContext>(),
   ...streamParityCases(),
   ...cowParityCases(),
 ];
@@ -706,8 +686,6 @@ const readContext = async (session: Tier1Session): Promise<ReadPathContext> => {
     cows: row.cows,
     liveMeet: row.live_meet,
     trophyMember: row.trophy_member,
-    completion: null,
-    notification: null,
     weeks: Array.from({ length: PERIOD_WINDOWS }, (_, index) => {
       const end = now - (PERIOD_WINDOWS - 1 - index) * WEEK_MS;
       return { start_ms: end - WEEK_MS, end_ms: end };
@@ -793,26 +771,6 @@ const callParity = async (
   }
 };
 
-/**
- * The notification cases call with confirmed workouts and leased deliveries:
- * every eligible workout is confirmed as its owner, as the app does after a
- * quiet sync, then the fixture is read for the cases' arguments.
- */
-const prepareNotificationParity = async (session: Tier1Session): Promise<NotificationFixture> => {
-  const workouts = await session.exec<{ member: string; session: string; auth: string; manifest: unknown }>(
-    `select w.member_user_id as member,w.session_id as session,
-       (select s.id from auth.sessions s where s.user_id=w.member_user_id order by s.created_at limit 1) as auth,
-       app_public.notification_source_manifest(w.member_user_id,w.session_id) as manifest
-     from app_public.notification_workouts w where w.eligible order by w.member_user_id,w.session_id`);
-  for (const workout of workouts) {
-    await session.call({ role: 'authenticated', userId: workout.member, sessionId: workout.auth }, 'notification_confirm_completion',
-      { p_session_id: workout.session, p_entities: workout.manifest }, false).catch(() => undefined);
-  }
-  await session.exec(LEASE_DELIVERIES_SQL);
-  const [row] = await session.exec<{ fixture: NotificationFixture }>(NOTIFICATION_FIXTURE_SQL);
-  return row.fixture;
-};
-
 /** A helper several cases share is installed once, whichever way each case spells its `create`. */
 const replacing = (sql: string): string => sql.replace(/^create function pg_temp\./, 'create or replace function pg_temp.');
 
@@ -846,39 +804,15 @@ const runCaseParity = async (
       fail(item, error);
     }
   }
-  try {
-    context.notification = await prepareNotificationParity(session);
-  } catch (error) {
-    for (const item of cases.filter((candidate) => candidate.scenarios)) fail(item, error);
-  }
-  for (const scenario of SCENARIOS) {
-    await session.exec('savepoint parity_scenario');
+  for (const item of cases) {
+    const installed = installs.get(item);
+    if (!installed || outcomes.get(item.fn)?.error) continue;
     try {
-      if (scenario !== 'base' && context.notification) {
-        for (const statement of scenarioStatements(scenario, context.notification)) await session.exec(statement);
-      }
-      for (const item of cases.filter((candidate) => (candidate.scenarios ?? ['base']).includes(scenario))) {
-        const installed = installs.get(item);
-        if (!installed || outcomes.get(item.fn)?.error) continue;
-        try {
-          const outcome = await compareParity(item, context, context.members,
-            (viewer, fn, args) => callParity(session, item, context, viewer, fn, args), installed);
-          const merged = outcomes.get(item.fn) ?? { ...outcome, compared: 0, differences: [], observed: undefined };
-          merged.compared += outcome.compared;
-          merged.differences.push(...outcome.differences.map((difference) => `[${scenario}] ${difference}`));
-          merged.plantDetected = outcome.plantDetected === null ? merged.plantDetected : outcome.plantDetected;
-          for (const [label, count] of Object.entries(outcome.observed ?? {})) {
-            merged.observed = { ...merged.observed, [label]: (merged.observed?.[label] ?? 0) + count };
-          }
-          merged.missing = missingOutcomes(item.requires, merged.observed);
-          outcomes.set(item.fn, merged);
-        } catch (error) {
-          fail(item, error);
-        }
-      }
-    } finally {
-      await session.exec('rollback to savepoint parity_scenario');
-      await session.exec('release savepoint parity_scenario');
+      const outcome = await compareParity(item, context, context.members,
+        (viewer, fn, args) => callParity(session, item, context, viewer, fn, args), installed);
+      outcomes.set(item.fn, { ...outcome, missing: missingOutcomes(item.requires, outcome.observed) });
+    } catch (error) {
+      fail(item, error);
     }
   }
   return cases.map((item) => outcomes.get(item.fn)).filter((outcome): outcome is ParityOutcome => outcome !== undefined);
@@ -887,8 +821,7 @@ const runCaseParity = async (
 const runParityCases = async (session: Tier1Session, context: ReadPathContext): Promise<ParityOutcome[]> => {
   const conflicts = helperConflicts(PARITY_CASES);
   if (conflicts.length > 0) return [{ fn: 'parity helpers', compared: 0, differences: [], plantDetected: null, error: conflicts.join('; ') }];
-  // The notification cases first: the stale-fact plants below edit sessions their proofs read.
-  const outcomes: ParityOutcome[] = await runCaseParity(session, context, PARITY_CASES.filter((item) => item.scenarios));
+  const outcomes: ParityOutcome[] = [];
   try {
     for (const statement of PARITY_PLANT_STATEMENTS()) {
       if (!plantedAll(await session.exec(statement))) throw new Error(`a stale-fact plant edited no row: ${statement.slice(0, 80)}`);
@@ -904,7 +837,7 @@ const runParityCases = async (session: Tier1Session, context: ReadPathContext): 
     update app_public.group_cows c set live_rankings=jsonb_build_object('state','ready','rankings',live.rankings)
       from live where c.id=live.id`);
   for (const item of HELPER_PARITY_CASES) outcomes.push(await runHelperParity(session, item));
-  outcomes.push(...await runCaseParity(session, context, PARITY_CASES.filter((item) => !item.scenarios)));
+  outcomes.push(...await runCaseParity(session, context, PARITY_CASES));
   return outcomes;
 };
 
@@ -973,14 +906,14 @@ const sumCascades = (steps: readonly StepResult[]): NonNullable<ReadPathPoint['c
 });
 
 /**
- * The viewer's workout as the app syncs it: its start, a logged set, its
- * finish and the confirmation of its graph, each with every Edge run its
- * kicks start and every kick those start. The write RPCs are measured inside
+ * The viewer's workout as the app syncs it: its start, a logged set and its
+ * finish, each with every Edge run its kicks start and every kick those
+ * start, then its completion summary. The write RPCs are measured inside
  * these cascades (the finish push itself is not); a workout's start and its
- * confirmation are what run the notification worker.
+ * summary are what run the notification worker.
  */
 const measureWorkout = async (
-  session: Tier1Session, run: Tier1Run, context: ReadPathContext, viewer: Viewer, recordFailure: RecordFailure,
+  session: Tier1Session, run: Tier1Run, context: ReadPathContext, viewer: Viewer,
 ): Promise<StepResult[]> => {
   await run.markKicks();
   let clock = Number((await session.exec<{ now_ms: string }>('select now_ms from perf_fx'))[0].now_ms);
@@ -999,15 +932,34 @@ const measureWorkout = async (
   const logged = await run.step('logged_set', true, () => lifter(
     'sync_push', { entities: [pushEntities.set('perf-live-b0-x1', 'perf-live-b0', 1, '82.5', '5', (clock += 1))] }));
   await run.step('workout_finish', false, () => lifter('sync_push', { entities: [live('completed')] }));
-  // After a quiet sync the app confirms the finished workout's graph, exactly as the server holds it.
-  const [graph] = await session.exec<{ entities: unknown }>(
-    `select app_public.notification_source_manifest($1,'perf-live') as entities`, [context.viewer]);
-  context.completion = { sessionId: 'perf-live', entities: graph.entities };
-  const confirm = READ_PATH_RPCS.find((item) => item.fn === 'notification_confirm_completion')!;
-  const confirmed = await run.step('workout_confirmed', true,
-    () => lifter(confirm.fn, confirm.args!(context)).catch(recordFailure(confirm.fn)));
-  return [started, logged, confirmed];
+  // Two quiet minutes later the worker runs again (hosted: its own rerun; here
+  // the sweep's kick). The transaction's clock stands still, so the workout's
+  // last write is moved back instead, unmeasured.
+  const summary = await run.step('workout_summary', true, async () => {
+    for (const sql of QUIET_STATEMENTS) await session.exec(sql, sql.includes('$1') ? [context.viewer] : []);
+    await run.rpc({ role: 'postgres' }, false)('notification_sweep', {});
+  });
+  return [started, logged, summary];
 };
+
+/**
+ * The live workout's last write, two quiet minutes back. The sync triggers
+ * would re-stamp it, so they are off for these updates; the harness role owns
+ * the tables but may not set `session_replication_role`. Disabling a trigger
+ * needs no pending deferred checks, so they run first; every deferrable
+ * constraint is initially deferred, so `all deferred` restores the mode.
+ */
+const SYNC_TABLES = ['sessions', 'session_exercises', 'exercise_sets'];
+const QUIET_STATEMENTS = [
+  'set constraints all immediate',
+  ...SYNC_TABLES.map((table) => `alter table app_public.${table} disable trigger user`),
+  `update app_public.sessions set server_received_at=now()-interval '3 minutes' where owner_user_id=$1 and id='perf-live'`,
+  `update app_public.session_exercises set server_received_at=now()-interval '3 minutes' where owner_user_id=$1 and session_id='perf-live'`,
+  `update app_public.exercise_sets es set server_received_at=now()-interval '3 minutes' from app_public.session_exercises se
+    where se.owner_user_id=$1 and se.session_id='perf-live' and es.owner_user_id=se.owner_user_id and es.session_exercise_id=se.id`,
+  ...SYNC_TABLES.map((table) => `alter table app_public.${table} enable trigger user`),
+  'set constraints all deferred',
+];
 
 /** A point's connection and run, opened after a full vacuum, and its empty record. */
 const openPoint = async (historyDays: number, options: Tier1Options) => {
@@ -1053,14 +1005,14 @@ export const runReadPathPoint = async (historyDays: number, options: Tier1Option
     options.log(`[${name}] steady state after ${Math.round((Date.now() - startedAt) / 1000)} s: ${point.fixture.sets} sets`);
     // Reads first, against the steady state the planted cases left.
     const viewer: Viewer = { role: 'authenticated', userId: context.viewer, sessionId: context.viewerSession };
-    const reads = READ_PATH_RPCS.filter((item) => item.via === 'member' && item.fn !== 'notification_confirm_completion');
+    const reads = READ_PATH_RPCS.filter((item) => item.via === 'member');
     const readViewer = { ...viewer, sharedPlaces: true };
     await warmUp(session, readViewer, reads, context);
     for (const rpc of reads) {
       await session.call(readViewer, rpc.fn, rpc.args!(context), true).catch(recordFailure(rpc.fn));
     }
     const measuredReads = session.take();
-    const steps = await measureWorkout(session, run, context, viewer, recordFailure);
+    const steps = await measureWorkout(session, run, context, viewer);
     // Parity last, so its many unmeasured calls cannot touch a measured one.
     if (options.parity) point.parity = await runParityCases(session, context);
     point.walPerLoggedSet = steps[1].total.walBytes;
@@ -1093,7 +1045,7 @@ export const runPublishParity = async (historyDays: number, options: Tier1Option
     const context = await buildPoint(session, run, point, parity, false);
     if (context) {
       const viewer: Viewer = { role: 'authenticated', userId: context.viewer, sessionId: context.viewerSession };
-      const steps = await measureWorkout(session, run, context, viewer, () => () => undefined);
+      const steps = await measureWorkout(session, run, context, viewer);
       const failures = steps.flatMap((step) => step.failures.map((failure) => `${step.label}: ${failure}`));
       if (failures.length > 0) point.incomplete = failures.join('; ');
     }

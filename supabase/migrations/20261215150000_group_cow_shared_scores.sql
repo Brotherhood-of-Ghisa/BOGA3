@@ -182,13 +182,6 @@ revoke all on function app_public.group_metric_eval_binding_graph(uuid,uuid) fro
 do $$
 declare definition text; anchor text; replacement text;
 begin
-  -- Receipt provenance is private to binding. It cannot invalidate a stable
-  -- notification comparison whose selected reading and scoring did not move.
-  definition:=pg_get_functiondef('app_public.notification_comparison_digest(jsonb)'::regprocedure);
-  anchor:=$a$array['source_token','ordinary_baselines','name']$a$;
-  if position(anchor in definition)=0 then raise exception 'Notification digest receipt anchor missing'; end if;
-  execute replace(definition,anchor,$a$array['source_token','ordinary_baselines','name','binding_receipts']$a$);
-
   definition:=pg_get_functiondef('app_public.group_set_body_weight_bind(jsonb)'::regprocedure);
   for anchor,replacement in select * from (values
     ('(member_user_id, set_id, source_key, context)','(member_user_id, set_id, source_key, context, reading_received_at)'),
@@ -330,7 +323,7 @@ revoke all on function app_public.group_metric_publish_score_exceptions(jsonb,js
 do $$
 declare definition text;
 begin
-  definition:=pg_get_functiondef('app_public.group_metric_eval_publish(bigint,bigint,uuid,jsonb)'::regprocedure);
+  definition:=pg_get_functiondef('app_public.group_metric_eval_rebuild(bigint,bigint,uuid,jsonb)'::regprocedure);
   if position('    perform group_set_body_weight_bind(g);' in definition)=0 then
     raise exception 'Comparison publication anchor missing';
   end if;

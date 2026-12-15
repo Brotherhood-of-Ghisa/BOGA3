@@ -55,7 +55,7 @@ Nonpositive attained scores are unranked; non-finite arithmetic makes only
 that member's affected metric unavailable, with no partial score.
 
 Why: preserve independent comparisons.
-Code: `supabase/migrations/20261214150000_group_cow_shared_scores.sql` and `apps/mobile/src/groups/cow-wire.ts`.
+Code: `supabase/migrations/20261215150000_group_cow_shared_scores.sql` and `apps/mobile/src/groups/cow-wire.ts`.
 
 ### groups.cow-baseline · calculation · accepted
 
@@ -68,7 +68,7 @@ Signed negative and zero improvements rank normally, descending. Settings
 periods cannot shorten the baseline.
 
 Why: freeze the denominator.
-Code: `group_cow_freeze_baseline` in `supabase/migrations/20261214150000_group_cow_shared_scores.sql`.
+Code: `group_cow_freeze_baseline` in `supabase/migrations/20261215150000_group_cow_shared_scores.sql`.
 
 ### groups.cow-calendar · definition · accepted
 
@@ -93,7 +93,7 @@ An eligible workout still waiting to be scored can be omitted when membership
 ends. Rejoining cannot resume this week. Current group authorization controls reads.
 
 Why: preserve the starting field.
-Code: `group_cow_advance_one` in `supabase/migrations/20261214150000_group_cow_shared_scores.sql`.
+Code: `group_cow_advance_one` in `supabase/migrations/20261215150000_group_cow_shared_scores.sql`.
 
 ### groups.cow-submissions · definition · accepted
 
@@ -108,7 +108,7 @@ scores earn the same place. The next place skips everyone in the tie, as in
 receipt for 1RM and improvement, and the latest surviving set receipt for Volume.
 
 Why: use the server receipt as the cutoff and give matching performances the same place.
-Code: `group_cow_scored_sets` in `supabase/migrations/20261214150000_group_cow_shared_scores.sql`.
+Code: `group_cow_scored_sets` in `supabase/migrations/20261215150000_group_cow_shared_scores.sql`.
 
 ### groups.cow-finality · definition · accepted
 
@@ -124,7 +124,7 @@ scores that reveal them. Finalizing, unavailable final, and valid empty final
 are distinct outcomes.
 
 Why: preserve outcomes and privacy.
-Code: `group_cow_advance_one` in `supabase/migrations/20261214150000_group_cow_shared_scores.sql`.
+Code: `group_cow_advance_one` in `supabase/migrations/20261215150000_group_cow_shared_scores.sql`.
 
 ### groups.kg-disclosure · definition · accepted
 

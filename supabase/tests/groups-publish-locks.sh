@@ -136,7 +136,7 @@ wait_for_lock() {
 
 # --- the definitions before the change ---------------------------------------------
 
-# legacy_definition <migration> <fn> <alias>: the migration's last definition of
+# legacy_definition <file> <fn> <alias>: the file's last definition of
 # app_public.<fn>, verbatim, renamed to pg_temp.<alias> (its body ends at the
 # first `$$;` line after the header).
 legacy_definition() {
@@ -145,11 +145,11 @@ legacy_definition() {
     take { buf = buf $0 "\n" }
     take && $0 ~ /\$\$;[[:space:]]*$/ { last = buf; take = 0 }
     END { printf "%s", last }
-  ' "${MIGRATIONS_DIR}/$1" | sed -E "1s/^create (or replace )?function app_public\\.$2\\(/create function pg_temp.$3(/I"
+  ' "$1" | sed -E "1s/^create (or replace )?function app_public\\.$2\\(/create function pg_temp.$3(/I"
 }
-OLD_PUBLISH_SQL="$(legacy_definition 20261023091259_group_metric_graph_referenced_sets.sql group_metric_eval_publish group_metric_eval_publish__legacy)"
-OLD_READER_SQL="$(legacy_definition 20261004233855_group_competition_publication.sql group_competition_require_member group_competition_require_member__legacy)"
-OLD_STREAM_SQL="$(legacy_definition 20261111160000_group_stream_group_record_metrics.sql group_competition_stream_v4 group_competition_stream_v4__legacy)"
+OLD_PUBLISH_SQL="$(legacy_definition "${MIGRATIONS_DIR}/../../apps/mobile/scripts/perf/groups/parity-definitions/20261023091259_group_metric_graph_referenced_sets.sql" group_metric_eval_publish group_metric_eval_publish__legacy)"
+OLD_READER_SQL="$(legacy_definition "${MIGRATIONS_DIR}/20261004233855_group_competition_publication.sql" group_competition_require_member group_competition_require_member__legacy)"
+OLD_STREAM_SQL="$(legacy_definition "${MIGRATIONS_DIR}/20261111160000_group_stream_group_record_metrics.sql" group_competition_stream_v4 group_competition_stream_v4__legacy)"
 [[ "${OLD_PUBLISH_SQL}" == *"for update;"* && "${OLD_PUBLISH_SQL}" == "create function pg_temp."* ]] ||
   fail "the old publisher's definition was not found"
 [[ "${OLD_READER_SQL}" == *"for share;"* && "${OLD_READER_SQL}" == "create function pg_temp."* ]] ||

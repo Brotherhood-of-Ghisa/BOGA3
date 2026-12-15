@@ -78,27 +78,58 @@ Deno.test('worker bounds work, reports only outcomes and persists accepted ticke
   equal(calls.filter(([name])=>name==='notification_claim').length,2);
 });
 
-Deno.test('real worker uses the portable final-outcome calculation and isolates intake failure', async () => {
-  const rank = (members: string[]) => members.map((member_user_id,index)=>({metric:'e1rm',certified:false,member_user_id,rank:index+1}));
+Deno.test('real worker counts the summary from the boards read at send time and isolates intake failure', async () => {
+  const rows = (pairs: [string, number][]) => pairs.map(([member_user_id, value]) => ({ member_user_id, value }));
+  const lifter = { from_session: true, previous_value: 100 };
   let contribution: unknown;
   let sends = 0;
   const rpc: Rpc = async <T>(name: string,args?: Record<string,unknown>) => {
     if (name === 'notification_workout_prepare') return {jobs:[{member_user_id:'lifter',session_id:'workout',generation:2,
-      targets:[{group_id:'group',group_exercise_id:'bench',best_metrics:['e1rm','volume'],
-        before:rank(['a','b','c','lifter']),final:rank(['a','lifter','b','c']),without_workout:rank(['a','b','c','lifter'])}]}]} as T;
+      targets:[{group_id:'group',group_exercise_id:'bench',boards:[
+        {metric:'e1rm',certified:false,rows:rows([['a',130],['lifter',120],['b',110],['c',105]]),lifter},
+        {metric:'volume',certified:false,rows:rows([['lifter',900]]),lifter:{from_session:true,previous_value:null}}]}]}]} as T;
     if (name === 'notification_workout_enqueue') { contribution=args?.p_contributions; return true as T; }
     if (name === 'notification_claim') sends+=1;
     return {jobs:[],disabled:false} as T;
   };
   const request = () => new Request('https://local/worker',{method:'POST',headers:{apikey:'service-key'}});
   equal((await handleNotificationRequest(request(),{serviceKeys:['service-key'],rpc})).status,200);
-  equal(contribution,[{group_id:'group',best_count:2,rank_count:3}]);
+  // Two bests; on e1rm the lifter passes b and c (3 places), on volume the first entry places the lifter (1).
+  equal(contribution,[{group_id:'group',best_count:2,rank_count:4}]);
   const broken: Rpc = <T>(name: string,args?: Record<string,unknown>): Promise<T> => {
     if (name === 'notification_workout_prepare') throw new Error('PRIVATE SOURCE VALUES');
     return rpc<T>(name,args);
   };
   const response=await handleNotificationRequest(request(),{serviceKeys:['service-key'],rpc:broken});
   equal(response.status,200); assert(!(await response.text()).includes('PRIVATE')); equal(sends,2);
+});
+
+Deno.test('a claimed rerun is scheduled even if the drain fails; a rerun prepares even when no work is pending', async () => {
+  const now = Date.UTC(2026, 11, 15, 10);
+  const run = async (rerunAt: unknown, body?: unknown, failClaim = false) => {
+    const calls: string[] = []; const scheduled: number[] = [];
+    const rpc: Rpc = async <T>(name: string) => {
+      calls.push(name);
+      if (name === 'notification_work_pending') return false as T;
+      if (name === 'notification_workout_prepare') return { jobs: [], rerun_at: rerunAt } as T;
+      if (name === 'notification_claim' && failClaim) throw new Error('db down');
+      return { jobs: [], disabled: false } as T;
+    };
+    const response = await handleNotificationRequest(new Request('https://local/worker', { method: 'POST', headers: { apikey: 'service-key' },
+      body: body === undefined ? undefined : JSON.stringify(body) }), { serviceKeys: ['service-key'], rpc, schedule: (ms) => scheduled.push(ms), now: () => now });
+    return { calls, scheduled, status: response.status, body: await response.json() };
+  };
+  const idle = await run(new Date(now + 90_000).toISOString());
+  equal(idle.calls, ['notification_work_pending']); equal(idle.scheduled, []); equal(idle.body.idle, true);
+  const rerun = await run(new Date(now + 31_000).toISOString(), { source: 'quiet' });
+  assert(rerun.calls.includes('notification_workout_prepare')); equal(rerun.scheduled, [31_000]); equal(rerun.body.rerun_in_ms, 31_000);
+  equal((await run(new Date(now - 5_000).toISOString(), { source: 'quiet' })).scheduled, [0]);
+  const failed = await run(new Date(now + 60_000).toISOString(), { source: 'quiet' }, true);
+  equal(failed.status, 500); equal(failed.scheduled, [60_000]);
+  equal((await run(new Date(now + 62_000).toISOString(), { source: 'quiet' })).scheduled, [61_000]);
+  for (const unclaimed of [null, 'not a time', 'infinity']) {
+    equal((await run(unclaimed, { source: 'quiet' })).scheduled, []);
+  }
 });
 
 Deno.test('provider handoff preserves the absolute deadline and never uses a renewing TTL', async () => {
