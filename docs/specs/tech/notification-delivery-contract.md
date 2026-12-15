@@ -50,8 +50,10 @@ hop) and runs again, so no frequent cron runs. A run claims it only when no
 wake is pending or its own comes sooner, so concurrent kicks never wait twice.
 While such a summary has no wake pending, `notification_work_pending` reports
 work, so the next kick or sweep replaces a lost wait; an agent releasing a
-finished workout kicks too. A summary held longer waits for the next kick or
-the hourly sweep. A parked evaluation holds it until its freshness lapses.
+finished workout kicks too. A summary held longer, or by an evaluation left
+overdue for two minutes, waits for the next kick (today the publisher's capture
+pass kicks after each publication) or the hourly sweep. A parked evaluation
+holds it until its freshness lapses.
 
 Older apps still call `notification_pending_completions` and
 `notification_confirm_completion` after sync. Both keep their grants and

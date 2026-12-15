@@ -17,7 +17,8 @@ alter table app_public.group_metric_board_entries add column previous_value nume
   constraint group_metric_board_entries_previous_value_check
   check (previous_value is null or (previous_value > 0 and previous_value < 'Infinity'::numeric));
 
--- Live definition from 20261119183619_manual_holds.sql, plus previous_value,
+-- Live definition from 20261008120000_group_competition_v4_only.sql (its
+-- certification-mode check patched in by 20261012085818), plus previous_value,
 -- read from the same candidates: the best one whose session started before
 -- the entry's. Candidates are walked best first and stop at the first such
 -- session, so a lookup touches the few sets above that earlier best.

@@ -154,8 +154,8 @@ export const READ_PATH_RPCS: readonly ReadPathRpc[] = [
       + 'Score writes and board apply are a small share of the cost.' } },
   // A completion summary, built once from its targets' current boards: their
   // visible rows and the lifter's entry, so its cost follows members, not
-  // history. Measured warm 887 / 389 / 275 pages at most (budget = +25%).
-  { fn: 'notification_workout_prepare', via: 'cascade', budget: { kind: 'budgeted', pages: 1_100, scoped: true } },
+  // history. Measured warm 894 / 389 / 275 pages at most (budget = +25%).
+  { fn: 'notification_workout_prepare', via: 'cascade', budget: { kind: 'budgeted', pages: 1_120, scoped: true } },
   { fn: 'notification_workout_enqueue', via: 'cascade', budget: { kind: 'budgeted', pages: 490, scoped: true } },
   { fn: 'notification_begin_send', via: 'cascade', budget: { kind: 'budgeted', pages: 350, scoped: true } },
 ];

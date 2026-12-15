@@ -25,7 +25,10 @@ Deno.serve(async (request: Request): Promise<Response> => {
         method: 'POST', headers: { apikey: serviceKeys[0] ?? '', 'Content-Type': 'application/json' }, body: JSON.stringify({ source: 'quiet' }),
         signal: AbortSignal.timeout(RERUN_ANSWER_MS),
       }))
-      .then((response) => response.body?.cancel())
+      .then((response) => {
+        if (!response.ok) console.error('notification-worker: quiet rerun refused');
+        return response.body?.cancel();
+      })
       .catch((error) => {
         if ((error as { name?: string } | null)?.name !== 'TimeoutError') console.error('notification-worker: quiet rerun failed');
       });
