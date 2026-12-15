@@ -74,7 +74,7 @@ Code: `apps/mobile/components/sprites/sprites-settings.tsx`;
 | Platform | Starts at the gym summary. Between cards, three cartwheels on the departure edge precede an aerial to the next edge. Landings play the assigned lift from either library. Missing or unknown assignments get a generic move. |
 | Bottom | On + Add exercise, active sessions only: [[sprites.bottom-replay]] |
 | Default exercise logger | 64 pt above Complete exercise. Tapping demos one rep or five kettlebell swings. Sleep: [[sprites.sleep]]. A confirmed rep set plays Reps, then any recent-form reaction ([[sprites.workout-reactions]]). |
-| Reduce Motion | Still frames only. |
+| Reduce Motion | Still frames; no walking. |
 | Never | The set logger's rows, or a finished session's cards and exercise page |
 
 Why: decorative movement keeps workout controls and figures readable.
@@ -92,14 +92,17 @@ The Bottom sprite (64 pt) replays the last logged set, sleeping per
 | Returning to the overview | Nothing |
 | Tap | That play again, reaction included; it wakes |
 | Tap before any set | Only a wake |
-| No assigned lift | Idle only |
+| No assigned lift | Idle and walks only |
+| Between plays | BoGa Sprites walk along the button between idles, as on the Default logger; equipment sinks before the first walk and rises where it stands for the next set |
 
 After an app restart, a tap replays the last done set in card order, without a
 reaction.
 
 Why: one character recaps the set you just logged, not on every visit.
 Code: `apps/mobile/components/sprites/session-bottom-sprite.tsx`;
-`apps/mobile/src/sprites/last-activity.ts`.
+`apps/mobile/src/sprites/last-activity.ts`;
+`apps/mobile/src/sprites/walk-plan.ts`;
+`apps/mobile/components/sprites/walk-lane.tsx`.
 
 ### sprites.sleep · calculation · accepted
 

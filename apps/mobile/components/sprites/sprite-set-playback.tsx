@@ -10,8 +10,9 @@ import {
 } from '@/src/sprites/last-activity';
 import { longIdleAt, oneRmMood, reactionOutcome } from '@/src/sprites/mood';
 import { spriteReaction, type ReactionClip, type SpriteReactions } from '@/src/sprites/reactions';
+import type { WalkRange } from '@/src/sprites/walk-plan';
 
-import { BoGaRoutinePlayer, type BoGaRest } from './boga-routine-player';
+import { BoGaRoutinePlayer, type BoGaRest, type SpriteWrap } from './boga-routine-player';
 import { ExerciseRepSprite } from './exercise-rep-sprite';
 import { KettlebellSwingSprite } from './kettlebell-swing-sprite';
 import { PickUpBarSprite, WorkoutReactionSprite, type SquatBar } from './reaction-sprite';
@@ -132,18 +133,20 @@ function SpriteWaiting({ bar, idle, lift, ...artwork }: {
 
 /**
  * A BoGa lift's set, wait and sleep, bridged by the routine player; with no
- * lift (`null`) the character waits standing, or sleeps.
+ * lift (`null`) the character waits standing, or sleeps. Given `walk`, it
+ * walks its button between idles; `wrap` holds it where it stands.
  */
-export function BoGaStage({ cue, end, lift, recentBestsKg, rest, seed, testID }: {
+export function BoGaStage({ cue, end, lift, recentBestsKg, rest, seed, testID, walk, wrap }: {
   cue: SpriteCue | undefined; end: (id: number, onEquipment?: boolean) => void;
   lift: BoGaAnimation | null; recentBestsKg: readonly number[] | null; rest: BoGaRest; seed: string; testID: string;
+  walk?: WalkRange | null; wrap?: SpriteWrap;
 }) {
   const { character, reactions, routine } = useSpriteSettings();
   const routineCue = cue && lift ? { id: cue.id, reps: cue.reps, reaction: bogaClip(setReaction(cue, lift, reactions, recentBestsKg)) } : undefined;
   return (
     <BoGaRoutinePlayer
       character={character} cue={routineCue} lift={lift} onCueEnd={end} onEquipmentSec={routine.onEquipmentSec}
-      rest={rest} seed={seed} size={STANDING_SPRITE_SIZE} testID={testID}
+      rest={rest} seed={seed} size={STANDING_SPRITE_SIZE} testID={testID} walk={walk} wrap={wrap}
     />
   );
 }

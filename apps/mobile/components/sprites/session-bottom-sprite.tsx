@@ -9,6 +9,7 @@ import { lastLoggedSet, type LoggedSet } from '@/src/sprites/last-activity';
 
 import { useDefinitionLifts, useRecentForm } from './card-sprite';
 import { BoGaStage, SpriteStage, STANDING_SPRITE_SIZE, useLongIdle, type SpriteCue } from './sprite-set-playback';
+import { pressableSprite, WalkLane } from './walk-lane';
 
 /** Every play of the Bottom sprite is this many reps, whatever the set logged ([[sprites.bottom-replay]]). */
 export const BOTTOM_SPRITE_REPS = 3;
@@ -79,31 +80,36 @@ function useBottomSpritePlayback(sessionId: string, cards: readonly BottomCard[]
 
 /**
  * The overview's Bottom sprite ([[sprites.bottom-replay]]): one 64 pt sprite
- * standing on + Add exercise. It plays the last logged set's lift, 3 reps then
+ * on + Add exercise; a BoGa one walks along it between idles. It plays the last logged set's lift, 3 reps then
  * its recent-form reaction, then waits through the long idle
  * ([[sprites.sleep]]); a tap replays it and wakes it. A BoGa lift, or no lift, plays through the routine
  * player, so even standing with nothing in hand bridges into sleep and back;
  * another lift, or none, is another character.
  */
-export function SessionBottomSprite({ cards, sessionId }: {
+export function SessionBottomSprite({ cards, endInset, sessionId }: {
   cards: readonly BottomCard[];
+  // Points at the row's right end beside + Add exercise (its incognito button), which it never walks onto.
+  endInset?: number;
   sessionId: string;
 }) {
   const { rest, cue, end, lift, recentBestsKg, replay, seed } = useBottomSpritePlayback(sessionId, cards);
   const stage = { cue, end, recentBestsKg, rest, seed, testID: SPRITE_ID };
+  const press = { onPress: replay, label: REPLAY_LABEL, testID: `${SPRITE_ID}-replay` };
+  if (lift === null || isBoGaAnimation(lift)) {
+    return (
+      <WalkLane endInset={endInset} rest="centre">
+        {(walk) => <BoGaStage {...stage} key={lift ?? 'none'} lift={lift} walk={walk} wrap={pressableSprite(press)} />}
+      </WalkLane>
+    );
+  }
   return (
-    <Pressable
-      accessibilityLabel="Replay last exercise"
-      accessibilityRole="button"
-      onPress={replay}
-      style={styles.slot}
-      testID={`${SPRITE_ID}-replay`}>
-      {lift !== null && !isBoGaAnimation(lift)
-        ? <SpriteStage {...stage} key={lift} lift={lift} />
-        : <BoGaStage {...stage} key={lift ?? 'none'} lift={lift} />}
+    <Pressable accessibilityLabel={REPLAY_LABEL} accessibilityRole="button" onPress={replay} style={styles.slot} testID={press.testID}>
+      <SpriteStage {...stage} key={lift} lift={lift} />
     </Pressable>
   );
 }
+
+const REPLAY_LABEL = 'Replay last exercise';
 
 // As on the exercise page: the feet meet the button's top across the scroll's
 // `uiSpace.md` gap, and the rig's floor is two sprite pixels above the frame's foot.

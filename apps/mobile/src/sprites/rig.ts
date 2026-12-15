@@ -56,6 +56,13 @@ export type Effects = {
   parked?: boolean;
   // Scenery drawn behind the character.
   scene?: Scene;
+  // The equipment (scenery and what rests on it) this many units down through
+  // the floor, a negative number popping above it; `dust` puffs where it
+  // crosses the floor, from 0 (none) through 1 (settled).
+  sink?: number;
+  dust?: number;
+  // A puff of smoke at a unit point, `t` from 0 (none) through 1 (cleared).
+  poof?: { x: number; y: number; t: number };
 };
 
 // A thought bubble beside the head: a puff (1), two (2), or the cloud (3) with

@@ -7,8 +7,9 @@ import { isBoGaAnimation, KETTLEBELL_SWING_ANIMATION, type SpriteAnimation } fro
 import { playedReps } from '@/src/sprites/routine-settings';
 
 import { useDefinitionLifts, useRecentForm } from './card-sprite';
-import { SpriteStage, STANDING_SPRITE_SIZE, useLongIdle, type SpriteCue } from './sprite-set-playback';
+import { BoGaStage, SpriteStage, STANDING_SPRITE_SIZE, useLongIdle, type SpriteCue } from './sprite-set-playback';
 import { useSpriteSettings } from './use-sprite-settings';
+import { pressableSprite, WalkLane } from './walk-lane';
 
 export const PAGE_SPRITE_SIZE = STANDING_SPRITE_SIZE;
 const NO_IDS: readonly string[] = [];
@@ -78,21 +79,25 @@ export function useExercisePageSpritePlayback(
   };
 }
 
-/** The exercise-page sprite idles, sleeps or performs a set above Complete exercise. */
+/**
+ * The exercise-page sprite idles, sleeps or performs a set above Complete
+ * exercise; a BoGa one walks along it between idles.
+ */
 export function ExercisePageSprite({ lift, playback }: {
   lift: SpriteAnimation | null;
   playback: ReturnType<typeof useExercisePageSpritePlayback>;
 }) {
   if (lift === null) return null;
   const { cue, demo, end, recentBestsKg, rest, seed } = playback;
+  const label = lift === KETTLEBELL_SWING_ANIMATION ? 'Play five demo swings' : 'Play a demo rep';
+  const stage = { cue, end, recentBestsKg, rest, seed, testID: SPRITE_ID };
+  if (isBoGaAnimation(lift)) {
+    const press = { onPress: demo, label, testID: `${SPRITE_ID}-replay` };
+    return <WalkLane rest="right">{(walk) => <BoGaStage {...stage} key={lift} lift={lift} walk={walk} wrap={pressableSprite(press)} />}</WalkLane>;
+  }
   return (
-    <Pressable
-      accessibilityLabel={lift === KETTLEBELL_SWING_ANIMATION ? 'Play five demo swings' : 'Play a demo rep'}
-      accessibilityRole="button"
-      onPress={demo}
-      style={styles.slot}
-      testID={`${SPRITE_ID}-replay`}>
-      <SpriteStage cue={cue} end={end} lift={lift} recentBestsKg={recentBestsKg} rest={rest} seed={seed} testID={SPRITE_ID} />
+    <Pressable accessibilityLabel={label} accessibilityRole="button" onPress={demo} style={styles.slot} testID={`${SPRITE_ID}-replay`}>
+      <SpriteStage {...stage} lift={lift} />
     </Pressable>
   );
 }
