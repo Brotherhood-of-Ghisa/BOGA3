@@ -13,6 +13,7 @@ export type SessionDraftSetInput = {
   sourcePlanSetId?: string | null; sourcePlanUseId?: string | null;
 };
 export type SessionDraftExerciseInput = {
+  shareIncognitoName?: boolean;
   id?: string; exerciseDefinitionId: string; mergeRevision?: number; name: string; machineName?: string | null; excludeFromGroups?: boolean;
   sets: SessionDraftSetInput[]; sourcePlanExerciseId?: string | null; sourcePlanUseId?: string | null;
 };
@@ -21,3 +22,9 @@ export type WorkoutEditInput = {
   completedAt?: Date; durationSec?: number; sourcePlanId?: string | null; sourcePlanUseId?: string | null;
   editBaseline?: MergeWireEntity[]; exercises: SessionDraftExerciseInput[];
 };
+
+/** Omission is the original anonymous mask, never consent to show a name. */
+export function incognitoFields(block: Pick<SessionDraftExerciseInput, 'excludeFromGroups' | 'shareIncognitoName'>) {
+  if (!block.excludeFromGroups) return {};
+  return block.shareIncognitoName ? { excludeFromGroups: true, shareIncognitoName: true } : { excludeFromGroups: true };
+}

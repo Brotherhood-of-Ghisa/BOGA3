@@ -113,7 +113,8 @@ function sessionSet(v: unknown, normalized: boolean): boolean {
     (!timed || (['reps','hold'].includes(String(v.recording_mode)) && nullableInteger(v.duration_sec) && typeof v.performed === 'boolean'));
 }
 function sessionExercise(v: unknown): boolean {
-  if (exact(v, ['visibility', 'size', 'variant'])) {
+  if (exact(v, ['visibility', 'size', 'variant']) ||
+      (exact(v, ['visibility', 'size', 'variant', 'name']) && id(v.name))) {
     return v.visibility === 'incognito' && (v.size === 'short' || v.size === 'medium' || v.size === 'tall') &&
       integer(v.variant) && v.variant >= 0 && v.variant <= 255;
   }

@@ -317,9 +317,9 @@ describe('sync cycle round-trip against a live endpoint', () => {
     mockClientState.client = null;
   });
 
-  it('requires the privacy-aware endpoint, keeps a failed parent dirty and restores the flag on another device', async () => {
+  it.each([false, true])('requires the privacy-aware endpoint and restores both flags (named %s)', async shareIncognitoName => {
     seedDirtyChain();
-    database.update(sessionExercises).set({ excludeFromGroups: true }).where(eq(sessionExercises.id, ids.sessionExercise)).run();
+    database.update(sessionExercises).set({ excludeFromGroups: true, shareIncognitoName }).where(eq(sessionExercises.id, ids.sessionExercise)).run();
     const client = wrapClientWithPushHook(authed.client) as typeof authed.client;
     const requests: string[] = [];
     mockClientState.client = {
@@ -337,7 +337,7 @@ describe('sync cycle round-trip against a live endpoint', () => {
     await runSyncCycle().catch(() => undefined);
     expect(requests).toContain('sync_push_incognito');
     expect(database.select().from(sessionExercises).where(eq(sessionExercises.id, ids.sessionExercise)).get())
-      .toMatchObject({ localDirty: true, excludeFromGroups: true });
+      .toMatchObject({ localDirty: true, excludeFromGroups: true, shareIncognitoName });
     mockClientState.client = client;
     await expect(runSyncCycle()).resolves.toBe('converged');
     const scoped = authed.client.schema(SYNC_RPC_SCHEMA);
@@ -362,7 +362,7 @@ describe('sync cycle round-trip against a live endpoint', () => {
     wipeLocalStore();
     await expect(runSyncCycle()).resolves.toBe('converged');
     expect(database.select().from(sessionExercises).where(eq(sessionExercises.id, ids.sessionExercise)).get())
-      .toMatchObject({ localDirty: false, excludeFromGroups: true });
+      .toMatchObject({ localDirty: false, excludeFromGroups: true, shareIncognitoName });
     expect(database.select().from(exerciseSets).where(eq(exerciseSets.id, ids.exerciseSet)).get())
       .toMatchObject({ sessionExerciseId: ids.sessionExercise });
   });

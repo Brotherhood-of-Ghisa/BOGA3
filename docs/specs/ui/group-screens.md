@@ -36,9 +36,10 @@
 ## Screen rules
 
 - Watch and completed group detail use `IncognitoExerciseCard` for
-  [[exercise.incognito]]. Clip the same synthetic artwork from the top at
-  each height. Centre the crisp hat and glasses above Incognito, with one
-  accessible label stating the size. No real text behind the blur or tap
+  [[exercise.incognito]]. When present, the exercise title wraps above the
+  mask. Clip the same synthetic artwork from the top at each height.
+  Centre the crisp hat and glasses above Incognito. One accessible label
+  includes the visible name when present and mask size. No real text behind the blur or tap
   action. Keep gym and time without empty totals when all cards are private.
 - Settings → Everything else → Experiments offers Incognito exercises,
   off by default per account on this device. It adds a one-shot shortcut

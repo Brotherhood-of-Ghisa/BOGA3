@@ -76,13 +76,16 @@ Code: `apps/mobile/src/session-entry/exercise-entry.ts`.
 
 An Incognito exercise belongs to one session occurrence. It counts normally
 for the lifter, including personal records, coaching reads and deliberate exports.
-It earns no group credit in any group, even after relinking. Only ordinary
+It earns no group credit, even after relinking. Only ordinary
 performances affect group figures, comparisons, challenges and notifications.
 Session presence, time, gym and activity alerts remain visible as usual.
 
-Joined watchers and completed-session viewers see a frosted card in place.
+Watch and completed detail show a frosted card. New Incognito exercises show
+the logged name above it. Past exercises and those added on older apps stay
+anonymous through edits and late sync. Repeating an anonymous exercise creates
+a named card. Set details and exact counts stay private.
 Confirmed reps and holds of any effort determine its size. Zero shows nothing,
 1–2 is short, 3–5 medium and 6+ tall. The random pattern stays with the block.
 
 Why: friends can guess how much happened while the lifter keeps the details private.
-Code: `apps/mobile/src/groups/incognito.ts` and `supabase/migrations/20261211095447_group_competition_incognito.sql`.
+Code: `apps/mobile/src/groups/incognito.ts` and `supabase/migrations/20261215120233_group_competition_incognito_names.sql`.

@@ -181,7 +181,10 @@ export const addExerciseToSession = async (
 ): Promise<string> => {
   const graph = await requireEditableSessionGraph(sessionId);
   const added = createExercise(exercise.id, exercise.name, exercise.recordingMode);
-  if (exercise.excludeFromGroups) added.excludeFromGroups = true;
+  if (exercise.excludeFromGroups) {
+    added.excludeFromGroups = true;
+    added.shareIncognitoName = true;
+  }
   await persistSessionGraph(graph, {
     ...graph.session,
     exercises: [...graph.session.exercises, added],

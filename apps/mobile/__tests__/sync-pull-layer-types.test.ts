@@ -32,7 +32,7 @@ import {
 } from '@/src/data/schema';
 import { __resetAuthRequiredSignalForTests } from '@/src/sync/auth-required-signal';
 import { __resetCycleErrorSignalForTests } from '@/src/sync/cycle-error-signal';
-import { entityToWire, runSyncCycle, writeCursorAndPendingMoves, type WireEntity } from '@/src/sync/cycle';
+import { applyPullPage, entityToWire, runSyncCycle, writeCursorAndPendingMoves, type WireEntity } from '@/src/sync/cycle';
 import {
   LAYER_TYPES_KEY,
   LEGACY_LAYER_TYPES,
@@ -322,6 +322,25 @@ describe('sync cycle with entity types this build does not know', () => {
     await expect(runSyncCycle()).resolves.toBe('converged');
     expect(firstPullOf(0)).toEqual(cursor(0, 'end'));
     expect(resetEvents()).toHaveLength(0);
+  });
+
+  it.each([false, true])('restores a skipped Incognito permission without changing edits (dirty=%s)', (localDirty) => {
+    database.insert(sessions).values({ id: 's', startedAt: new Date(1_000) }).run();
+    database.insert(sessionExercises).values({
+      id: 'se', sessionId: 's', name: 'Row', orderIndex: 0, excludeFromGroups: true,
+      localDirty, localUpdatedAtMs: localDirty ? 200 : 100,
+    }).run();
+    const before = database.select().from(sessionExercises).get()!;
+    const replay = (shareIncognitoName: boolean) => {
+      const incoming = entityToWire({ ...before, name: 'Older name', localUpdatedAtMs: 100, shareIncognitoName },
+        'session_exercises');
+      return database.transaction((tx) => applyPullPage(tx as Transaction, [incoming], 'session_exercises'));
+    };
+    expect(replay(false)).toBe(0);
+    expect(database.select().from(sessionExercises).get()).toEqual(before);
+    expect(replay(true)).toBe(1);
+    expect(database.select().from(sessionExercises).get()).toEqual({ ...before, shareIncognitoName: true });
+    expect(replay(true)).toBe(0);
   });
 
   it('replays an ordered table and a tombstone as no-ops while the skipped root rows arrive', async () => {

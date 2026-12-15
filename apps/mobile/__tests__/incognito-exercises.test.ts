@@ -23,12 +23,15 @@ test('counts valid holds and warmups and ignores drafts, skips and invalid value
 });
 
 test('validates exact placeholders and retains their position without affecting figures or public cards', () => {
-  const exercises = [hidden, ...session.exercises, { ...hidden, variant: 255 }, { ...hidden, variant: 0 }];
+  const named = { ...hidden, name: 'Bench press', variant: 255 };
+  const exercises = [hidden, ...session.exercises, named, { ...hidden, variant: 0 }];
   expect(isCompetitionSessionWire({ ...session, exercises })).toBe(true);
   const visible = buildCompetitionSession(session);
   const mixed = buildCompetitionSession({ ...session, exercises });
   expect(mixed).toEqual({ ...visible, blocks: [hidden, ...visible.cards, exercises[2], exercises[3]] });
-  for (const block of [{ ...hidden, name: 'private' }, { ...hidden, sets: [] }, { ...hidden, size: 'large' },
+  for (const block of [{ ...named, name: '  ' }, { ...named, name: 1 }, { ...named, sets: [] },
+    { ...named, set_count: 3 }, { ...named, machine_name: 'Secret' }, { ...named, session_exercise_id: 'id' },
+    { ...hidden, sets: [] }, { ...hidden, size: 'large' },
     { visibility: 'incognito', size: 'short' }, ...[-1, 256, 0.1, '4', NaN, null].map(variant => ({ ...hidden, variant }))]) {
     expect(isCompetitionSessionWire({ ...session, exercises: [block] })).toBe(false);
   }
