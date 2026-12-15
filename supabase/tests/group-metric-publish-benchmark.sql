@@ -1,13 +1,16 @@
 -- Local-only, rollback-only fixture. Run through the leased Postgres container:
 --   docker exec -i supabase_db_<project_id> psql -U postgres -d postgres -f - < this file
 -- Measures group_metric_eval_publish on one 2,600-score comparison: a first
--- publication, an unchanged republication and a one-set edit, then checks that
--- a source moving after publish built its graph still rejects the whole
--- publication, and last republishes next to a bodyweight-aware comparison.
+-- publication, an unchanged republication and a one-set edit, then a source
+-- moving after publish built its graph (the publication completes and the move
+-- leaves evaluation queued), and last republishes next to a bodyweight-aware
+-- comparison.
 -- notification-workout-events.sh asserts its output. It does not
 -- include TypeScript scoring: the evaluation is built from the source graph.
--- Each sample reports row writes, WAL and how many times the source graph was
--- built (graph_calls); elapsed_ms swings by 30x once
+-- Each sample reports row writes, WAL, how many times the source graph was
+-- built (graph_calls), rows written to notification tables (none: completion
+-- summaries are built when sent) and whether evaluation is queued again
+-- afterwards (requeued); elapsed_ms swings by 30x once
 -- repeated rolled-back runs leave planner statistics stale, so run
 -- `vacuum analyze` (as supabase_admin) before comparing timings.
 \set ON_ERROR_STOP on
@@ -16,8 +19,8 @@ set local client_min_messages=warning;
 set local statement_timeout='120s';
 set local track_functions='all';
 select app_public.group_eval_set_url('') \gset
--- Two workouts in progress since the notification cutover: every capture pass
--- ranks each one without itself against the member's whole history.
+-- Two workouts in progress since the notification cutover: the publisher
+-- writes no notification row for them.
 update app_public.notification_workout_epoch set started_at=now()-interval '2 hours';
 create temporary table publish_fixture as
 select gen_random_uuid() as member,gen_random_uuid() as group_id,gen_random_uuid() as exercise_id,
@@ -67,11 +70,18 @@ create function pg_temp.publish_evaluation(p_graph jsonb) returns jsonb language
   from jsonb_array_elements(p_graph->'sets') r cross join unnest(array['volume','e1rm']) m
   where (r->>'live')::boolean
 $$;
+-- The member's session evaluation jobs: a source write during publish queues
+-- or bumps one.
+create function pg_temp.session_jobs() returns jsonb language sql as $$
+  select coalesce(jsonb_agg(jsonb_build_array(q.id,q.generation) order by q.id),'[]'::jsonb)
+  from app_public.group_eval_queue q join publish_fixture f on q.member_user_id=f.member
+$$;
 create temporary table publish_samples(step text,scores int,elapsed_ms numeric,wal_kb numeric,
-  inserted bigint,updated bigint,deleted bigint,graph_calls bigint,completed boolean,rejected text);
+  inserted bigint,updated bigint,deleted bigint,graph_calls bigint,notification_writes bigint,requeued boolean,
+  completed boolean,rejected text);
 create function pg_temp.publish_once(p_step text) returns void language plpgsql as $$
 declare f record; job jsonb; graph jsonb; evaluation jsonb; result jsonb; started timestamptz; lsn pg_lsn;
-  before record; after record; calls_before bigint; rejected text;
+  before record; after record; calls_before bigint; notified_before bigint; queued_before jsonb; rejected text;
 begin
   select * into strict f from publish_fixture;
   -- Enqueue and claim this fixture's job only, as the enqueue triggers and
@@ -85,6 +95,9 @@ begin
   evaluation:=pg_temp.publish_evaluation(graph);
   select n_tup_ins,n_tup_upd,n_tup_del into before from pg_stat_xact_user_tables
     where relid='app_public.group_metric_set_scores'::regclass;
+  select coalesce(sum(n_tup_ins+n_tup_upd+n_tup_del),0) into notified_before from pg_stat_xact_user_tables
+    where schemaname='app_public' and relname like 'notification%';
+  queued_before:=pg_temp.session_jobs();
   select coalesce(sum(calls),0) into calls_before from pg_stat_xact_user_functions
     where funcid='app_public.group_metric_eval_source_graph(uuid,uuid)'::regprocedure;
   lsn:=pg_current_wal_insert_lsn();
@@ -102,6 +115,10 @@ begin
     after.n_tup_ins-before.n_tup_ins,after.n_tup_upd-before.n_tup_upd,after.n_tup_del-before.n_tup_del,
     (select coalesce(sum(calls),0) from pg_stat_xact_user_functions
       where funcid='app_public.group_metric_eval_source_graph(uuid,uuid)'::regprocedure)-calls_before,
+    (select coalesce(sum(n_tup_ins+n_tup_upd+n_tup_del),0) from pg_stat_xact_user_tables
+      where schemaname='app_public' and relname like 'notification%')-notified_before,
+    exists(select 1 from app_public.group_metric_eval_queue where group_exercise_id=f.exercise_id)
+      or pg_temp.session_jobs() is distinct from queued_before,
     (result->>'completed')::boolean,rejected);
 end $$;
 select pg_temp.publish_once('first');
@@ -114,7 +131,8 @@ update app_public.exercise_sets set weight_value='150',client_updated_at_ms=clie
 where owner_user_id=(select member from publish_fixture) and id='publish-set-1-1';
 select pg_temp.publish_once('one_set_edited');
 -- Another set moves while publish writes the scores of an earlier edit, after
--- it built its graph: the publication must roll back as a whole.
+-- it built its graph: the publication completes from that graph, and the
+-- move's own enqueue leaves evaluation queued for it.
 update app_public.exercise_sets set weight_value='151',client_updated_at_ms=client_updated_at_ms+1
 where owner_user_id=(select member from publish_fixture) and id='publish-set-1-2';
 create function pg_temp.move_source() returns trigger language plpgsql as $$
@@ -127,8 +145,8 @@ create trigger publish_benchmark_move_source after update on app_public.group_me
   for each statement execute function pg_temp.move_source();
 select pg_temp.publish_once('source_moved');
 drop trigger publish_benchmark_move_source on app_public.group_metric_set_scores;
--- A bodyweight-aware sibling makes capture of this ordinary comparison ask
--- disclosure, once per score row it ranks unless answers are shared.
+-- A bodyweight-aware sibling in the group leaves this ordinary comparison's
+-- publication unchanged.
 update app_public.groups set bodyweight_calculations_enabled=true where id=(select group_id from publish_fixture);
 insert into app_public.group_exercises(group_id,name,load_input_mode,bodyweight_contribution,created_by)
 select group_id,'Pull-up','total_load',1,member from publish_fixture;

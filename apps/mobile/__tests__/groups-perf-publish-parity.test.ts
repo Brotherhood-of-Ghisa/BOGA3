@@ -3,6 +3,8 @@
 // publication runs the old and new definitions from the same state, and their
 // results, row writes and published rows must match. Pure, over a fake
 // session; the live check runs in lane groups-perf.
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { Rpc } from '../scripts/perf/groups/group-eval-mirror';
 import {
   canonicalSnapshot,
@@ -14,7 +16,7 @@ import {
   writesBetween,
   type PublishRun,
 } from '../scripts/perf/groups/publish-parity';
-import { parityPassed } from '../scripts/perf/groups/parity';
+import { PARITY_DEFINITIONS_DIR, parityPassed } from '../scripts/perf/groups/parity';
 
 describe('publish parity helpers', () => {
   test('a run’s writes are the per-table difference, and untouched tables are left out', () => {
@@ -37,12 +39,25 @@ describe('publish parity helpers', () => {
     expect(canonicalSnapshot({ event_ids: { [x]: 1 }, a: [x] })).toEqual(canonicalSnapshot({ event_ids: { [y]: 1 }, a: [y] }));
   });
 
-  test('ids embedded in strings become positions, and best evidence, ordered by such a string, compares as a set', () => {
+  test('ids embedded in strings become positions; other ids and array order stay as they are', () => {
     const [x, y, z] = ['00000000-0000-4000-8000-00000000000a', '00000000-0000-4000-8000-00000000000b', '00000000-0000-4000-8000-00000000000c'];
-    const old = { event_ids: { [x]: 1, [y]: 2 }, targets: [{ best_evidence: [{ identity: `${x}:f1` }, { identity: `${y}:f2` }], other: [`${z}:k`] }] };
-    const live = { event_ids: { [y]: 1, [x]: 2 }, targets: [{ best_evidence: [{ identity: `${x}:f2` }, { identity: `${y}:f1` }], other: [`${z}:k`] }] };
-    expect(canonicalSnapshot(old)).toEqual({ targets: [{ best_evidence: [{ identity: '#event:1:f1' }, { identity: '#event:2:f2' }], other: [`${z}:k`] }] });
-    expect(canonicalSnapshot(live)).toEqual(canonicalSnapshot(old));
+    const old = { event_ids: { [x]: 1, [y]: 2 }, rows: [{ keys: [`${x}:f1`, `${y}:f2`], other: [`${z}:k`] }] };
+    expect(canonicalSnapshot(old)).toEqual({ rows: [{ keys: ['#event:1:f1', '#event:2:f2'], other: [`${z}:k`] }] });
+    // Two runs whose arrays differ only in order are a difference.
+    const live = { event_ids: { [x]: 1, [y]: 2 }, rows: [{ keys: [`${y}:f2`, `${x}:f1`], other: [`${z}:k`] }] };
+    expect(canonicalSnapshot(live)).not.toEqual(canonicalSnapshot(old));
+  });
+
+  test('neither the old publisher, its helpers nor any saved definition reaches a dropped notification object', () => {
+    // The capture, digest and proof objects the publisher no longer writes are dropped, so an old definition that
+    // still called one would fail at run time and every call would be a difference.
+    const dropped = /\b(notification_(capture_comparison|target_capture|baseline_scores|best_evidence|performance_inputs|ranks|source_controls|session_targets|comparison_digest|context_digest|context_source|manifest_digest|source_manifest|workout_targets|comparison_publications)\w*|group_metric_graph_within|manifest_digest|context_digest|confirmed_at)\b/;
+    for (const statement of new PublishParity({ exec: async () => [] }).installStatements()) expect(statement).not.toMatch(dropped);
+    expect(PUBLISH_SNAPSHOT_SQL).not.toMatch(dropped);
+    for (const file of readdirSync(PARITY_DEFINITIONS_DIR)) {
+      const definitions = readFileSync(join(PARITY_DEFINITIONS_DIR, file), 'utf8').replace(/^--.*$/gm, '');
+      expect(definitions).not.toMatch(dropped);
+    }
   });
 
   test('two runs differ by error, then result, then writes, then state', () => {
@@ -73,7 +88,7 @@ describe('publish parity helpers', () => {
 
   test('the plant changes a stored row, not the result, so only the database comparison can catch it', () => {
     const { from, to } = PUBLISH_PARITY_CASE.plant!;
-    expect(to).toMatch(/update notification_comparison_publications set source_digest=/);
+    expect(to).toMatch(/update group_metric_board_entries set updated_at=/);
     expect(`${from} ${to}`).not.toMatch(/\breturn\b/);
     const sql = new PublishParity({ exec: async () => [] }).installStatements();
     const returns = (statement: string) => statement.match(/^\s*return .*$/gm);
@@ -146,16 +161,16 @@ describe('PublishParity.wrap', () => {
     let calls = 0;
     const live = (async (name: string) => {
       calls += 1;
-      if (calls === 2) throw Object.assign(new Error(`${name}: notification capture source moved`), { sqlstate: 'P0001' });
+      if (calls === 2) throw Object.assign(new Error(`${name}: evaluation does not match source graph`), { sqlstate: 'P0001' });
       return session.publisher(name, 3);
     }) as Rpc;
     const parity = new PublishParity(session);
     const wrapped = parity.wrap(live, unmeasured);
     await wrapped('group_metric_eval_publish', args);
-    await expect(wrapped('group_metric_eval_publish', args)).rejects.toThrow('notification capture source moved');
+    await expect(wrapped('group_metric_eval_publish', args)).rejects.toThrow('evaluation does not match source graph');
     expect(parity.outcome.differences).toEqual([
       'call #1 (job 7): result.scores: 2 ≠ 3',
-      'call #2 (job 7): error: none ≠ P0001 notification capture source moved',
+      'call #2 (job 7): error: none ≠ P0001 evaluation does not match source graph',
     ]);
     expect(parity.outcome.plantDetected).toBe(false);
     expect(parityPassed(parity.outcome)).toBe(false);

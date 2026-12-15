@@ -255,9 +255,8 @@ rpc "${SERVICE_ROLE_KEY}" notification_receipt_claim '{}'; expect_ok 'exhausted 
   insert into app_public.notification_workouts(member_user_id,session_id,eligible)
     select owner_user_id,id,false from app_public.sessions on conflict do nothing;
   delete from app_public.notification_moment_queue;
-  delete from app_public.notification_workout_targets;
   delete from app_public.notification_workout_moments;
-  update app_public.notification_workouts set eligible=false,completion_at=null,manifest_digest=null,context_digest=null,confirmed_at=null,contributions='[]';
+  update app_public.notification_workouts set eligible=false,completion_at=null,contributions='[]';
   update app_public.notification_intents set contributions='[]',event_at=now(),expires_at=now()+interval '24 hours';
   update app_public.notification_installations set updated_at=now();
   update app_public.notification_deliveries set state='receipt_ok',ticket_id=null,error_code=null;

@@ -148,10 +148,9 @@ export const READ_PATH_RPCS: readonly ReadPathRpc[] = [
     budget: { kind: 'budgeted', pages: 20, scoped: true } },
   { fn: 'group_eval_complete', via: 'cascade', budget: { kind: 'budgeted', pages: 400, scoped: true } },
   { fn: 'group_metric_eval_prepare', via: 'cascade', budget: { kind: 'budgeted', pages: 3_600, scoped: false } },
-  { fn: 'group_metric_eval_publish', via: 'cascade', budget: { kind: 'budgeted', pages: 53_000, scoped: false,
-    justification: 'Measured 41.7k pages at H=180 (budget = measured +25%). A background evaluator job, never a screen read. Most of its pages are the notification capture it runs '
-      + 'before and after publishing: every source session\'s boards with and without its workout. Each capture also builds the source graph, which reads every shared set of the exercise (linear in history). '
-      + 'Score writes and board apply are a small share of the cost.' } },
+  { fn: 'group_metric_eval_publish', via: 'cascade', budget: { kind: 'budgeted', pages: 27_200, scoped: false,
+    justification: 'Measured 21.7k pages at H=180 (budget = measured +25%). A background evaluator job, never a screen read. Most of its pages are the source graph it builds once, '
+      + 'which reads every shared set of the exercise (linear in history), and the score diff over that graph. Board apply is a small share of the cost.' } },
   // A completion summary, built once from its targets' current boards: their
   // visible rows and the lifter's entry, so its cost follows members, not
   // history. Measured warm 894 / 389 / 275 pages at most (budget = +25%).

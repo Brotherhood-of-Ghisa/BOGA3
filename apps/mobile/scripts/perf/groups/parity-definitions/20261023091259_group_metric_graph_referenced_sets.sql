@@ -1,3 +1,30 @@
+-- The outer publisher of 20261023091259_group_metric_graph_referenced_sets.sql,
+-- without its notification capture passes, digest check and publication
+-- digest write: their functions and tables are dropped, so the old definition
+-- cannot run them. Those removed notification rows are the only difference
+-- between it and the live publisher; board rows, events, queue state and
+-- bodyweight bindings must still match.
+create or replace function app_public.group_metric_eval_publish(p_job_id bigint,p_generation bigint,p_claim_id uuid,p_evaluation jsonb)
+returns jsonb language plpgsql security definer set search_path=app_public,pg_temp as $$
+declare q group_metric_eval_queue; g jsonb; result jsonb;
+begin
+  select * into q from group_metric_eval_queue where id=p_job_id;
+  if not found then return jsonb_build_object('completed',false); end if;
+  perform 1 from groups where id=q.group_id for update;
+  perform pg_advisory_xact_lock(25005,hashtext(q.group_id::text));
+  select * into q from group_metric_eval_queue where id=p_job_id for update;
+  if q.claim_id is distinct from p_claim_id or q.generation is distinct from p_generation or p_claim_id is null then
+    return group_metric_eval_publish_without_notifications(p_job_id,p_generation,p_claim_id,p_evaluation); end if;
+  -- The only graph built before the writes. A null graph (frozen) is resolved
+  -- again by the inner publish.
+  g:=group_metric_eval_source_graph(q.group_id,q.group_exercise_id);
+  result:=group_metric_eval_publish_without_notifications(p_job_id,p_generation,p_claim_id,p_evaluation,g);
+  if (result->>'completed')::boolean and g is not null then
+    perform group_set_body_weight_bind(g);
+  end if;
+  return result;
+end $$;
+
 CREATE OR REPLACE FUNCTION app_public.group_metric_eval_publish_without_notifications(p_job_id bigint, p_generation bigint, p_claim_id uuid, p_evaluation jsonb, p_graph jsonb DEFAULT NULL::jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql

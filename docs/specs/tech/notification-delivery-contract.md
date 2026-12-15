@@ -51,20 +51,16 @@ wake is pending or its own comes sooner, so concurrent kicks never wait twice.
 While such a summary has no wake pending, `notification_work_pending` reports
 work, so the next kick or sweep replaces a lost wait; an agent releasing a
 finished workout kicks too. A summary held longer, or by an evaluation left
-overdue for two minutes, waits for the next kick (today the publisher's capture
-pass kicks after each publication) or the hourly sweep. A parked evaluation
-holds it until its freshness lapses.
+overdue for two minutes, waits for the next kick (a completed comparison
+publication kicks while a shared summary in its group is unsent) or the hourly
+sweep. A parked evaluation holds it until its freshness lapses.
 
 The app confirms nothing after sync. Only older builds call
 `notification_pending_completions` and `notification_confirm_completion`; both
 keep their grants and identity checks, return an empty page and an
 acknowledgement, and read or write nothing else.
 
-The publisher still captures rank baselines atomically with each comparison
-publication (one source graph per publication, raw sources revalidated after
-its writes, live disclosure rechecked at both boundaries; a mismatch rolls the
-publication back), but nothing on the send path reads the capture, its digests
-or pins. Standalone rank changes (certification, corrections, links,
+The comparison publisher writes no notification rows. Standalone rank changes (certification, corrections, links,
 membership, rules) send no alert yet (#737). Operational snapshots are pruned
 after the original completion delivery window; minimal workout/intent
 tombstones preserve deduplication. Account deletion cascades them.
@@ -211,7 +207,7 @@ credentials only under explicit hosted rollout authority. Tests use real sync in
 publication and service boundaries, with synthetic local registrations.
 Use `./boga test fast` plus the operator-agreed backend lane set; registration,
 claims and the sink contract live in `supabase/tests/notification-delivery.sh`;
-start admission and publication capture in `supabase/tests/notification-workout-events.sh`,
+start admission and the notification-free publication in `supabase/tests/notification-workout-events.sh`,
 which also asserts `supabase/tests/notification-idle-benchmark.sql` (idle work
 must not grow with recent workouts or history); summary content, the quiet
 period and evaluation waits in `supabase/tests/notification-workout-summaries.sh`.

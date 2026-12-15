@@ -1,8 +1,6 @@
 /* eslint-disable import/first */
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 /** Actual protocol-4 client RPCs and guards against this worktree's leased local
  * stack (supabase/tests/groups-competition-live.sh, lane groups-api-live), whose
  * baseline runs protocol 4. Server arithmetic/privacy vectors remain in
@@ -48,18 +46,6 @@ beforeAll(async () => {
 });
 afterAll(async () => { await owner?.teardown();await member?.teardown(); });
 
-it('reuses capture graphs without accepting stale sources or exposing private helpers', () => {
-  const container=process.env.GROUPS_LIVE_DB_CONTAINER;
-  if (!container) throw new Error('Run through ./boga test groups-api-live for the leased database container');
-  const output=execFileSync('docker',['exec','-i',container,'psql','-X','-U','postgres','-d','postgres','-Atq','-v','check_reuse=1'],{
-    input: readFileSync(resolve(__dirname,'../../../supabase/tests/notification-capture-benchmark.sql')),
-    encoding: 'utf8',timeout: 60000,
-  });
-  const [benchmark,checks]=output.trim().split('\n').map(line => JSON.parse(line));
-  expect(benchmark).toMatchObject({ workouts: 8,sets: 1080,samples: 5,graph_calls_min: 4,graph_calls_max: 4 });
-  expect(checks).toEqual({ stale_rejections: 2,midpass_rejections: 2,atomic_rejection: true,
-    standalone_rejection: true,single_workout_graph_calls: 4,helpers_private: true });
-},60000);
 
 async function pushPerformance(groupId: string,exerciseId: string,startedAt: number, hold = false,
   options: { suffix?: string; lifter?: LiveClient; seconds?: number; weight?: string; noReading?: boolean; active?: boolean; incognito?: boolean } = {}) {
@@ -317,16 +303,6 @@ it('ranks and certifies Holds by seconds, ignores weight for ties, and retains d
   expect(board.entries[0].performance).toMatchObject({ recording_mode: 'hold', duration_sec: 30, reps: null });
   expect(board.entries[0].performance).not.toHaveProperty('weight_value');
   expect(board.entries[0].performance).not.toHaveProperty('normalized_metrics');
-  const contextParity = execFileSync('docker', ['exec', '-i', process.env.GROUPS_LIVE_DB_CONTAINER!, 'psql', '-X', '-U', 'postgres', '-d', 'postgres', '-Atq'], {
-    input: `with full_graph as (select app_public.group_metric_eval_source_graph('${groupId}','${exerciseId}') g),
-      context as (select app_public.notification_context_source('${groupId}','${exerciseId}','${owner.userId}','${unweighted.sessionId}') c)
-      select jsonb_build_object('same_sets',c->'sets'=(select jsonb_agg(s order by s->>'member_user_id',s->>'set_id')
-        from jsonb_array_elements(g->'sets') s where s->>'member_user_id'='${owner.userId}' and s->>'session_id'='${unweighted.sessionId}'),
-        'seconds_pin',c->'sets'->0->'fingerprints' ? 'seconds',
-        'no_reading',c->'sets'->0->>'body_weight_kg' is null and c->'sets'->0->>'reading_pin' is null)
-      from full_graph,context;`, encoding: 'utf8',
-  });
-  expect(JSON.parse(contextParity)).toEqual({ same_sets: true, seconds_pin: true, no_reading: true });
   await pushPerformance(groupId, exerciseId, started + 1, true,
     { suffix: '-seconds-loaded', seconds: 30, weight: '24', noReading: true });
   const tied = await poll(readBoard, result => result.entries[1]?.value === 30);
