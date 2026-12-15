@@ -1039,6 +1039,7 @@ as $function$
       and c.group_exercise_id = p_exercise and c.member_user_id = p_member and c.ended_at is null
       and app_public.group_metric_certification_mode_matches(c)
   ), top as (
+    -- Every metric group_metric_set_scores_competition_value allows.
     select m.metric,t.value,t.achieved_at_ms,t.exercise_order_index,t.set_order_index
     from unnest(array['weight','volume','e1rm','seconds']) m(metric)
     cross join lateral (select s.value,s.achieved_at_ms,s.exercise_order_index,s.set_order_index
