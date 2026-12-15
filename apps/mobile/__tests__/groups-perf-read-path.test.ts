@@ -160,7 +160,7 @@ describe('the group read, evaluator write and notification RPCs the lane budgets
     'group_competition_stream_v6', 'group_competition_stream_v5', 'group_competition_stream_v4', 'group_competition_stream_v3', 'group_competition_stream_v2',
     'group_competition_period_totals', 'group_competition_week_summary', 'group_competition_podiums', 'group_competition_board',
     'group_competition_records_history', 'group_competition_session_detail_v2', 'group_competition_session_detail', 'group_competition_session_records',
-    'group_cow_summary', 'group_cow_previous_summary', 'group_cow_calendar_get',
+    'group_cow_results', 'group_cow_summary', 'group_cow_previous_summary', 'group_cow_calendar_get',
     'group_meet_results', 'group_meet_leaderboard', 'group_meet_trophies',
     'group_list_mine', 'group_get', 'group_competition_exercise_list', 'group_exercise_votes_list',
     'group_metric_eval_publish', 'group_metric_eval_prepare', 'group_eval_complete',
@@ -188,11 +188,11 @@ describe('the group read, evaluator write and notification RPCs the lane budgets
     }
   });
 
-  test('a screen read that is budgeted but not slope-asserted says why; both CoW summaries are slope-asserted', () => {
+  test('unscoped screen reads say why, while CoW standings and summaries are scoped', () => {
     for (const rpc of READ_PATH_RPCS) {
       if (rpc.via === 'member' && rpc.budget.kind === 'budgeted' && !rpc.budget.scoped) expect(rpc.budget.justification?.trim()).toBeTruthy();
     }
-    for (const fn of ['group_cow_summary', 'group_cow_previous_summary']) {
+    for (const fn of ['group_cow_results', 'group_cow_summary', 'group_cow_previous_summary']) {
       const budget = READ_PATH_RPCS.find((rpc) => rpc.fn === fn)!.budget;
       expect(budget).toMatchObject({ kind: 'budgeted', scoped: true });
       expect(budget.justification).toBeUndefined();
@@ -448,10 +448,12 @@ begin return jsonb_build_object('a', p_a); end $function$
       async () => ({ has_more: true, next_cursor: 'again' }), { legacy: 'f__legacy', planted: null });
     expect(outcome.compared).toBe(PARITY_MAX_PAGES);
     expect(outcome.differences).toEqual([`viewer v1, arguments #0, page ${PARITY_MAX_PAGES - 1}: still paging after ${PARITY_MAX_PAGES} pages`]);
-    const clocked: ParityCase<Context> = { fn: 'f', migration: 'm', argumentSets: (context) => context.args, ignoreKeys: ['observed_at_us'] };
+    const clocked: ParityCase<Context> = {
+      fn: 'f', migration: 'm', argumentSets: (context) => context.args, ignoreKeys: ['observed_at_us', 'result.publication_id'],
+    };
     const read = await compareParity(clocked, { args: [{}] }, ['v1'], async (_viewer, fn) =>
-      ({ observed_at_us: fn.length, value: 1 }), { legacy: 'f__legacy', planted: null });
-    expect(read.differences).toEqual([]);
+      ({ observed_at_us: fn.length, result: { publication_id: fn, value: fn === 'f' ? 1 : 2 } }), { legacy: 'f__legacy', planted: null });
+    expect(read.differences).toEqual(['viewer v1, arguments #0: $.result.value: 2 ≠ 1']);
     expect(streamWalk({ p_limit: 1 }, { has_more: true, next_cursor: 'c' })).toEqual({ p_limit: 1, p_before: 'c' });
     expect(streamWalk({ p_limit: 1 }, { has_more: false, next_cursor: null })).toBeNull();
     expect(streamWalk({ p_limit: 1 }, null)).toBeNull();
@@ -675,4 +677,3 @@ describe('parity of calls that write, and of outcomes', () => {
     expect(missingOutcomes(['a', 'b'], { a: 2 })).toEqual(['b']);
   });
 });
-

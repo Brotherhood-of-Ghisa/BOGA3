@@ -149,8 +149,8 @@ and certification. Cache generation 10 retires earlier group projections.
 `x-boga-group-seconds: 1` opts into timed competitive shapes. After membership
 checks, clients without it receive `UPDATE_REQUIRED` for groups with any retained
 Seconds revision, including after archive or switching back to repetitions.
-CoW scorer 7 remains independently pinned; timed
-receipts are ineligible without changing retained repetition arithmetic.
+CoWs read the shared repetition scores under their pinned comparison and
+scorer context. Timed sets remain ineligible for CoW.
 
 Group repetition session rows implement [[set.row-figures]] with public added-load Weight
 and the added 1RM projection; Volume remains total work. Unit labels follow
