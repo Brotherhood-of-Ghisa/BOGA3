@@ -24,6 +24,7 @@ import { GroupApiError, isCoWNotFound, isGroupExerciseNotFound, isMeetNotFound, 
 import { getCompetitionCacheGeneration, subscribeCompetitionCache,observeGroupCompetitionPolicy } from './cache';
 import { retireCompetitionAccount } from './competition-cache-retirement';
 import { useNetworkOnline } from './use-network-online';
+import { subscribeToAfterPushRefresh } from './after-push-refresh';
 import { trackGroupRead, useGroupReadDiagnostics, useGroupReadRetry } from './use-read-diagnostics';
 
 export type GroupOnlinePagesOptions<TPage, TItem, TCursor> = {
@@ -44,6 +45,7 @@ export type GroupOnlinePagesOptions<TPage, TItem, TCursor> = {
    * evicts nothing. For reads a group setting can switch off (group predictions).
    */
   notFoundIsMissing?: boolean;
+  refreshAfterPush?: boolean;
 };
 
 export type GroupOnlinePagesState<TPage, TItem> = {
@@ -126,6 +128,7 @@ export function useGroupOnlinePages<TPage, TItem, TCursor>({
   selectHasMore,
   itemKey,
   notFoundIsMissing = false,
+  refreshAfterPush = false,
 }: GroupOnlinePagesOptions<TPage, TItem, TCursor>): GroupOnlinePagesState<TPage, TItem> {
   const diagnostics = useGroupReadDiagnostics(userId);
   const online = useNetworkOnline();
@@ -267,7 +270,7 @@ export function useGroupOnlinePages<TPage, TItem, TCursor>({
     loadingMoreRef.current = false;
   }, [identity,cacheGeneration]);
 
-  usePageFocus(cacheGeneration,state,refresh);
+  usePageFocus(cacheGeneration, state, refresh, refreshAfterPush ? identity : null);
   useGroupReadRetry(diagnostics, refresh, state.networkFailed,
     identity !== null && !state.error?.invalidPayload && state.error?.code !== 'UPDATE_REQUIRED');
 
@@ -339,7 +342,7 @@ export function useGroupOnlinePages<TPage, TItem, TCursor>({
   };
 }
 
-function usePageFocus(epoch: number,state: { firstPage: unknown;error: GroupApiError | null },refresh: () => Promise<void>) {
+function usePageFocus(epoch: number,state: { firstPage: unknown;error: GroupApiError | null },refresh: () => Promise<void>, pushResource: string | null) {
   const focusedEpoch=useRef(epoch);
   const current=useRef(state);
   useLayoutEffect(()=>{current.current=state;});
@@ -347,7 +350,7 @@ function usePageFocus(epoch: number,state: { firstPage: unknown;error: GroupApiE
     const changed=focusedEpoch.current!==epoch;
     focusedEpoch.current=epoch;
     if(current.current.error?.invalidPayload || current.current.error?.code==='UPDATE_REQUIRED') return;
-    if(changed && current.current.firstPage!==null) return;
-    void refresh();
-  },[refresh,epoch]));
+    if (!changed || current.current.firstPage === null) void refresh();
+    if (pushResource !== null) return subscribeToAfterPushRefresh(pushResource, () => void refresh());
+  }, [refresh, epoch, pushResource]));
 }

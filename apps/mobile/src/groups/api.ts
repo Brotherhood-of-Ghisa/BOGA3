@@ -107,7 +107,7 @@ export const mapGroupRpcError = (error: RpcErrorLike, status: number | null | un
 };
 
 export type GroupRpcName =
-  | 'group_list_mine'
+  | 'group_list_mine_v2'
   | 'group_get'
   | 'group_invite_preview'
   | 'group_create'
@@ -219,7 +219,7 @@ const isString = (value: unknown): value is string => typeof value === 'string';
 // ---- Reads --------------------------------------------------------------------
 
 export const listMyGroups = async (): Promise<GroupListMineResult> =>
-  expectShape('group_list_mine', await callGroupRpc('group_list_mine', {}), (r) => isCompetitionCachePayload('groups:v10:mine',r));
+  expectShape('group_list_mine_v2', await callGroupRpc('group_list_mine_v2', {}), (r) => isCompetitionCachePayload('groups:v10:mine',r));
 
 export const getGroup = async (groupId: string): Promise<GroupGetResult> =>
   expectShape('group_get', await callGroupRpc('group_get', { p_group_id: groupId }), (r) =>

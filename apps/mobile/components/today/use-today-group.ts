@@ -76,6 +76,7 @@ export function useTodayGroup(diagnosticsActive: boolean, now: () => Date = syst
   );
   const week = useGroupResource<TodayGroupWeek>({
     userId,
+    refreshAfterPush: true,
     cacheKey: selectedGroupId ? groupCacheKeys.weekSummary(selectedGroupId) : null,
     fetcher,
     evictGroupIdOnNotFound: selectedGroupId,

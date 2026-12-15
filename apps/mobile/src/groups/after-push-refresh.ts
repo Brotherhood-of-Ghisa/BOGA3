@@ -1,66 +1,94 @@
-// One coalesced "the server has this device's new rows" refresh for every
-// mounted group resource.
-//
-// A sync cycle that pushes rows fires `notifyRowsPushed()`. A single timer
-// serves every resource: each push (re)arms it to fire
-// `GROUP_RESOURCE_AFTER_PUSH_REFRESH_MS` after the latest push, then every
-// subscribed listener runs once. Pushes inside the window therefore coalesce
-// into one refresh per subscriber. Listeners are the resources on screen: a
-// hidden resource unsubscribes and so is never refreshed by a push. The timer
-// and the push subscription exist only while someone is subscribed.
-
 import { getLastRowsPushedAtMs, subscribeToRowsPushed } from '@/src/sync/push-signal';
 
-/** Delay after a push that reads refresh at: the evaluator has usually caught up by then. */
+/** Give the evaluator time to process the pushed rows. */
 export const GROUP_RESOURCE_AFTER_PUSH_REFRESH_MS = 3_000;
+export const GROUP_RESOURCE_AFTER_PUSH_MIN_INTERVAL_MS = 30_000;
 
-const listeners = new Set<() => void>();
+type Resource = {
+  listeners: Set<() => void>;
+  lastRefreshAt: number;
+  firstPushAt: number | null;
+  pendingAt: number | null;
+};
+
+const resources = new Map<string, Resource>();
 let timer: ReturnType<typeof setTimeout> | null = null;
 let unsubscribeFromPush: (() => void) | null = null;
 
-const disarm = (): void => {
+function schedule(): void {
   if (timer !== null) clearTimeout(timer);
   timer = null;
-};
-
-const fire = (): void => {
-  timer = null;
-  for (const listener of [...listeners]) listener();
-};
-
-/** Arms the shared timer for a push at `pushedAtMs`, replacing any earlier arming. */
-const armFrom = (pushedAtMs: number): void => {
-  disarm();
-  const wait = pushedAtMs + GROUP_RESOURCE_AFTER_PUSH_REFRESH_MS - Date.now();
-  if (wait > 0) timer = setTimeout(fire, wait);
-};
-
-/**
- * Runs `listener` once, `GROUP_RESOURCE_AFTER_PUSH_REFRESH_MS` after each push
- * (or burst of pushes), including a push just before subscribing. Returns the
- * unsubscribe.
- */
-export const subscribeToAfterPushRefresh = (listener: () => void): (() => void) => {
-  listeners.add(listener);
-  if (unsubscribeFromPush === null) {
-    unsubscribeFromPush = subscribeToRowsPushed(() => armFrom(Date.now()));
+  const now = Date.now();
+  let next = Infinity;
+  for (const [key, resource] of resources) {
+    if (resource.listeners.size === 0 && now >= resource.lastRefreshAt + GROUP_RESOURCE_AFTER_PUSH_MIN_INTERVAL_MS) {
+      resources.delete(key);
+    } else if (resource.pendingAt !== null) {
+      next = Math.min(next, resource.pendingAt);
+    }
   }
-  const lastPushedAtMs = getLastRowsPushedAtMs();
-  // A timer already armed belongs to the latest push; do not move it.
-  if (timer === null && lastPushedAtMs !== null) armFrom(lastPushedAtMs);
-  return () => {
-    listeners.delete(listener);
-    if (listeners.size > 0) return;
-    disarm();
-    unsubscribeFromPush?.();
-    unsubscribeFromPush = null;
-  };
-};
+  if (Number.isFinite(next)) timer = setTimeout(fire, Math.max(0, next - now));
+}
 
-/** Test-only reset so a suite starts with no subscribers and no armed timer. */
-export const __resetAfterPushRefreshForTests = (): void => {
-  listeners.clear();
-  disarm();
+function fire(): void {
+  timer = null;
+  const now = Date.now();
+  for (const resource of resources.values()) {
+    if (resource.pendingAt === null || resource.pendingAt > now) continue;
+    resource.pendingAt = null;
+    resource.firstPushAt = null;
+    resource.lastRefreshAt = now;
+    // A resource can have multiple mounts during navigation. One refresh is enough.
+    const [refresh] = resource.listeners;
+    refresh?.();
+  }
+  schedule();
+}
+
+function queue(resource: Resource, pushedAt: number): void {
+  resource.firstPushAt ??= pushedAt;
+  const readyAt = Math.min(pushedAt + GROUP_RESOURCE_AFTER_PUSH_REFRESH_MS,
+    resource.firstPushAt + GROUP_RESOURCE_AFTER_PUSH_MIN_INTERVAL_MS);
+  resource.pendingAt = Math.max(readyAt,
+    resource.lastRefreshAt + GROUP_RESOURCE_AFTER_PUSH_MIN_INTERVAL_MS);
+}
+
+/** Focused consumers opt in with an account-scoped resource key. */
+export function subscribeToAfterPushRefresh(key: string, listener: () => void): () => void {
+  const resource = resources.get(key) ?? {
+    listeners: new Set(), lastRefreshAt: -Infinity, firstPushAt: null, pendingAt: null,
+  };
+  resources.set(key, resource);
+  resource.listeners.add(listener);
+  if (unsubscribeFromPush === null) {
+    unsubscribeFromPush = subscribeToRowsPushed(() => {
+      const pushedAt = Date.now();
+      for (const entry of resources.values()) if (entry.listeners.size > 0) queue(entry, pushedAt);
+      schedule();
+    });
+  }
+  const lastPush = getLastRowsPushedAtMs();
+  if (resource.pendingAt === null && lastPush !== null && lastPush + GROUP_RESOURCE_AFTER_PUSH_REFRESH_MS > Date.now()) {
+    queue(resource, lastPush);
+    schedule();
+  }
+  return () => {
+    resource.listeners.delete(listener);
+    if (resource.listeners.size === 0) {
+      resource.pendingAt = null;
+      resource.firstPushAt = null;
+    }
+    if (![...resources.values()].some(entry => entry.listeners.size > 0)) {
+      unsubscribeFromPush?.();
+      unsubscribeFromPush = null;
+    }
+    schedule();
+  };
+}
+
+export function __resetAfterPushRefreshForTests(): void {
+  resources.clear();
+  schedule();
   unsubscribeFromPush?.();
   unsubscribeFromPush = null;
-};
+}

@@ -91,8 +91,14 @@ const restoreLoggingTestState = () => {
 };
 
 describe('logEvent + flush', () => {
-  beforeEach(resetLoggingTestState);
-  afterEach(restoreLoggingTestState);
+  beforeEach(() => {
+    jest.useFakeTimers();
+    resetLoggingTestState();
+  });
+  afterEach(() => {
+    restoreLoggingTestState();
+    jest.useRealTimers();
+  });
 
   it('prints every level to the matching console channel and buffers it', async () => {
     await logEvent({ level: 'debug', source: 'sync', event: 'sync.debug' });
@@ -139,7 +145,7 @@ describe('logEvent + flush', () => {
     expect(rows.every((row) => row.user_id === null)).toBe(true);
   });
 
-  it('stamps the signed-in user and inserts on a warn while signed in', async () => {
+  it('stamps the signed-in user on a buffered warning', async () => {
     setLoggingUserId('user-1');
 
     await logEvent({ level: 'warn', source: 'sync', event: 'sync.flush_failed' });
@@ -271,6 +277,7 @@ describe('logEvent + flush', () => {
     setLoggingUserId('user-1');
     for (let index = 0; index < 6; index += 1) {
       await flushLogs();
+      jest.advanceTimersByTime(FLUSH_INTERVAL_MS);
     }
 
     const rows = allInsertedRows();
@@ -302,12 +309,12 @@ describe('logEvent + flush', () => {
       })
     );
 
-    // Kicks a flush that peeks [inflight_0] and hangs on the insert.
+    // Flush peeks [inflight_0] and hangs on the insert.
     await logEvent({ level: 'warn', source: 'sync', event: 'inflight_0' });
+    const firstFlush = flushLogs();
     expect(mockInsert).toHaveBeenCalledTimes(1);
 
-    // Flood past capacity while that insert hangs: the queue front (incl.
-    // inflight_0) is trimmed. Each kick early-returns on the in-flight guard.
+    // Flood past capacity while the insert hangs, trimming the queue front.
     for (let index = 0; index < 205; index += 1) {
       await logEvent({ level: 'warn', source: 'sync', event: `flood_${index}` });
     }
@@ -316,11 +323,12 @@ describe('logEvent + flush', () => {
     // BY SEQ (already trimmed → no-op), NOT splice the current front (flood_5).
     // Count-based removal would have silently dropped flood_5 here.
     resolveInsert({ data: null, error: null });
-    await Promise.resolve();
-    await Promise.resolve();
+    await firstFlush;
+    jest.advanceTimersByTime(FLUSH_INTERVAL_MS);
 
     for (let index = 0; index < 6; index += 1) {
       await flushLogs();
+      jest.advanceTimersByTime(FLUSH_INTERVAL_MS);
     }
 
     const inserted = allInsertedRows().map((row) => row.event);
@@ -369,6 +377,51 @@ describe('flush loop lifecycle', () => {
     handler('background'); // kicks flushLogs synchronously up to the insert
     expect(mockInsert).toHaveBeenCalledTimes(1);
     expect(insertedRows()[0]).toEqual(expect.objectContaining({ event: 'sync.error' }));
+  });
+
+  it('batches warnings and caps insert frequency across lifecycle callers', async () => {
+    setLoggingUserId('user-1');
+    startLogFlushLoop();
+    await logEvent({ level: 'warn', event: 'first' });
+    await logEvent({ level: 'error', event: 'second' });
+    expect(mockInsert).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(FLUSH_INTERVAL_MS);
+    expect(allInsertedRows().map(row => row.event)).toEqual(['first', 'second']);
+
+    await logEvent({ level: 'warn', event: 'third' });
+    await flushLogs();
+    const onAppState = mockAppStateAddListener.mock.calls.at(-1)?.[1];
+    onAppState('background');
+    expect(mockInsert).toHaveBeenCalledTimes(1);
+    await jest.advanceTimersByTimeAsync(FLUSH_INTERVAL_MS);
+    expect(allInsertedRows().map(row => row.event)).toEqual(['first', 'second', 'third']);
+  });
+
+  it('backs off failed batches and resets the delay after a successful insert', async () => {
+    setLoggingUserId('user-1');
+    mockInsert.mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('still offline'));
+    await logEvent({ level: 'warn', event: 'queued' });
+    await flushLogs();
+
+    await jest.advanceTimersByTimeAsync(29_999);
+    await logEvent({ level: 'warn', event: 'another warning' });
+    await flushLogs();
+    expect(mockInsert).toHaveBeenCalledTimes(1);
+    await jest.advanceTimersByTimeAsync(1);
+    await flushLogs();
+    expect(mockInsert).toHaveBeenCalledTimes(2);
+
+    await jest.advanceTimersByTimeAsync(59_999);
+    await flushLogs();
+    expect(mockInsert).toHaveBeenCalledTimes(2);
+    await jest.advanceTimersByTimeAsync(1);
+    await flushLogs();
+    expect(insertedRows(2).map(row => row.event)).toEqual(['queued', 'another warning']);
+
+    await logEvent({ level: 'warn', event: 'recovered' });
+    await jest.advanceTimersByTimeAsync(FLUSH_INTERVAL_MS);
+    await flushLogs();
+    expect(insertedRows(3).map(row => row.event)).toEqual(['recovered']);
   });
 
   it('is idempotent and tears down the interval + AppState listener on stop', async () => {

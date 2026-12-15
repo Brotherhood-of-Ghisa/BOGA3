@@ -2,12 +2,14 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
-import { getWorkoutAudience, toGroupApiError, updateWorkoutWatch } from './api';
+import { getWorkoutAudience, listMyGroups, toGroupApiError, updateWorkoutWatch } from './api';
+import { groupCacheKeys } from './cache';
+import type { GroupListMineResult } from './types';
+import { useGroupResource } from './use-group-resource';
 import { forgetWorkoutWatch, rememberWorkoutWatch, wantsWorkoutWatch, workoutWatchKey } from './workout-watch-intent';
 import type { WorkoutAudience, WorkoutCheer, WorkoutWatch, WorkoutWatchScope } from './workout-watch-wire';
 
-const WATCH_POLL_MS = 3000;
-const WATCH_STALE_MS = 12_000;
+import { createWorkoutWatchPoll } from './workout-watch-poll';
 
 const releaseWatch = (scope: WorkoutWatchScope, watchId: string) =>
   void updateWorkoutWatch(scope, 'leave', watchId).catch(() => {
@@ -50,7 +52,6 @@ export function useWorkoutWatch(scope: WorkoutWatchScope, online: boolean, reloa
   const joinInFlight = useRef(false);
   const cheerInFlight = useRef(false);
   const cheerRevision = useRef(0);
-  const freshAt = useRef(0);
 
   const pause = useCallback(() => {
     attempt.current++;
@@ -84,7 +85,6 @@ export function useWorkoutWatch(scope: WorkoutWatchScope, online: boolean, reloa
       }
       if (result) {
         active.current = result.watch_id;
-        freshAt.current = Date.now();
         setWatch(result);
       } else {
         forgetWorkoutWatch(scope);
@@ -119,42 +119,43 @@ export function useWorkoutWatch(scope: WorkoutWatchScope, online: boolean, reloa
   const watchId = watch?.watch_id;
   useEffect(() => {
     if (!watchId || !online) return;
-    let reading = false;
-    const disconnected = (cause?: unknown) => {
-      pause();
-      if (cause && canNoLongerWatch(cause)) forgetWorkoutWatch(scope);
-      setError('Live updates stopped. Try again.');
-      void reloadSummary();
-    };
-    const refresh = async () => {
-      if (active.current !== watchId) return;
-      if (Date.now() - freshAt.current >= WATCH_STALE_MS) {
-        disconnected();
-        return;
-      }
-      if (reading || cheerInFlight.current) return;
-      reading = true;
+    const poll = createWorkoutWatchPoll(async () => {
+      if (active.current !== watchId) return 'stop';
+      if (cheerInFlight.current) return 'success';
       const revision = cheerRevision.current;
       const isCurrent = () => active.current === watchId && cheerRevision.current === revision;
       try {
         const result = await updateWorkoutWatch(scope, 'refresh', watchId);
-        if (!isCurrent()) return;
-        if (!result) {
-          pause();
-          void join(true);
-          return;
+        if (!isCurrent()) return 'success';
+        // An outage can outlast the server lease. Rejoin on recovery while
+        // the viewer's opt-in is still current.
+        const renewed = result ?? await joinWorkoutWatch(scope, isCurrent);
+        if (!isCurrent()) {
+          if (!result && renewed) releaseWatch(scope, renewed.watch_id);
+          return 'success';
         }
-        freshAt.current = Date.now();
-        setWatch(result);
+        if (!renewed) {
+          forgetWorkoutWatch(scope);
+          pause();
+          void reloadSummary();
+          return 'stop';
+        }
+        active.current = renewed.watch_id;
+        setWatch(renewed);
+        return 'success';
       } catch (cause) {
-        if (isCurrent()) disconnected(cause);
-      } finally {
-        reading = false;
+        if (!isCurrent()) return 'success';
+        if (!canNoLongerWatch(cause)) return 'retry';
+        forgetWorkoutWatch(scope);
+        pause();
+        setError('Live updates stopped. Try again.');
+        void reloadSummary();
+        return 'stop';
       }
-    };
-    const timer = setInterval(() => void refresh(), WATCH_POLL_MS);
-    return () => clearInterval(timer);
-  }, [watchId, online, scope, join, pause, reloadSummary]);
+    });
+    poll.resume();
+    return poll.stop;
+  }, [watchId, online, scope, pause, reloadSummary]);
 
   const cheer = async (emoji: WorkoutCheer) => {
     if (!watchId || !online || cheerInFlight.current) return;
@@ -166,7 +167,6 @@ export function useWorkoutWatch(scope: WorkoutWatchScope, online: boolean, reloa
       const result = await updateWorkoutWatch(scope, 'cheer', watchId, emoji);
       if (active.current !== watchId) return;
       if (result) {
-        freshAt.current = Date.now();
         setWatch(result);
       } else {
         leave();
@@ -191,39 +191,49 @@ export function useWorkoutWatch(scope: WorkoutWatchScope, online: boolean, reloa
   return { watch: online ? watch : null, joining, sending, error, join, leave, cheer };
 }
 
-export function useWorkoutAudience(sessionId: string) {
+export function isWorkoutShared(groups: GroupListMineResult | null, startedAtMs: number): boolean {
+  return groups?.workout_memberships?.some(period =>
+    period.joined_at_ms <= startedAtMs && (period.ended_at_ms === null || startedAtMs < period.ended_at_ms)) ?? false;
+}
+
+export function useWorkoutShareEligibility(userId: string | null, startedAtMs: number): boolean {
+  const mine = useGroupResource<GroupListMineResult>({
+    userId, cacheKey: groupCacheKeys.mine, fetcher: listMyGroups, pollIntervalMs: null, diagnosticsActive: false,
+  });
+  return isWorkoutShared(mine.data, startedAtMs);
+}
+
+export function useWorkoutAudience(sessionId: string, shared: boolean) {
   const [audience, setAudience] = useState<WorkoutAudience | null>(null);
   useFocusEffect(useCallback(() => {
+    if (!shared) return;
     let generation = 0;
-    let reading = false;
-    const refresh = async () => {
-      if (reading || AppState.currentState === 'background' || AppState.currentState === 'inactive') return;
-      reading = true;
+    const poll = createWorkoutWatchPoll(async () => {
       const current = generation;
       try {
         const data = await getWorkoutAudience(sessionId);
         if (current === generation) setAudience(data);
+        return 'success';
       } catch {
         if (current === generation) setAudience(null);
-      } finally {
-        reading = false;
+        return 'retry';
       }
-    };
+    }, true);
     const subscription = AppState.addEventListener('change', state => {
-      if (state === 'active') void refresh();
+      if (state === 'active') poll.resume();
       else {
         generation++;
+        poll.pause();
         setAudience(null);
       }
     });
-    void refresh();
-    const timer = setInterval(() => void refresh(), WATCH_POLL_MS);
+    if (foreground()) poll.resume();
     return () => {
       generation++;
-      clearInterval(timer);
+      poll.stop();
       subscription.remove();
       setAudience(null);
     };
-  }, [sessionId]));
-  return audience;
+  }, [sessionId, shared]));
+  return shared ? audience : null;
 }

@@ -134,6 +134,9 @@ Settings' Notifications page reuses shared controls and reflects OS permission,
 registration and confirmed server preference state. Group mute uses the live
 membership RPC. Failed writes retain confirmed values with Retry; account and
 group changes remount their controls. No background write queue is introduced.
+Foreground checks read OS permission locally and reuse confirmed server
+preferences for ten minutes. Permission or token changes refresh preferences
+immediately. Explicit Settings refreshes and account changes also read the server.
 The root tap bridge stays alongside the mounted navigator, waits for its key
 and existing auth/first-sync gates, then requires a live authorized session read.
 It rechecks identity after that request. Offline taps retain only the encrypted

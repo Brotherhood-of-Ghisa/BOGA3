@@ -166,7 +166,7 @@ SYNC_TABLES="'gyms','exercise_definitions','muscle_groups','exercise_tag_definit
      and n.nspname = 'app_public' and r.relname in (${SYNC_TABLES});")" == "0" ]] ||
   fail "a group table has an FK into a Sync v2 table (ground rule 2)"
 
-RPCS=(group_list_mine group_get group_invite_preview group_invite_get group_create group_update
+RPCS=(group_list_mine group_list_mine_v2 group_get group_invite_preview group_invite_get group_create group_update
   group_invite_regenerate group_join group_leave group_remove_member group_set_role group_transfer_ownership
   group_exercise_votes_list group_exercise_vote_set
   group_shared_exercise_publish group_shared_library_list group_shared_exercise_adopt
@@ -314,6 +314,18 @@ check "list_mine sorts by name case-insensitively and returns GroupSummary" \
 rpc "${OUTSIDER_TOKEN}" group_list_mine '{}'
 expect_ok "outsider list_mine"
 check "outsider has no groups" '.groups == []'
+
+rpc "${OUTSIDER_TOKEN}" group_list_mine_v2 '{}'
+expect_ok "outsider v2 list_mine"
+check "outsider has no workout membership periods" '.groups == [] and .workout_memberships == []'
+
+rpc "${OWNER_TOKEN}" group_list_mine_v2 '{}'
+expect_ok "owner v2 list_mine"
+check "the owner receives only their membership periods alongside the same groups" \
+  '(.groups | map(.group_id)) == [$solo,$g] and
+   ([.workout_memberships[].group_id] | sort) == ([$solo,$g] | sort) and
+   all(.workout_memberships[]; .joined_at_ms > 0 and .ended_at_ms == null)' --arg solo "${SOLO}" --arg g "${G}"
+
 
 rpc "${OWNER_TOKEN}" group_invite_get "$(b_group "${G}")"
 expect_ok "owner invite_get"
@@ -815,9 +827,14 @@ check "lifter sees the viewer and their clown cheer" \
   '.viewers == [{id:$u,name:$name}] and (.cheers | length)==1 and .cheers[0].emoji=="🤡" and .cheers[0].name==$name
     and (.cheers[0] | keys)==["emoji","id","name"]' \
   --arg u "${VIEWER_UID}" --arg name "viewer-${RUN_TAG}"
+# Let the feed's cheer age beyond the legacy audience window.
+run_psql "update app_public.group_workout_cheers
+  set entries = jsonb_set(entries, '{0,sent_at}', to_jsonb(clock_timestamp() - interval '20 seconds'))
+  where group_id='${GA}' and member_user_id='${ATHLETE_UID}' and session_id='${S1}';" >/dev/null
 rpc "${ATHLETE_TOKEN}" group_workout_watch_audience_v2 "${AUDIENCE_SCOPE}"
 expect_ok "lifter reads the attributed audience"
-check "a single cheer names its source in a workout shared twice" '.cheers | map(.group_name)==[$group]' --arg group "Record A ${RUN_TAG}"
+check "a cheer sent between polls still names its source in a workout shared twice" \
+  '.cheers | map(.group_name)==[$group]' --arg group "Record A ${RUN_TAG}"
 rpc "${VIEWER_TOKEN}" group_workout_watch_audience_v2 "${AUDIENCE_SCOPE}"
 expect_ok "viewer can only request their own audience"
 check "attribution discloses no other lifter's audience" '.viewers==[] and .cheers==[]'
@@ -867,6 +884,14 @@ check "the legacy client's cheer appears in the new snapshot" \
 WATCH_ID="$(jq -r '.watch_id' <<<"${BODY}")"
 WATCH_ACTION="$(jq -c --arg id "${WATCH_ID}" '. + {p_watch_id:$id}' <<<"${WATCH_SCOPE}")"
 WATCH_REFRESH="$(jq -c '. + {p_action:"refresh"}' <<<"${WATCH_ACTION}")"
+# Simulate the elapsed time of a healthy interval without a sleep.
+run_psql "update app_public.group_workout_watches set expires_at=clock_timestamp()+interval '20 seconds'
+  where id='${WATCH_ID}';" >/dev/null
+rpc "${VIEWER_TOKEN}" group_workout_watch_v2 "${WATCH_REFRESH}"
+expect_ok "the viewer refreshes after a full poll interval"
+[[ "$(run_psql "select expires_at > clock_timestamp() + interval '35 seconds'
+  from app_public.group_workout_watches where id='${WATCH_ID}';")" == "t" ]] ||
+  fail "the refreshed watch did not renew its presence"
 # A separately synced Incognito block on the same definition must stay
 # private across retries, both groups, Watch and the completed stream.
 HIDDEN="${S1}-secret"
@@ -959,7 +984,8 @@ rpc "${ATHLETE_TOKEN}" group_workout_watch_audience_v2 "${AUDIENCE_SCOPE}"
 expect_ok "lifter reads cheers from both groups"
 check "one viewer can cheer from both groups, newest first" \
   '([.viewers[] | select(.id==$u)] | length)==1 and
-   [.cheers[] | select(.name==$name) | [.group_name,.emoji]]==[[$b,"🙌"],[$a,"🔥"]]' \
+   ([.cheers[] | select(.name==$name) | [.group_name,.emoji]][:2])==[[$b,"🙌"],[$a,"🔥"]] and
+   (.cheers | length)==5 and ([.cheers[].id] | unique | length)==5' \
   --arg u "${VIEWER_UID}" --arg name "viewer-${RUN_TAG}" --arg a "Record A ${RUN_TAG}" --arg b "Record B ${RUN_TAG}"
 
 # Shares outlast membership. Probe a departure without changing later fixtures.
@@ -1806,6 +1832,7 @@ SHARED_AUTH_CLIP="$(technique_scope "${MISSING_GROUP}" | jq -c --arg id "${MISSI
 
 RPC_BODIES=(
   "group_list_mine|{}"
+  "group_list_mine_v2|{}"
   "group_get|$(b_group "${G}")"
   "group_invite_preview|$(b_code "${CODE}")"
   "group_invite_get|$(b_group "${G}")"

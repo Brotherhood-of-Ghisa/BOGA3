@@ -354,7 +354,9 @@ the failure-isolated source-mode trigger implements [[groups.certification]].
   `apps/mobile/src/sync/account-wipe.ts` and arms a timer on
   `apps/mobile/src/sync/push-signal.ts`.
 - **Reads** are cache-first (`useGroupResource`): focus, 30 s while focused,
-  3 s after a push, pull-to-refresh; skipped offline or hidden;
+  and pull-to-refresh. Results readers opt into a refresh after pushes (3 s
+  evaluation delay, at most once per resource per 30 s). Metadata, technique,
+  meet lists and prediction settings skip it. Reads skip offline or hidden;
   concurrent refreshes share a request; stale responses are dropped. Full
   boards and history are never cached. Entries seen this run draw on first
   render, never behind a loader.

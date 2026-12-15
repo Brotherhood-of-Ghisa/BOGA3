@@ -20,12 +20,21 @@ const summary = (v: unknown) => exact(v,['group_id','name','description','member
   typeof v.member_count === 'number' && Number.isSafeInteger(v.member_count) && v.member_count >= 0 && role(v.my_role) &&
   typeof v.bodyweight_calculations_enabled === 'boolean';
 
+const workoutMembershipPeriod = (v: unknown) => exact(v, ['group_id', 'joined_at_ms', 'ended_at_ms']) &&
+  id(v.group_id) && Number.isSafeInteger(v.joined_at_ms) &&
+  (v.ended_at_ms === null || Number.isSafeInteger(v.ended_at_ms));
+
+function isMine(value: unknown): boolean {
+  if (exact(value, ['groups'])) return Array.isArray(value.groups) && value.groups.every(summary);
+  return exact(value, ['groups', 'workout_memberships']) && Array.isArray(value.groups) && value.groups.every(summary) &&
+    Array.isArray(value.workout_memberships) && value.workout_memberships.every(workoutMembershipPeriod);
+}
+
 /** Disk data crosses the same closed public boundary as an RPC response. */
 export function isCompetitionCachePayload(key: string, value: unknown): boolean {
   const [kind,version,...scope] = key.split(':');
   if (version !== 'v10') return false;
-  if (kind === 'groups') return scope.join(':') === 'mine' && exact(value,['groups']) &&
-    Array.isArray(value.groups) && value.groups.every(summary);
+  if (kind === 'groups') return scope.join(':') === 'mine' && isMine(value);
   const groupId = scope[0];
   if (!groupId) return false;
   if (kind === 'cow-summary' || kind === 'cow-previous-summary') {

@@ -16,7 +16,8 @@ export function useMeetResults(groupId: string, meetId: string, userId: string) 
 /** The Meets leaderboard: one row per trophy holder, cache-first. */
 export function useMeetLeaderboard(groupId: string, userId: string) {
   const fetcher = useCallback(() => getMeetLeaderboard(groupId), [groupId]);
-  return useGroupResource({ userId, cacheKey: groupCacheKeys.meetLeaderboard(groupId), fetcher, evictGroupIdOnNotFound: groupId });
+  return useGroupResource({ userId, cacheKey: groupCacheKeys.meetLeaderboard(groupId), fetcher,
+    evictGroupIdOnNotFound: groupId, refreshAfterPush: true });
 }
 
 /** One member's trophies, newest meet first; paged and never cached. */

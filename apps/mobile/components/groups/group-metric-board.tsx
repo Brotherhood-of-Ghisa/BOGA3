@@ -42,7 +42,7 @@ export function GroupMetricBoard({ userId, groupId, exercise: initialExercise, i
   const exerciseId = initialExercise.group_exercise_id;
   const fetchPage = useCallback((after: string | null) => getCompetitionBoard({ groupId, exerciseId,
     metric, certified: scope === 'certified', cursor: after }), [exerciseId, groupId, metric, scope]);
-  const board = useGroupOnlinePages<GroupMetricBoardWire, GroupMetricBoardRowWire, string>({ userId, groupId,
+  const board = useGroupOnlinePages<GroupMetricBoardWire, GroupMetricBoardRowWire, string>({ userId, groupId, refreshAfterPush: true,
     viewKey: `${exerciseId}|${metric}|${scope}|${initialExercise.rules.rules_revision}`, fetchPage, selectItems, selectCursor, selectHasMore, itemKey });
   const { pulling, onRefresh } = usePullToRefresh(board.refresh);
   const exercise = board.firstPage ? { ...initialExercise,rules: board.firstPage.rules,rebuilding: board.firstPage.state === 'rebuilding' } : initialExercise;
