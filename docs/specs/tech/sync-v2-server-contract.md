@@ -275,8 +275,12 @@ split uploads. Pending private parents use the guarded
 `exercise_merge_save_incognito_conflict` endpoint as well. An account with
 private blocks requires `x-boga-incognito-sync: 1` on pull and merge snapshots.
 An older device gets UPDATE_REQUIRED before it can discard a flag and reuse
-that history in ordinary Repeat last. Only the initial insert chooses `exclude_from_groups`. Pull
-and merge snapshots include the choice. Deploy the migration and compatible
+that history in ordinary Repeat last. Only the initial insert chooses
+`exclude_from_groups` and `share_incognito_name`. Missing name permission
+defaults to false, including saved conflicts. Pull and merge snapshots
+include both flags. Devices with Incognito history replay layer 4 on upgrade
+to recover permissions skipped by older readers, preserving pending edits.
+Deploy the migration and compatible
 worker before enabling creation on clients.
 
 ## `sync_pull`

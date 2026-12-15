@@ -1227,12 +1227,16 @@ describe("Friend's session view", () => {
     expect(screen.queryByText(/GR/)).toBeNull();
   });
 
-  it('keeps gym and time with a single accessible mystery card and no empty totals', async () => {
+  it('keeps named and anonymous Incognito cards accessible without set rows or empty totals', async () => {
     api.getCompetitionSession.mockResolvedValue(sessionDetail({
-      exercises: [{ visibility: 'incognito', size: 'medium', variant: 37 }],
+      exercises: [{ visibility: 'incognito', size: 'medium', variant: 37 },
+        { visibility: 'incognito', size: 'tall', variant: 7, name: 'Incline press' }],
     }));
     render(<GroupSessionRoute />);
     expect(await screen.findByLabelText('Incognito exercise, medium block')).toBeTruthy();
+    expect(screen.getByLabelText('Incline press, Incognito, sets hidden, tall block')).toBeTruthy();
+    expect(screen.getByText('Incline press')).toBeTruthy();
+    expect(screen.queryByTestId(/^group-session-set-row-/)).toBeNull();
     expect(screen.getByTestId('group-session-gym')).toBeTruthy();
     expect(screen.getByTestId('group-session-times')).toBeTruthy();
     expect(screen.queryByTestId('group-session-no-sets')).toBeNull();
@@ -1250,7 +1254,7 @@ describe("Friend's session view", () => {
     const record = sessionRecords({ provisional: true }).records[0].event;
     let snapshot: WorkoutWatch = {
       watch_id: 'watch-1', session: { ...live.session, exercises: [...live.session.exercises,
-        { visibility: 'incognito', size: 'short', variant: 42 }] }, records: [{ event: record, group_record_metrics: ['e1rm'] }], cheers: [],
+        { visibility: 'incognito', size: 'short', variant: 42, name: 'Leg press' }] }, records: [{ event: record, group_record_metrics: ['e1rm'] }], cheers: [],
     };
     api.updateWorkoutWatch.mockImplementation(async (_scope, action) => action === 'join' ? snapshot : null);
 
@@ -1259,12 +1263,14 @@ describe("Friend's session view", () => {
     expect(screen.getByText('Training now')).toBeTruthy();
     expect(screen.queryByText('Bench Press')).toBeNull();
     expect(api.updateWorkoutWatch).not.toHaveBeenCalled();
+    expect(screen.queryByText('Leg press')).toBeNull();
 
     fireEvent.press(join);
     expect(await screen.findByTestId('group-watch-live')).toBeTruthy();
     expect(screen.getByText('Bench Press')).toBeTruthy();
     expect(screen.getByText('GR · New 1RM')).toBeTruthy();
-    expect(screen.getByLabelText('Incognito exercise, short block')).toBeTruthy();
+    expect(screen.getByText('Leg press')).toBeTruthy();
+    expect(screen.getByLabelText('Leg press, Incognito, sets hidden, short block')).toBeTruthy();
     expect(screen.queryByTestId('group-watch-cheer-timeline')).toBeNull();
 
     api.updateWorkoutWatch.mockRejectedValueOnce(new GroupApiError('CONFLICT', 'cheer could not be sent'));

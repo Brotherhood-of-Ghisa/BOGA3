@@ -62,11 +62,12 @@ export function EverythingElseSettingsScreen() {
           testID="settings-timer-in-title-bar"
           value={current.timerInTitleBar}
         />
+        {/* [[exercise.incognito]] */}
         <SwitchRow
           density="list"
           divider
           label="Incognito exercises"
-          description="Add a private exercise to a workout. Groups see a blurred block that grows as you log sets. Only your personal stats count them."
+          description="Groups see new exercise names. Set details stay hidden."
           onValueChange={(incognitoExercises) => updatePreferences({ incognitoExercises })}
           testID="settings-incognito-exercises"
           value={current.incognitoExercises}

@@ -74,8 +74,10 @@ exceptions above (Sync v2 rule 8). Notification installation/delivery metadata n
 
 ### Incognito exercise blocks
 
-`session_exercises.exclude_from_groups` is a synced, non-null boolean,
-false for existing exercises. Choose it on insertion. Preserve it through
+On `session_exercises`, `exclude_from_groups` and `share_incognito_name` are
+in sync scope. Both are non-null booleans defaulting to false. Only the
+Incognito picker sets both on a new occurrence ([[exercise.incognito]]).
+Preserve both through
 swaps, reordering, tombstones, restoration and conflict recovery. A set
 cannot change privacy by moving to another parent. Personal graphs and
 analytics include both kinds of block ([[exercise.incognito]]).

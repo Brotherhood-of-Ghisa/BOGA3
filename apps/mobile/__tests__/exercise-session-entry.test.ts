@@ -7,6 +7,7 @@ jest.mock('@/src/data/bootstrap', () =>
 
 import { buildCompletedSessionDetailModel } from '@/src/session-recorder/completed-session-detail-model';
 import { toCompletedSessionDetailExercises } from '@/src/session-recorder/completed-session-cards';
+import { addExerciseToSession, appendPlanToSession } from '@/src/session-recorder/session-lifecycle';
 import { enterSessionFromExercise } from '@/src/session-entry/exercise-entry';
 import * as drafts from '@/src/data/session-drafts';
 import { loadSessionSnapshotById, persistSessionDraftSnapshot } from '@/src/data/session-drafts';
@@ -66,6 +67,32 @@ it('keeps same-lift occurrences separate, including after a reload and a stale o
   expect((await loadSessionSnapshotById(sessionId))!.exercises[0].excludeFromGroups).toBe(true);
   await expect(persistSessionDraftSnapshot({ ...input, sessionId, exercises: [{ ...block, id: 'new' }] }))
     .rejects.toThrow('Cannot move a set');
+});
+
+it('names fresh Incognito additions and repeats without upgrading an old card of the same lift', async () => {
+  const lift = { id: SQUAT, name: 'Squat', excludeFromGroups: true };
+  const old = { id: 'old', exerciseDefinitionId: SQUAT, name: lift.name, excludeFromGroups: true, sets: [] };
+  const input = { gymId: null, startedAt: new Date(), exercises: [old] };
+  const { sessionId } = await persistSessionDraftSnapshot(input);
+  const suggestion = (await loadSuggestedExercisePlan({ exerciseDefinitionId: SQUAT, includeIncognito: true }))!;
+  const repeat = await appendPlanToSession(sessionId, lift, suggestion);
+  expect(repeat.createdCardId).toBeTruthy();
+  expect(await appendPlanToSession(sessionId, lift, suggestion)).toEqual({ createdCardId: null });
+  const added = await addExerciseToSession(sessionId, lift);
+  const { exercises } = (await loadSessionSnapshotById(sessionId))!;
+  expect(exercises.map(card => card.id)).toEqual(['old', repeat.createdCardId, added]);
+  expect(exercises[0]).toMatchObject(old);
+  expect(exercises[0].shareIncognitoName).toBeFalsy();
+  expect(exercises[1].sets).toHaveLength(suggestion.sets.length * 2);
+  for (const card of exercises.slice(1)) expect(card).toMatchObject({ excludeFromGroups: true, shareIncognitoName: true });
+
+  // A stale edit cannot opt the old occurrence in or strip the new one's flag.
+  await persistSessionDraftSnapshot({ ...input, sessionId, exercises: [
+    { ...old, shareIncognitoName: true }, { ...old, id: added },
+  ] });
+  const restored = (await loadSessionSnapshotById(sessionId))!.exercises;
+  expect(restored[0].shareIncognitoName).toBeFalsy();
+  expect(restored[1].shareIncognitoName).toBe(true);
 });
 
 it('starts a workout with one blank unconfirmed set in one graph save', async () => {
