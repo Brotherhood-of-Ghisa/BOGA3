@@ -7,7 +7,7 @@ import { BOUNCY, JOG, PACE, SHUFFLE, SNEAK, STRUT, walkBetween, type Gait, type 
 
 /**
  * Walking in the idle rotation of a standing sprite on its button
- * ([[sprites.workout-reactions]]): where it walks next, how, and the frames
+ * ([[sprites.bottom-replay]]): where it walks next, how, and the frames
  * that take it there. A sprite's place is `along` its button, in rig units
  * from where it stands at rest (right positive), and which way it faces.
  *

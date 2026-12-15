@@ -9,7 +9,7 @@ import {
   walkFrames, walkRange, walkRotation, withPoofs, WALK_EDGE_UNITS,
 } from '@/src/sprites/walk-plan';
 
-// Walking along a button ([[sprites.workout-reactions]], [[sprites.placement]]):
+// Walking along a button ([[sprites.bottom-replay]], [[sprites.placement]]):
 // the gait, where it walks next, and the equipment going and coming.
 
 const LOOK = { hairStyle: DEFAULT_SPRITE_CHARACTER.hairStyle, accessory: DEFAULT_SPRITE_CHARACTER.accessory, floor: false };
@@ -202,7 +202,7 @@ describe('drawing it', () => {
     expect(drawPose(REST_STAND, { tick: 0, poof: { x: 11, y: 10, t: 0.4 } }, LOOK).overlay.length).toBeGreaterThan(plain.overlay.length);
   });
 
-  it('leaves every frame without the new effects as it was', () => {
+  it('draws the risen equipment exactly as the lift draws it at its spot', () => {
     expect(drawPose(standing.pose, { ...standing.fx, tick: 0 }, LOOK)).toEqual(drawPose(standing.pose, { scene: 'bench', tick: 0 }, LOOK));
   });
 });

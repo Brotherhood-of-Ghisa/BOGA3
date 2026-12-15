@@ -2,36 +2,43 @@ import { act, fireEvent, render } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 import * as Reanimated from 'react-native-reanimated';
 
-import { BoGaRoutinePlayer, placeTransform, RoutineFrame, type BoGaCue } from '@/components/sprites/boga-routine-player';
+import { BoGaRoutinePlayer, placeTransform, RoutineFrame, type BoGaCue, type BoGaRest } from '@/components/sprites/boga-routine-player';
 import { pressableSprite } from '@/components/sprites/walk-lane';
 import type { BoGaAnimation } from '@/src/sprites/animations';
 import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
 import { SPRITE_FPS } from '@/src/sprites/clips';
-import * as Raster from '@/src/sprites/raster';
+import type { Keyframe } from '@/src/sprites/rig';
 import { anchorOf } from '@/src/sprites/walk-plan';
 
-// The routine player walking its button ([[sprites.workout-reactions]]): walks
+// The routine player walking its button ([[sprites.bottom-replay]]): walks
 // alternate with idles, the equipment sinks before it leaves, and a set
 // raises it wherever it stands, facing right.
 
 const RANGE = { min: -60, max: 10 };
 const frames = (count: number) => act(() => { jest.advanceTimersByTime((count * 1000) / SPRITE_FPS); });
+// How far a mirrored frame shifts so the hip stays put, in points at 64 pt.
+const mirrorShift = (lift: BoGaAnimation) => (2 * anchorOf(lift) - 32) * 2;
 
-function renderPlayer(lift: BoGaAnimation, props: { cue?: BoGaCue; walk?: typeof RANGE | null } = {}) {
+type Props = { cue?: BoGaCue; rest?: BoGaRest; walk?: typeof RANGE | null };
+
+function renderPlayer(lift: BoGaAnimation, props: Props = {}) {
   const onPress = jest.fn();
-  const player = (next: typeof props) => (
+  const player = (next: Props) => (
     <BoGaRoutinePlayer
-      character={DEFAULT_SPRITE_CHARACTER} lift={lift} onCueEnd={() => {}} wrap={pressableSprite({ onPress, label: 'Play a demo rep', testID: 'button' })}
-      rest="waiting" seed="def-bench" size={64} testID="player" walk={RANGE} {...next}
+      character={DEFAULT_SPRITE_CHARACTER} lift={lift} onCueEnd={() => {}} rest="waiting" seed="def-bench" size={64} testID="player"
+      walk={RANGE} wrap={pressableSprite({ onPress, label: 'Play a demo rep', testID: 'button' })} {...next}
     />
   );
   const view = render(player(props));
+  const button = () => view.getByTestId('button', { includeHiddenElements: true });
   const place = () => {
-    const [{ translateX }, { scaleX }] = StyleSheet.flatten(view.getByTestId('button', { includeHiddenElements: true }).props.style)
-      .transform as [{ translateX: number }, { scaleX: number }];
+    const [{ translateX }, { scaleX }] = StyleSheet.flatten(button().props.style).transform as [{ translateX: number }, { scaleX: number }];
     return { translateX, scaleX };
   };
-  return { view, place, onPress, update: (next: typeof props) => view.rerender(player(next)) };
+  // Where the hip stands along the button, whichever way it faces.
+  const along = () => place().translateX - (place().scaleX === -1 ? mirrorShift(lift) : 0);
+  const shown = () => view.UNSAFE_getByType(RoutineFrame).props as { clip: string; bridge: boolean; transit: string | null; keyframe: Keyframe };
+  return { button, place, along, shown, onPress, update: (next: Props) => view.rerender(player(next)) };
 }
 
 /** Plays frame by frame until `done`, or fails after `limit` frames. */
@@ -43,28 +50,30 @@ const until = (done: () => boolean, limit = 3000) => {
   throw new Error('never happened');
 };
 
-let sinks: number[];
 beforeEach(() => {
   jest.useFakeTimers();
   jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(false);
-  sinks = [];
-  const draw = Raster.drawPose;
-  jest.spyOn(Raster, 'drawPose').mockImplementation((pose, fx, look, scale) => {
-    if (fx.sink !== undefined) sinks.push(fx.sink);
-    return draw(pose, fx, look, scale);
-  });
 });
 afterEach(() => {
   jest.useRealTimers();
   jest.restoreAllMocks();
 });
 
-it('stands where it rests, then sinks its equipment and walks off along the button between idles', () => {
-  const { place } = renderPlayer('bench');
+it('stands where it rests, then sinks its equipment all the way and walks off along the button', () => {
+  const { place, along, shown } = renderPlayer('bench');
   expect(place()).toEqual({ translateX: 0, scaleX: 1 });
-  until(() => place().translateX !== 0);
-  // The bench went first, all the way down.
-  expect(sinks).toContain(32);
+  until(() => shown().keyframe.fx.sink === 32);
+  expect(along()).toBe(0);
+  until(() => along() !== 0);
+  expect(shown().keyframe.fx.scene).toBeUndefined();
+});
+
+it('plays its idles bare where it walked to, the equipment still gone', () => {
+  const { along, shown } = renderPlayer('bench');
+  until(() => along() !== 0);
+  until(() => !shown().bridge && shown().clip.startsWith('idle/'));
+  expect(along()).not.toBe(0);
+  expect(shown().keyframe.fx.scene).toBeUndefined();
 });
 
 it('mirrors about the hip to face left, so turning round leaves it where it stands', () => {
@@ -75,38 +84,72 @@ it('mirrors about the hip to face left, so turning round leaves it where it stan
 });
 
 it('raises its equipment where it stands for a set, facing right, then plays the entry and reps there', () => {
-  const { view, place, update } = renderPlayer('bench');
-  until(() => place().translateX !== 0);
-  // Let the walk finish: it stands still for a frame.
-  let last = place();
-  until(() => {
-    const now = place();
-    const still = now.translateX === last.translateX;
-    last = now;
-    return still && view.UNSAFE_getByType(RoutineFrame).props.clip !== 'standing';
-  });
-  const stoodAt = place().translateX;
-  sinks = [];
+  const { along, place, shown, update } = renderPlayer('bench');
+  until(() => along() !== 0);
+  until(() => shown().clip.startsWith('idle/'));
+  const stood = along();
   update({ cue: { id: 1, reps: 1, reaction: null } });
-  // Facing right where it stood: the mirror's turn about the hip is gone, not the place.
-  const facingRight = place();
-  expect(facingRight.scaleX).toBe(1);
-  const along = stoodAt - (last.scaleX === -1 ? (2 * anchorOf('bench') - 32) * 2 : 0);
-  expect(facingRight.translateX).toBeCloseTo(along, 5);
-  until(() => view.UNSAFE_getByType(RoutineFrame).props.transit === 'entry');
-  expect(sinks[0]).toBe(32);
-  expect(sinks).toContain(0);
-  until(() => !view.UNSAFE_getByType(RoutineFrame).props.bridge);
-  expect(view.UNSAFE_getByType(RoutineFrame).props.clip).toBe('bench/rep');
-  expect(place().translateX).toBeCloseTo(along, 5);
+  expect(place().scaleX).toBe(1);
+  expect(along()).toBeCloseTo(stood, 5);
+  until(() => shown().keyframe.fx.sink !== undefined);
+  expect(shown().keyframe.fx.sink).toBe(32);
+  until(() => shown().transit === 'entry');
+  until(() => !shown().bridge);
+  expect(shown().clip).toBe('bench/rep');
+  expect(along()).toBeCloseTo(stood, 5);
+});
+
+it('takes a set mid-walk facing left: it turns right where it is', () => {
+  const { along, place, shown, update } = renderPlayer('bench');
+  until(() => place().scaleX === -1 && shown().keyframe.fx.scene === undefined && along() < -4);
+  const stood = along();
+  update({ cue: { id: 1, reps: 1, reaction: null } });
+  expect(place().scaleX).toBe(1);
+  expect(along()).toBeCloseTo(stood, 5);
+  until(() => !shown().bridge);
+  expect(shown().clip).toBe('bench/rep');
+  expect(along()).toBeCloseTo(stood, 5);
+});
+
+it('takes a set mid-sink: the equipment comes back up from where it was, never cut away', () => {
+  const { shown, update } = renderPlayer('bench');
+  until(() => (shown().keyframe.fx.sink ?? 0) > 8);
+  const depth = shown().keyframe.fx.sink!;
+  update({ cue: { id: 1, reps: 1, reaction: null } });
+  const seen: Keyframe[] = [];
+  until(() => {
+    seen.push(shown().keyframe);
+    return !shown().bridge;
+  });
+  expect(seen.every((keyframe) => keyframe.fx.scene === 'bench')).toBe(true);
+  const sinks = seen.map((keyframe) => keyframe.fx.sink).filter((sink): sink is number => sink !== undefined);
+  expect(sinks[0]).toBeLessThan(depth);
+});
+
+it('goes bored mid-walk where it is, not back where it rests', () => {
+  const { along, shown, update } = renderPlayer('bench');
+  until(() => shown().keyframe.fx.scene === undefined && along() < -10);
+  const at = along();
+  update({ rest: 'bored' });
+  frames(5);
+  expect(along()).toBeCloseTo(at, 5);
+});
+
+it('falls asleep facing right where it is, so its Zs read the right way round', () => {
+  const { along, place, shown, update } = renderPlayer('bench');
+  until(() => place().scaleX === -1 && shown().keyframe.fx.scene === undefined && along() < -4);
+  const at = along();
+  update({ rest: 'asleep' });
+  until(() => shown().clip === 'asleep' && !shown().bridge);
+  expect(place().scaleX).toBe(1);
+  expect(along()).toBeCloseTo(at, 5);
 });
 
 it('takes a tap wherever it walks', () => {
-  const { view, place, onPress } = renderPlayer('squat');
-  until(() => place().translateX !== 0);
-  const button = view.getByTestId('button', { includeHiddenElements: true });
-  expect(button.props).toMatchObject({ accessibilityLabel: 'Play a demo rep', accessibilityRole: 'button' });
-  fireEvent.press(button);
+  const { button, along, onPress } = renderPlayer('squat');
+  until(() => along() !== 0);
+  expect(button().props).toMatchObject({ accessibilityLabel: 'Play a demo rep', accessibilityRole: 'button' });
+  fireEvent.press(button());
   expect(onPress).toHaveBeenCalledTimes(1);
 });
 
@@ -115,8 +158,10 @@ it.each([
   ['under Reduce Motion', {}, true],
 ])('stays where it rests %s', (_, props, reduced) => {
   jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(reduced);
-  const { place } = renderPlayer('bench', props);
-  frames(1500);
+  const { place, shown } = renderPlayer('bench', props);
+  for (let frame = 0; frame < 1500; frame += 1) {
+    frames(1);
+    expect(shown().keyframe.fx.sink).toBeUndefined();
+  }
   expect(place()).toEqual({ translateX: 0, scaleX: 1 });
-  expect(sinks).toEqual([]);
 });

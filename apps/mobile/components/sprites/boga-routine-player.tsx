@@ -173,12 +173,12 @@ function play(previous: Playing | null, here: Here, rotation: IdleRotation, plan
 /**
  * One frame of the routine. `clip` names what it belongs to (for a bridge,
  * the clip it leads into), `bridge` marks a frame before that clip's own
- * (a bridge, an exit or an entry), `transit` an exit's or entry's frame and
- * `repeat` the reps of a set: they say what is playing, for tests and the
- * inspector.
+ * (a bridge, an exit or an entry), `transit` an exit's or entry's frame,
+ * `repeat` the reps of a set and `keyframe` the pose and effects drawn: they
+ * say what is playing, for tests and the inspector.
  */
 export function RoutineFrame({ character, frame, size, testID }: {
-  bridge: boolean; character: SpriteCharacter; clip: ClipId; frame: SpriteFrame;
+  bridge: boolean; character: SpriteCharacter; clip: ClipId; frame: SpriteFrame; keyframe: Keyframe;
   paused: boolean; repeat: number; size: number; testID?: string; transit: 'exit' | 'entry' | null;
 }) {
   return (
@@ -233,7 +233,8 @@ function settle(playing: Playing | null, here: Here, request: Request): Playing 
   const rotation = playing ? reseeded(playing.rotation, seed) : idleRotation(seed);
   const loop = LOOPS[stage];
   const rest = { ...base(request), part: 'rest' as const, stage };
-  if (loop) return play(playing, here, rotation, { ...rest, clip: loop });
+  // Sitting and asleep face right wherever it stands, so the Zs read the right way round.
+  if (loop) return play(playing, here, rotation, { ...rest, clip: loop, place: here ? { ...here.place, left: false } : undefined });
   if (reduced) return onEquipment(playing, here, rotation, request);
   if (stage === 'bored' && playing?.part !== 'reps') return play(playing, here, rotation, { ...rest, clip: BORED_CLIP_ID });
   if (!playing) return onEquipment(playing, here, rotation, request);
@@ -291,8 +292,11 @@ function startCue(playing: Playing | null, here: Here, lift: BoGaAnimation, cue:
   const plan = base(request);
   if (cue.reps === 0 && cue.reaction) return play(playing, here, rotation, { ...plan, part: 'reaction', clip: cue.reaction });
   const place = here ? { ...here.place, left: false } : undefined;
-  const bare = plan.walk && isBare(lift, here?.keyframe ?? null);
-  const before = bare ? [oneShot(STANDING_CLIP_ID, [standingBare(lift)]), oneShot(STANDING_CLIP_ID, riseFrames(lift, here?.keyframe ?? null))] : [];
+  const onScreen = here?.keyframe ?? null;
+  const bare = plan.walk && isBare(lift, onScreen);
+  // Up off the floor beside where it stood first, unless the equipment is still going down or coming up.
+  const stand = onScreen?.fx.scene ? [] : [oneShot(STANDING_CLIP_ID, [standingBare(lift)])];
+  const before = bare ? [...stand, oneShot(STANDING_CLIP_ID, riseFrames(lift, onScreen))] : [];
   return play(playing, here, rotation, { ...plan, part: 'reps', clip: cardClipId(lift, 'rep'), repeat: cue.reps, hold: cue.hold, place, before });
 }
 
@@ -384,7 +388,8 @@ export function BoGaRoutinePlayer({
   const frame = (
     <RoutineFrame
       bridge={bridge} character={character} clip={playing.clip}
-      frame={rasterise(playing.frames[shown], look)} paused={!active} repeat={playing.repeat} size={size} testID={testID}
+      frame={rasterise(playing.frames[shown], look)} keyframe={playing.frames[shown]} paused={!active} repeat={playing.repeat}
+      size={size} testID={testID}
       transit={transit}
     />
   );

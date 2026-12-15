@@ -72,9 +72,9 @@ Code: `apps/mobile/components/sprites/sprites-settings.tsx`;
 | Timer | Its bar and fullscreen, never Tools' timers. Rest timers sleep per [[sprites.sleep]]. |
 | Session cards | Right after the exercise's name: Small, Medium or Large (32, 48 or 64 pt), Medium by default. Reps: [[mood.card-mood]]. |
 | Platform | Starts at the gym summary. Between cards, three cartwheels on the departure edge precede an aerial to the next edge. Landings play the assigned lift from either library. Missing or unknown assignments get a generic move. |
-| Bottom | Walks on + Add exercise, active sessions: [[sprites.bottom-replay]] |
-| Default exercise logger | 64 pt above Complete exercise, walking. Tapping demos one rep or five kettlebell swings. Sleep: [[sprites.sleep]]. A confirmed rep set plays Reps, then any recent-form reaction ([[sprites.workout-reactions]]). |
-| Reduce Motion | Still frames only. |
+| Bottom | On + Add exercise, active sessions only: [[sprites.bottom-replay]] |
+| Default exercise logger | 64 pt above Complete exercise. Tapping demos one rep or five kettlebell swings. Sleep: [[sprites.sleep]]. A confirmed rep set plays Reps, then any recent-form reaction ([[sprites.workout-reactions]]). |
+| Reduce Motion | Still frames; no walking. |
 | Never | The set logger's rows, or a finished session's cards and exercise page |
 
 Why: decorative movement keeps workout controls and figures readable.
@@ -93,6 +93,7 @@ The Bottom sprite (64 pt) replays the last logged set, sleeping per
 | Tap | That play again, reaction included; it wakes |
 | Tap before any set | Only a wake |
 | No assigned lift | Idle only |
+| Between plays | BoGa Sprites walk along the button between idles, as on the Default logger |
 
 After an app restart, a tap replays the last done set in card order, without a
 reaction.
