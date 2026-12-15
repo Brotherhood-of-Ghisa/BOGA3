@@ -126,25 +126,20 @@ written justification. A screen read is week-, period-, page- or
 single-item-scoped, and its growth per doubling of history must stay at or
 under 1.2×. It may opt out of that check (`scoped: false`) only with the
 operator's agreement and a justification giving the measured slope and its
-cause; an unscoped screen read without one fails the set. An evaluator or
-write that runs over an exercise's history (publish, prepare) is not scoped;
-the others are.
+cause; an unscoped screen read without one fails the set. Evaluator calls
+are scoped too: a logged set's comparison job is a delta, so prepare and
+publish read the changed member's sets and board, not the exercise's history.
 
 The set fails when a call exceeds its budget, a call fails, or a scoped RPC
 grows too fast. A slope is asserted only above 100 pages per call, where a
 few pages of noise cannot move it. A change that moves an RPC's cost
 re-measures it and updates its entry in the same PR.
 
-The exceptions the operator agreed, each justified in code, and pinned by
-`__tests__/groups-perf-read-path.test.ts` so adding one is a reviewed change:
-
-| RPC | Budget | Exception and cause |
-| --- | --: | --- |
-| `group_metric_eval_publish` | 27,200 | over the ceiling: a background evaluator job; its source graph reads the exercise's shared history |
-
-Every other RPC the set measures is under the ceiling, and every other
-screen read is scoped. `group_metric_eval_prepare`, an evaluator write, is
-unscoped by design.
+No RPC carries an exception: every one the set measures is under the
+ceiling and scoped, and `__tests__/groups-perf-read-path.test.ts` pins that,
+so adding an exception is a reviewed change. A logged set's comparison
+publication is a delta: it costs at most about 2,550 pages and does not grow
+with history (at most 0.78× per doubling; prepare: at most about 285, 1.09×).
 
 **Warm reads.** Before any read is measured, each is called once, unmeasured
 and rolled back, on the same connection. A connection's first call of a read
@@ -197,7 +192,12 @@ steady-state drains and the workout, first runs the old
 definition (with the old helpers it calls) inside a savepoint that is rolled
 back, then the live one, from the same state. Their results, rows written per
 table, and the group's published rows and queue state must match; new event
-ids compare by stream position. A planted change to the old publisher must be
+ids compare by stream position. A delta job's old run gets the whole graph's
+evaluation (its old source graph, scored by the same kernel), and only
+completion, published rows and queue state are compared: the delta scores and
+writes less by design. The run must compare at least one delta publication
+(the workout's are deltas); the board property suite holds every path to the
+full rebuild. A planted change to the old publisher must be
 caught: its plant changes only a stored row. The old outer publisher is saved
 without its calls to the dropped notification capture and digest objects
 (the one saved definition that is not verbatim), so the notification rows it

@@ -186,14 +186,37 @@ bumps `generation` and is available now; completion writes only if
 `generation` is unchanged. Failures back off (2 s … 5 min) and
 park at `group_eval_max_attempts()`.
 
-**Full rebuild.** `group_metric_eval_rebuild` is each comparison's full-rebuild
-path: it rescores the whole source graph and rebuilds scores, entries (All and
-Certified, every metric, with previous best), Certified scope and events. Jobs
-whose causes change every set's score (`rules`, from rules edits and the
-bodyweight toggle; a member's `load_mode`; `compatibility`) are marked
-`full_rebuild`; coalescing keeps the mark. Every job publishes this way today;
-any other path must match it, publication by publication
-(`groups-board-properties`).
+**Deltas.** A comparison job carries what changed in
+`group_metric_eval_delta`: set keys (a session job's sets, including a
+share change, or a certified set) or a member's whole reach (link, unlink,
+membership; a null set id).
+Coalescing unions keys; a member's reach absorbs its keys; more than 1,000
+keys becomes a full rebuild. A delta arriving while a job is claimed bumps the
+generation, so the claimed run publishes nothing and the job runs again with
+the union.
+
+**Delta path.** A job not marked `full_rebuild` on a published revision
+prepares a partial graph (`group_metric_eval_partial_graph`): the delta's
+sets, each changed member's held sets (active certifications, unvoided
+records, entries), whole-reach members' reached sets, and members with a
+provisional record here. Rows equal the whole graph's for those keys, and the
+worker scores them with the same kernel. Publication rebuilds the partial
+graph under the locks; a changed fingerprint or source-mode generation changes
+its token and releases the job. It diffs scores for those sets (a whole member
+as the whole graph would), applies only the graph's members, binds bodyweight
+for those sets only, and finds lead changes from #1 before and after each
+apply. Each apply settles its records' rescore baselines (a provisional
+record's follow its in-place values), and every
+publication drops the scores of sets its members no longer reach, so stored
+state never depends on which path ran.
+
+**Full rebuild.** `group_metric_eval_rebuild` rescores the whole source graph
+and rebuilds scores, entries (All and Certified, every metric, with previous
+best), Certified scope and events. Jobs whose causes change every set's score
+(`rules`, from rules edits and the bodyweight toggle; a member's `load_mode`;
+`compatibility`), jobs without a member (unarchive, witness merges) and a
+revision's first publication take it; coalescing keeps the mark. The delta
+path must match it, publication by publication (`groups-board-properties`).
 
 **Notifications.** Publication writes no notification rows; completion
 summaries read current boards when sent. If changing workout notifications, load
@@ -253,9 +276,11 @@ against it ([[notifications.achievements]]).
   that no longer counts falls silently (`rules`), and a stored record stands
   while its value does.
 
-**The apply** (`group_metric_apply_member`, once per member when
+**The apply** (`group_metric_apply_member`, once per graph member when
 `group_metric_eval_publish` publishes a comparison, under the publisher's
-group, advisory and queue locks):
+group, advisory and queue locks; a delta publication applies only its
+graph's members, and a member's best and `previous_value` come from stored
+scores, so the others' entries stand):
 
 1. Snapshot old entries, #1s and links; recompute.
 2. **Provisional records** (session `active`): one that still counts and
@@ -303,13 +328,18 @@ the failure-isolated source-mode trigger implements [[groups.certification]].
   comparison. A preference toggle rebuilds only positive-contribution
   comparisons; at zero it is a no-op (same revision, scores, witnesses).
 - The source graph holds only reached sets: the session-job reach above,
-  plus entries and counting scores, by set id. The worker scores it with the
-  TS kernel's strict `group` policy; SQL does no bodyweight or Wathan math.
-  Non-working scores store `counting = false`.
+  plus entries and counting scores, by set id; a delta job's partial graph
+  holds that subset for its delta (Evaluator). The worker scores either with
+  the TS kernel's strict `group` policy; SQL does no bodyweight or Wathan
+  math. Non-working scores store `counting = false`.
 - **Coherent publication:** a claim carries generation, claim id and lease;
-  publishing rechecks them, the revision and the source hash under group,
-  advisory, queue and projection locks. A stale result writes nothing; readers
-  see `rebuilding`, never mixed revisions.
+  publishing rechecks them, the revision and the source hash of the graph it
+  rebuilds (whole or partial) under group, advisory, queue and projection
+  locks. A stale result writes nothing; readers see `rebuilding`, never mixed
+  revisions.
+- Certify checks the pinned set's live fingerprints and source-mode
+  generation from that one set's partial graph under the group lock, never
+  the whole graph.
 - Witness corrections follow [[groups.certification]] and the competition
   contract's generation checks.
 - `competition-wire-guards.ts` rejects private fields, mixed revisions and

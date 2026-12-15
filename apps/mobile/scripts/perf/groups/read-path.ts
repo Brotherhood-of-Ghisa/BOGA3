@@ -22,7 +22,7 @@ import {
   compareParity, helperParityStatements, missingOutcomes, parityInstallStatements, parityPassed, streamWalk,
   helperConflicts, type HelperParityCase, type ParityCase, type ParityOutcome,
 } from './parity.ts';
-import { PublishParity } from './publish-parity.ts';
+import { PUBLISH_PARITY_OUTCOMES, PublishParity } from './publish-parity.ts';
 import {
   checkBudgets, readPathMarkdown, type BudgetCheck, type BudgetEntry, type PointCost,
 } from './read-path-budgets.ts';
@@ -147,10 +147,14 @@ export const READ_PATH_RPCS: readonly ReadPathRpc[] = [
   { fn: 'group_exercise_votes_list', via: 'member', args: (c) => ({ p_group_id: c.groupId }),
     budget: { kind: 'budgeted', pages: 20, scoped: true } },
   { fn: 'group_eval_complete', via: 'cascade', budget: { kind: 'budgeted', pages: 400, scoped: true } },
-  { fn: 'group_metric_eval_prepare', via: 'cascade', budget: { kind: 'budgeted', pages: 3_600, scoped: false } },
-  { fn: 'group_metric_eval_publish', via: 'cascade', budget: { kind: 'budgeted', pages: 27_200, scoped: false,
-    justification: 'Measured 21.7k pages at H=180 (budget = measured +25%). A background evaluator job, never a screen read. Most of its pages are the source graph it builds once, '
-      + 'which reads every shared set of the exercise (linear in history), and the score diff over that graph. Board apply is a small share of the cost.' } },
+  // A logged set's comparison job is a delta: prepare ships the changed sets
+  // and what their member's board holds, publish diffs and applies that
+  // member only, reading the member's bests through the best index. Neither
+  // reads the exercise's history. Measured warm at most 285 and 2,545 pages,
+  // 1.09× and 0.78× per doubling (budgets: about +25% over 261 and 2,978
+  // pages).
+  { fn: 'group_metric_eval_prepare', via: 'cascade', budget: { kind: 'budgeted', pages: 330, scoped: true } },
+  { fn: 'group_metric_eval_publish', via: 'cascade', budget: { kind: 'budgeted', pages: 3_720, scoped: true } },
   // A completion summary, built once from its targets' current boards: their
   // visible rows and the lifter's entry, so its cost follows members, not
   // history. Measured warm 894 / 389 / 275 pages at most (budget = +25%).
@@ -1030,6 +1034,8 @@ export const runPublishParity = async (historyDays: number, options: Tier1Option
       if (failures.length > 0) point.incomplete = failures.join('; ');
     }
     if (point.incomplete) parity.outcome.error ??= `publish parity point incomplete: ${point.incomplete}`;
+    // A logged set's delta must be held to the old publisher; whole-graph publications are compared when they occur.
+    parity.outcome.missing = missingOutcomes(PUBLISH_PARITY_OUTCOMES, parity.outcome.observed);
     options.log(`[${point.name} publish parity] ${parity.outcome.compared} publications compared in ${Math.round((Date.now() - startedAt) / 1000)} s`);
     return parity.outcome;
   } catch (failure) {

@@ -807,24 +807,177 @@ expect_sql "R10 the recompute writes no event in the group but its rules change"
 pass "R10: a rules change recomputes entries silently on a new revision"
 
 # Which causes mark a comparison job a full rebuild (group_metric_eval_rebuild
-# over the whole source graph), and that coalescing keeps the mark. A rolled-
-# back transaction, so no job is left queued.
-expect_sql "full rebuild: rules, load_mode and compatibility mark the job; other causes do not; coalescing keeps it" \
+# over the whole source graph), and that coalescing keeps the mark. A job that
+# names no member (the three-argument enqueue) is one too. A rolled-back
+# transaction, so no job is left queued.
+expect_sql "full rebuild: rules, load_mode, compatibility and a job without a member mark it; other causes do not; coalescing keeps it" \
   "begin;
    create temporary table full_marks(cause text, marked boolean) on commit drop;
    do \$marks\$ declare _cause text; begin
      foreach _cause in array array['set','link','certification','membership','rules','load_mode','compatibility'] loop
        delete from app_public.group_metric_eval_queue where group_exercise_id = '${GX1}';
-       perform app_public.group_metric_eval_enqueue('${GID}', '${GX1}', _cause);
+       perform app_public.group_metric_eval_enqueue('${GID}', '${GX1}', _cause, '${ATHLETE_UID}', array['${T}-x']);
        insert into full_marks select _cause, full_rebuild from app_public.group_metric_eval_queue where group_exercise_id = '${GX1}';
      end loop;
-     perform app_public.group_metric_eval_enqueue('${GID}', '${GX1}', 'set');
+     perform app_public.group_metric_eval_enqueue('${GID}', '${GX1}', 'set', '${ATHLETE_UID}', array['${T}-y']);
      insert into full_marks select 'compatibility+set', full_rebuild from app_public.group_metric_eval_queue where group_exercise_id = '${GX1}';
+     delete from app_public.group_metric_eval_queue where group_exercise_id = '${GX1}';
+     perform app_public.group_metric_eval_enqueue('${GID}', '${GX1}', 'set');
+     insert into full_marks select 'no member', full_rebuild from app_public.group_metric_eval_queue where group_exercise_id = '${GX1}';
    end \$marks\$;
    select string_agg(cause || ':' || marked, ',' order by cause) from full_marks;
    rollback;" \
-  "certification:false,compatibility:true,compatibility+set:true,link:false,load_mode:true,membership:false,rules:true,set:false"
-pass "full rebuild: rules, load-mode and compatibility causes take the full-rebuild path, which coalescing keeps"
+  "certification:false,compatibility:true,compatibility+set:true,link:false,load_mode:true,membership:false,no member:true,rules:true,set:false"
+pass "full rebuild: rules, load-mode, compatibility and memberless causes take the full-rebuild path, which coalescing keeps"
+
+# =============================================================================
+echo "[${LANE_LABEL}] delta publication — a job carries and publishes only what changed"
+# =============================================================================
+
+# delta_of <gx>: the queued job's delta as `who/set` (`who/*` for a member's
+# whole reach), `full` for a full rebuild, empty without a job.
+delta_of() {
+  run_psql "select case when q.full_rebuild then 'full' else coalesce((select string_agg(x.label, ',' order by x.label)
+                from (select $(WHO_SQL d.member_user_id) || '/' || coalesce(replace(d.set_id, '${T}-', ''), '*') as label
+                        from app_public.group_metric_eval_delta d where d.job_id = q.id) x), '') end
+              from app_public.group_metric_eval_queue q where q.group_exercise_id = '$1';"
+}
+# delta_members <gx>: the members whose sets the queued job's partial graph ships.
+delta_members() {
+  run_psql "select coalesce(string_agg(distinct $(WHO_SQL "(r ->> 'member_user_id')::uuid"), ','), '')
+              from app_public.group_metric_eval_queue q,
+                   jsonb_array_elements(app_public.group_metric_eval_delta_graph(q) -> 'sets') r
+             where q.group_exercise_id = '$1';"
+}
+# hold <gx> / release <gx>: a job whose lease another worker holds, so a drain
+# only coalesces into it (the delta can be read before it publishes); then
+# the lease is given up and the next drain publishes it.
+hold() {
+  run_psql "select app_public.group_metric_eval_enqueue('${GID}', '$1', 'set', '${ATHLETE_UID}', '{}'::text[]);
+            update app_public.group_metric_eval_queue set claim_id = gen_random_uuid(), claimed_until = now() + interval '10 minutes'
+             where group_exercise_id = '$1';" >/dev/null
+}
+release() {
+  run_psql "update app_public.group_metric_eval_queue set claim_id = null, claimed_until = null where group_exercise_id = '$1';" >/dev/null
+}
+# score_rows <gx> / rescored <gx> <before>: the current revision's score rows
+# (member:set:metric → row version), and the members whose rows changed since.
+score_rows() {
+  run_psql "select coalesce(jsonb_object_agg($(WHO_SQL s.member_user_id) || ':' || s.set_id || ':' || s.metric, s.xmin::text), '{}')
+              from app_public.group_metric_set_scores s
+              join app_public.group_exercises ge on ge.id = s.group_exercise_id and ge.rules_revision = s.rules_revision
+             where s.group_exercise_id = '$1';"
+}
+rescored() {
+  jq -nr --argjson a "$2" --argjson b "$(score_rows "$1")" \
+    '[(($a + $b) | keys[]) | select($a[.] != $b[.]) | split(":")[0]] | unique | join(",")'
+}
+
+# Coalescing: deltas union per member, a member's whole reach absorbs its sets,
+# and a full rebuild absorbs every delta. Rolled back.
+DELTA_LABELS="string_agg(x.label, ',' order by x.label) from (select $(WHO_SQL d.member_user_id) || '/'
+  || coalesce(replace(d.set_id, '${T}-', ''), '*') as label from app_public.group_metric_eval_delta d
+  join app_public.group_metric_eval_queue q on q.id = d.job_id where q.group_exercise_id = '${GX1}') x"
+expect_sql "delta coalescing: sets union, a whole reach absorbs a member's sets, a full rebuild absorbs every delta" \
+  "begin;
+   create temporary table steps(n int, delta text) on commit drop;
+   do \$steps\$ begin
+     delete from app_public.group_metric_eval_queue where group_exercise_id = '${GX1}';
+     perform app_public.group_metric_eval_enqueue('${GID}', '${GX1}', 'set', '${ATHLETE_UID}', array['${T}-s1']);
+     perform app_public.group_metric_eval_enqueue('${GID}', '${GX1}', 'set', '${ATHLETE_UID}', array['${T}-s2', '${T}-s1']);
+     perform app_public.group_metric_eval_enqueue('${GID}', '${GX1}', 'certification', '${RIVAL_UID}', array['${T}-s3']);
+     insert into steps select 1, ${DELTA_LABELS};
+     perform app_public.group_metric_eval_enqueue('${GID}', '${GX1}', 'link', '${ATHLETE_UID}', null);
+     perform app_public.group_metric_eval_enqueue('${GID}', '${GX1}', 'set', '${ATHLETE_UID}', array['${T}-s4']);
+     insert into steps select 2, ${DELTA_LABELS};
+     perform app_public.group_metric_eval_enqueue('${GID}', '${GX1}', 'rules', '${RIVAL_UID}', null);
+     perform app_public.group_metric_eval_enqueue('${GID}', '${GX1}', 'set', '${RIVAL_UID}', array['${T}-s5']);
+     insert into steps select 3, (select full_rebuild::text from app_public.group_metric_eval_queue where group_exercise_id = '${GX1}')
+       || ':' || coalesce((select ${DELTA_LABELS}), 'none');
+   end \$steps\$;
+   select string_agg(delta, ' | ' order by n) from steps;
+   rollback;" \
+  "A/s1,A/s2,R/s3 | A/*,R/s3 | true:none"
+pass "delta coalescing: deltas union, a member's whole reach and a full rebuild absorb"
+
+GXD="$(gx "D bench" total_load)"
+DAD="${T}-dAD"; DAD2="${T}-dAD2"; DRD="${T}-dRD"
+def "${ATHLETE_TOKEN}" "${DAD}" total_load
+link "${ATHLETE_TOKEN}" "${DAD}" "${GID}" "${GXD}"
+def "${RIVAL_TOKEN}" "${DRD}" total_load
+link "${RIVAL_TOKEN}" "${DRD}" "${GID}" "${GXD}"
+def "${ATHLETE_TOKEN}" "${DAD2}" total_load
+next_session_at
+sess "${RIVAL_TOKEN}" "${T}-sd-r1" completed "${DRD}" "dr1:100:5"
+next_session_at
+sess "${ATHLETE_TOKEN}" "${T}-sd-a1" completed "${DAD}" "da1:90:5"
+next_session_at
+sess "${ATHLETE_TOKEN}" "${T}-sd-a3" completed "${DAD2}" "da3:120:5"
+drain "D baseline"
+expect_entry "${GXD}" R volume "500@dr1" "D baseline"
+expect_entry "${GXD}" A volume "450@da1" "D baseline"
+
+# One logged set: the job names that set, its partial graph ships only its
+# member, and its publication rewrites only that member's scores; overtaking
+# the leader is a lead change, found from #1 before and after.
+hold "${GXD}"
+next_session_at
+A2_AT="${SESSION_AT}"
+sess "${ATHLETE_TOKEN}" "${T}-sd-a2" completed "${DAD}" "da2:110:5"
+drain "D a logged set coalesces"
+[[ "$(delta_of "${GXD}")" == "A/da2" ]] || fail "D a logged set's job carries that set: got '$(delta_of "${GXD}")'"
+[[ "$(delta_members "${GXD}")" == "A" ]] || fail "D a logged set's graph ships only its member: got '$(delta_members "${GXD}")'"
+BEFORE_ROWS="$(score_rows "${GXD}")"
+release "${GXD}"
+mark
+drain "D a logged set publishes"
+[[ "$(rescored "${GXD}" "${BEFORE_ROWS}")" == "A" ]] || fail "D a logged set re-scores only its member"
+expect_entry "${GXD}" A volume "550@da2" "D the logged set leads"
+expect_since "${GXD}" "record@A,lead_change:record:volume@A,lead_change:record:e1rm@A" "D a delta publication finds the lead change"
+
+# A share recreated on the session's next write queues that session's sets,
+# and only its member's sets are shipped.
+hold "${GXD}"
+run_psql "delete from app_public.group_session_shares where member_user_id = '${ATHLETE_UID}' and session_id = '${T}-sd-a2';" >/dev/null
+session_row "${ATHLETE_TOKEN}" "${T}-sd-a2" "${A2_AT}" completed
+drain "D a recreated share coalesces"
+[[ "$(delta_of "${GXD}")" == "A/da2" ]] || fail "D a share's job carries its session's sets: got '$(delta_of "${GXD}")'"
+[[ "$(delta_members "${GXD}")" == "A" ]] || fail "D a share's graph ships only its member: got '$(delta_members "${GXD}")'"
+BEFORE_ROWS="$(score_rows "${GXD}")"
+release "${GXD}"
+mark
+drain "D a recreated share publishes"
+[[ -z "$(rescored "${GXD}" "${BEFORE_ROWS}")" ]] || fail "D an unchanged shared session rewrites no score"
+expect_since "${GXD}" "" "D an unchanged shared session writes no event"
+expect_entry "${GXD}" A volume "550@da2" "D the shared set still leads"
+
+# A link, an unlink and leaving each name the member's whole reach and
+# re-score that member only.
+hold "${GXD}"
+link "${ATHLETE_TOKEN}" "${DAD2}" "${GID}" "${GXD}"
+drain "D a link coalesces"
+[[ "$(delta_of "${GXD}")" == "A/*" ]] || fail "D a link's job carries the member's reach: got '$(delta_of "${GXD}")'"
+[[ "$(delta_members "${GXD}")" == "A" ]] || fail "D a link's graph ships only its member"
+BEFORE_ROWS="$(score_rows "${GXD}")"
+release "${GXD}"
+mark
+drain "D a link publishes"
+[[ "$(rescored "${GXD}" "${BEFORE_ROWS}")" == "A" ]] || fail "D a link re-scores only its member"
+expect_entry "${GXD}" A volume "600@da3" "D the linked set counts"
+expect_since "${GXD}" "link@A" "D a link that keeps the leader moves no lead"
+hold "${GXD}"
+link "${ATHLETE_TOKEN}" "${DAD2}" "${GID}" "${GXD}" deleted
+drain "D an unlink coalesces"
+[[ "$(delta_of "${GXD}")" == "A/*" ]] || fail "D an unlink's job carries the member's reach: got '$(delta_of "${GXD}")'"
+[[ "$(delta_members "${GXD}")" == "A" ]] || fail "D an unlink's graph ships only its member"
+BEFORE_ROWS="$(score_rows "${GXD}")"
+release "${GXD}"
+drain "D an unlink publishes"
+[[ "$(rescored "${GXD}" "${BEFORE_ROWS}")" == "A" ]] || fail "D an unlink re-scores only its member"
+expect_entry "${GXD}" A volume "550@da2" "D the unlinked set no longer counts"
+expect_sql "D an unlinked set keeps no score" \
+  "select count(*) from app_public.group_metric_set_scores where group_exercise_id = '${GXD}' and set_id = '${T}-da3';" "0"
+pass "delta publication: a logged set, a share, a link and an unlink each re-score only their member, and find the lead change"
 
 # =============================================================================
 echo "[${LANE_LABEL}] working sets only — a warm-up never counts, forward only"
@@ -1027,10 +1180,15 @@ mark
 set_edit "${ATHLETE_TOKEN}" "${T}-spa" pa1 0 100 5
 drain "T8 record again"
 expect_since "${GXP}" "record@A,lead_change:record:volume@A,lead_change:record:e1rm@A" "T8 a fresh provisional record"
+PREC="$(latest "${GXP}" record "id")"
 mark
+set_edit "${ATHLETE_TOKEN}" "${T}-spa" pa1 0 98 5
+drain "T8 corrected before completing"
+[[ "$(record_volume)" == "490:400:490" ]] ||
+  fail "T8 the record is corrected in place before completion: $(record_volume)"
 session_row "${ATHLETE_TOKEN}" "${T}-spa" "${SPA_AT}" completed
 drain "T8 complete"
-expect_since "${GXP}" "" "T8 completing the session writes nothing"
+expect_since "${GXP}" "" "T8 completing the session after an in-session correction writes nothing (no void)"
 set_edit "${ATHLETE_TOKEN}" "${T}-spa" pa1 0 70 5
 drain "T8 edit after completion"
 expect_since "${GXP}" "record_voided:edited@A,lead_change:void:volume@A,lead_change:void:e1rm@A" "T8 once complete, an edit voids"
@@ -1360,6 +1518,8 @@ echo "[${LANE_LABEL}] R8 — a member leaves; a removed member loses access"
 
 rpc "${RIVAL_TOKEN}" group_leave "$(jq -nc --arg g "${GID}" '{p_group_id: $g}')"
 expect_ok "R leaves"
+[[ "$(delta_of "${GX1}")" == "R/*" ]] || fail "R8 leaving queues the member's whole reach: got '$(delta_of "${GX1}")'"
+[[ -z "$(delta_members "${GX1}")" ]] || fail "R8 leaving ships no member's sets: got '$(delta_members "${GX1}")'"
 mark
 set_edit "${RIVAL_TOKEN}" "${T}-s1r" r1r1 0 200 3
 drain "R8 after leaving"

@@ -49,14 +49,18 @@ export const checkPlant = (plant: Plant, result: RunResult): string[] => {
 export const FULL_REBUILD_CAUSES: readonly string[] = ['rules', 'load_mode', 'compatibility'];
 
 /**
- * What is wrong with a publication's path, or null: its job is marked a full
- * rebuild exactly when a cause asks for one, and a marked job's publication
- * runs group_metric_eval_rebuild once (`rebuilds`: its calls during the live
- * publication).
+ * What is wrong with a publication's path, or null. A job is marked a full
+ * rebuild exactly when a cause asks for one (the suite's operations all name
+ * their member, so nothing else marks one). A job that publishes its delta
+ * (`delta`: group_metric_eval_is_delta before the publication) never calls
+ * group_metric_eval_rebuild; every other job calls it once (`rebuilds`: its
+ * calls during the live publication).
  */
-export const routingProblem = (job: { causes: string[]; full_rebuild: boolean }, rebuilds: number): string | null => {
+export const routingProblem = (job: { causes: string[]; full_rebuild: boolean; delta: boolean }, rebuilds: number): string | null => {
   const expected = job.causes.some((cause) => FULL_REBUILD_CAUSES.includes(cause));
   if (job.full_rebuild !== expected) return `causes ${job.causes.join(',')} marked full_rebuild=${job.full_rebuild}`;
-  if (job.full_rebuild && rebuilds !== 1) return `a full-rebuild job published with ${rebuilds} calls of group_metric_eval_rebuild`;
+  if (job.full_rebuild && job.delta) return `a full-rebuild job was routed to its delta`;
+  if (job.delta && rebuilds !== 0) return `a delta job published with ${rebuilds} calls of group_metric_eval_rebuild`;
+  if (!job.delta && rebuilds !== 1) return `a full-rebuild job published with ${rebuilds} calls of group_metric_eval_rebuild`;
   return null;
 };
