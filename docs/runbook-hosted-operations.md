@@ -191,7 +191,7 @@ deploy needs their explicit authority
 (`docs/specs/tech/group-competition-contract.md`, "Hosted changes"). Stop at
 the first step that fails; repair forward.
 
-1. **Ship the migrations** from the pinned checkout (gate steps 1–3 above).
+1. **Ship the migrations** from the pinned checkout ("Mobile release database gate", steps 1–3).
 2. **Deploy `group-eval` and `notification-worker` together**, in the same
    sitting, from the same checkout: `group_eval` against newer SQL, or the
    reverse, fails jobs (`docs/procedures/rule-upgrade.md`, "Roll out").
@@ -220,7 +220,7 @@ the first step that fails; repair forward.
    - **Exit 1:** each `DIFF` line names the group, exercise and row. Any
      difference or `FAILED` line stops the rollout; keep the output (it holds
      ids, not credentials) and do not run later steps. A lone `FAILED` line
-     naming a serialization error means a sync write landed meanwhile: rerun
+     naming a serialization error means a sync write or publication landed meanwhile: rerun
      that exercise before treating it as real.
    - **Exit 2:** an exercise still had a queued job and was not compared. Wait
      for the queue to drain and run it again.
