@@ -98,7 +98,7 @@ place each under `docs/specs/**`, routed from here.
    slot-isolated local Supabase; wrappers export
    `SYNC_TEST_SUPABASE_URL`/`SYNC_TEST_SUPABASE_ANON_KEY` themselves. There is
    no remote-only test lane in this repo. While a lane runs, it owns that
-   database: no debug queries, scripts or resets against it until the lane
+   database: no debug queries or ad-hoc scripts against it until the lane
    ends or you stop it (spec `02`, "One client per slot database").
 
 5. **You own your worktree from open to merge.** Nothing cleans up after you

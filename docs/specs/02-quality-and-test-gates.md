@@ -161,10 +161,10 @@ gate pass only when runtime assets and configuration are complete. Repeat
 affected checks when code, base or native inputs change, or failures invalidate
 their results; reuse still-valid results.
 
-**One client per slot database.** A running Supabase-backed lane must be the
-slot database's only client. A debug query, script or reset meanwhile holds
-locks or changes data under it, so it fails for reasons outside the diff. Wait
-for the lane or stop it; after stopping one mid-run, `./boga db reset` first.
+**One client per slot database.** The runtime guard already refuses repo
+commands while a lane holds the slot (spec `12`, "Runtime ownership"); it
+cannot see psql, Studio or ad-hoc scripts. Their queries lock or change data
+under the lane and fail it. Wait for the lane or stop it; after stopping one mid-run, `./boga db reset` first.
 
 **Why the UI default is `frontend-ui`, not `frontend`:** the three
 Supabase-backed e2e lanes (`ios-auth-profile`, `ios-sync-e2e`, `ios-groups-e2e`)
