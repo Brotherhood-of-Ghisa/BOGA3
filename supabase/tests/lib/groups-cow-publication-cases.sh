@@ -276,7 +276,7 @@ assert_cow_projection_boundaries() {
     begin
       select * into strict c from app_public.group_cows where id='${id}';
       perform app_public.group_metric_eval_enqueue(c.group_id,c.group_exercise_id,'rules');
-      update app_public.group_metric_eval_queue set claim_id=gen_random_uuid()
+      update app_public.group_metric_eval_queue set claim_id=gen_random_uuid(),claimed_until=clock_timestamp()+interval '2 minutes'
         where group_exercise_id=c.group_exercise_id returning * into strict q;
       perform app_public.group_metric_eval_publish(q.id,q.generation,q.claim_id,'{}'::jsonb);
       if not exists(select 1 from app_public.group_metric_eval_queue pending

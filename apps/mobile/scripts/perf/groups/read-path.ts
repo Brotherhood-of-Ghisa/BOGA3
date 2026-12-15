@@ -608,6 +608,11 @@ export const postSteadyPlantStatements = (sharedPlaces: boolean): string[] => [
   `set local session_replication_role=origin`,
   `update app_public.group_cow_contexts x set source_xid=1,received_at=c.starts_at-interval '1 day'
      from app_public.group_cows c where c.id=x.cow_id and c.id in (${OWN_COWS})`,
+  // A completed window would already have a pre-start context in production.
+  `insert into app_public.group_cow_contexts(cow_id,received_at,source_xid,context)
+     select c.id,c.starts_at-interval '1 day',1,app_public.group_cow_context(c)
+     from app_public.group_cows c where c.id in (${OWN_COWS})
+       and not exists(select 1 from app_public.group_cow_contexts x where x.cow_id=c.id)`,
   // The owner's edit, under the owner's claims as sync would run it.
   `select set_config('request.jwt.claim.sub',uid::text,true),
      set_config('request.jwt.claims',json_build_object('sub',uid,'role','authenticated')::text,true)

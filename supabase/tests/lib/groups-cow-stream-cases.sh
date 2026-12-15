@@ -67,14 +67,15 @@ run_cow_stream_management_cases() {
 }
 
 run_cow_stream_final_cases() {
-  local group="$1" cow="$2" secret="$3" empty items cursor before='' page node_guard
+  local group="$1" cow="$2" secret="$3" empty events items cursor before='' page node_guard
   [[ "$(cow_stream_events "${cow}")" == scheduled,started,ended,results ]] || fail 'worker-only CoW lifecycle missing or duplicated'
   empty="$(node -e 'process.stdout.write(require("node:crypto").randomUUID())')"
   cow_worker_fixture "${cow}" "${empty}" 80
-  run_psql "update app_public.group_cows set starts_at=starts_at-interval '2 days',ends_at=starts_at-interval '1 day' where id='${empty}';
-    update app_public.group_cow_contexts set received_at=received_at-interval '2 days' where cow_id='${empty}';" >/dev/null
+  # Keep the original start context and end before either weekly session.
+  run_psql "update app_public.group_cows set ends_at=starts_at+interval '1 microsecond' where id='${empty}';" >/dev/null
   cow_run "${empty}" "${secret}"
-  [[ "$(cow_stream_events "${empty}")" == started,ended,results ]] || fail 'empty final lifecycle'
+  events="$(cow_stream_events "${empty}")"
+  [[ "${events}" == started,ended,results ]] || fail "empty final lifecycle: ${events} ($(run_psql "select coalesce(last_error,final_outcome,'pending') from app_public.group_cows where id='${empty}';"))"
   [[ "$(run_psql "select count(*) from app_public.group_events where group_id='${group}' and kind='cow' and payload->>'event'='unavailable';")" -gt 0 ]] || fail 'terminal unavailable event missing'
   [[ "$(run_psql "select count(*) from app_public.group_cows c join app_public.group_events e
     on e.payload->'definition'->>'cow_id'=c.id::text where c.group_id='${group}' and c.finalized_at is null
