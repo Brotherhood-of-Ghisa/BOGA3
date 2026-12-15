@@ -77,6 +77,7 @@ those, run `./boga docs gen`; `docs-check` fails if this table drifts.
 | groups-competitions | `./boga test groups-competitions` | `boga test backend` | ❌ | ~1.2m |
 | groups-api-live | `./boga test groups-api-live` | `boga test backend` | ❌ | ~20s |
 | groups-board-properties | `./boga test groups-board-properties` | `boga test backend` | ❌ | ~28s |
+| groups-cutover | `./boga test groups-cutover` | `boga test backend` | ❌ | ~21s |
 | agent-api | `./boga test agent-api` | `boga test backend` | ❌ | ~6.0m |
 | sync-v2-schema | `./boga test sync-v2-schema` | `boga test backend` | ❌ | ~7.2s |
 | sync-push-contract | `./boga test sync-push-contract` | `boga test backend` | ❌ | ~11s |
@@ -87,7 +88,7 @@ those, run `./boga docs gen`; `docs-check` fails if this table drifts.
 | sync-infra | `./boga test sync-infra` | `boga test backend` | ❌ | ~28s |
 | mcp-smoke | `./boga test mcp-smoke` | `boga test backend` | ❌ | ~15s |
 | groups-perf | `./boga test groups-perf` | — (run by name) | ❌ | ~2.3m |
-| groups-perf-load | `./boga test groups-perf-load` | — (run by name) | ❌ | ~4.2m |
+| groups-perf-load | `./boga test groups-perf-load` | — (run by name) | ❌ | ~7.0m |
 | *Infra: iOS simulator + Metro — never CI-able (+ local Supabase where noted)* | | | | |
 | ios-smoke | `./boga test ios-smoke` | `boga test frontend` + `frontend-ui` | ❌ | ~1.2m |
 | ios-data-smoke | `./boga test ios-data-smoke` | `boga test frontend` + `frontend-ui` | ❌ | ~10.7m |
