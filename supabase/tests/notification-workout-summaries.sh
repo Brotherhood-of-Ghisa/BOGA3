@@ -213,7 +213,8 @@ pass 'the worker reruns when the quiet period ends'
 # A completed comparison publication wakes the worker while a shared summary
 # in its group is unsent, so a summary that publication held leaves without
 # waiting for the sweep. Each case publishes G2's board in its own rolled-back
-# transaction and counts the requests to the worker URL.
+# transaction and counts the requests to the worker URL. A case expecting none
+# first proves the worker has work, so the publisher's own check decides it.
 publish_kicks() {
   run_psql "begin;
     select vault.create_secret('http://127.0.0.1:9/publish-probe','notification_worker_url');
@@ -233,6 +234,7 @@ publish_kicks() {
               and (graph->'rules'->>'bodyweight_contribution')::double precision>0),
             'working',true,'value',100,'fingerprint',r->'fingerprints'->>m)),'[]'::jsonb))
         into evaluation from jsonb_array_elements(graph->'sets') r cross join unnest(array['volume','e1rm']) m where (r->>'live')::boolean;
+      if $3=0 and not app_public.notification_work_pending() then raise exception 'no worker work to tell the probe apart'; end if;
       select count(*) into kicks from net.http_request_queue where url='http://127.0.0.1:9/publish-probe';
       result:=app_public.group_metric_eval_publish(job.id,job.generation,job.claim_id,evaluation);
       if not coalesce((result->>'completed')::boolean,false) then raise exception 'probe publication did not complete: %',result; end if;
@@ -243,7 +245,8 @@ publish_kicks() {
 }
 publish_kicks 'a publication holding an unsent shared summary did not wake the worker' '' 1
 publish_kicks 'a publication woke the worker for an enqueued summary' \
-  "update app_public.notification_workouts set enqueued_generation=generation where member_user_id='${L_UID}' and session_id='${W1}';" 0
+  "update app_public.notification_workouts set enqueued_generation=generation where member_user_id='${L_UID}' and session_id='${W1}';
+    insert into app_public.notification_moment_queue(member_user_id,session_id) values('${L_UID}','publish-probe-moment');" 0
 publish_kicks 'a publication woke the worker for a summary shared only to another group' \
   "delete from app_public.group_session_shares where group_id='${G2}' and member_user_id='${L_UID}' and session_id='${W1}';" 0
 pass 'a completed publication wakes the worker only for an unsent summary shared to its group'
