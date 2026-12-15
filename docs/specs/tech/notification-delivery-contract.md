@@ -55,10 +55,10 @@ overdue for two minutes, waits for the next kick (a completed comparison
 publication kicks while a shared summary in its group is unsent) or the hourly
 sweep. A parked evaluation holds it until its freshness lapses.
 
-Older apps still call `notification_pending_completions` and
-`notification_confirm_completion` after sync. Both keep their grants and
-identity checks, return an empty page and an acknowledgement, and read or write
-nothing else.
+The app confirms nothing after sync. Only older builds call
+`notification_pending_completions` and `notification_confirm_completion`; both
+keep their grants and identity checks, return an empty page and an
+acknowledgement, and read or write nothing else.
 
 The comparison publisher writes no notification rows. Standalone rank changes (certification, corrections, links,
 membership, rules) send no alert yet (#737). Operational snapshots are pruned

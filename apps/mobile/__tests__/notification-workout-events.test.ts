@@ -1,5 +1,4 @@
-import { entityToWire } from '@/src/sync/cycle';
-import { buildCompletionManifest, countPlaceChanges, isWorkoutBest, summaryContributions,
+import { countPlaceChanges, isWorkoutBest, summaryContributions,
   type SummaryBoard, type SummaryTarget } from '@/src/notifications/workout-events';
 
 /** A board from member:value pairs, best first; the lifter's entry comes from this workout unless said otherwise. */
@@ -80,28 +79,5 @@ describe('summary contributions', () => {
     const best = board([['lifter', 105]], 100);
     expect(() => summaryContributions([target([best]), target([best])], 'lifter')).toThrow('Duplicate');
     expect(() => summaryContributions([target([{ ...best, metric: 'weight' as never }])], 'lifter')).toThrow('Invalid');
-  });
-});
-
-describe('canonical completion graph', () => {
-  const session = (clock: number) => entityToWire({ id: 'session', status: 'completed', startedAt: new Date(1000),
-    completedAt: new Date(2000), deletedAt: null, localUpdatedAtMs: clock }, 'sessions');
-  test('reuses real sync domain serialization while excluding clamped bookkeeping', () => {
-    expect(buildCompletionManifest([session(900000)])).toEqual(buildCompletionManifest([session(300000)]));
-    expect(buildCompletionManifest([session(900000)])[0]).not.toHaveProperty('client_updated_at_ms');
-  });
-  test('preserves exact values and tombstones, and copies the declared graph', () => {
-    const set = { type: 'exercise_sets', id: 'set', fields: { session_exercise_id: 'block', deleted_at: 2000 } };
-    const result = buildCompletionManifest([session(1), set]);
-    set.fields.deleted_at = 3000;
-    expect(result[0].fields.deleted_at).toBe(2000);
-  });
-  test.each([
-    [], [session(1), session(2)], [{ ...session(1), type: 'gyms' }],
-    [{ ...session(1), id: '' }], [{ ...session(1), fields: { ...session(1).fields, status: 'active' } }],
-    [{ ...session(1), fields: { ...session(1).fields, owner_user_id: 'another-account' } }],
-    [{ ...session(1), fields: { ...session(1).fields, completed_at: Infinity } }],
-  ].map(entities => ({ entities })))('rejects an invalid completion declaration %#', ({ entities }) => {
-    expect(() => buildCompletionManifest(entities)).toThrow();
   });
 });

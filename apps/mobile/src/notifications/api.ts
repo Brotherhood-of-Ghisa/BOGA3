@@ -1,6 +1,5 @@
 import { getRequiredSupabaseMobileClient } from '@/src/auth/supabase';
 import { getNotificationAccessToken } from './session-scope';
-import type { CompletionEntity } from './workout-events';
 import type { NotificationBinding, NotificationCategories, NotificationEnvironment, NotificationPreferences,
   NotificationRegistrationMaterial } from './types';
 
@@ -76,23 +75,4 @@ export const registerNotificationInstallation = async (input: NotificationRegist
 export const unregisterNotificationInstallation = async (binding: Pick<NotificationBinding, 'installationId' | 'bindingId'>, accessToken?: string): Promise<void> => {
   const value = await mutateInstallation('notification_unregister', { p_installation_id: binding.installationId, p_binding_id: binding.bindingId }, accessToken);
   if (!record(value) || value.ok !== true) throw new NotificationApiError('UNAVAILABLE');
-};
-export const confirmNotificationCompletion = async (sessionId: string, entities: CompletionEntity[], accessToken?: string): Promise<boolean> => {
-  const value = await call('notification_confirm_completion', { p_session_id: sessionId, p_entities: entities }, accessToken);
-  if (!record(value) || typeof value.confirmed !== 'boolean') throw new NotificationApiError('UNAVAILABLE');
-  return value.confirmed;
-};
-
-export const getPendingNotificationCompletions = async (afterSessionId: string | null, accessToken?: string): Promise<{
-  session_ids: string[]; next_session_id: string | null;
-}> => {
-  const value = await call('notification_pending_completions', { p_after_session_id: afterSessionId }, accessToken);
-  const id = (item: unknown): item is string => typeof item === 'string' && item.length > 0 && item.length <= 160;
-  if (!record(value) || Object.keys(value).sort().join(',') !== 'next_session_id,session_ids' ||
-    !Array.isArray(value.session_ids) || value.session_ids.length > 10 || !value.session_ids.every(id) ||
-    new Set(value.session_ids).size !== value.session_ids.length ||
-    (value.next_session_id !== null && (!id(value.next_session_id) || value.next_session_id !== value.session_ids.at(-1)))) {
-    throw new NotificationApiError('UNAVAILABLE');
-  }
-  return value as { session_ids: string[]; next_session_id: string | null };
 };
