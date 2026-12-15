@@ -1180,10 +1180,15 @@ mark
 set_edit "${ATHLETE_TOKEN}" "${T}-spa" pa1 0 100 5
 drain "T8 record again"
 expect_since "${GXP}" "record@A,lead_change:record:volume@A,lead_change:record:e1rm@A" "T8 a fresh provisional record"
+PREC="$(latest "${GXP}" record "id")"
 mark
+set_edit "${ATHLETE_TOKEN}" "${T}-spa" pa1 0 98 5
+drain "T8 corrected before completing"
+[[ "$(record_volume)" == "490:400:490" ]] ||
+  fail "T8 the record is corrected in place before completion: $(record_volume)"
 session_row "${ATHLETE_TOKEN}" "${T}-spa" "${SPA_AT}" completed
 drain "T8 complete"
-expect_since "${GXP}" "" "T8 completing the session writes nothing"
+expect_since "${GXP}" "" "T8 completing the session after an in-session correction writes nothing (no void)"
 set_edit "${ATHLETE_TOKEN}" "${T}-spa" pa1 0 70 5
 drain "T8 edit after completion"
 expect_since "${GXP}" "record_voided:edited@A,lead_change:void:volume@A,lead_change:void:e1rm@A" "T8 once complete, an edit voids"

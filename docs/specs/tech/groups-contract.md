@@ -205,7 +205,8 @@ graph under the locks; a changed fingerprint or source-mode generation changes
 its token and releases the job. It diffs scores for those sets (a whole member
 as the whole graph would), applies only the graph's members, binds bodyweight
 for those sets only, and finds lead changes from #1 before and after each
-apply. Each apply settles its records' rescore baselines, and every
+apply. Each apply settles its records' rescore baselines (a provisional
+record's follow its in-place values), and every
 publication drops the scores of sets its members no longer reach, so stored
 state never depends on which path ran.
 

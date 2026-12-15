@@ -25,6 +25,9 @@ create table app_public.group_metric_eval_delta (
 alter table app_public.group_metric_eval_delta enable row level security;
 revoke all on table app_public.group_metric_eval_delta from public, anon, authenticated, service_role;
 
+-- A partial graph probes each member's sessions in progress.
+create index sessions_owner_active_idx on app_public.sessions (owner_user_id) where status = 'active';
+
 -- Jobs queued before this migration carry no delta: they rebuild in full.
 update app_public.group_metric_eval_queue set full_rebuild = true where not full_rebuild;
 
@@ -567,11 +570,14 @@ begin
          where _old_by -> (b ->> 'metric') ->> 'set_id' = _rec.set_id;
         delete from app_public.group_events where id = _rec.id;
       else
+        -- Updated in place, it stands at its new values: the settle step
+        -- below takes its rescore baseline from them.
         update app_public.group_events
            set payload = payload || jsonb_build_object(
                  'boards', _boards, 'performance', _c.performance,
                  'achieved_at_ms', _c.achieved_at_ms, 'session_exercise_id', _c.session_exercise_id,
-                 'exercise_definition_id', _c.exercise_definition_id)
+                 'exercise_definition_id', _c.exercise_definition_id),
+               rule_rescore_baseline = null
          where id = _rec.id;
         _kept := _kept || _rec.id;
       end if;
@@ -1038,9 +1044,14 @@ begin
     select distinct (k->>'member_user_id')::uuid as member_user_id,k->>'set_id' as set_id
     from jsonb_array_elements(coalesce(p_sets,'[]'::jsonb)) k
   ), active as materialized (
-    -- Sessions in progress (few, whatever the history): each is probed for
-    -- records below, never the comparison's record history.
-    select s.owner_user_id,s.id from app_public.sessions s where p_context and s.status='active'
+    -- The group's members' sessions in progress (few, whatever the history):
+    -- each is probed for records below, never the comparison's record history.
+    select s.owner_user_id,s.id
+    from target t
+    join app_public.group_memberships gm on gm.group_id=t.group_id and gm.ended_at is null
+    cross join lateral (select s.owner_user_id,s.id from app_public.sessions s
+      where s.owner_user_id=gm.user_id and s.status='active' offset 0) s
+    where p_context
   ), provisional as (
     -- Members training now with a record on this comparison: their apply
     -- refreshes those provisional records against everyone's board, as a

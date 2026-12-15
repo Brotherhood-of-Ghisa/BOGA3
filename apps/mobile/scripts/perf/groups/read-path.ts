@@ -1033,7 +1033,7 @@ export const runPublishParity = async (historyDays: number, options: Tier1Option
       if (failures.length > 0) point.incomplete = failures.join('; ');
     }
     if (point.incomplete) parity.outcome.error ??= `publish parity point incomplete: ${point.incomplete}`;
-    // Both paths must be held to the old publisher: a logged set's delta and a whole-graph publication.
+    // A logged set's delta must be held to the old publisher; whole-graph publications are compared when they occur.
     parity.outcome.missing = missingOutcomes(PUBLISH_PARITY_OUTCOMES, parity.outcome.observed);
     options.log(`[${point.name} publish parity] ${parity.outcome.compared} publications compared in ${Math.round((Date.now() - startedAt) / 1000)} s`);
     return parity.outcome;
