@@ -106,10 +106,8 @@ fresh key only after reading and confirming its intended change.
 
 Writes stamp beyond the graph's clocks. Live finish updates the session last, stores
 one server completion instant and `max(0, floor((end-start)/1000))`, and retains
-the existing group and notification triggers. A chat finish alone does not
-fabricate the app's exact-graph completion-notification confirmation; that
-remains the normal post-convergence app path. Both the server proof and mobile
-graph selection exclude MCP-controlled completed sessions until release.
+the existing group and notification triggers. No completion summary is built
+for an MCP-controlled completed session until control is released.
 
 ## Mobile handoff
 
