@@ -64,7 +64,7 @@ it('names the group for each cheer when the same watcher cheers through two shar
       { id: 'older', name: 'Alex', group_name: 'Iron Crew', emoji: '🔥' },
     ],
   });
-  render(<WorkoutWatchAudience sessionId="shared-session" startedAtMs={STARTED_AT} />);
+  render(<WorkoutWatchAudience sessionId="session" startedAtMs={STARTED_AT} />);
   expect(await screen.findByText('Alex (The Calisthenic Inquisition) sent 💪 · Alex (Iron Crew) sent 🔥')).toBeVisible();
   expect(screen.getByText('👀 1 watching')).toBeVisible();
 });
@@ -77,7 +77,7 @@ it('keeps a cheer visible when its stored group name contains only whitespace', 
   };
   expect(isWorkoutAudience(audience)).toBe(true);
   readAudience.mockResolvedValueOnce(audience);
-  render(<WorkoutWatchAudience sessionId="shared-session" startedAtMs={STARTED_AT} />);
+  render(<WorkoutWatchAudience sessionId="session" startedAtMs={STARTED_AT} />);
   expect(await screen.findByText('Alex sent 💪')).toBeVisible();
 });
 
@@ -86,7 +86,7 @@ it.each([
   noShare,
   { ...noShare, membership_periods: [{ joined_at_ms: STARTED_AT + 1, ended_at_ms: null }] },
   { ...noShare, membership_periods: [{ joined_at_ms: 1, ended_at_ms: STARTED_AT }] },
-  { ...noShare, session_id: 'another-workout', shared: true },
+  { session_id: 'another-workout', shared: true, membership_periods: [{ joined_at_ms: 1, ended_at_ms: null }] },
 ])('skips audience polls when no group shares the workout (%j)', async state => {
   jest.useFakeTimers();
   try {
@@ -184,6 +184,17 @@ it('backs off the opted-in viewer and rejoins after the server lease expires', a
     expect(watchCall).toHaveBeenLastCalledWith(scope, 'refresh', 'renewed');
     unmount();
     expect(watchCall).toHaveBeenLastCalledWith(scope, 'leave', 'renewed');
+  } finally { jest.useRealTimers(); }
+});
+
+it('stops audience requests when the server response is incompatible', async () => {
+  jest.useFakeTimers();
+  try {
+    readAudience.mockRejectedValue(new Error('incompatible'));
+    jest.mocked(toGroupApiError).mockReturnValue({ code: 'UPDATE_REQUIRED' } as ReturnType<typeof toGroupApiError>);
+    render(<WorkoutWatchAudience sessionId="session" startedAtMs={STARTED_AT} />);
+    await act(async () => jest.advanceTimersByTimeAsync(60_000));
+    expect(readAudience).toHaveBeenCalledTimes(1);
   } finally { jest.useRealTimers(); }
 });
 

@@ -264,11 +264,12 @@ export function refreshRemovedTechniqueClip(database: GroupCacheDatabase, userId
 /**
  * Access loss removes the current versioned group, stream, exercise, board
  * (and the podiums cached before they read All), week summary, At a glance, and every session entry. A session can be shared into several
- * groups, so all cached group-specific session projections go. The member's `exercise_group_links` rows are synced data and are never
+ * groups, so all cached group-specific session projections and the workout
+ * sharing decision go. The member's `exercise_group_links` rows are synced data and are never
  * touched here.
  */
 export const evictGroup = (database: GroupCacheDatabase, groupId: string): void => {
-  const scope = or(inArray(groupCache.cacheKey,[groupCacheKeys.group(groupId),
+  const scope = or(inArray(groupCache.cacheKey,[groupCacheKeys.group(groupId), groupCacheKeys.workoutShare,
     groupCacheKeys.techniqueSettings(groupId), groupCacheKeys.sharedLibrary(groupId),
     groupCacheKeys.sharedExercises(groupId), groupCacheKeys.exerciseVotes(groupId, true), groupCacheKeys.groupExercises(groupId),groupCacheKeys.exerciseVotes(groupId),`boards:v10:${groupId}`,groupCacheKeys.weekSummary(groupId),`group-policy:v10:${groupId}`]),
     eq(groupCache.cacheKey, groupCacheKeys.meets(groupId)),eq(groupCache.cacheKey, groupCacheKeys.meetLeaderboard(groupId)),like(groupCache.cacheKey, `meet:v10:${groupId}:%`),like(groupCache.cacheKey, `prediction-%:v10:${groupId}:%`),like(groupCache.cacheKey, `technique-videos:v10:${groupId}:%`),like(groupCache.cacheKey,glanceKeyPattern(groupId)),like(groupCache.cacheKey,`boards:v10:${groupId}:%`),like(groupCache.cacheKey,`stream:v10:${groupId}:%`),like(groupCache.cacheKey,`cow-%summary:v10:${groupId}:%`),like(groupCache.cacheKey,SESSION_KEY_PATTERN));

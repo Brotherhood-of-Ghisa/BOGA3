@@ -189,6 +189,7 @@ it('access loss drops group projections and every session join; local links rema
   // Certified podiums cached before the page read All.
   raw('boards:v10:g1',{ contract_version: 4,certified: true,podiums: [] });
   put(groupCacheKeys.mine,{ groups: [competitionGroup] });
+  put(groupCacheKeys.workoutShare,{ session_id: 's1', shared: true, membership_periods: [] });
   evictGroup(fixture.database,'g1');
   // Every At a glance entry of g1 goes; g10's (a longer id with the same prefix) stays.
   expect(keys()).toEqual([groupCacheKeys.glance('g10','week',0),groupCacheKeys.mine].sort());

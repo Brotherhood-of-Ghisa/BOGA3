@@ -193,8 +193,8 @@ export function useWorkoutWatch(scope: WorkoutWatchScope, online: boolean, reloa
 }
 
 function isWorkoutShared(state: WorkoutShareState | null, sessionId: string, startedAtMs: number): boolean {
-  if (!state) return false;
-  return (state.shared && state.session_id === sessionId) || state.membership_periods.some(period =>
+  if (!state || state.session_id !== sessionId) return false;
+  return state.shared || state.membership_periods.some(period =>
     period.joined_at_ms <= startedAtMs && (period.ended_at_ms === null || startedAtMs < period.ended_at_ms));
 }
 
@@ -225,9 +225,9 @@ export function useWorkoutAudience(sessionId: string, shared: boolean) {
         const data = await getWorkoutAudience(sessionId);
         if (current === generation) setAudience(data);
         return 'success';
-      } catch {
+      } catch (cause) {
         if (current === generation) setAudience(null);
-        return 'retry';
+        return canNoLongerWatch(cause) ? 'stop' : 'retry';
       }
     }, true);
     const subscription = AppState.addEventListener('change', state => {
