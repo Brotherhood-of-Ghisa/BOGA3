@@ -1,4 +1,4 @@
-/** Portable confirmation and final-outcome decisions; no private scoring arithmetic. */
+/** Older builds' completion manifest, and the completion summary's counts built at send time; no scoring arithmetic. */
 type Scalar = string | number | boolean | null;
 export type CompletionEntity = { type: string; id: string; fields: Record<string, Scalar> };
 const COMPLETION_TYPES = new Set(['sessions', 'session_exercises', 'exercise_sets', 'exercise_definitions', 'exercise_group_links']);
@@ -26,56 +26,72 @@ export const buildCompletionManifest = (entities: readonly CompletionEntity[]): 
   return manifest.sort((a, b) => a.type === b.type ? (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : (a.type < b.type ? -1 : 1));
 };
 
-export type NotificationRank = { metric: 'volume' | 'e1rm' | 'seconds'; certified: boolean; member_user_id: string; rank: number };
-const rankKey = (row: NotificationRank): string => JSON.stringify([row.metric, row.certified, row.member_user_id]);
-const direction = (before: number | undefined, after: number | undefined): number => {
-  if (before === after) return 0;
-  if (before === undefined) return 1;
-  if (after === undefined) return -1;
-  return Math.sign(before - after);
+type SummaryMetric = 'volume' | 'e1rm' | 'seconds';
+const SUMMARY_METRICS = new Set<string>(['volume', 'e1rm', 'seconds']);
+
+/** One visible board row as the server ranks it at send time. */
+export type SummaryRow = { member_user_id: string; value: number };
+
+/**
+ * One board (metric x scope) of a summary target, read when the summary is
+ * built: its visible rows and the lifter's entry (null without one).
+ * `previous_value` is the lifter's best from sessions that started before the
+ * entry's session started (null when there was none).
+ */
+export type SummaryBoard = {
+  metric: SummaryMetric; certified: boolean; rows: SummaryRow[];
+  lifter: { from_session: boolean; previous_value: number | null } | null;
+};
+export type SummaryTarget = { group_id: string; group_exercise_id: string; boards: SummaryBoard[] };
+export type SummaryContribution = { group_id: string; best_count: number; rank_count: number };
+
+/** Shared places: one more than the rows with a strictly higher value. */
+const placesOf = (rows: readonly SummaryRow[]): Map<string, number> =>
+  new Map(rows.map(row => [row.member_user_id, 1 + rows.filter(other => other.value > row.value).length]));
+
+/** The lifter's entry on this board when it comes from this workout and is visible; null otherwise. */
+const workoutEntry = (board: SummaryBoard, lifterId: string): { value: number; previous: number | null } | null => {
+  const row = board.rows.find(candidate => candidate.member_user_id === lifterId);
+  if (!row || !board.lifter?.from_session) return null;
+  return { value: row.value, previous: board.lifter.previous_value };
 };
 
-export const countWorkoutRankChanges = (
-  before: readonly NotificationRank[], final: readonly NotificationRank[], withoutWorkout: readonly NotificationRank[], lifterId: string,
-): number => {
-  const oldRanks = new Map(before.map(row => [rankKey(row), row.rank]));
-  const finalRanks = new Map(final.map(row => [rankKey(row), row.rank]));
-  const excludedRanks = new Map(withoutWorkout.map(row => [rankKey(row), row.rank]));
-  const members = new Map([...before, ...final].map(row => [rankKey(row), row.member_user_id]));
+/** A best: this workout's entry beats the lifter's previous best (equal is not a best). */
+export const isWorkoutBest = (board: SummaryBoard, lifterId: string): boolean => {
+  const entry = workoutEntry(board, lifterId);
+  return entry !== null && (entry.previous === null || entry.value > entry.previous);
+};
+
+/**
+ * Place changes on one board: every member whose current place differs from
+ * the place they would hold if the lifter still had their previous best
+ * (no row when there was none). The lifter moves up; those they passed move down.
+ */
+export const countPlaceChanges = (board: SummaryBoard, lifterId: string): number => {
+  const entry = workoutEntry(board, lifterId);
+  if (!entry) return 0;
+  const others = board.rows.filter(row => row.member_user_id !== lifterId);
+  const before = placesOf(entry.previous === null ? others : [...others, { member_user_id: lifterId, value: entry.previous }]);
+  const after = placesOf(board.rows);
   let count = 0;
-  for (const [key, member] of members) {
-    const old = oldRanks.get(key);
-    const next = finalRanks.get(key);
-    const excluded = excludedRanks.get(key);
-    const net = direction(old, next);
-    if (!net || net !== direction(excluded, next)) continue;
-    // Only this workout's lifter can gain/lose placement because its own scores changed.
-    if ((old === undefined || next === undefined) && (member !== lifterId ||
-        (old === undefined) !== (excluded === undefined))) continue;
-    count += 1;
+  for (const member of new Set([...before.keys(), ...after.keys()])) {
+    if (before.get(member) !== after.get(member)) count += 1;
   }
   return count;
 };
 
-export type WorkoutTarget = {
-  group_id: string; group_exercise_id: string; best_metrics: string[];
-  before: NotificationRank[]; final: NotificationRank[];
-  /** Current board with original and control-admitted source contributions restored under current eligibility. */
-  without_workout: NotificationRank[];
-};
-export const workoutContributions = (targets: readonly WorkoutTarget[], lifterId: string): {
-  group_id: string; best_count: number; rank_count: number;
-}[] => {
+/** Per group: bests (one per group exercise x metric, All scope) and place changes (one per member x board). */
+export const summaryContributions = (targets: readonly SummaryTarget[], lifterId: string): SummaryContribution[] => {
   const groups = new Map<string, { bests: Set<string>; ranks: number; targets: Set<string> }>();
   for (const target of targets) {
     const group = groups.get(target.group_id) ?? { bests: new Set<string>(), ranks: 0, targets: new Set<string>() };
     if (group.targets.has(target.group_exercise_id)) throw new Error('Duplicate workout comparison');
     group.targets.add(target.group_exercise_id);
-    for (const metric of target.best_metrics) {
-      if (metric !== 'volume' && metric !== 'e1rm' && metric !== 'seconds') throw new Error('Invalid workout metric');
-      group.bests.add(JSON.stringify([target.group_exercise_id, metric]));
+    for (const board of target.boards) {
+      if (!SUMMARY_METRICS.has(board.metric)) throw new Error('Invalid workout metric');
+      if (!board.certified && isWorkoutBest(board, lifterId)) group.bests.add(JSON.stringify([target.group_exercise_id, board.metric]));
+      group.ranks += countPlaceChanges(board, lifterId);
     }
-    group.ranks += countWorkoutRankChanges(target.before, target.final, target.without_workout, lifterId);
     groups.set(target.group_id, group);
   }
   return [...groups].map(([group_id, group]) => ({ group_id, best_count: group.bests.size, rank_count: group.ranks }));

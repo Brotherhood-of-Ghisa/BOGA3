@@ -147,8 +147,6 @@ export type ParityCase<Context> = {
    * state and their writes are compared as well as their results.
    */
   state?: string;
-  /** The scenarios (named changes to the fixture) the case runs under; `['base']` when absent. */
-  scenarios?: string[];
   /**
    * Names what a live call returned (`true`, `refused`…). A case that
    * `requires` outcomes fails unless each was seen at least once, so a case

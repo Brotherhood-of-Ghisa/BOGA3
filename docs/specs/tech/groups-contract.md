@@ -227,6 +227,12 @@ exercise; any other board is frozen.
 exercise × rules revision × metric (`volume`, `e1rm`, `seconds`) × scope (All,
 Certified). Legacy `group_board_entries` rows are frozen history.
 
+Each entry also stores `previous_value`: the member's best counting score in
+that scope from sets whose session started before the entry's session started
+(null when none). The apply recomputes it from stored scores, so a second
+improvement in the same session keeps it. Completion summaries compare
+against it ([[notifications.achievements]]).
+
 - **Counting set:** performed, working, live, its set row present, in a session
   shared into the group, under an exercise with a live link to the target.
   Zero never ranks.

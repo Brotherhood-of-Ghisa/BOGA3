@@ -1,5 +1,9 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.98.0';
-import { handleNotificationRequest, notificationServiceKeys, type Rpc } from './handler.ts';
+import { handleNotificationRequest, notificationServiceKeys, type Rpc, type Schedule } from './handler.ts';
+
+/** One wait stays well inside the Edge wall-clock limit; a longer delay reruns early and waits again. */
+const RERUN_HOP_MS = 110_000;
+type Runtime = { waitUntil(task: Promise<unknown>): void };
 
 Deno.serve(async (request: Request): Promise<Response> => {
   const serviceKeys = notificationServiceKeys(Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'), Deno.env.get('SUPABASE_SECRET_KEYS'));
@@ -12,5 +16,15 @@ Deno.serve(async (request: Request): Promise<Response> => {
     if (error) throw new Error('NOTIFICATION_RPC_FAILED');
     return data as T;
   };
-  return await handleNotificationRequest(request, { serviceKeys, rpc, accessToken: Deno.env.get('EXPO_ACCESS_TOKEN') });
+  // A finished workout's summary waits two minutes without writes; rerun this worker when it is due.
+  const schedule: Schedule = (delayMs) => {
+    const task = new Promise((resolve) => setTimeout(resolve, Math.min(delayMs + 1000, RERUN_HOP_MS)))
+      .then(() => fetch(`${Deno.env.get('SUPABASE_URL') ?? ''}/functions/v1/notification-worker`, {
+        method: 'POST', headers: { apikey: serviceKeys[0] ?? '', 'Content-Type': 'application/json' }, body: JSON.stringify({ source: 'quiet' }),
+      }))
+      .then((response) => response.body?.cancel())
+      .catch(() => console.error('notification-worker: quiet rerun failed'));
+    (globalThis as { EdgeRuntime?: Runtime }).EdgeRuntime?.waitUntil(task);
+  };
+  return await handleNotificationRequest(request, { serviceKeys, rpc, accessToken: Deno.env.get('EXPO_ACCESS_TOKEN'), schedule });
 });

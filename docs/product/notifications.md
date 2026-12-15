@@ -29,13 +29,13 @@ Code: `apps/mobile/src/notifications/lifecycle.ts`; `supabase/migrations/2026101
 A recipient gets at most two logical notifications for the same lifter's
 workout. Sharing through several groups does not multiply that recipient's
 alerts; each summary contains only information from groups they can access.
-Dated MCP entry waits for control release before the app can confirm its final
-graph; the original completion instant still sets its freshness deadline.
-Achievements during training are collected for the completion summary, not
-sent as separate alerts.
+The summary is built once, after two minutes without writes, any dated MCP
+entry's control release and group evaluation; later edits never revise it.
+Workouts pending when this shipped forfeited theirs.
+Achievements during training are collected for it, not sent as separate alerts.
 
 Why: limits are logical; external push providers may still show one twice.
-Code: `supabase/migrations/20261014133141_notification_workout_events.sql`.
+Code: `supabase/migrations/20261014133141_notification_workout_events.sql`, `supabase/migrations/20261215090000_notification_send_time_summaries.sql`.
 
 ### notifications.workout-watch · definition · accepted
 
@@ -55,11 +55,15 @@ Code: `supabase/migrations/20261203160704_group_workout_watch.sql`, `supabase/mi
 
 ### notifications.achievements · definition · accepted
 
-The summary's bests are improvements to a member's own best on a linked group
-exercise under group competition rules, including below first place. A workout
-counts one final best per group × group exercise × metric, and one net
-before-to-final position change, up or down, per member × group exercise ×
-metric × board scope × group.
+The summary's bests are entries from the workout that beat the member's own
+best from before the workout started on a linked group exercise, under group
+competition rules, including below first place; equalling it is no best. A
+workout counts one best per group × group exercise × metric. A place change is
+a member whose place on the current board differs from the place they would
+hold if the lifter still had that earlier best, up or down: at most one per
+member × group exercise × metric × board scope × group. Tied values share a
+place. Board disclosure and [[exercise.incognito]] apply when the summary is
+built, so a hidden row or an Incognito block counts nothing.
 
 Code: `apps/mobile/src/notifications/workout-events.ts`; scoring is owned by
 `docs/specs/tech/group-competition-contract.md`.

@@ -107,9 +107,9 @@ The point fails if a planted case is missing after steady state. Reads run
 first, as the owner calls them through PostgREST. Week and period arguments
 are rolling 7-day windows ending at the fixture's clock, so a run's cost does
 not depend on the weekday. Then the owner's workout runs as the app syncs
-it: its start, a logged set, its finish and the confirmation of its graph
-(a member call). The cascades of the start, the set and the confirmation
-are measured, and the write RPCs inside them run with the service role, as
+it: its start, a logged set and its finish, then its completion summary
+(its last write moved two quiet minutes back, unmeasured, then the sweep's
+worker run). The cascades of the start, the set and the summary are measured, and the write RPCs inside them run with the service role, as
 their Edge callers run them; the costliest call counts. The report adds WAL
 per logged set (headline a).
 
@@ -123,8 +123,8 @@ single-item-scoped, and its growth per doubling of history must stay at or
 under 1.2×. It may opt out of that check (`scoped: false`) only with the
 operator's agreement and a justification giving the measured slope and its
 cause; an unscoped screen read without one fails the set. An evaluator or
-notification write that runs over an exercise's history (publish, prepare,
-the readiness proofs) is not scoped; the others are.
+write that runs over an exercise's history (publish, prepare) is not scoped;
+the others are.
 
 The set fails when a call exceeds its budget, a call fails, or a scoped RPC
 grows too fast. A slope is asserted only above 100 pages per call, where a
@@ -137,7 +137,6 @@ The exceptions the operator agreed, each justified in code, and pinned by
 | RPC | Budget | Exception and cause |
 | --- | --: | --- |
 | `group_metric_eval_publish` | 53,000 | over the ceiling: a background evaluator job; its notification captures and source graph read the exercise's shared history |
-| `notification_workout_enqueue`, `notification_workout_prepare`, `notification_begin_send` | 5,700 each | budget over the ceiling: each proves its capture still holds by digesting the exercise's whole source graph (about 2.2 pages a set) |
 
 Every other RPC the set measures is under the ceiling, and every other
 screen read is scoped. `group_metric_eval_prepare`, an evaluator write, is
@@ -183,10 +182,7 @@ An RPC that writes sets `state` (SQL returning the rows it may change, with
 generated ids and clock-timed columns left out) and `caller` (its worker's
 role). Each call then runs in its own savepoint, old and new start from the
 same rows, and the result, a refusal's error and the rows changed are compared.
-`calls` lists exact viewer and argument pairs. `scenarios` (in
-`notification-parity.ts`) re-run a case after one planted change each (an edited
-set, a removed link, a stale stored rank or digest, an unenqueued workout); old
-and new must agree under every one. `observe` names each live outcome and
+`calls` lists exact viewer and argument pairs. `observe` names each live outcome and
 `requires` lists those that must each occur, so a case whose calls all fail the
 same way does not pass. A helper shared by several cases installs once.
 
