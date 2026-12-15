@@ -38,8 +38,13 @@ export type PublishParityCase = {
  * the only difference from the live publisher, which writes none; board rows,
  * events, queue state and bodyweight bindings must match.
  */
-/** The publication paths a publish parity run must compare at least once. */
-export const PUBLISH_PARITY_OUTCOMES: readonly string[] = ['delta', 'whole graph'];
+/**
+ * The publication paths a publish parity run must compare at least once: the
+ * workout's publications are deltas. Whole-graph publications are compared
+ * when they occur; the board property suite holds every path to the full
+ * rebuild.
+ */
+export const PUBLISH_PARITY_OUTCOMES: readonly string[] = ['delta'];
 
 /** The old source graph the old publisher checks its evaluation against (installed as `<name>__legacy`). */
 const SOURCE_GRAPH = 'group_metric_eval_source_graph';

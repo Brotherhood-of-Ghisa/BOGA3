@@ -163,7 +163,7 @@ describe('PublishParity.wrap', () => {
     expect(seen[0].p_evaluation).toMatchObject({ source_token: 'whole', rules_revision: 3, scores: [] });
     expect(seen[2].p_evaluation).toBe(args.p_evaluation);
     expect(parity.outcome).toMatchObject({ compared: 1, differences: [], plantDetected: true, observed: { delta: 1 } });
-    expect(PUBLISH_PARITY_OUTCOMES).toEqual(['delta', 'whole graph']);
+    expect(PUBLISH_PARITY_OUTCOMES).toEqual(['delta']);
   });
 
   const args = { p_job_id: 7, p_generation: 1, p_claim_id: 'c', p_evaluation: {} };
