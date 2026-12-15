@@ -138,8 +138,8 @@ re-measures it and updates its entry in the same PR.
 No RPC carries an exception: every one the set measures is under the
 ceiling and scoped, and `__tests__/groups-perf-read-path.test.ts` pins that,
 so adding an exception is a reviewed change. A logged set's comparison
-publication is a delta: it costs 2,978 pages at most, growing 1.06× per
-doubling of history (prepare: 261, 1.07×).
+publication is a delta: it costs about 3,100 pages at most, flat in history
+(0.95× per doubling; prepare: about 220, 1.02×).
 
 **Warm reads.** Before any read is measured, each is called once, unmeasured
 and rolled back, on the same connection. A connection's first call of a read
