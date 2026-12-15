@@ -263,7 +263,8 @@ const streamParityCases = (): ParityCase<ReadPathContext>[] => [
  * compared), and each CoW's results per metric.
  */
 const cowParityCases = (): ParityCase<ReadPathContext>[] => [
-  { fn: 'group_cow_summary', migration: COW_READERS, helpers: COW_RESULT_HELPERS, ignoreKeys: ['observed_at_us', 'publication_id'],
+  // The legacy publisher stores an ID. The live reader derives it from the week snapshot.
+  { fn: 'group_cow_summary', migration: COW_READERS, helpers: COW_RESULT_HELPERS, ignoreKeys: ['observed_at_us', 'result.publication_id'],
     argumentSets: (context) => [{ p_group_id: context.groupId }] },
   { fn: 'group_cow_previous_summary', migration: '20261030210545_group_cow_previous_summary.sql', helpers: COW_RESULT_HELPERS, ignoreKeys: ['observed_at_us'],
     argumentSets: (context) => [{ p_group_id: context.groupId }] },
@@ -896,6 +897,13 @@ const runParityCases = async (session: Tier1Session, context: ReadPathContext): 
   } catch (error) {
     return [{ fn: 'parity plants', compared: 0, differences: [], plantDetected: null, error: (error as Error).message }];
   }
+  // Compare the live wire readers against the same published scores after the
+  // workout and stale-fact plants. The legacy reader needs its stored payload.
+  await session.exec(`with live as materialized (
+    select c.id, app_public.group_cow_store_rankings(c.id,app_public.group_cow_score_rankings(c)) as rankings
+    from app_public.group_cows c where c.id in (${OWN_COWS}) and c.finalized_at is null)
+    update app_public.group_cows c set live_rankings=jsonb_build_object('state','ready','rankings',live.rankings)
+      from live where c.id=live.id`);
   for (const item of HELPER_PARITY_CASES) outcomes.push(await runHelperParity(session, item));
   outcomes.push(...await runCaseParity(session, context, PARITY_CASES.filter((item) => !item.scenarios)));
   return outcomes;
@@ -939,13 +947,6 @@ const buildPoint = async (
   for (const statement of postSteadyPlantStatements(sharedPlaces)) await session.exec(statement);
   point.incomplete = await drain(run, session, 'steady state after the planted cases');
   if (point.incomplete) return null;
-  // Provide the old wire reader with the equivalent stored live payload.
-  // The current RPC still recomputes from the indexed score rows.
-  await session.exec(`with live as materialized (
-    select c.id, app_public.group_cow_store_rankings(c.id,app_public.group_cow_score_rankings(c)) as rankings
-    from app_public.group_cows c where c.id in (${OWN_COWS}) and c.finalized_at is null)
-    update app_public.group_cows c set live_rankings=jsonb_build_object('state','ready','rankings',live.rankings)
-      from live where c.id=live.id`);
   [point.plants] = await session.exec<PlantChecks>(PLANT_CHECKS_SQL);
   const missing = Object.entries(point.plants).filter(([, held]) => !held).map(([plant]) => plant);
   if (missing.length > 0) {

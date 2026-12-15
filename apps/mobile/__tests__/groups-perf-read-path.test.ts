@@ -458,10 +458,12 @@ begin return jsonb_build_object('a', p_a); end $function$
       async () => ({ has_more: true, next_cursor: 'again' }), { legacy: 'f__legacy', planted: null });
     expect(outcome.compared).toBe(PARITY_MAX_PAGES);
     expect(outcome.differences).toEqual([`viewer v1, arguments #0, page ${PARITY_MAX_PAGES - 1}: still paging after ${PARITY_MAX_PAGES} pages`]);
-    const clocked: ParityCase<Context> = { fn: 'f', migration: 'm', argumentSets: (context) => context.args, ignoreKeys: ['observed_at_us'] };
+    const clocked: ParityCase<Context> = {
+      fn: 'f', migration: 'm', argumentSets: (context) => context.args, ignoreKeys: ['observed_at_us', 'result.publication_id'],
+    };
     const read = await compareParity(clocked, { args: [{}] }, ['v1'], async (_viewer, fn) =>
-      ({ observed_at_us: fn.length, value: 1 }), { legacy: 'f__legacy', planted: null });
-    expect(read.differences).toEqual([]);
+      ({ observed_at_us: fn.length, result: { publication_id: fn, value: fn === 'f' ? 1 : 2 } }), { legacy: 'f__legacy', planted: null });
+    expect(read.differences).toEqual(['viewer v1, arguments #0: $.result.value: 2 ≠ 1']);
     expect(streamWalk({ p_limit: 1 }, { has_more: true, next_cursor: 'c' })).toEqual({ p_limit: 1, p_before: 'c' });
     expect(streamWalk({ p_limit: 1 }, { has_more: false, next_cursor: null })).toBeNull();
     expect(streamWalk({ p_limit: 1 }, null)).toBeNull();

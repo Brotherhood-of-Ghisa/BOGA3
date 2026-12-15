@@ -153,7 +153,7 @@ cow_worker_fixture() {
 
 cow_run() {
   local id="$1" secret="$2"
-  run_psql "update app_public.group_cows set available_at=clock_timestamp() where id='${id}';" >/dev/null
+  run_psql "update app_public.group_cows set available_at=clock_timestamp() where id='${id}' and finalized_at is null;" >/dev/null
   eval_drain "${secret}"; expect_ok 'advance score-backed CoW'
 }
 

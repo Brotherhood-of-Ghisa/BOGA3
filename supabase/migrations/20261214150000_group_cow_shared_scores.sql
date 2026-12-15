@@ -364,7 +364,7 @@ language sql stable set search_path=app_public,pg_temp as $$
       (p_cow.start_context->>'scorer_version')::integer as scorer,
       case when p_baseline then '-9223372036854775808'::bigint else (app_public.group_cow_us(p_cow.starts_at)+999)/1000 end as from_ms,
       (app_public.group_cow_us(case when p_baseline then p_cow.starts_at else p_cow.ends_at end)+999)/1000 as to_ms
-  ), scores as (
+  ), scores as materialized (
     select sc.member_user_id,sc.set_id,sc.session_id,sc.session_exercise_id,sc.exercise_definition_id,
       sc.achieved_at_ms,sc.metric,sc.unit,sc.value,sc.performance,sc.source_mode_generation
     from app_public.group_metric_set_scores sc cross join bounds b
@@ -377,47 +377,51 @@ language sql stable set search_path=app_public,pg_temp as $$
     where ex.group_exercise_id=p_cow.group_exercise_id and ex.rules_revision=b.revision and ex.scorer_version=b.scorer
       and ex.achieved_at_ms>=b.from_ms and ex.achieved_at_ms<b.to_ms
   )
-  select sc.member_user_id,sc.set_id,sc.exercise_definition_id,sc.metric,
-    sc.value,greatest(es.server_received_at,s.server_received_at,se.server_received_at,ed.server_received_at,sh.shared_at,link.receipt)
+  select sc.member_user_id,sc.set_id,sc.exercise_definition_id,sc.metric,sc.value,source.receipt
   from scores sc
   join app_public.group_cow_participants p on p.cow_id=p_cow.id and p.member_user_id=sc.member_user_id
   join app_public.group_memberships membership on membership.id=p.membership_id
-  join app_public.group_session_shares sh on sh.group_id=p_cow.group_id and sh.member_user_id=sc.member_user_id
-    and sh.session_id=sc.session_id
-  join app_public.sessions s on s.owner_user_id=sc.member_user_id and s.id=sc.session_id
-    and s.status='completed' and s.completed_at is not null and s.deleted_at is null and s.started_at=sc.achieved_at_ms
-  join app_public.session_exercises se on se.owner_user_id=sc.member_user_id and se.id=sc.session_exercise_id
-    and se.session_id=s.id and se.exercise_definition_id=sc.exercise_definition_id and se.deleted_at is null
-    and not se.exclude_from_groups
-  join app_public.exercise_sets es on es.owner_user_id=sc.member_user_id and es.id=sc.set_id
-    and es.session_exercise_id=se.id and es.deleted_at is null
-  join app_public.exercise_definitions ed on ed.owner_user_id=sc.member_user_id and ed.id=sc.exercise_definition_id
-    and ed.deleted_at is null and ed.load_input_mode=sc.performance->>'source_load_input_mode'
-  join app_public.group_set_facts f on f.member_user_id=sc.member_user_id and f.set_id=sc.set_id
-    and f.live and f.performed and f.working is not false and f.evaluated_at>=es.server_received_at
-    and f.fingerprint=app_public.group_legacy_set_fingerprint(es)
+  -- Keep the source checks as lookups for each indexed score. A flattened
+  -- join can instead scan the full history to build hashes of source rows.
   join lateral (
-    select min(l.server_received_at) as receipt from app_public.exercise_group_links l
-    where l.owner_user_id=sc.member_user_id and l.exercise_definition_id=sc.exercise_definition_id
-      and l.deleted_at is null and lower(l.group_id)=p_cow.group_id::text
-      and lower(l.group_exercise_id)=p_cow.group_exercise_id::text
-  ) link on link.receipt is not null
-  where sc.unit=app_public.group_competition_unit(sc.metric,(p_cow.start_context->>'normalized')::boolean)
-    and greatest(es.server_received_at,s.server_received_at,se.server_received_at,ed.server_received_at,sh.shared_at,link.receipt)<least(
-      case when p_baseline then p_cow.starts_at else p_cow.ends_at end,coalesce(membership.cow_ended_at,membership.ended_at))
-    and (p_baseline or es.server_received_at>=p_cow.starts_at)
-    and sc.performance->>'weight_value' is not distinct from es.weight_value
-    and sc.performance->>'reps_value' is not distinct from es.reps_value
-    and sc.performance->>'performance_status' is not distinct from es.performance_status
-    and sc.source_mode_generation=app_public.group_source_mode_generation(sc.member_user_id,sc.exercise_definition_id)
-    and (not (p_cow.start_context->>'normalized')::boolean or exists(
-      select 1 from app_public.group_set_body_weight_bindings b
-      where b.member_user_id=sc.member_user_id and b.set_id=sc.set_id
-        and b.context->>'body_weight_source'='reading'
-        and b.source_key=app_public.group_set_body_weight_key(es,s.started_at)
-        and b.reading_received_at<least(
-          case when p_baseline then p_cow.starts_at else p_cow.ends_at end,coalesce(membership.cow_ended_at,membership.ended_at))
-    ));
+    select greatest(es.server_received_at,s.server_received_at,se.server_received_at,ed.server_received_at,sh.shared_at,link.receipt) as receipt
+    from app_public.group_session_shares sh
+    join app_public.sessions s on s.owner_user_id=sc.member_user_id and s.id=sc.session_id
+      and s.status='completed' and s.completed_at is not null and s.deleted_at is null and s.started_at=sc.achieved_at_ms
+    join app_public.session_exercises se on se.owner_user_id=sc.member_user_id and se.id=sc.session_exercise_id
+      and se.session_id=s.id and se.exercise_definition_id=sc.exercise_definition_id and se.deleted_at is null
+      and not se.exclude_from_groups
+    join app_public.exercise_sets es on es.owner_user_id=sc.member_user_id and es.id=sc.set_id
+      and es.session_exercise_id=se.id and es.deleted_at is null
+    join app_public.exercise_definitions ed on ed.owner_user_id=sc.member_user_id and ed.id=sc.exercise_definition_id
+      and ed.deleted_at is null and ed.load_input_mode=sc.performance->>'source_load_input_mode'
+    join app_public.group_set_facts f on f.member_user_id=sc.member_user_id and f.set_id=sc.set_id
+      and f.live and f.performed and f.working is not false and f.evaluated_at>=es.server_received_at
+      and f.fingerprint=app_public.group_legacy_set_fingerprint(es)
+    join lateral (
+      select min(l.server_received_at) as receipt from app_public.exercise_group_links l
+      where l.owner_user_id=sc.member_user_id and l.exercise_definition_id=sc.exercise_definition_id
+        and l.deleted_at is null and lower(l.group_id)=p_cow.group_id::text
+        and lower(l.group_exercise_id)=p_cow.group_exercise_id::text
+    ) link on link.receipt is not null
+    where sh.group_id=p_cow.group_id and sh.member_user_id=sc.member_user_id and sh.session_id=sc.session_id
+      and (p_baseline or es.server_received_at>=p_cow.starts_at)
+      and sc.performance->>'weight_value' is not distinct from es.weight_value
+      and sc.performance->>'reps_value' is not distinct from es.reps_value
+      and sc.performance->>'performance_status' is not distinct from es.performance_status
+      and sc.source_mode_generation=app_public.group_source_mode_generation(sc.member_user_id,sc.exercise_definition_id)
+      and (not (p_cow.start_context->>'normalized')::boolean or exists(
+        select 1 from app_public.group_set_body_weight_bindings b
+        where b.member_user_id=sc.member_user_id and b.set_id=sc.set_id
+          and b.context->>'body_weight_source'='reading'
+          and b.source_key=app_public.group_set_body_weight_key(es,s.started_at)
+          and b.reading_received_at<least(
+            case when p_baseline then p_cow.starts_at else p_cow.ends_at end,coalesce(membership.cow_ended_at,membership.ended_at))
+      ))
+    offset 0
+  ) source on source.receipt<least(case when p_baseline then p_cow.starts_at else p_cow.ends_at end,
+    coalesce(membership.cow_ended_at,membership.ended_at))
+  where sc.unit=app_public.group_competition_unit(sc.metric,(p_cow.start_context->>'normalized')::boolean);
 $$;
 
 create function app_public.group_cow_freeze_baseline(p_cow app_public.group_cows) returns void

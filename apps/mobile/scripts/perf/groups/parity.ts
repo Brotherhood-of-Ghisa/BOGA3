@@ -164,7 +164,7 @@ export type ParityCase<Context> = {
    * page boundary that moved is a difference.
    */
   walk?: (args: Record<string, unknown>, result: unknown) => Record<string, unknown> | null;
-  /** Top-level keys left out of the comparison: a clock reading each call takes anew. */
+  /** Dotted object paths for values generated independently by the two readers. */
   ignoreKeys?: readonly string[];
 };
 
@@ -173,7 +173,12 @@ export const PARITY_MAX_PAGES = 2000;
 
 const withoutKeys = (value: unknown, keys: readonly string[] | undefined): unknown => {
   if (!keys?.length || value === null || typeof value !== 'object' || Array.isArray(value)) return value;
-  return Object.fromEntries(Object.entries(value as Record<string, unknown>).filter(([key]) => !keys.includes(key)));
+  return Object.fromEntries(Object.entries(value as Record<string, unknown>)
+    .filter(([key]) => !keys.includes(key))
+    .map(([key, item]) => {
+      const prefix = `${key}.`;
+      return [key, withoutKeys(item, keys.filter((path) => path.startsWith(prefix)).map((path) => path.slice(prefix.length)))];
+    }));
 };
 
 export type ParityOutcome = {
