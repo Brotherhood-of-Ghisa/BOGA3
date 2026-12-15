@@ -823,7 +823,7 @@ expect_sql "full rebuild: rules, load_mode and compatibility mark the job; other
    end \$marks\$;
    select string_agg(cause || ':' || marked, ',' order by cause) from full_marks;
    rollback;" \
-  "certification:false,compatibility+set:true,compatibility:true,link:false,load_mode:true,membership:false,rules:true,set:false"
+  "certification:false,compatibility:true,compatibility+set:true,link:false,load_mode:true,membership:false,rules:true,set:false"
 pass "full rebuild: rules, load-mode and compatibility causes take the full-rebuild path, which coalescing keeps"
 
 # =============================================================================
