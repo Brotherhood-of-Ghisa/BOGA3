@@ -188,6 +188,7 @@ const callGroupRpc = async (name: GroupRpcName, args: Record<string, unknown>): 
       request.setHeader('x-boga-group-incognito', '1').setHeader('x-boga-group-incognito-names', '1');
     }
     if (name.startsWith('group_competition_stream_')) request.setHeader('x-boga-shared-recording-mode', '1');
+    if (name === 'group_workout_watch_v2') request.setHeader('x-boga-group-watch-recovery', '1');
     if (name === 'group_meet_get') request.setHeader('x-boga-group-meet-ballot', '1');
     if (name === 'group_meet_get' || name.startsWith('group_meet_ballot_')) request.setHeader('x-boga-group-meet-vote-limit', '1');
     response = (await request) as RpcResponse;

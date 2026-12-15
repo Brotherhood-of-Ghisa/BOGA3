@@ -865,10 +865,14 @@ check "watch reads the updated graph, omitting tombstones" \
        [[$sid + "-a1", $sid + "-a2", $sid + "-a3"], [$sid + "-b1"], [$sid + "-c1"], [$sid + "-n1"], [$sid + "-e1"]]
    and (.session.exercises[0].sets | map([.weight_value, .reps_value, .performance_status])) ==
        [["100", "5", null], ["110", "5", "planned"], ["110", "", null]]' --arg sid "${S1}"
+run_psql "update app_public.group_workout_watches set expires_at=clock_timestamp()-interval '20 seconds'
+  where id='${WATCH_ID}';" >/dev/null
 rpc "${VIEWER_TOKEN}" group_workout_watch "${WATCH_LEAVE}"
 [[ "${STATUS}" == 204 || ( "${STATUS}" == 200 && "${BODY}" == null ) ]] || fail "leave failed"
 rpc "${VIEWER_TOKEN}" group_workout_watch "${WATCH_REFRESH}"
 [[ "${STATUS}" == 204 || ( "${STATUS}" == 200 && "${BODY}" == null ) ]] || fail "left watch still returned live detail"
+GROUP_WATCH_RECOVERY=1 rpc "${VIEWER_TOKEN}" group_workout_watch_v2 "${WATCH_REFRESH}"
+[[ "${STATUS}" == 204 || ( "${STATUS}" == 200 && "${BODY}" == null ) ]] || fail "recovery revived a watch after Leave"
 rpc "${ATHLETE_TOKEN}" group_workout_watch_audience "${AUDIENCE_SCOPE}"
 expect_ok "lifter reads the updated audience"
 check "left viewers disappear from the count" '.viewers==[]'
@@ -890,6 +894,13 @@ expect_ok "the viewer refreshes after a full poll interval"
 [[ "$(run_psql "select expires_at > clock_timestamp() + interval '35 seconds'
   from app_public.group_workout_watches where id='${WATCH_ID}';")" == "t" ]] ||
   fail "the refreshed watch did not renew its presence"
+run_psql "update app_public.group_workout_watches set expires_at=clock_timestamp()-interval '20 seconds'
+  where id='${WATCH_ID}';" >/dev/null
+rpc "${VIEWER_TOKEN}" group_workout_watch_v2 "${WATCH_REFRESH}"
+[[ "${STATUS}" == 204 || ( "${STATUS}" == 200 && "${BODY}" == null ) ]] || fail "legacy refresh revived expired presence"
+GROUP_WATCH_RECOVERY=1 rpc "${VIEWER_TOKEN}" group_workout_watch_v2 "${WATCH_REFRESH}"
+expect_ok "a retry recovers a recently expired watch"
+check "recovery renews the original lease" '.watch_id == $id' --arg id "${WATCH_ID}"
 # A separately synced Incognito block on the same definition must stay
 # private across retries, both groups, Watch and the completed stream.
 HIDDEN="${S1}-secret"
@@ -1056,6 +1067,8 @@ push "${ATHLETE_TOKEN}" "reopen S1" \
   "$(e_session "${S1}" "${S1_START}" active null null null "${CUAM}" "${GYM}")"
 rpc "${VIEWER_TOKEN}" group_workout_watch "${WATCH_REFRESH}"
 [[ "${STATUS}" == 204 || ( "${STATUS}" == 200 && "${BODY}" == null ) ]] || fail "reopened workout revived an old watch"
+GROUP_WATCH_RECOVERY=1 rpc "${VIEWER_TOKEN}" group_workout_watch_v2 "${WATCH_REFRESH}"
+[[ "${STATUS}" == 204 || ( "${STATUS}" == 200 && "${BODY}" == null ) ]] || fail "recovery revived a watch after Finish"
 rpc "${VIEWER_TOKEN}" group_workout_watch_v2 "${WATCH_JOIN}"
 expect_ok "a fresh watch can join a reopened workout"
 check "reopening starts a fresh cheer record" '.cheers==[]'

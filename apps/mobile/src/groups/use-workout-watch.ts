@@ -128,21 +128,16 @@ export function useWorkoutWatch(scope: WorkoutWatchScope, online: boolean, reloa
       try {
         const result = await updateWorkoutWatch(scope, 'refresh', watchId);
         if (!isCurrent()) return 'success';
-        // An outage can outlast the server lease. Rejoin on recovery while
-        // the viewer's opt-in is still current.
-        const renewed = result ?? await joinWorkoutWatch(scope, isCurrent);
-        if (!isCurrent()) {
-          if (!result && renewed) releaseWatch(scope, renewed.watch_id);
-          return 'success';
-        }
-        if (!renewed) {
+        // Refresh can renew a recently expired lease, so null means this
+        // watch has ended. A reopened workout requires a fresh opt-in.
+        if (!result) {
           forgetWorkoutWatch(scope);
+          active.current = null;
           pause();
           void reloadSummary();
           return 'stop';
         }
-        active.current = renewed.watch_id;
-        setWatch(renewed);
+        setWatch(result);
         return 'success';
       } catch (cause) {
         if (!isCurrent()) return 'success';

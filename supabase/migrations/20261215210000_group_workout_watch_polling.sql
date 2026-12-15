@@ -35,6 +35,14 @@ $$;
 revoke all on function app_public.group_workout_share_state(text) from public, anon, authenticated, service_role;
 grant execute on function app_public.group_workout_share_state(text) to anon, authenticated;
 
+-- Keep expired leases available during automatic retry. They are absent
+-- from the audience until an eligible viewer renews the same lease.
+select cron.schedule('group-workout-watch-cleanup', '9 * * * *', $job$
+  delete from app_public.group_workout_watches
+  where expires_at < now() - interval '2 minutes'
+    and (cheered_at is null or cheered_at < now() - interval '8 seconds')
+$job$);
+
 -- A healthy 15-second poll has time to renew before presence expires.
 create or replace function app_public.group_workout_watch(
   p_group_id uuid, p_member_user_id uuid, p_session_id text, p_action text,
@@ -46,6 +54,8 @@ declare
   login uuid := coalesce(app_public.group_eval_try_uuid(auth.jwt()->>'session_id'), viewer);
   state text;
   watch_id uuid;
+  recovery_enabled boolean := coalesce(
+    (nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-boga-group-watch-recovery') = '1', false);
 begin
   perform app_public.group_competition_require_member(p_group_id, viewer);
 
@@ -100,7 +110,9 @@ begin
         cheered_at = case p_action when 'cheer' then clock_timestamp() else w.cheered_at end
     where w.id = p_watch_id and w.group_id = p_group_id and w.lifter_user_id = p_member_user_id
       and w.session_id = p_session_id and w.membership_id = membership and w.login_id = login
-      and w.expires_at > clock_timestamp()
+      and (w.expires_at > clock_timestamp()
+        or (p_action = 'leave' and w.expires_at > '-infinity'::timestamptz)
+        or (p_action = 'refresh' and recovery_enabled and w.expires_at > clock_timestamp() - interval '2 minutes'))
       and (p_action <> 'cheer' or w.cheered_at is null or w.cheered_at <= clock_timestamp() - interval '3 seconds')
     returning id into watch_id;
 

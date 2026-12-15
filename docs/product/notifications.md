@@ -50,7 +50,8 @@ Leave and completion end Watch. Completed sessions open the usual detail.
 Watch is independent of push preferences.
 
 While focused and foregrounded, watchers and lifters with a shared workout poll
-every 15 seconds. Cheers span polls. Errors back off up to 60 seconds.
+every 15 seconds. Cheers span polls. Failed polls back off up to 60 seconds
+and reset after success.
 
 Code: `apps/mobile/src/groups/use-workout-watch.ts` and `supabase/migrations/20261215210000_group_workout_watch_polling.sql`.
 

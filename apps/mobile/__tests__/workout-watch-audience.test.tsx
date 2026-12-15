@@ -149,7 +149,7 @@ it('polls the audience at 15 seconds, backs off to 60 seconds, and resets on suc
   } finally { jest.useRealTimers(); }
 });
 
-it('backs off the opted-in viewer and rejoins after the server lease expires', async () => {
+it('backs off the opted-in viewer and resets after the server renews the same lease', async () => {
   jest.useFakeTimers();
   try {
     const scope = { groupId: 'g', memberId: 'other', sessionId: 'watched' };
@@ -162,10 +162,7 @@ it('backs off the opted-in viewer and rejoins after the server lease expires', a
     watchCall.mockResolvedValue(watch)
       .mockResolvedValueOnce(watch)
       .mockRejectedValueOnce(new Error('offline'))
-      .mockRejectedValueOnce(new Error('offline'))
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({ ...watch, watch_id: 'renewed' });
-    watchCall.mockResolvedValue({ ...watch, watch_id: 'renewed' });
+      .mockRejectedValueOnce(new Error('offline'));
     const advance = (ms: number) => act(async () => jest.advanceTimersByTimeAsync(ms));
     const { result, unmount } = renderHook(() => useWorkoutWatch(scope, true, reload));
     await act(async () => result.current.join());
@@ -179,11 +176,35 @@ it('backs off the opted-in viewer and rejoins after the server lease expires', a
     await advance(1);
     expect(watchCall).toHaveBeenCalledTimes(3);
     await advance(60_000);
-    expect(result.current.watch?.watch_id).toBe('renewed');
+    expect(result.current.watch?.watch_id).toBe('first');
     await advance(15_000);
-    expect(watchCall).toHaveBeenLastCalledWith(scope, 'refresh', 'renewed');
+    expect(watchCall).toHaveBeenLastCalledWith(scope, 'refresh', 'first');
+    expect(watchCall.mock.calls.filter(([, action]) => action === 'join')).toHaveLength(1);
     unmount();
-    expect(watchCall).toHaveBeenLastCalledWith(scope, 'leave', 'renewed');
+    expect(watchCall).toHaveBeenLastCalledWith(scope, 'leave', 'first');
+  } finally { jest.useRealTimers(); }
+});
+
+it('ends the watch when a finish and reopen invalidate the lease during a retry', async () => {
+  jest.useFakeTimers();
+  try {
+    const scope = { groupId: 'g', memberId: 'other', sessionId: 'reopened' };
+    const reload = jest.fn(async () => undefined);
+    const watchCall = jest.mocked(updateWorkoutWatch);
+    watchCall.mockResolvedValueOnce({
+      watch_id: 'before-finish', records: [], cheers: [],
+      session: { ...competitionSession.session, status: 'active', completed_at_ms: null, duration_sec: null },
+    }).mockRejectedValueOnce(new Error('offline')).mockResolvedValue(null);
+    const { result, unmount } = renderHook(() => useWorkoutWatch(scope, true, reload));
+    await act(async () => result.current.join());
+    await act(async () => jest.advanceTimersByTimeAsync(45_000));
+    expect(result.current.watch).toBeNull();
+    expect(reload).toHaveBeenCalledTimes(1);
+    unmount();
+
+    renderHook(() => useWorkoutWatch(scope, true, reload));
+    await act(async () => jest.advanceTimersByTimeAsync(60_000));
+    expect(watchCall.mock.calls.map(([, action]) => action)).toEqual(['join', 'refresh', 'refresh']);
   } finally { jest.useRealTimers(); }
 });
 

@@ -107,7 +107,11 @@ const refreshStatus = (reason: RefreshReason): Promise<void> => {
     }
     await readPermission(enabled, revision);
     if (revision !== getNotificationAccountRevision()) return;
-    if (preferencesAreStale()) await readPreferences(revision);
+    if (preferencesAreStale()) {
+      // The server can deactivate the binding without a local token event.
+      registrationNeedsRefresh = true;
+      await readPreferences(revision);
+    }
     if (revision !== getNotificationAccountRevision()) return;
     if (registrationNeedsRefresh || !state.registered) await register(revision);
   });

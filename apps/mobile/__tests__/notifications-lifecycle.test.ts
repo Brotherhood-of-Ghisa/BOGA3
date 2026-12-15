@@ -211,21 +211,27 @@ test('a stalled native token releases busy state, never registers late and allow
 test('foreground preferences expire after ten minutes and permission or token changes refresh them early', async () => {
   jest.useFakeTimers();
   const subscribe = jest.spyOn(AppState, 'addEventListener').mockReturnValue({ remove: jest.fn() });
+  await enableNotifications();
+  mockRpc.mockClear();
   const stop = startNotificationLifecycle();
   try {
     const advance = (ms = 0) => jest.advanceTimersByTimeAsync(ms);
     const onStateChange = subscribe.mock.calls.find(([event]) => event === 'change')?.[1] as (status: AppStateStatus) => void;
     const reads = () => mockRpc.mock.calls.filter(([name]) => name === 'notification_preferences_get').length;
+    const registrations = () => mockRpc.mock.calls.filter(([name]) => name === 'notification_register').length;
     await advance();
     expect(reads()).toBe(1);
+    expect(registrations()).toBe(1);
     await advance(NOTIFICATION_PREFERENCES_MAX_AGE_MS - 1);
     onStateChange('active');
     await advance();
     expect(reads()).toBe(1);
+    expect(registrations()).toBe(1);
     await advance(1);
     onStateChange('active');
     await advance();
     expect(reads()).toBe(2);
+    expect(registrations()).toBe(2);
 
     jest.mocked(native.getPermission).mockResolvedValue('denied');
     onStateChange('active');
