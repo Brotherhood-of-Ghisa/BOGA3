@@ -133,6 +133,7 @@ function GroupsTabContent({ userId }: { userId: string }) {
   const boardsFetcher = useCallback(() => getCompetitionPodiums(selectedGroupId ?? '', false), [selectedGroupId]);
   // Cache-first, read once Leaderboards has been shown.
   const boards = useGroupResource<GroupMetricPodiumWire>({
+    refreshAfterPush: true,
     userId,
     cacheKey: selectedGroupId && visited.includes('leaderboards') ? groupCacheKeys.boards(selectedGroupId) : null,
     fetcher: boardsFetcher,

@@ -746,7 +746,9 @@ export function ExercisePageScreen({
             card's content, so page and card share one rhythm. */}
         <ScreenScroll gutter="md" keyboardShouldPersistTaps="handled" onTouchStart={spritePlayback.wake} testID="exercise-page-scroll">
           <IncognitoTag visible={exercise.excludeFromGroups} />
-          {!isCompletedSession ? <WorkoutWatchAudience key={sessionId} sessionId={sessionId} /> : null}
+          {!isCompletedSession ? (
+            <WorkoutWatchAudience key={sessionId} sessionId={sessionId} startedAtMs={draft.state.startedAt.getTime()} />
+          ) : null}
           {!(sets.length > 0 ? sets.every(set => set.recordingMode === 'hold') :
             (editingExercise?.recordingMode ?? exercise.recordingMode) === 'hold') ? <RecordsPanel
             dateFormat={listPreferences.dateFormat}

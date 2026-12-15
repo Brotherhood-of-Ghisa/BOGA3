@@ -111,6 +111,7 @@ function GroupSessionContent({ userId, groupId, memberId, sessionId }: { userId:
   const fetcher = useCallback(() => getCompetitionSession(groupId,memberId,sessionId), [groupId,memberId,sessionId]);
   // NOT_FOUND deletes this entry from the cache (the hook evicts its own key).
   const detail = useGroupResource<CompetitionSessionDetailWire>({
+    refreshAfterPush: userId === memberId,
     userId,
     cacheKey: groupCacheKeys.session(groupId,memberId,sessionId),
     fetcher,

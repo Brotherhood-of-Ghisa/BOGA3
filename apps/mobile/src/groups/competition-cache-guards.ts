@@ -4,6 +4,7 @@ import { isMeetDetailWire, isMeetListWire } from './meet-wire';
 import { isMeetLeaderboardWire } from './meet-results-wire';
 import { isPredictionBoardWire, isPredictionRankingWire, isPredictionSettingWire, isPredictionThreadWire } from './prediction-wire';
 import { isObservedCompetitionPolicy } from './competition-cache-policy';
+import { isWorkoutShareState } from './workout-watch-wire';
 import { coWSummaryCacheKey, isCoWSummaryWire } from './cow-wire';
 import { isCompetitionExerciseListWire, isCompetitionPodiumsWire, isCompetitionSessionDetailWire,
   isCompetitionPeriodTotalsWire, isCompetitionStreamWire, isCompetitionWeekSummaryWire, isGroupSharedExercisesListWire, isGroupSharedLibraryWire } from './competition-reader-guards';
@@ -26,6 +27,7 @@ export function isCompetitionCachePayload(key: string, value: unknown): boolean 
   if (version !== 'v10') return false;
   if (kind === 'groups') return scope.join(':') === 'mine' && exact(value,['groups']) &&
     Array.isArray(value.groups) && value.groups.every(summary);
+  if (kind === 'workout-share') return scope.join(':') === 'mine' && isWorkoutShareState(value);
   const groupId = scope[0];
   if (!groupId) return false;
   if (kind === 'cow-summary' || kind === 'cow-previous-summary') {

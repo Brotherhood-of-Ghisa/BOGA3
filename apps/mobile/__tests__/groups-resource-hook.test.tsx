@@ -299,10 +299,35 @@ describe('useGroupResource', () => {
     expect(renderResource({ fetcher, userId: 'user-2' }).result.current).toMatchObject({ data: null, hydrated: false });
   });
 
+  it('skips push refreshes for metadata and technique resources unless they opt in', async () => {
+    const fetcher = jest.fn(() => Promise.resolve(payload('x')));
+    renderResource({ fetcher });
+    await flush();
+    act(() => notifyRowsPushed());
+    await advance(3_000);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it('limits an opted-in resource to one push refresh per 30 seconds and runs the trailing refresh', async () => {
+    const fetcher = jest.fn(() => Promise.resolve(payload('x')));
+    renderResource({ fetcher, refreshAfterPush: true, pollIntervalMs: null });
+    await flush();
+    act(() => notifyRowsPushed());
+    await advance(3_000);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    act(() => notifyRowsPushed());
+    await advance(12_000);
+    act(() => notifyRowsPushed());
+    await advance(17_999);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    await advance(1);
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+
   it('refreshes once, 3 s after a push, while focused, and not while blurred', async () => {
     expect(GROUP_RESOURCE_AFTER_PUSH_REFRESH_MS).toBe(3_000);
     const fetcher = jest.fn(() => Promise.resolve(payload('x')));
-    renderResource({ fetcher });
+    renderResource({ refreshAfterPush: true, fetcher });
     await flush();
     expect(fetcher).toHaveBeenCalledTimes(1);
 
@@ -323,7 +348,7 @@ describe('useGroupResource', () => {
 
   it('coalesces pushes inside the window into one refresh from the latest push', async () => {
     const fetcher = jest.fn(() => Promise.resolve(payload('x')));
-    renderResource({ fetcher });
+    renderResource({ refreshAfterPush: true, fetcher });
     await flush();
     fetcher.mockClear();
 
@@ -340,7 +365,7 @@ describe('useGroupResource', () => {
 
   it('refreshes every visible resource once per push, on one shared timer', async () => {
     const fetchers = [1, 2, 3].map(() => jest.fn(() => Promise.resolve(payload('x'))));
-    fetchers.forEach((fetcher, index) => renderResource({ fetcher, cacheKey: groupCacheKeys.stream(`g${index}`) }));
+    fetchers.forEach((fetcher, index) => renderResource({ refreshAfterPush: true, fetcher, cacheKey: groupCacheKeys.stream(`g${index}`) }));
     await flush();
     fetchers.forEach((fetcher) => fetcher.mockClear());
     const setTimeoutSpy = jest.spyOn(global, 'setTimeout');
@@ -357,7 +382,7 @@ describe('useGroupResource', () => {
   it('a push just before focus still refreshes at its remaining delay', async () => {
     const fetcher = jest.fn(() => Promise.resolve(payload('x')));
     blurScreen();
-    renderResource({ fetcher });
+    renderResource({ refreshAfterPush: true, fetcher });
     act(() => notifyRowsPushed());
     await advance(1_000);
     expect(fetcher).not.toHaveBeenCalled();
@@ -377,7 +402,7 @@ describe('useGroupResource', () => {
   it('a push older than the delay before focus arms nothing', async () => {
     const fetcher = jest.fn(() => Promise.resolve(payload('x')));
     blurScreen();
-    renderResource({ fetcher });
+    renderResource({ refreshAfterPush: true, fetcher });
     act(() => notifyRowsPushed());
     await advance(3_000);
 
@@ -390,7 +415,7 @@ describe('useGroupResource', () => {
 
   it('an inactive resource neither polls nor follows a push, and refreshes when it becomes active', async () => {
     const fetcher = jest.fn(() => Promise.resolve(payload('x')));
-    const { rerender } = renderResource({ fetcher, active: false });
+    const { rerender } = renderResource({ fetcher, active: false, refreshAfterPush: true });
     await flush();
     expect(fetcher).not.toHaveBeenCalled();
 
@@ -398,13 +423,13 @@ describe('useGroupResource', () => {
     await advance(GROUP_RESOURCE_POLL_INTERVAL_MS * 2);
     expect(fetcher).not.toHaveBeenCalled();
 
-    rerender({ userId: USER, cacheKey: groupCacheKeys.mine, fetcher, active: true });
+    rerender({ userId: USER, cacheKey: groupCacheKeys.mine, fetcher, active: true, refreshAfterPush: true });
     await flush();
     expect(fetcher).toHaveBeenCalledTimes(1);
     await advance(GROUP_RESOURCE_POLL_INTERVAL_MS);
     expect(fetcher).toHaveBeenCalledTimes(2);
 
-    rerender({ userId: USER, cacheKey: groupCacheKeys.mine, fetcher, active: false });
+    rerender({ userId: USER, cacheKey: groupCacheKeys.mine, fetcher, active: false, refreshAfterPush: true });
     act(() => notifyRowsPushed());
     await advance(GROUP_RESOURCE_POLL_INTERVAL_MS * 2);
     expect(fetcher).toHaveBeenCalledTimes(2);
@@ -413,8 +438,8 @@ describe('useGroupResource', () => {
   it('only the active resource follows a push', async () => {
     const visible = jest.fn(() => Promise.resolve(payload('x')));
     const hidden = jest.fn(() => Promise.resolve(payload('x')));
-    renderResource({ fetcher: visible, cacheKey: groupCacheKeys.stream('g1') });
-    renderResource({ fetcher: hidden, cacheKey: groupCacheKeys.stream('g2'), active: false });
+    renderResource({ fetcher: visible, cacheKey: groupCacheKeys.stream('g1'), refreshAfterPush: true });
+    renderResource({ fetcher: hidden, cacheKey: groupCacheKeys.stream('g2'), active: false, refreshAfterPush: true });
     await flush();
     visible.mockClear();
 
@@ -610,7 +635,7 @@ describe('useGroupResource', () => {
 
   it('clears its poll timer, push refreshes and NetInfo listener on unmount', async () => {
     const fetcher = jest.fn(() => Promise.resolve(payload('x')));
-    const { unmount } = renderResource({ fetcher });
+    const { unmount } = renderResource({ fetcher, refreshAfterPush: true });
     await flush();
     expect(mockNetInfoListeners.size).toBe(1);
     act(() => notifyRowsPushed());

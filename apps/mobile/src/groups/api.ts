@@ -1,4 +1,4 @@
-import { isWorkoutAudience, isWorkoutWatch, matchesWorkoutWatch, type WorkoutCheer, type WorkoutWatchScope } from './workout-watch-wire';
+import { isWorkoutAudience, isWorkoutShareState, isWorkoutWatch, matchesWorkoutWatch, type WorkoutCheer, type WorkoutWatchScope } from './workout-watch-wire';
 import { isGroupExerciseVotesWire, isGroupExerciseVoteWriteWire, type GroupExerciseVote } from './exercise-vote-wire';
 import { isMeetLeaderboardWire, isMeetResultsWire, isMeetTrophiesWire } from './meet-results-wire';
 import { isMeetWriteWire, isMeetDetailWire, isMeetListWire, isMeetChallengeWriteWire, isMeetChallengeRemoveWire, isMeetJoinWire, isMeetSelectionWire, type MeetWire, type MeetMetric } from './meet-wire';
@@ -141,7 +141,7 @@ export type GroupRpcName =
   | 'group_competition_stream_v6'
   | 'group_competition_session_detail_v2'
   | 'group_competition_session_records'
-  | 'group_workout_watch_v2' | 'group_workout_watch_audience_v2'
+  | 'group_workout_watch_v2' | 'group_workout_watch_audience_v2' | 'group_workout_share_state'
   | 'group_competition_week_summary'
   | 'group_competition_period_totals'
   | 'group_shared_exercise_create'
@@ -188,6 +188,7 @@ const callGroupRpc = async (name: GroupRpcName, args: Record<string, unknown>): 
       request.setHeader('x-boga-group-incognito', '1').setHeader('x-boga-group-incognito-names', '1');
     }
     if (name.startsWith('group_competition_stream_')) request.setHeader('x-boga-shared-recording-mode', '1');
+    if (name === 'group_workout_watch_v2') request.setHeader('x-boga-group-watch-recovery', '1');
     if (name === 'group_meet_get') request.setHeader('x-boga-group-meet-ballot', '1');
     if (name === 'group_meet_get' || name.startsWith('group_meet_ballot_')) request.setHeader('x-boga-group-meet-vote-limit', '1');
     response = (await request) as RpcResponse;
@@ -352,6 +353,9 @@ export function updateWorkoutWatch(scope: WorkoutWatchScope, action: 'join' | 'r
 
 export const getWorkoutAudience = (sessionId: string) =>
   competitionRpc('group_workout_watch_audience_v2', { p_session_id: sessionId }, isWorkoutAudience);
+
+export const getWorkoutShareState = (sessionId: string) =>
+  competitionRpc('group_workout_share_state', { p_session_id: sessionId }, isWorkoutShareState, state => state.session_id === sessionId);
 
 export const listGroupExerciseVotes = (groupId: string, shared = false) =>
   competitionRpc(shared ? 'group_shared_exercise_votes_list' : 'group_exercise_votes_list', { p_group_id: groupId }, isGroupExerciseVotesWire, result => result.group_id === groupId);

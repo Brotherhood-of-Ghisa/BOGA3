@@ -4,7 +4,7 @@ import { ScrollView } from 'react-native';
 import { Card, Icon, ListRow, Notice, Sheet } from '@/components/ui';
 import { useGroupLinkingUserId } from '@/src/groups/use-group-exercise-linking';
 import { useNetworkOnline } from '@/src/groups/use-network-online';
-import { useWorkoutAudience } from '@/src/groups/use-workout-watch';
+import { useWorkoutAudience, useWorkoutShareEligibility } from '@/src/groups/use-workout-watch';
 import type { WorkoutAudienceCheer } from '@/src/groups/workout-watch-wire';
 
 function cheerMessage(cheer: WorkoutAudienceCheer) {
@@ -13,15 +13,16 @@ function cheerMessage(cheer: WorkoutAudienceCheer) {
   return `${sender} sent ${cheer.emoji}`;
 }
 
-export function WorkoutWatchAudience({ sessionId }: { sessionId: string }) {
+export function WorkoutWatchAudience({ sessionId, startedAtMs }: { sessionId: string; startedAtMs: number }) {
   const userId = useGroupLinkingUserId();
   const online = useNetworkOnline(Boolean(userId));
   if (!userId || online === false) return null;
-  return <AudienceContent key={JSON.stringify([userId, sessionId])} sessionId={sessionId} />;
+  return <AudienceContent key={JSON.stringify([userId, sessionId])} sessionId={sessionId} userId={userId} startedAtMs={startedAtMs} />;
 }
 
-function AudienceContent({ sessionId }: { sessionId: string }) {
-  const audience = useWorkoutAudience(sessionId);
+function AudienceContent({ sessionId, userId, startedAtMs }: { sessionId: string; userId: string; startedAtMs: number }) {
+  const shared = useWorkoutShareEligibility(userId, sessionId, startedAtMs);
+  const audience = useWorkoutAudience(sessionId, shared);
   const [open, setOpen] = useState(false);
   if (!audience) return null;
 

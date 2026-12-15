@@ -74,6 +74,7 @@ export type GroupStreamState = GroupResourceState<GroupStreamResult> & {
 export function useGroupStream({ userId, groupId, active }: { userId: string | null; groupId: string | null; active?: boolean }): GroupStreamState {
   const fetcher = useCallback(() => getCompetitionStream(groupId ?? ''), [groupId]);
   const resource = useGroupResource<GroupStreamResult>({
+    refreshAfterPush: true,
     userId,
     cacheKey: groupId ? groupCacheKeys.stream(groupId) : null,
     fetcher,

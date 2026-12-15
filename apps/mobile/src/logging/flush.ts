@@ -14,6 +14,9 @@ import { getLoggingUserId } from './currentUser';
 
 export const FLUSH_INTERVAL_MS = 15_000;
 const FLUSH_BATCH_SIZE = 50;
+const MAX_FLUSH_BACKOFF_MS = 5 * 60_000;
+let flushDelayMs = FLUSH_INTERVAL_MS;
+let nextFlushAtMs = 0;
 
 let flushing = false;
 let intervalHandle: ReturnType<typeof setInterval> | null = null;
@@ -32,11 +35,12 @@ let appStateSubscription: NativeEventSubscription | null = null;
  *   - a single in-flight guard prevents overlapping flushes double-inserting.
  */
 export const flushLogs = async (): Promise<void> => {
-  if (flushing) {
+  if (flushing || Date.now() < nextFlushAtMs) {
     return;
   }
 
-  if (getLoggingUserId() === null) {
+  const userId = getLoggingUserId();
+  if (userId === null) {
     return;
   }
 
@@ -47,7 +51,7 @@ export const flushLogs = async (): Promise<void> => {
 
   flushing = true;
   try {
-    const batch = peekPendingLogs(FLUSH_BATCH_SIZE);
+    const batch = peekPendingLogs(FLUSH_BATCH_SIZE, userId);
     const dropped = peekDroppedCount();
     if (batch.length === 0 && dropped === 0) {
       return;
@@ -62,11 +66,13 @@ export const flushLogs = async (): Promise<void> => {
       ...batch.map(toInsertRow),
     ];
 
+    nextFlushAtMs = Date.now() + FLUSH_INTERVAL_MS;
     const { error } = await client.from('app_logs').insert(rows);
     if (error) {
       throw error;
     }
 
+    flushDelayMs = FLUSH_INTERVAL_MS;
     // Success: remove exactly the flushed records by identity, and clear the
     // drops we reported. Records that arrived (or overflowed) during the await
     // are preserved by seq-matching and the keep-on-failure counter.
@@ -75,6 +81,8 @@ export const flushLogs = async (): Promise<void> => {
       subtractDroppedCount(dropped);
     }
   } catch (error) {
+    flushDelayMs = Math.min(flushDelayMs * 2, MAX_FLUSH_BACKOFF_MS);
+    nextFlushAtMs = Date.now() + flushDelayMs;
     // Keep the batch + drop counter queued for the next attempt; surface in dev.
     if (isDevMode()) {
       console.warn('[logging] app log flush failed', error);
@@ -120,4 +128,6 @@ export const stopLogFlushLoop = (): void => {
 export const __resetLogFlushForTests = (): void => {
   stopLogFlushLoop();
   flushing = false;
+  flushDelayMs = FLUSH_INTERVAL_MS;
+  nextFlushAtMs = 0;
 };
