@@ -34,7 +34,6 @@ cleanup() {
   [[ -z "${RACE_DIR}" ]] || rm -rf "${RACE_DIR}"
   run_psql_once "alter table app_public.notification_workout_moments drop constraint if exists notification_test_intake;
     alter table app_public.group_session_shares drop constraint if exists notification_test_share;
-    alter table app_public.group_eval_queue drop constraint if exists notification_test_disclosure;
     update app_public.notification_workout_epoch set started_at='${EPOCH_AT}';
     select app_public.group_eval_set_url('${KICK_URL}');
     select cron.alter_job(jobid,active:=${SWEEP_ACTIVE}) from cron.job where jobname='group-eval-sweep';

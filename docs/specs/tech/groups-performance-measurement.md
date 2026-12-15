@@ -198,7 +198,10 @@ definition (with the old helpers it calls) inside a savepoint that is rolled
 back, then the live one, from the same state. Their results, rows written per
 table, and the group's published rows and queue state must match; new event
 ids compare by stream position. A planted change to the old publisher must be
-caught: its plant changes only a stored row.
+caught: its plant changes only a stored row. The old outer publisher is saved
+without its calls to the dropped notification capture and digest objects
+(the one saved definition that is not verbatim), so the notification rows it
+used to write are the only difference.
 
 ## Tier 2 — `./boga test groups-perf-load`
 

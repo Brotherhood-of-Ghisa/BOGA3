@@ -60,8 +60,7 @@ Older apps still call `notification_pending_completions` and
 identity checks, return an empty page and an acknowledgement, and read or write
 nothing else.
 
-The comparison publisher writes no notification rows: no rank baselines,
-digests, readiness proofs or frozen contributions exist. Standalone rank changes (certification, corrections, links,
+The comparison publisher writes no notification rows. Standalone rank changes (certification, corrections, links,
 membership, rules) send no alert yet (#737). Operational snapshots are pruned
 after the original completion delivery window; minimal workout/intent
 tombstones preserve deduplication. Account deletion cascades them.
