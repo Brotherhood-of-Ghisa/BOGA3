@@ -81,7 +81,7 @@ declares:
 | --- | --- | --- |
 | `owner_user_id` | `uuid` not null, default `auth.uid()` | Row owner; leads the PK; cascades from `auth.users`. |
 | `client_updated_at_ms` | `bigint` not null | The LWW key. |
-| `server_received_at` | `timestamptz` not null, default `now()` | Set on every insert/update; the pull cursor axis. |
+| `server_received_at` | `timestamptz` not null, default `now()` | Set on insert/update in per-owner commit order; the pull cursor axis. |
 
 Every table also has the index `<table>_owner_received_idx` on
 `(owner_user_id, server_received_at)` and two structural triggers:
@@ -201,8 +201,9 @@ Exemptions live in `apps/mobile/src/data/schema/sync-extras.json`.
 | --- | --- |
 | `app_public.sync_push` (`POST /rest/v1/rpc/sync_push`) | Upload a batch of dirty rows; LWW upsert in one transaction. |
 | `app_public.sync_pull` (`POST /rest/v1/rpc/sync_pull`) | Download one layer's rows newer than its cursor. |
+| `app_public.sync_pull_layers` (`POST /rest/v1/rpc/sync_pull_layers`) | Check the account version and fetch requested layers in one snapshot. |
 
-Both RPCs are `security invoker`, so `owner_user_id` comes from `auth.uid()`
+The sync RPCs are `security invoker`, so `owner_user_id` comes from `auth.uid()`
 and never crosses the wire. There is no snapshot RPC (a snapshot is a pull
 with a null cursor), no event log, and no device, sequence or batch ids: the
 data is the event. `bigint` values cross the wire as JSON integers (epoch ms
@@ -261,9 +262,10 @@ so no child ships without its parent: each FK target of a batched row is in an
 earlier layer of the same batch, clean (so on the server), or dirty in a layer
 not yet reached, in which case the row is not batched either.
 
-**Ack:** `{"ok": true, "server_received_at": "<ISO-8601>"}`, one per batch
-with no per-row outcomes (every row was applied or an LWW no-op).
-`server_received_at` is one `now()` per transaction, for observability only.
+**Ack:** One per batch, retaining `ok`, `server_received_at` (transaction
+start, for observability), and selective outcomes. The additive
+`version_before` and `version_after` are decimal strings captured under the
+owner lock. `version_needs_pull` flags writes from nested triggers.
 
 **Incognito capability.** A batch containing an Incognito block uses
 `sync_push_incognito(entities)`. This invoker wrapper delegates to the same
@@ -281,7 +283,7 @@ before enabling creation on clients.
 
 ## `sync_pull`
 
-**Request:** `{"layer": 0..4, "cursor": null | {server_received_at,
+**Request:** `{"layer": 0..5, "cursor": null | {server_received_at,
 owner_user_id, type, id}, "limit": 1..200}`. `limit` defaults to 200. A null
 cursor is a snapshot of that layer. The cursor is opaque: send back what the
 server returned. Anything else is `INTERNAL`.
@@ -292,10 +294,14 @@ type, id)` row value is greater than the cursor, in that order, so pages never
 repeat or skip a row within a stable snapshot. `next_cursor` is always present
 (it echoes the input on an empty page, null on an empty snapshot).
 
-**Known race.** `server_received_at` is stamped before COMMIT, so two
-concurrent pushes can commit out of stamp order and a pull between them can
-skip the earlier row. It self-heals: the row's next edit moves it past the
-cursor.
+**Commit order.** Every synced table reserves its stamp while holding the
+owner's private counter row lock until commit. The stamp is newer than the
+owner's last reservation, including the legacy maximum on first use. The
+first actual change in the transaction bumps the counter. Both changes
+commit with the rows. A stale upsert alone leaves the version unchanged.
+App writes, merges and agent mutation RPCs take the shared owner advisory
+lock before entity or graph locks. Upgraded clients replay legacy cursors once because pre-migration transactions could commit out of stamp
+order. Old clients keep the same timestamp cursor format.
 
 **Drain and apply.** The cycle drains layers 0 to 5 in order, so when a layer-K
 page applies, layers 0 to K-1 are already local and every FK resolves without
@@ -323,6 +329,16 @@ types it applies there (`layer_types`; none stored means the frozen list in
 `apps/mobile/src/sync/pull-layer-types.ts`). A signed-in cycle first drops each
 cursor whose list lacks a type the build applies; only that layer re-pulls,
 and LWW keeps held rows clean.
+
+## `sync_pull_layers`
+
+Ships server-first under protocol 8. The request supplies `cursors` keyed by
+layer, with a nullable cursor and the same per-layer `limit`. The response
+returns `version`, `pages` keyed by layer, and the merge sequence and conflict
+count. All are read in one statement snapshot. With matching `known_version`,
+`unchanged: true` replaces the pages. Subsequent page requests include
+`expected_version`; a mismatch returns `restart: true` with no pages.
+The client discards unread pages and rebuilds the drain from committed cursors.
 
 ## First sign-in
 

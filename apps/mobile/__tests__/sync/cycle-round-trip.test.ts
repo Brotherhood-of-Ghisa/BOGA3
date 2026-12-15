@@ -106,7 +106,8 @@ import {
   sessions,
   syncRuntimeState, sessionPlans, sessionPlanExercises, sessionPlanSets,
 } from '@/src/data/schema';
-import { runSyncCycle } from '@/src/sync/cycle';
+import { runFirstFullPull, runSyncCycle } from '@/src/sync/cycle';
+import type { LocalDatabase } from '@/src/data/bootstrap';
 import { loadAsOfWeightResolver } from '@/src/data/bodyweight';
 
 // Reads the live-endpoint config; throws here (failing the suite) when the env
@@ -339,6 +340,25 @@ describe('sync cycle round-trip against a live endpoint', () => {
       .toMatchObject({ localDirty: true, excludeFromGroups: true });
     mockClientState.client = client;
     await expect(runSyncCycle()).resolves.toBe('converged');
+    const scoped = authed.client.schema(SYNC_RPC_SCHEMA);
+    const cursors = { 4: null };
+    const pull = await scoped.rpc('sync_pull_layers', { cursors }) as {
+      data: { version: string };
+      error: { message: string } | null;
+    };
+    expect(pull.error).toBeNull();
+    for (const request of [{ known_version: pull.data.version }, { expected_version: '0' }]) {
+      const denied = await fetch(config.url + '/rest/v1/rpc/sync_pull_layers', {
+        method: 'POST',
+        headers: {
+          apikey: config.anonKey, Authorization: 'Bearer ' + authed.jwt,
+          'x-boga-sync-protocol': '8', 'Content-Profile': SYNC_RPC_SCHEMA, 'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ cursors, ...request }),
+      });
+      expect(denied.ok).toBe(false);
+      expect(await denied.text()).toContain('UPDATE_REQUIRED');
+    }
     wipeLocalStore();
     await expect(runSyncCycle()).resolves.toBe('converged');
     expect(database.select().from(sessionExercises).where(eq(sessionExercises.id, ids.sessionExercise)).get())
@@ -482,10 +502,11 @@ describe('sync cycle round-trip against a live endpoint', () => {
     const storedReading = database.select().from(bodyWeightMeasurements).where(eq(bodyWeightMeasurements.id, readingId)).get();
     expect(storedReading?.localDirty).toBe(false);
 
-    // Model an upgraded device whose legacy cursors are already advanced.
-    // The reading (layer 5) and the sessions chain (sessions in layer 3) must
-    // re-pull, so drop those layer cursors; layers 0 and 1 are untouched and
-    // must not move.
+    // Push adoption records a version without advancing cursors. Drain first
+    // to model selective replay when the other layer cursors are caught up.
+    await runFirstFullPull(database as unknown as LocalDatabase);
+    // The reading and session chain must re-pull. Layers 0 and 1 keep their
+    // positions because neither has changed since the drain.
     const existingCursors = readCursorMap();
     delete existingCursors['5'];
     delete existingCursors['2'];

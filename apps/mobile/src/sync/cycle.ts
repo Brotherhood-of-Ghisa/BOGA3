@@ -3,8 +3,8 @@ import { refreshBodyweightCalculationPreference } from '@/src/bodyweight/calcula
 import { refreshAccountLocalSyncedPreferences } from '@/src/preferences/account-local';
 import { adoptOrUploadMuscleTargets } from '@/src/sync/muscle-target-adoption';
 import { migrateLegacyMuscleSetupLogged } from '@/src/sync/combined-muscle-migration';
-// Client sync cycle: converges local SQLite state with the server by issuing
-// PULL -> PUSH -> PULL until both ends are quiet for one full round.
+// Client sync cycle: drains the server snapshot, then pushes until local work
+// is exhausted. A push that cannot adopt its version triggers another pull.
 //
 // The cycle keeps no surviving in-memory state between invocations: every call
 // reconstructs what it needs from SQLite (the per-row dirty bit, the per-layer
@@ -68,6 +68,8 @@ export const BATCH_CAP = 200;
 
 const SYNC_PUSH_RPC = 'sync_push';
 const SYNC_PULL_RPC = 'sync_pull';
+const VERSIONED_PULL_KEY = 'versioned_pull';
+const APPLIED_VERSION_KEY = 'applied_version';
 
 /**
  * The Postgres schema the sync RPCs live in. PostgREST exposes them under this
@@ -1128,9 +1130,10 @@ export const createPullDrainTracker = (): PullDrainTracker => ({
 export const finalizePullDrain = (
   tx: Transaction,
   tracker: PullDrainTracker,
+  layer?: number,
 ): number => {
   if (tracker.provisionalMoves.size === 0) {
-    clearPersistedPendingMoves(tx);
+    clearPersistedPendingMoves(tx, layer);
     return 0;
   }
   let finalizedCount = 0;
@@ -1148,7 +1151,7 @@ export const finalizePullDrain = (
     finalizedCount += 1;
   }
   tracker.provisionalMoves.clear();
-  clearPersistedPendingMoves(tx);
+  clearPersistedPendingMoves(tx, layer);
   return finalizedCount;
 };
 
@@ -1658,11 +1661,8 @@ export const writeCursorAndPendingMoves = (
   state[String(layer)] = cursor;
   recordLayerTypes(state, layer);
   if (pendingMoves !== undefined) {
-    if (pendingMoves.length > 0) {
-      state.provisional_moves = pendingMoves;
-    } else {
-      delete state.provisional_moves;
-    }
+    const otherLayers = readPendingProvisionalMoves(tx).filter(move => !TOPO_LAYERS[layer].includes(move.type));
+    updatePendingMoves(state, [...otherLayers, ...pendingMoves]);
   }
   writeRawCursorState(tx, state);
 };
@@ -1677,12 +1677,18 @@ const writeRawCursorState = (tx: Transaction, state: Record<string, unknown>): v
     .run();
 };
 
-const clearPersistedPendingMoves = (tx: Transaction): void => {
+const updatePendingMoves = (state: Record<string, unknown>, moves: ProvisionalMove[]): void => {
+  if (moves.length > 0) state.provisional_moves = moves;
+  else delete state.provisional_moves;
+};
+
+const clearPersistedPendingMoves = (tx: Transaction, layer?: number): void => {
   const state = readRawCursorState(tx);
-  if ('provisional_moves' in state) {
-    delete state.provisional_moves;
-    writeRawCursorState(tx, state);
-  }
+  if (!('provisional_moves' in state)) return;
+  const remaining = layer === undefined ? [] :
+    readPendingProvisionalMoves(tx).filter(move => !TOPO_LAYERS[layer].includes(move.type));
+  updatePendingMoves(state, remaining);
+  writeRawCursorState(tx, state);
 };
 
 const logPullLayersReset = (layers: number[]): void => {
@@ -1710,7 +1716,10 @@ export const resetPullCursorsForNewLayerTypes = (database: LocalDatabase): numbe
     const transaction = tx as Transaction;
     const state = readRawCursorState(transaction);
     const layers = resetLayersMissingTypes(state);
-    if (layers.length > 0) writeRawCursorState(transaction, state);
+    if (layers.length > 0) {
+      delete state[APPLIED_VERSION_KEY];
+      writeRawCursorState(transaction, state);
+    }
     return layers;
   });
   if (reset.length > 0) logPullLayersReset(reset);
@@ -1721,7 +1730,22 @@ export const resetPullCursorsForNewLayerTypes = (database: LocalDatabase): numbe
 // RPC plumbing
 // -----------------------------------------------------------------------------
 
-type RpcResult = { data: unknown; error: { message?: string } | null };
+type RpcResult = { data: unknown; error: { message?: string; code?: string } | null };
+
+const isChangeVersion = (value: unknown): value is string =>
+  typeof value === 'string' && /^(0|[1-9]\d*)$/.test(value);
+
+interface PushVersion {
+  before: string;
+  after: string;
+}
+
+const readPushVersion = (data: unknown): PushVersion | null => {
+  const ack = data as { version_before?: unknown; version_after?: unknown; version_needs_pull?: boolean };
+  return isChangeVersion(ack.version_before) && isChangeVersion(ack.version_after) && ack.version_needs_pull === false
+    ? { before: ack.version_before, after: ack.version_after }
+    : null;
+};
 
 /**
  * Posts a push batch. The named "entities" parameter maps the wire body
@@ -1743,7 +1767,7 @@ const callOwnerSyncRpc = async (database: LocalDatabase, name: string, args: Rec
   return result as RpcResult;
 };
 
-const callSyncPush = async (database: LocalDatabase, entities: WireEntity[]): Promise<void> => {
+const callSyncPush = async (database: LocalDatabase, entities: WireEntity[]): Promise<PushVersion | null> => {
   // The dedicated endpoint proves support atomically. Never let a legacy
   // server accept the parent while silently dropping its privacy flag.
   const guarded = entities.some(row => row.type === 'session_exercises' && row.fields.exclude_from_groups === true);
@@ -1759,7 +1783,8 @@ const callSyncPush = async (database: LocalDatabase, entities: WireEntity[]): Pr
     }
     throw new SyncCycleError(code, message);
   }
-  validateMergeOutcomes(data, entities);
+  const preserved = validateMergeOutcomes(data, entities);
+  return preserved || entities.some(entity => entity.lifecycle_action) ? null : readPushVersion(data);
 };
 
 /**
@@ -1767,7 +1792,9 @@ const callSyncPush = async (database: LocalDatabase, entities: WireEntity[]): Pr
  * argument, so the whole body is the argument value. Throws SyncCycleError on a
  * recognised failure; otherwise returns the typed page.
  */
-const callSyncPull = async (database: LocalDatabase, layer: number, cursor: PullCursor): Promise<PullResponse> => {
+const callSyncPull = async (
+  database: LocalDatabase, layer: number, cursor: PullCursor, transfer?: SyncTransferCounts,
+): Promise<PullResponse> => {
   const { data, error } = await callOwnerSyncRpc(database, SYNC_PULL_RPC, { layer, cursor, limit: BATCH_CAP });
 
   const code = classifyRpcResult(error, data);
@@ -1776,11 +1803,8 @@ const callSyncPull = async (database: LocalDatabase, layer: number, cursor: Pull
   }
 
   const page = (data ?? {}) as Partial<PullResponse>;
-  for (const value of [page.merge_sequence, page.merge_conflict_count]) {
-    if (value !== undefined && (!Number.isSafeInteger(value) || value < 0)) {
-      throw new SyncCycleError('INTERNAL', 'Invalid merge sync state.');
-    }
-  }
+  validateMergeState(page);
+  if (transfer) transfer.pulled += page.entities?.length ?? 0;
   return {
     entities: page.entities ?? [],
     next_cursor: page.next_cursor ?? null,
@@ -1788,6 +1812,60 @@ const callSyncPull = async (database: LocalDatabase, layer: number, cursor: Pull
     merge_sequence: page.merge_sequence ?? 0,
     merge_conflict_count: page.merge_conflict_count ?? 0,
   };
+};
+
+const validateMergeState = (state: Pick<PullResponse, 'merge_sequence' | 'merge_conflict_count'>): void => {
+  for (const value of [state.merge_sequence, state.merge_conflict_count]) {
+    if (value !== undefined && (!Number.isSafeInteger(value) || value < 0)) {
+      throw new SyncCycleError('INTERNAL', 'Invalid merge sync state.');
+    }
+  }
+};
+
+interface VersionedPullResponse {
+  version: string;
+  pages: Record<string, PullResponse>;
+  unchanged?: true;
+  restart?: true;
+  merge_sequence: number;
+  merge_conflict_count: number;
+}
+
+const callVersionedPull = async (
+  database: LocalDatabase,
+  cursors: PullCursorMap,
+  versions: { known_version?: string; expected_version?: string },
+  transfer?: SyncTransferCounts,
+): Promise<VersionedPullResponse | null> => {
+  const { data, error } = await callOwnerSyncRpc(database, 'sync_pull_layers', { cursors, ...versions, limit: BATCH_CAP });
+  // A binary can still sync against a server that has yet to apply the migration.
+  if (error?.code === 'PGRST202') return null;
+  const code = classifyRpcResult(error, data);
+  if (code) throw new SyncCycleError(code, error?.message ?? `sync pull failed: ${code}`);
+  const result = data as Partial<VersionedPullResponse> | null;
+  if (!result || !isChangeVersion(result.version) || !result.pages) {
+    throw new SyncCycleError('INTERNAL', 'Invalid versioned pull response.');
+  }
+  validateMergeState(result);
+  if (result.restart === true && versions.expected_version && result.version !== versions.expected_version) {
+    return result as VersionedPullResponse;
+  }
+  if (result.unchanged === true && versions.known_version === result.version) {
+    return result as VersionedPullResponse;
+  }
+  if (result.restart || result.unchanged || (versions.expected_version && result.version !== versions.expected_version)) {
+    throw new SyncCycleError('INTERNAL', 'Unexpected pull version.');
+  }
+  let received = 0;
+  for (const layer of Object.keys(cursors)) {
+    const page = result.pages[layer];
+    if (!Array.isArray(page?.entities) || typeof page.has_more !== 'boolean' || page.next_cursor === undefined) {
+      throw new SyncCycleError('INTERNAL', 'Invalid versioned pull page.');
+    }
+    received += page.entities.length;
+  }
+  if (transfer) transfer.pulled += received;
+  return result as VersionedPullResponse;
 };
 
 // -----------------------------------------------------------------------------
@@ -1946,68 +2024,161 @@ const syncPostDrainMerges = async (
   return changed;
 };
 
+type PullRead = (layer: number, cursor: PullCursor) => Promise<PullResponse | null>;
+
+const drainPullLayer = async (
+  database: LocalDatabase,
+  read: PullRead,
+  layer: number,
+  totals: PullLegResult,
+  reporter?: PullProgressReporter,
+): Promise<{ mergeSequence: number; conflictCount: number } | null> => {
+  const layerTypes = TOPO_LAYERS[layer] as readonly EntityTableName[];
+  const tracker = createPullDrainTracker();
+  const state = database.transaction((tx) => ({
+    cursor: readCursorMap(tx as Transaction)[String(layer)] ?? null,
+    restoredMoves: readPendingProvisionalMoves(tx as Transaction).filter(move => layerTypes.includes(move.type)),
+  }));
+  for (const move of state.restoredMoves) {
+    tracker.provisionalMoves.set(move.id, move);
+  }
+
+  let cursor = state.cursor;
+  let mergeSequence = 0;
+  let conflictCount = 0;
+  for (;;) {
+    const page = await read(layer, cursor);
+    if (!page) return null;
+    mergeSequence = Math.max(mergeSequence, page.merge_sequence ?? 0);
+    conflictCount = Math.max(conflictCount, page.merge_conflict_count ?? 0);
+    const changed = await applyPageWithArbitrationRepair(database, page, layerTypes, layer, tracker);
+    await notifyPageCommitted(page, changed);
+    totals.received += page.entities.length;
+    totals.changed += changed;
+    reporter?.onPage?.(page.entities.length);
+    if (!page.has_more) break;
+    cursor = page.next_cursor;
+  }
+
+  if (tracker.provisionalMoves.size > 0) {
+    const finalized = database.transaction((tx) => finalizePullDrain(tx as Transaction, tracker, layer));
+    if (finalized > 0) {
+      invalidateExerciseCatalogCache();
+      totals.changed += finalized;
+    }
+  }
+
+  reporter?.onLayerDrained?.(layer + 1);
+  return { mergeSequence, conflictCount };
+};
+
+const appliedVersion = (tx: Transaction): string | undefined => {
+  const version = readRawCursorState(tx)[APPLIED_VERSION_KEY];
+  return isChangeVersion(version) ? version : undefined;
+};
+
+const writeAppliedVersion = (tx: Transaction, version?: string): void => {
+  const state = readRawCursorState(tx);
+  if (version === undefined) delete state[APPLIED_VERSION_KEY];
+  else state[APPLIED_VERSION_KEY] = version;
+  writeRawCursorState(tx, state);
+};
+
+const startVersionedReplay = (tx: Transaction): void => {
+  const state = readRawCursorState(tx);
+  for (const key of Object.keys(state)) {
+    if (/^\d+$/.test(key)) delete state[key];
+  }
+  delete state[APPLIED_VERSION_KEY];
+  state[VERSIONED_PULL_KEY] = true;
+  writeRawCursorState(tx, state);
+};
+
+const clearVersionedReplay = (tx: Transaction): void => {
+  const state = readRawCursorState(tx);
+  if (state[VERSIONED_PULL_KEY] !== true) return;
+  delete state[VERSIONED_PULL_KEY];
+  delete state[APPLIED_VERSION_KEY];
+  writeRawCursorState(tx, state);
+};
+
+const runLegacyPull = async (
+  database: LocalDatabase,
+  totals: PullLegResult,
+  reporter?: PullProgressReporter,
+  transfer?: SyncTransferCounts,
+): Promise<void> => {
+  database.transaction(tx => clearVersionedReplay(tx as Transaction));
+  let mergeSequence = 0;
+  let conflictCount = 0;
+  for (let layer = 0; layer < TOPO_LAYERS.length; layer += 1) {
+    const state = await drainPullLayer(database, (index, cursor) => callSyncPull(database, index, cursor, transfer),
+      layer, totals, reporter);
+    if (!state) throw new SyncCycleError('INTERNAL', 'Legacy pull did not return a page.');
+    mergeSequence = Math.max(mergeSequence, state.mergeSequence);
+    conflictCount = Math.max(conflictCount, state.conflictCount);
+  }
+  totals.changed += await syncPostDrainMerges(database, mergeSequence, conflictCount);
+};
+
+const drainVersionedPages = async (
+  database: LocalDatabase,
+  initial: VersionedPullResponse,
+  totals: PullLegResult,
+  reporter?: PullProgressReporter,
+  transfer?: SyncTransferCounts,
+): Promise<boolean> => {
+  const pages = { ...initial.pages };
+  const read: PullRead = async (layer, cursor) => {
+    const cached = pages[layer];
+    if (cached) {
+      delete pages[layer];
+      return cached;
+    }
+    const next = await callVersionedPull(database, { [layer]: cursor }, { expected_version: initial.version }, transfer);
+    if (!next) throw new SyncCycleError('INTERNAL', 'Versioned pull disappeared during paging.');
+    return next.restart ? null : next.pages[layer];
+  };
+  for (let layer = 0; layer < TOPO_LAYERS.length; layer += 1) {
+    const drained = await drainPullLayer(database, read, layer, totals, reporter);
+    if (!drained) return false;
+  }
+  return true;
+};
+
 const runPullLeg = async (
   database: LocalDatabase,
   reporter?: PullProgressReporter,
   transfer?: SyncTransferCounts,
-): Promise<PullLegResult> => {
-  let receivedTotal = 0;
-  let changedTotal = 0;
-  let remoteMergeSequence = 0;
-  let conflictCount = 0;
-
-  for (let layer = 0; layer < TOPO_LAYERS.length; layer += 1) {
-    const layerTypes = TOPO_LAYERS[layer] as readonly EntityTableName[];
-    const tracker = createPullDrainTracker();
-    const restoredMoves = database.transaction((tx) => readPendingProvisionalMoves(tx as Transaction));
-    for (const move of restoredMoves) {
-      tracker.provisionalMoves.set(move.id, move);
+  force = false,
+  legacyOnly = false,
+): Promise<PullLegResult & { versioned: boolean }> => {
+  const totals = { received: 0, changed: 0, versioned: !legacyOnly };
+  while (totals.versioned) {
+    const { replay, cursors, knownVersion } = database.transaction(tx => {
+      const transaction = tx as Transaction;
+      const replay = readRawCursorState(transaction)[VERSIONED_PULL_KEY] !== true;
+      const saved = replay ? {} : readCursorMap(transaction);
+      const cursors = Object.fromEntries(TOPO_LAYERS.map((_, layer) => [layer, saved[layer] ?? null]));
+      const fullyDrained = TOPO_LAYERS.every((_, layer) => layer in saved);
+      return { replay, cursors, knownVersion: !fullyDrained || force ? undefined : appliedVersion(transaction) };
+    });
+    const result = await callVersionedPull(database, cursors, { known_version: knownVersion }, transfer);
+    if (!result) {
+      totals.versioned = false;
+      break;
     }
-
-    for (;;) {
-      const cursor = database.transaction(
-        (tx) => readCursorMap(tx as Transaction)[String(layer)] ?? null,
-      );
-      const page = await callSyncPull(database, layer, cursor);
-      if (transfer) transfer.pulled += page.entities.length;
-      remoteMergeSequence = Math.max(remoteMergeSequence, page.merge_sequence ?? 0);
-      conflictCount = Math.max(conflictCount, page.merge_conflict_count ?? 0);
-
-      const pageChanged = await applyPageWithArbitrationRepair(
-        database,
-        page,
-        layerTypes,
-        layer,
-        tracker,
-      );
-
-      await notifyPageCommitted(page, pageChanged);
-      receivedTotal += page.entities.length;
-      changedTotal += pageChanged;
-      // Progress reflects rows the server delivered (received), matching what a
-      // first-sync watcher expects to see advance as the snapshot streams in.
-      reporter?.onPage?.(page.entities.length);
-
-      if (!page.has_more) {
-        break;
-      }
+    if (replay) database.transaction(tx => startVersionedReplay(tx as Transaction));
+    if (!result.unchanged) {
+      if (knownVersion !== undefined) database.transaction(tx => writeAppliedVersion(tx as Transaction));
+      if (!await drainVersionedPages(database, result, totals, reporter, transfer)) continue;
     }
-
-    if (tracker.provisionalMoves.size > 0) {
-      const finalized = database.transaction((tx) =>
-        finalizePullDrain(tx as Transaction, tracker),
-      );
-      if (finalized > 0) {
-        invalidateExerciseCatalogCache();
-        changedTotal += finalized;
-      }
-    }
-
-    reporter?.onLayerDrained?.(layer + 1);
+    totals.changed += await syncPostDrainMerges(database, result.merge_sequence ?? 0, result.merge_conflict_count ?? 0);
+    if (!result.unchanged) database.transaction(tx => writeAppliedVersion(tx as Transaction, result.version));
+    return totals;
   }
-
-  changedTotal += await syncPostDrainMerges(database, remoteMergeSequence, conflictCount);
-  return { received: receivedTotal, changed: changedTotal };
+  await runLegacyPull(database, totals, reporter, transfer);
+  return totals;
 };
 
 /**
@@ -2022,7 +2193,7 @@ export const runFirstFullPull = async (
   database: LocalDatabase,
   reporter?: PullProgressReporter,
   transfer?: SyncTransferCounts,
-): Promise<number> => (await runPullLeg(database, reporter, transfer)).received;
+): Promise<number> => (await runPullLeg(database, reporter, transfer, true)).received;
 
 /** Stable map key for a row's identity across the in-flight push window. */
 const rowKey = (type: EntityTableName, id: string): string => `${type} ${id}`;
@@ -2033,8 +2204,26 @@ const rowKey = (type: EntityTableName, id: string): string => `${type} ${id}`;
  * since it was serialised. Returns the number of rows pushed so the cycle can
  * tell whether the push leg was quiet.
  */
-const runPushLeg = async (database: LocalDatabase, transfer: SyncTransferCounts): Promise<number> => {
+interface PushLegResult {
+  pushed: number;
+  retry: boolean;
+  needsPull: boolean;
+}
+
+const adoptPushVersion = (database: LocalDatabase, ack: PushVersion | null): boolean =>
+  database.transaction(tx => {
+    const transaction = tx as Transaction;
+    if (ack && appliedVersion(transaction) === ack.before) {
+      writeAppliedVersion(transaction, ack.after);
+      return true;
+    }
+    writeAppliedVersion(transaction);
+    return false;
+  });
+
+const runPushLeg = async (database: LocalDatabase, transfer: SyncTransferCounts, versioned: boolean): Promise<PushLegResult> => {
   let pushedTotal = 0;
+  let needsPull = false;
 
   // Rows this drain has already sent at least once. A row stays dirty after its
   // ack when it was edited again while the request was in flight (the
@@ -2141,13 +2330,13 @@ const runPushLeg = async (database: LocalDatabase, transfer: SyncTransferCounts)
     // concurrent edit). Stop and let the next convergence round re-push them.
     const hasNewRow = batch.some((entity) => !attempted.has(rowKey(entity.type, entity.id)));
     if (!hasNewRow) {
-      break;
+      return { pushed: pushedTotal, retry: true, needsPull };
     }
     for (const entity of batch) {
       attempted.add(rowKey(entity.type, entity.id));
     }
 
-    await callSyncPush(database, batch);
+    const version = await callSyncPush(database, batch);
     transfer.pushed += batch.length;
 
     // Clear the dirty bit one row at a time, each in its own transaction, so a
@@ -2182,6 +2371,8 @@ const runPushLeg = async (database: LocalDatabase, transfer: SyncTransferCounts)
       });
     }
 
+    // Persist the version only after all local acknowledgements have committed.
+    if (versioned && !adoptPushVersion(database, version)) needsPull = true;
     pushedTotal += batch.length;
 
     // The valid rows just flushed despite an orphan being quarantined this drain:
@@ -2192,7 +2383,7 @@ const runPushLeg = async (database: LocalDatabase, transfer: SyncTransferCounts)
     }
   }
 
-  return pushedTotal;
+  return { pushed: pushedTotal, retry: false, needsPull };
 };
 
 // -----------------------------------------------------------------------------
@@ -2200,15 +2391,10 @@ const runPushLeg = async (database: LocalDatabase, transfer: SyncTransferCounts)
 // -----------------------------------------------------------------------------
 
 /**
- * Runs one convergence cycle: pull every layer, push the dirty stream, then
- * pull again, repeating until a full round changes nothing locally in either
- * direction. There is no round cap: the loop is bounded by convergence itself
- * (and, per request, by the client's SUPABASE_REQUEST_TIMEOUT_MS), so it keeps
- * draining as long as there is real work — a second device's live edit stream is followed,
- * not truncated, and a locally re-edited row keeps re-pushing its latest value.
- * The exit test counts rows ACTUALLY changed, not rows the server returned, so a
- * benign no-op re-pull (an echo of an already-local row) reads as quiet instead
- * of forcing a wasted extra round.
+ * Runs one convergence cycle: check the server, drain changed layers, then
+ * push dirty rows. A push that spans an unseen version or needs reconciliation
+ * drains the server again. Re-edits during push retry until the dirty stream
+ * stops making progress or the cycle fails.
  *
  * It never throws: every outcome — convergence, the recoverable no-JWT /
  * server-internal envelopes, a structural FK violation, AND any unexpected throw
@@ -2264,35 +2450,39 @@ const runSyncCycleLocked = async (): Promise<SyncCycleOutcome> => {
     // (no pending migration) only advances the marker.
     runBundleMigrations(database);
 
-    // Convergence-or-bust: PULL -> PUSH -> PULL until a full round changes
-    // nothing locally on either end. No round cap — the loop's only exits are a
-    // quiet round (below) or a throw caught at the bottom. A quiet round means
-    // both pull legs WROTE nothing (not merely "the server returned nothing" —
-    // a no-op echo of an already-local row is not motion) and the push leg sent
-    // nothing. Anything else is real work the next round must follow.
+    const pull = (legacyOnly = false) =>
+      runPullLeg(database, undefined, measurement.transfer, false, legacyOnly);
+    let pulledBefore = await pull();
     let targetsAdoptionChecked = false;
     for (;;) {
-      const pulledBefore = await runPullLeg(database, undefined, measurement.transfer);
       // A replay can make deferred old-client metadata safe to seed in this round.
       runBundleMigrations(database);
-      // Once per cycle, after a drained pull: an upload this makes pushes below.
       if (userId && !targetsAdoptionChecked) {
         targetsAdoptionChecked = true;
         await adoptOrUploadMuscleTargets(userId);
         await migrateLegacyMuscleSetupLogged();
       }
-      const pushed = await runPushLegRecoveringLostAttachment(database, measurement.transfer);
+      const pushed = await runPushLegRecoveringLostAttachment(database, measurement.transfer, pulledBefore.versioned);
       if (pushed === null) {
+        pulledBefore = await pull(!pulledBefore.versioned);
         continue;
       }
-      pushedRows += pushed;
-      const pulledAfter = await runPullLeg(database, undefined, measurement.transfer);
+      pushedRows += pushed.pushed;
 
-      if (pulledBefore.changed === 0 && pushed === 0 && pulledAfter.changed === 0) {
+      const pulledAfter = pulledBefore.versioned && !pushed.needsPull
+        ? null
+        : await pull(!pulledBefore.versioned);
+      const converged = pulledBefore.versioned && pulledAfter?.versioned !== false
+        ? !pushed.retry && (pulledAfter?.changed ?? 0) === 0
+        : pulledBefore.changed === 0 && pushed.pushed === 0 && pulledAfter?.changed === 0;
+      if (converged) {
         await confirmSyncedNotificationCompletions(database, entityToWire, userId);
         const outcome = markConverged();
         logCycleOutcome(outcome, null, measurement);
         return outcome;
+      }
+      if (pulledAfter) {
+        pulledBefore = pulledAfter.versioned ? pulledAfter : await pull(true);
       }
     }
   } catch (error) {
@@ -2317,15 +2507,19 @@ const runSyncCycleLocked = async (): Promise<SyncCycleOutcome> => {
  * restart. A recovery pull that changes nothing rethrows the push error, so the
  * loop never spins holding the sync lock.
  */
-const runPushLegRecoveringLostAttachment = async (database: LocalDatabase, transfer: SyncTransferCounts): Promise<number | null> => {
+const runPushLegRecoveringLostAttachment = async (
+  database: LocalDatabase,
+  transfer: SyncTransferCounts,
+  versioned: boolean,
+): Promise<PushLegResult | null> => {
   try {
-    return await runPushLeg(database, transfer);
+    return await runPushLeg(database, transfer, versioned);
   } catch (error) {
     if (!(error instanceof SyncCycleError && error.code === 'BLOCK_ALREADY_ATTACHED')) {
       throw error;
     }
     logProvenanceArbitrationRepair('push');
-    const recoveryPull = await runPullLeg(database, undefined, transfer);
+    const recoveryPull = await runPullLeg(database, undefined, transfer, true, !versioned);
     if (recoveryPull.changed === 0) {
       throw error;
     }

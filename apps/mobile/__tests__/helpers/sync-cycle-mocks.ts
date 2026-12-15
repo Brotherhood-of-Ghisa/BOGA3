@@ -87,7 +87,9 @@ export const supabaseClientMockFactory = <TClient = unknown>(
     };
     return { ...typed, auth: typed.auth ?? syncRpcClient(() => undefined).auth, schema: (schema: string) => ({
       rpc: (name: string, args?: unknown) => {
-        const request = typed.schema(schema).rpc(name, args);
+        const request = name === 'sync_pull_layers' && !typed.auth
+          ? missingVersionedPull
+          : typed.schema(schema).rpc(name, args);
         if (request && typeof (request as { setHeader?: unknown }).setHeader === 'function') return request;
         const result = Promise.resolve(request);
         return Object.assign(result, { setHeader: () => result });
@@ -102,15 +104,25 @@ export const supabaseClientMockFactory = <TClient = unknown>(
   }),
 });
 
+// Existing layer-by-layer unit fixtures model an unupgraded server. Live
+// clients and fixtures that opt into the new protocol receive every request.
+export const missingVersionedPull = {
+  data: null,
+  error: { code: 'PGRST202', message: 'sync_pull_layers is unavailable' },
+};
+
 /** PostgREST is a thenable builder: header binding precedes awaiting its result. */
-export const syncRpcClient = (rpc: (name: string, args?: unknown) => unknown) => ({
+export const syncRpcClient = (
+  rpc: (name: string, args?: unknown) => unknown,
+  versioned = false,
+) => ({
   rpc,
   auth: { getSession: async () => {
     const owner = await jest.requireMock('@/src/auth/session-user').getSignedInUserId();
     return { data: { session: owner ? { user: { id: owner }, access_token: 'fixture-' + owner } : null } };
   } },
   schema: () => ({ rpc: (name: string, args?: unknown) => {
-    const request = rpc(name, args);
+    const request = !versioned && name === 'sync_pull_layers' ? missingVersionedPull : rpc(name, args);
     if (request && typeof (request as { abortSignal?: unknown }).abortSignal === 'function') return request;
     const result = Promise.resolve(request);
     const builder = Object.assign(result, { setHeader: () => result, abortSignal: () => builder });

@@ -507,8 +507,12 @@ it('pins push to its captured account and leaves the dirty row intact if the acc
   try {
     database.update(syncRuntimeState).set({ bootstrapCompletedAt: new Date(200) }).run();
     database.insert(gyms).values({ id: 'private-a', name: 'A gym', localDirty: true, localUpdatedAtMs: 400 }).run();
-    mockRpc.mockImplementation(async (name: string) => {
-      if (name === 'sync_pull') return { data: { entities: [], next_cursor: null, has_more: false }, error: null };
+    mockRpc.mockImplementation(async (name: string, args: { cursors: Record<string, unknown> }) => {
+      if (name === 'sync_pull_layers') {
+        const emptyPage = { entities: [], next_cursor: null, has_more: false };
+        const pages = Object.fromEntries(Object.keys(args.cursors).map(layer => [layer, emptyPage]));
+        return { data: { version: '0', pages }, error: null };
+      }
       if (name === 'sync_push') { mockSignedOwner = 'other-account'; return { data: { ok: true }, error: null }; }
       throw new Error('Unexpected request ' + name);
     });
