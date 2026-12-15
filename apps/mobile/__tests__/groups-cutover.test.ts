@@ -192,6 +192,23 @@ describe('compareExercise', () => {
     expect(sql.findIndex((text) => text.includes('for no key update'))).toBeLessThan(sql.findIndex((text) => text.includes('select causes from')));
   });
 
+  test('statements run one at a time: one pg client never has two queries in flight', async () => {
+    const { db: scripted } = scriptedDb(answers());
+    let inFlight = 0;
+    const db: Db = {
+      scope: scripted.scope,
+      query: async <T = Row>(text: string, params: unknown[] = []) => {
+        if (inFlight > 0) throw new Error(`a query started while another was in flight: ${text.slice(0, 40)}`);
+        inFlight += 1;
+        try {
+          await new Promise((resolve) => setImmediate(resolve));
+          return await scripted.query<T>(text, params);
+        } finally { inFlight -= 1; }
+      },
+    };
+    expect(await compareExercise(db, EXERCISE)).toMatchObject({ status: 'compared', differences: [] });
+  });
+
   test('a rebuilt score that differs is a named difference, reported once', async () => {
     const { db } = scriptedDb(answers({ rebuiltScores: [] }));
     const result = await compareExercise(db, EXERCISE);
