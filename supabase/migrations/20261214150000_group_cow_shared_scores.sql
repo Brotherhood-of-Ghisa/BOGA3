@@ -150,20 +150,43 @@ revoke all on function app_public.group_cow_membership_clock() from public,anon,
 -- the worker transaction timestamp nor its commit time can prove the reading
 -- was available before a CoW boundary.
 alter table app_public.group_set_body_weight_bindings add column reading_received_at timestamptz;
+-- Legacy bindings already hold a published reading snapshot. A later edit to
+-- the reading row cannot postpone that snapshot's receipt during cutover.
 update app_public.group_set_body_weight_bindings b
-set reading_received_at=r.server_received_at
-from app_public.body_weight_measurements r
-where b.context->>'body_weight_source'='reading' and r.owner_user_id=b.member_user_id
-  and r.id=b.context->>'body_weight_measurement_id';
+set reading_received_at=least(b.bound_at,(
+  select r.server_received_at from app_public.body_weight_measurements r
+  where r.owner_user_id=b.member_user_id and r.id=b.context->>'body_weight_measurement_id'
+))
+where b.context->>'body_weight_source'='reading';
 do $$
 declare definition text; anchor text; replacement text;
 begin
+  definition:=pg_get_functiondef('app_public.group_metric_eval_source_graph(uuid,uuid)'::regprocedure);
+  anchor:=$a$  return _graph||jsonb_build_object('source_token',encode(extensions.digest(_graph::text,'sha256'),'hex'));$a$;
+  if position(anchor in definition)=0 then raise exception 'Comparison graph receipt anchor missing'; end if;
+  execute replace(definition,anchor,$a$
+  return _graph||jsonb_build_object('source_token',encode(extensions.digest(_graph::text,'sha256'),'hex'),
+    'binding_receipts', case when (_graph->'rules'->>'bodyweight_calculations_enabled')::boolean
+      and (_graph->'rules'->>'bodyweight_contribution')::numeric>0 then (
+        select jsonb_object_agg(r.owner_user_id::text||'/'||r.id,r.server_received_at)
+        from (select distinct (x->>'member_user_id')::uuid as member_id,x->>'body_weight_measurement_id' as reading_id
+          from jsonb_array_elements(_graph->'sets') x where x->>'body_weight_measurement_id' is not null) readings
+        join app_public.body_weight_measurements r on r.owner_user_id=readings.member_id and r.id=readings.reading_id
+      ) end);
+  $a$);
+
+  -- Receipt provenance is private to binding. It cannot invalidate a stable
+  -- notification comparison whose selected reading and scoring did not move.
+  definition:=pg_get_functiondef('app_public.notification_comparison_digest(jsonb)'::regprocedure);
+  anchor:=$a$array['source_token','ordinary_baselines','name']$a$;
+  if position(anchor in definition)=0 then raise exception 'Notification digest receipt anchor missing'; end if;
+  execute replace(definition,anchor,$a$array['source_token','ordinary_baselines','name','binding_receipts']$a$);
+
   definition:=pg_get_functiondef('app_public.group_set_body_weight_bind(jsonb)'::regprocedure);
   for anchor,replacement in select * from (values
     ('(member_user_id, set_id, source_key, context)','(member_user_id, set_id, source_key, context, reading_received_at)'),
     ('select k.member_user_id, k.set_id, k.source_key, k.context', $a$select k.member_user_id, k.set_id, k.source_key, k.context,
-    (select r.server_received_at from app_public.body_weight_measurements r
-      where r.owner_user_id=k.member_user_id and r.id=k.context->>'body_weight_measurement_id')$a$),
+    (p_graph->'binding_receipts'->>(k.member_user_id::text||'/'||(k.context->>'body_weight_measurement_id')))::timestamptz$a$),
     ('context = excluded.context, bound_at = now()', 'context = excluded.context, bound_at = now(), reading_received_at = excluded.reading_received_at')
   ) changes(anchor,replacement) loop
     if (length(definition)-length(replace(definition,anchor,'')))<>length(anchor) then

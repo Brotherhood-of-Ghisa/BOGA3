@@ -340,6 +340,26 @@ assert_cow_projection_boundaries() {
       from app_public.group_cows c where c.id='${id}'; rollback;")" == t ]] ||
     fail 'a late exercise definition entered the pinned week or baseline'
 
+  # Hold the selected graph while the underlying reading changes. Binding
+  # keeps the receipt captured with that graph's inputs.
+  run_psql "begin; set local session_replication_role=replica;
+    do \$reading\$ declare c app_public.group_cows; original_receipt timestamptz; graph jsonb;
+    begin
+      select * into strict c from app_public.group_cows where id='${id}';
+      select server_received_at into strict original_receipt from app_public.body_weight_measurements
+        where owner_user_id='${OWNER_UID}' and id='cow-pub-reading-${RUN_TAG}';
+      delete from app_public.group_set_body_weight_bindings
+        where member_user_id='${OWNER_UID}' and set_id='cow-pub-o1-${RUN_TAG}';
+      graph:=app_public.group_metric_eval_source_graph(c.group_id,c.group_exercise_id);
+      update app_public.body_weight_measurements set server_received_at=c.ends_at+interval '1 second',weight_kg=81
+        where owner_user_id='${OWNER_UID}' and id='cow-pub-reading-${RUN_TAG}';
+      perform app_public.group_set_body_weight_bind(graph);
+      if not exists(select 1 from app_public.group_set_body_weight_bindings
+        where member_user_id='${OWNER_UID}' and set_id='cow-pub-o1-${RUN_TAG}' and reading_received_at=original_receipt) then
+        raise exception 'Binding took the newer receipt instead of the selected graph receipt';
+      end if;
+    end \$reading\$; rollback;" >/dev/null
+
   [[ "$(run_psql "begin; set local session_replication_role=replica;
     update app_public.body_weight_measurements r set server_received_at=c.ends_at+interval '1 second'
       from app_public.group_cows c where c.id='${id}' and r.owner_user_id='${OWNER_UID}' and r.id='cow-pub-reading-${RUN_TAG}';
