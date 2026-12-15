@@ -885,9 +885,39 @@ run_psql "update app_public.group_workout_watches set expires_at=clock_timestamp
   where id='${WATCH_ID}';" >/dev/null
 rpc "${VIEWER_TOKEN}" group_workout_watch_v2 "${WATCH_REFRESH}"
 expect_ok "the viewer refreshes after a full poll interval"
-[[ "$(run_psql "select expires_at > clock_timestamp() + interval '35 seconds'
+[[ "$(run_psql "select expires_at > clock_timestamp() + interval '85 seconds'
   from app_public.group_workout_watches where id='${WATCH_ID}';")" == "t" ]] ||
-  fail "the refreshed watch did not renew its presence"
+  fail "the refreshed watch did not renew its presence to a full 90 s lease"
+# A 15 s poll renews the lease about every third refresh, never every one:
+# twelve polls (three minutes) after the first renewal write it at most
+# once per 45 s, and the viewer is present on every one.
+watch_stamp() { run_psql "select xmin::text from app_public.group_workout_watches where id='${WATCH_ID}';"; }
+watch_writes=0
+for poll in $(seq 1 12); do
+  run_psql "update app_public.group_workout_watches set expires_at=expires_at-interval '15 seconds'
+    where id='${WATCH_ID}';" >/dev/null
+  before="$(watch_stamp)"
+  rpc "${VIEWER_TOKEN}" group_workout_watch_v2 "${WATCH_REFRESH}"
+  expect_ok "poll ${poll} at a 15 s cadence keeps the viewer present"
+  [[ "$(watch_stamp)" == "${before}" ]] || watch_writes=$((watch_writes + 1))
+done
+[[ "${watch_writes}" -ge 3 && "${watch_writes}" -le 4 ]] ||
+  fail "twelve 15 s polls wrote the lease ${watch_writes} times, not once per three"
+# A viewer that missed one poll (30 s) after a refresh that did not renew
+# still holds its lease and is renewed by the next.
+run_psql "update app_public.group_workout_watches set expires_at=clock_timestamp()+interval '46 seconds'
+  where id='${WATCH_ID}';" >/dev/null
+before="$(watch_stamp)"
+rpc "${VIEWER_TOKEN}" group_workout_watch_v2 "${WATCH_REFRESH}"
+expect_ok "a refresh with 46 s left is answered"
+[[ "$(watch_stamp)" == "${before}" ]] || fail "a refresh with 46 s left rewrote the lease"
+run_psql "update app_public.group_workout_watches set expires_at=expires_at-interval '30 seconds'
+  where id='${WATCH_ID}';" >/dev/null
+rpc "${VIEWER_TOKEN}" group_workout_watch_v2 "${WATCH_REFRESH}"
+expect_ok "a viewer that missed one poll stays present"
+[[ "$(run_psql "select expires_at > clock_timestamp() + interval '85 seconds'
+  from app_public.group_workout_watches where id='${WATCH_ID}';")" == "t" ]] ||
+  fail "the viewer's next refresh did not renew the lease"
 run_psql "update app_public.group_workout_watches set expires_at=clock_timestamp()-interval '20 seconds'
   where id='${WATCH_ID}';" >/dev/null
 rpc "${VIEWER_TOKEN}" group_workout_watch_v2 "${WATCH_REFRESH}"

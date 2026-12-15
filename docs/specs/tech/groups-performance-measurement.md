@@ -85,7 +85,9 @@ Fidelity limits, by design:
 
 The last part of `./boga test groups-perf` (alone: `cli.ts read-path`,
 `apps/mobile/scripts/perf/groups/read-path.ts`). It measures the group read,
-evaluator write and notification RPCs listed in `READ_PATH_RPCS`, and only
+evaluator write and notification RPCs listed in `READ_PATH_RPCS` (the Watch
+refresh, audience and share-state reads, `notification_register` as an unchanged
+foreground calls it and `notification_preferences_get` among them), and only
 those: shared pages, temp bytes and sequential scans per call, at M=5 and
 H=90 and H=180 days.
 
@@ -105,7 +107,10 @@ transaction, plus planted cases the reads must handle:
 - a week-long meet for every week of history, every shared session joined:
   the latest ending an hour ago, its results live, and the rest final with
   their snapshots and trophies, so the meet reads face a history of meets;
-- a local notification installation per member, so the cascade sends.
+- a local notification installation per member, so the cascade sends;
+- an active shared workout for the owner and for member 2, with the owner's
+  Watch lease on member 2's and member 3's on the owner's (the watch and
+  audience reads).
 
 The point fails if a planted case is missing after steady state. Reads run
 first, as the owner calls them through PostgREST. Week and period arguments

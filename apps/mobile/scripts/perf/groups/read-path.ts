@@ -37,6 +37,7 @@ export const READ_PATH_DAYS = [90, 180] as const;
 /** The point parity runs on: the smaller fixture holds every planted case at half the cost. */
 export const PARITY_DAYS = READ_PATH_DAYS[0];
 
+const NOTIFICATION_PROJECT = '00000000-0000-4000-8000-00000000b06a';
 const DAY_MS = 86400000;
 const WEEK_MS = 7 * DAY_MS;
 const MONTH_MS = 30 * DAY_MS;
@@ -65,6 +66,10 @@ export type ReadPathContext = {
   liveMeet: string;
   /** The member with the most meet trophies: the one whose trophies page is read. */
   trophyMember: string;
+  /** Another member's active shared workout, and the lease the viewer holds on it (the watch refresh). */
+  watch: { member: string; sessionId: string; watchId: string };
+  /** The viewer's registered installation: what a foreground registers again. */
+  installation: { id: string; encryptionKey: string; token: string };
   /**
    * Rolling 7-day windows ending at the fixture's clock, oldest first. The
    * app sends Monday-aligned local weeks; rolling ones hold the same number of
@@ -151,6 +156,24 @@ export const READ_PATH_RPCS: readonly ReadPathRpc[] = [
     budget: { kind: 'budgeted', pages: 20, scoped: true } },
   { fn: 'group_exercise_votes_list', via: 'member', args: (c) => ({ p_group_id: c.groupId }),
     budget: { kind: 'budgeted', pages: 20, scoped: true } },
+  // The live-watch and registration RPCs every installed build calls on a
+  // timer or on every foreground. The refresh and the audience read one live
+  // session; a steady registration reads one installation row. Measured warm
+  // at most 74, 36, 6, 4 and 2 pages, 0.95× and 0.94× per doubling for the
+  // first two (budgets: about +25%).
+  { fn: 'group_workout_watch_v2', via: 'member',
+    args: (c) => ({ p_group_id: c.groupId, p_member_user_id: c.watch.member, p_session_id: c.watch.sessionId, p_action: 'refresh', p_watch_id: c.watch.watchId }),
+    budget: { kind: 'budgeted', pages: 95, scoped: true } },
+  { fn: 'group_workout_watch_audience_v2', via: 'member', args: (c) => ({ p_session_id: c.watch.sessionId }),
+    budget: { kind: 'budgeted', pages: 45, scoped: true } },
+  { fn: 'group_workout_share_state', via: 'member', args: (c) => ({ p_session_id: c.watch.sessionId }),
+    budget: { kind: 'budgeted', pages: 8, scoped: true } },
+  { fn: 'notification_register', via: 'member',
+    args: (c) => ({ p_installation_id: c.installation.id, p_capability: PERF_CAPABILITY, p_encryption_key: c.installation.encryptionKey,
+      p_token: c.installation.token, p_environment: 'local', p_project_id: NOTIFICATION_PROJECT, p_bundle_id: 'perf.groups',
+      p_permission: true, p_opted_in: true, p_payload_version: 1 }),
+    budget: { kind: 'budgeted', pages: 5, scoped: true } },
+  { fn: 'notification_preferences_get', via: 'member', args: () => ({}), budget: { kind: 'budgeted', pages: 3, scoped: true } },
   { fn: 'group_eval_complete', via: 'cascade', budget: { kind: 'budgeted', pages: 400, scoped: true } },
   // A logged set's comparison job is a delta: prepare ships the changed sets
   // and what their member's board holds, publish diffs and applies that
@@ -491,7 +514,8 @@ export const unscopedReadChecks = (rpcs: readonly ReadPathRpc[] = READ_PATH_RPCS
   .filter((rpc) => rpc.via === 'member' && !rpc.budget.scoped && !rpc.budget.justification?.trim())
   .map((rpc) => ({ fn: rpc.fn, level: 'fail', message: 'a screen read with `scoped: false` has no justification giving its slope and cause' }));
 
-const NOTIFICATION_PROJECT = '00000000-0000-4000-8000-00000000b06a';
+/** Every planted installation's capability (32 zero bytes): the viewer's registration presents it. */
+const PERF_CAPABILITY = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
 
 /**
  * Planted before steady state: local notification delivery for every member
@@ -510,7 +534,7 @@ export const plantStatements = (): string[] => [
   `insert into app_public.notification_preferences(user_id) select uid from perf_members on conflict do nothing`,
   `insert into app_public.notification_installations(id,capability_hash,user_id,auth_session_id,encryption_key,token,
      environment,project_id,bundle_id,permission,opted_in)
-     select gen_random_uuid(),extensions.digest(m.uid::text,'sha256'),m.uid,s.id,encode(extensions.gen_random_bytes(32),'base64'),
+     select gen_random_uuid(),extensions.digest(decode('${PERF_CAPABILITY}','base64'),'sha256'),m.uid,s.id,encode(extensions.gen_random_bytes(32),'base64'),
        'LocalPushToken[perf'||f.tag||m.idx||']','local','${NOTIFICATION_PROJECT}','perf.groups',true,true
      from perf_members m join auth.sessions s on s.user_id=m.uid, perf_fx f`,
   `update app_public.groups set cow_time_zone='UTC' where id=(select group_id from perf_fx)`,
@@ -568,6 +592,28 @@ const MEET_PLANT_STATEMENTS = [
 ];
 
 /**
+ * An active shared workout for the viewer and for member 2, a lease the
+ * viewer holds on member 2's (the watch refresh) and one member 3 holds on the
+ * viewer's (the audience), as the app leaves them mid-session. Written with
+ * the triggers off: no evaluation or notification follows an active share.
+ */
+const WATCH_PLANT_STATEMENTS = [
+  `set local session_replication_role=replica`,
+  `insert into app_public.sessions(owner_user_id,id,status,started_at,created_at,updated_at,client_updated_at_ms)
+     select m.uid,'perf-watch','active',f.now_ms-1800000,f.now_ms-1800000,f.now_ms-1800000,f.now_ms-1800000
+     from perf_members m, perf_fx f where m.idx in (1,2)`,
+  `insert into app_public.group_session_shares(group_id,member_user_id,session_id,session_started_at)
+     select f.group_id,m.uid,'perf-watch',f.now_ms-1800000 from perf_members m, perf_fx f where m.idx in (1,2)`,
+  `insert into app_public.group_workout_watches(group_id,lifter_user_id,session_id,membership_id,login_id,expires_at)
+     select f.group_id,l.uid,'perf-watch',gm.id,s.id,now()+interval '12 hours'
+     from perf_fx f, perf_members l, perf_members v
+       join app_public.group_memberships gm on gm.user_id=v.uid and gm.ended_at is null
+       join auth.sessions s on s.user_id=v.uid
+     where gm.group_id=f.group_id and ((l.idx=2 and v.idx=1) or (l.idx=1 and v.idx=3))`,
+  `set local session_replication_role=origin`,
+];
+
+/**
  * Planted after the first steady state (a CoW's start context needs the
  * evaluator's rules version): last week's CoW and this week's on Bench
  * press, with a fixed rolling window so each history point reads the same
@@ -612,6 +658,7 @@ export const postSteadyPlantStatements = (sharedPlaces: boolean): string[] => [
      where es.owner_user_id=r.member_user_id and es.id=r.set_id`,
   `select set_config('request.jwt.claim.sub','',true), set_config('request.jwt.claims','',true)`,
   ...MEET_PLANT_STATEMENTS,
+  ...WATCH_PLANT_STATEMENTS,
 ];
 
 /** The start of the rolling weeks parity compares, in the fixture's ms clock. */
@@ -670,6 +717,10 @@ const CONTEXT_SQL = `select f.group_id, f.now_ms,
      order by e.seq desc limit 1) as session,
   (select uid from perf_members where idx=1) as viewer,
   (select s.id from auth.sessions s join perf_members m on m.uid=s.user_id where m.idx=1) as viewer_session,
+  (select w.id from app_public.group_workout_watches w join perf_members m on m.uid=w.lifter_user_id
+     where m.idx=2 and w.session_id='perf-watch') as watch_id,
+  (select json_build_object('id',i.id,'encryptionKey',i.encryption_key,'token',i.token) from app_public.notification_installations i
+     join perf_members m on m.uid=i.user_id where m.idx=1) as installation,
   (select coalesce(json_agg(json_build_object('id',c.id,'metrics',c.metrics,'active',c.finalized_at is null) order by c.created_at,c.id),'[]')
      from app_public.group_cows c where c.group_id=f.group_id) as cows,
   (select m.id from app_public.group_meets m where m.group_id=f.group_id and m.title='Perf meet 0') as live_meet,
@@ -682,6 +733,7 @@ const readContext = async (session: Tier1Session): Promise<ReadPathContext> => {
     group_id: string; now_ms: string; members: string[]; bench: string; exercises: string[];
     sessions: ReadPathContext['sessions'] | null; session: string; viewer: string; viewer_session: string;
     cows: { id: string; metrics: string[]; active: boolean }[]; live_meet: string; trophy_member: string;
+    watch_id: string; installation: ReadPathContext['installation'];
   }>(CONTEXT_SQL);
   const [member, sessionId] = row.session.replace(/^\(|\)$/g, '').split(',');
   const now = Number(row.now_ms);
@@ -692,6 +744,8 @@ const readContext = async (session: Tier1Session): Promise<ReadPathContext> => {
     cows: row.cows,
     liveMeet: row.live_meet,
     trophyMember: row.trophy_member,
+    watch: { member: row.members[1], sessionId: 'perf-watch', watchId: row.watch_id },
+    installation: row.installation,
     weeks: Array.from({ length: PERIOD_WINDOWS }, (_, index) => {
       const end = now - (PERIOD_WINDOWS - 1 - index) * WEEK_MS;
       return { start_ms: end - WEEK_MS, end_ms: end };

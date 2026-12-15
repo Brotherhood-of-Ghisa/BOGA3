@@ -321,6 +321,77 @@ reader_case old
 reader_case new
 
 # =============================================================================
+echo "[${LANE_LABEL}] readers take no row lock; publishers and managers still serialise"
+# =============================================================================
+
+# Every read-path member check, called as a screen read's first step. The
+# prediction check refuses a group with Predictions off (NOT_FOUND): a refusal
+# is an answer, a lock timeout is a wait.
+reader_checks_sql() {
+  printf "select app_public.group_competition_require_member('%s', '%s');
+    select app_public.group_meet_require_reader('%s', '%s');
+    do \$\$ begin perform app_public.group_prediction_require_reader('%s', '%s');
+      exception when others then if sqlerrm like 'NOT_FOUND%%' then null; else raise; end if; end \$\$;" \
+    "${GID}" "${OWNER_UID}" "${GID}" "${OWNER_UID}" "${GID}" "${OWNER_UID}"
+}
+
+# A publisher in flight holds the group row and waits for a completion's hold
+# on its queue row; a read, the old check aside, runs without waiting for it.
+reset_queue
+bg_start E; bg_start P; bg_start R
+bg_send E "begin; $(apply_sql "${GX_A}")"; bg_read E >/dev/null
+bg_send P "begin; $(publish_sql new)"
+wait_for_lock P "publisher in flight"
+bg_send R "begin; set local lock_timeout = '2s'; $(reader_checks_sql) select 'read done';"
+r_out="$(bg_read R)"
+[[ "${r_out}" == *"read done"* && "${r_out}" != *"ERROR"* ]] || fail "a read waited on or failed behind a publisher in flight ('${r_out}')"
+bg_send R "rollback;"; bg_read R >/dev/null
+# The same read through the API, while the publisher still holds its locks.
+rpc "${OWNER_TOKEN}" group_competition_exercise_list "$(jq -nc --arg g "${GID}" '{p_group_id: $g}')"
+expect_ok "an API group read completes while a publisher is in flight"
+bg_send E "rollback;"; bg_read E >/dev/null
+bg_read P >/dev/null
+bg_send P "rollback;"; bg_read P >/dev/null
+bg_stop E; bg_stop P; bg_stop R
+pass "reads: complete while a publisher is in flight"
+
+# A manager's FOR UPDATE (a rule change takes the same) made the old check, and
+# KEY SHARE before it, wait. The member checks take no lock, so they do not.
+bg_start E; bg_start R
+bg_send E "begin; select app_public.group_require_member('${GID}', '${OWNER_UID}', true);"
+[[ "$(bg_read E)" == owner ]] || fail "manager lock not taken"
+bg_send R "${OLD_READER_SQL}"; bg_read R >/dev/null
+bg_send R "begin; set local lock_timeout = '1s'; select pg_temp.group_competition_require_member__legacy('${GID}', '${OWNER_UID}');"
+[[ "$(bg_read R)" == *"lock timeout"* ]] || fail "old check: the manager did not block the reader"
+bg_send R "rollback;"; bg_read R >/dev/null
+bg_send R "begin; set local lock_timeout = '2s'; $(reader_checks_sql) select 'read done';"
+r_out="$(bg_read R)"
+[[ "${r_out}" == *"read done"* && "${r_out}" != *"ERROR"* ]] || fail "a read waited on a manager ('${r_out}')"
+bg_send R "rollback;"; bg_read R >/dev/null
+# A publisher still waits for the manager, which also holds the row FOR UPDATE.
+reset_queue
+bg_send R "begin; set local lock_timeout = '1s'; $(publish_sql new)"
+[[ "$(bg_read R)" == *"lock timeout"* ]] || fail "a publisher did not wait for a manager"
+bg_send R "rollback;"; bg_read R >/dev/null
+bg_send E "rollback;"; bg_read E >/dev/null
+bg_stop E; bg_stop R
+pass "reads: do not wait for a manager; a publisher still does"
+
+# Two publishers of one group still serialise on the row.
+reset_queue
+bg_start P; bg_start R
+bg_send P "begin; $(publish_sql new)"; bg_read P >/dev/null
+bg_send R "begin; set local lock_timeout = '1s'; $(publish_sql new)"
+[[ "$(bg_read R)" == *"lock timeout"* ]] || fail "a second publisher did not wait for the first"
+bg_send R "rollback;"; bg_read R >/dev/null
+bg_send P "commit;"; bg_read P >/dev/null
+bg_send R "begin; set local lock_timeout = '2s'; $(publish_sql new)"
+[[ "$(jq -r '.completed' <<<"$(bg_read R)" 2>/dev/null)" == false ]] || fail "a second publisher did not run after the first committed"
+bg_send R "rollback;"; bg_read R >/dev/null
+bg_stop P; bg_stop R
+pass "publishers: two on one group still serialise"
+
+# =============================================================================
 echo "[${LANE_LABEL}] CoW publication against a comparison publisher and a manager"
 # =============================================================================
 
