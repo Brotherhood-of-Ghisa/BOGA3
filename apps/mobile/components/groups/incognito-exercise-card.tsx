@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Defs, Ellipse, Mask, RadialGradient, Stop } from 'react-native-svg';
 
 import { Card } from '@/components/ui/card';
+import { FigureText } from '@/components/ui/figure-text';
 import { Icon } from '@/components/ui/icon';
 import { useUiText } from '@/components/ui/text-roles';
 import { useUiRoles } from '@/components/ui/theme-context';
@@ -42,41 +43,51 @@ export function IncognitoExerciseCard({ block }: { block: IncognitoBlock }) {
   const text = useUiText();
   const marks = useMemo(() => incognitoPattern(block.variant), [block.variant]);
   const id = useId().replace(/[^a-zA-Z0-9]/g, '');
+  const label = block.name
+    ? `${block.name}, Incognito, sets hidden, ${block.size} block`
+    : `Incognito exercise, ${block.size} block`;
   return (
     <Card testID="incognito-exercise-card">
-      <View accessible accessibilityLabel={`Incognito exercise, ${block.size} block`}
-        style={[styles.frame, { height: height[block.size] }]}>
-        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-          pointerEvents="none" style={StyleSheet.absoluteFill}>
-          <Svg width="100%" height={height.tall} viewBox={`0 0 360 ${height.tall}`} preserveAspectRatio="none">
-            <Defs>
-              <RadialGradient id={`ink${id}`}>
-                <Stop offset="0" stopColor={roles.ink} />
-                <Stop offset="0.45" stopColor={roles.ink} stopOpacity={0.65} />
-                <Stop offset="1" stopColor={roles.ink} stopOpacity={0} />
-              </RadialGradient>
-              <RadialGradient id={`clear${id}`}>
-                <Stop offset="0.38" stopColor={roles.ink} />
-                <Stop offset="0.7" stopColor={roles.ink} stopOpacity={0.82} />
-                <Stop offset="1" stopColor={roles.ink} stopOpacity={0} />
-              </RadialGradient>
-              <Mask id={`centre${id}`} maskType="alpha" maskUnits="userSpaceOnUse" width={360} height={height.tall}>
-                <Ellipse cx={180} cy={height[block.size] / 2} rx={88} ry={64} fill={`url(#clear${id})`} />
-              </Mask>
-            </Defs>
-            {marks.map((mark, index) => <Ellipse key={index} {...mark} fill={`url(#ink${id})`} />)}
-            {/* The card ground gently clears the centre around the moving label. */}
-            <Ellipse cx={180} cy={height[block.size] / 2} rx={88} ry={64} fill={roles.surface} mask={`url(#centre${id})`} />
-          </Svg>
+      <View accessible accessibilityLabel={label}>
+        {block.name ? (
+          <Text accessible={false} allowFontScaling={false} style={[text.title, styles.name]}>
+            <FigureText strong>{block.name}</FigureText>
+          </Text>
+        ) : null}
+        <View style={[styles.frame, { height: height[block.size] }]}>
+          <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+            pointerEvents="none" style={StyleSheet.absoluteFill}>
+            <Svg width="100%" height={height.tall} viewBox={`0 0 360 ${height.tall}`} preserveAspectRatio="none">
+              <Defs>
+                <RadialGradient id={`ink${id}`}>
+                  <Stop offset="0" stopColor={roles.ink} />
+                  <Stop offset="0.45" stopColor={roles.ink} stopOpacity={0.65} />
+                  <Stop offset="1" stopColor={roles.ink} stopOpacity={0} />
+                </RadialGradient>
+                <RadialGradient id={`clear${id}`}>
+                  <Stop offset="0.38" stopColor={roles.ink} />
+                  <Stop offset="0.7" stopColor={roles.ink} stopOpacity={0.82} />
+                  <Stop offset="1" stopColor={roles.ink} stopOpacity={0} />
+                </RadialGradient>
+                <Mask id={`centre${id}`} maskType="alpha" maskUnits="userSpaceOnUse" width={360} height={height.tall}>
+                  <Ellipse cx={180} cy={height[block.size] / 2} rx={88} ry={64} fill={`url(#clear${id})`} />
+                </Mask>
+              </Defs>
+              {marks.map((mark, index) => <Ellipse key={index} {...mark} fill={`url(#ink${id})`} />)}
+              {/* The card ground gently clears the centre around the moving label. */}
+              <Ellipse cx={180} cy={height[block.size] / 2} rx={88} ry={64} fill={roles.surface} mask={`url(#centre${id})`} />
+            </Svg>
+          </View>
+          <Icon name="incognito" size="lg" style={styles.glyph} />
+          <Text accessible={false} allowFontScaling={false} style={text.title}>Incognito</Text>
         </View>
-        <Icon name="incognito" size="lg" style={styles.glyph} />
-        <Text accessible={false} allowFontScaling={false} style={text.title}>Incognito</Text>
       </View>
     </Card>
   );
 }
 
 const styles = StyleSheet.create({
+  name: { paddingHorizontal: uiSpace.md, paddingTop: uiSpace.sm, paddingBottom: uiSpace.xs },
   frame: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden', gap: uiSpace.sm },
   glyph: { transform: [{ scale: 1.7 }] },
 });

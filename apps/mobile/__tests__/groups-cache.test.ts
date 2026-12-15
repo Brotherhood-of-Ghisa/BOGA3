@@ -77,9 +77,9 @@ it('withholds a disabled technique library when SQLite eviction fails', () => {
   expect(readGroupCache(fixture.database,key,'u1')).toBeNull();
 });
 
-it('reopens the exact pattern offline and rejects injected details in an Incognito block', () => {
+it.each([{}, { name: 'Deadlift' }])('reopens the exact Incognito card offline and rejects injected details %j', fields => {
   const key = groupCacheKeys.session('g1','other','s1');
-  const block = { visibility: 'incognito', size: 'tall', variant: 193 };
+  const block = { visibility: 'incognito', size: 'tall', variant: 193, ...fields };
   const session = { ...competitionSession.session, exercises: [block] };
   const payload = { ...competitionSession, session };
   put(key, payload);
@@ -92,7 +92,7 @@ it('reopens the exact pattern offline and rejects injected details in an Incogni
 it('uses generation eight and binds sessions to the authorized group', () => {
   expect(groupCacheKeys).toBe(competitionCacheKeys);
   expect(groupCacheKeys.mine).toBe('groups:v10:mine');
-  expect(groupCacheKeys.session('g1','other','s1')).toBe('session:v10:g1:incognito-v1:other:s1');
+  expect(groupCacheKeys.session('g1','other','s1')).toBe('session:v10:g1:incognito-v2:other:s1');
   expect(groupCacheKeys.session('g2','other','s1')).not.toBe(groupCacheKeys.session('g1','other','s1'));
   expect(groupCacheKeys).not.toHaveProperty('streamAll');
 });

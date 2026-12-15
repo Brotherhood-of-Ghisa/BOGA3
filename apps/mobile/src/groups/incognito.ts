@@ -1,7 +1,7 @@
 import { parseGroupPerformedSet, type GroupRawSetValues } from './set-facts.ts';
 
 export type IncognitoSize = 'short' | 'medium' | 'tall';
-export type IncognitoBlock = { visibility: 'incognito'; size: IncognitoSize; variant: number };
+export type IncognitoBlock = { visibility: 'incognito'; size: IncognitoSize; variant: number; name?: string };
 export type IncognitoSet = GroupRawSetValues & { session_exercise_id: string };
 
 // Only the service worker sees these live rows. Reuse the confirmed performance

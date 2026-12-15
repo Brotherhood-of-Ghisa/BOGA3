@@ -27,6 +27,7 @@ export const sessionExercises = sqliteTable(
     orderIndex: integer('order_index').notNull(),
     name: text('name').notNull(),
     excludeFromGroups: integer('exclude_from_groups', { mode: 'boolean' }).notNull().default(false),
+    shareIncognitoName: integer('share_incognito_name', { mode: 'boolean' }).notNull().default(false),
     machineName: text('machine_name'),
     deletedAt: integer('deleted_at', { mode: 'timestamp_ms' }),
     localDirty: integer('local_dirty', { mode: 'boolean' }).notNull().default(false),

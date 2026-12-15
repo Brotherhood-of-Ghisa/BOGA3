@@ -1,3 +1,4 @@
+import { incognitoFields } from '@/src/data/session-inputs';
 import type { RecordingMode } from '@/src/exercise-core/recording-mode';
 import type { Session, SessionExercise, SessionSet } from '@/components/session-recorder/types';
 import type { ExerciseBlockHistorySuggestedSet, SessionDraftSnapshot, SessionDraftExerciseInput } from '@/src/data';
@@ -33,7 +34,7 @@ export function mapDraftSnapshotToSession(
       exerciseDefinitionId: exercise.exerciseDefinitionId,
       mergeRevision: exercise.mergeRevision ?? 0,
       name: exercise.name,
-      ...(exercise.excludeFromGroups ? { excludeFromGroups: true } : {}),
+      ...incognitoFields(exercise),
       machineName: exercise.machineName ?? '',
       loadContext: exercise.loadContext,
       recordingMode: exercise.recordingMode,
@@ -63,7 +64,7 @@ export const toPersistDraftExercises = (session: Session): SessionDraftExerciseI
     exerciseDefinitionId: exercise.exerciseDefinitionId,
     mergeRevision: exercise.mergeRevision ?? 0,
     name: exercise.name,
-    ...(exercise.excludeFromGroups ? { excludeFromGroups: true } : {}),
+    ...incognitoFields(exercise),
     machineName: exercise.machineName || null,
     sourcePlanExerciseId: exercise.sourcePlanExerciseId ?? null,
       ...(exercise.sourcePlanUseId ? { sourcePlanUseId: exercise.sourcePlanUseId } : {}),
@@ -329,7 +330,9 @@ export const appendSuggestedPlan = (
   const plannedSets = suggestedSets.map(createPlannedSetFromSuggestedSet);
   const lastExercise = session.exercises[session.exercises.length - 1];
 
-  if (lastExercise?.exerciseDefinitionId === exercise.id && !!lastExercise.excludeFromGroups === !!exercise.excludeFromGroups) {
+  // Card reuse follows [[exercise.incognito]].
+  if (lastExercise?.exerciseDefinitionId === exercise.id &&
+      (exercise.excludeFromGroups ? lastExercise.shareIncognitoName : !lastExercise.excludeFromGroups)) {
     return {
       session: {
         ...session,
@@ -345,7 +348,7 @@ export const appendSuggestedPlan = (
 
   const appended: SessionExercise = {
     id: createdExerciseId,
-    ...(exercise.excludeFromGroups ? { excludeFromGroups: true } : {}),
+    ...(exercise.excludeFromGroups ? { excludeFromGroups: true, shareIncognitoName: true } : {}),
     exerciseDefinitionId: exercise.id,
     name: exercise.name,
     machineName: '',

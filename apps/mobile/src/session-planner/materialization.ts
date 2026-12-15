@@ -1,3 +1,4 @@
+import { incognitoFields } from '@/src/data/session-inputs';
 import {
   loadSessionSnapshotById,
   persistSessionDraftSnapshot,
@@ -141,7 +142,7 @@ const toDraftExerciseInput = (exercise: SessionDraftExerciseSnapshot): SessionDr
   exerciseDefinitionId: exercise.exerciseDefinitionId,
   mergeRevision: exercise.mergeRevision ?? 0,
   name: exercise.name,
-  ...(exercise.excludeFromGroups ? { excludeFromGroups: true } : {}),
+  ...incognitoFields(exercise),
   machineName: exercise.machineName,
   sourcePlanExerciseId: exercise.sourcePlanExerciseId ?? null,
   sourcePlanUseId: exercise.sourcePlanUseId ?? null,

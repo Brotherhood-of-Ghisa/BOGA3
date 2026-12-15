@@ -749,7 +749,7 @@ describe('Session view', () => {
     expect(await screen.findByTestId('exercise-picker-notice')).toBeTruthy();
     fireEvent.press(await screen.findByLabelText(`Repeat last workout for ${name}`));
     await waitForGone(() => screen.queryByTestId('exercise-picker'));
-    expect((await readSession(SESSION))!.exercises.at(-1)).toMatchObject({ excludeFromGroups: true, name });
+    expect((await readSession(SESSION))!.exercises.at(-1)).toMatchObject({ excludeFromGroups: true, shareIncognitoName: true, name });
     act(() => updatePreferences({ incognitoExercises: false }));
     expect(screen.queryByLabelText('Add incognito exercise')).toBeNull();
     fireEvent.press(screen.getByTestId('session-view-add-exercise'));

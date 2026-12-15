@@ -95,11 +95,13 @@ performed-set and certification shapes. Unknown nested fields fail decoding.
 
 **Incognito blocks.** Both session builders exclude private sources before
 joining sets. With `x-boga-group-incognito: 1`, the current builder merges
-published cards by block order for Watch, detail and stream. Each card has
-exactly `visibility` (incognito), `size` (short, medium or tall) and `variant`
-(integer 0–255). Membership and the active Watch lease still govern reads.
-Older clients omit these blocks. Session and stream cache keys use
-`incognito-v1`. Skip cards in disclosure tracking and never cache live Watch.
+published cards by block order for Watch, detail and stream. Cards have
+`visibility` (incognito), `size` (short, medium or tall) and `variant`
+(integer 0–255). Only with `x-boga-group-incognito-names: 1` and
+`share_incognito_name` can the builder add `name` from the session exercise.
+Reject any other field. Membership and the active Watch lease still govern
+reads. Pre-Incognito readers omit the blocks. Session and stream cache keys
+use `incognito-v2`. Skip cards in disclosure tracking and never cache live Watch.
 
 Only the evaluator receives separate private sizing rows. Use the confirmed
 performance rule from [[exercise.incognito]]. Publish bands atomically with

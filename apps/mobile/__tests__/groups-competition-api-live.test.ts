@@ -68,7 +68,7 @@ async function pushPerformance(groupId: string,exerciseId: string,startedAt: num
   if (options.incognito) {
     const privateId = sessionExerciseId + '-hidden';
     entities.push(entity('session_exercises', privateId, { session_id: sessionId, exercise_definition_id: definitionId,
-      order_index: 1, name: 'Hidden 98341', machine_name: null, exclude_from_groups: true }),
+      order_index: 1, name: 'Cable row', machine_name: 'Private', exclude_from_groups: true, share_incognito_name: true }),
     entity('exercise_sets', setId + '-hidden', { session_exercise_id: privateId, order_index: 0, weight_value: '311',
       reps_value: '8', set_type: 'rir_0', performance_status: null }));
   }
@@ -100,7 +100,7 @@ it('watches an active workout through the client and sends the clown cheer to it
     result => result?.records.some(({ event }) => event.set_id === setId) === true);
   expect(observed?.records[0].event.provisional).toBe(true);
   const pattern = observed?.session.exercises[1];
-  expect(pattern).toEqual({ visibility: 'incognito', size: 'short', variant: expect.any(Number) });
+  expect(pattern).toEqual({ visibility: 'incognito', name: 'Cable row', size: 'short', variant: expect.any(Number) });
   expect(observed?.records.every(row => row.event.set_id === setId)).toBe(true);
   expect(watch.cheers).toEqual([]);
   const cheered = await as(owner, () => updateWorkoutWatch(scope, 'cheer', watch.watch_id, '🤡'));
