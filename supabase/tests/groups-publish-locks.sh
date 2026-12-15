@@ -335,6 +335,19 @@ reader_checks_sql() {
     "${GID}" "${OWNER_UID}" "${GID}" "${OWNER_UID}" "${GID}" "${OWNER_UID}"
 }
 
+# The settings read and the agent reads, called as an app user and as the
+# owner's AI. With Predictions off the agent reads lock nothing (no group is
+# listed), so the callers turn them on first.
+agent_reader_checks_sql() {
+  printf "do \$\$ begin
+      perform set_config('request.jwt.claims', json_build_object('sub','%s','role','authenticated')::text, true);
+      perform set_config('request.jwt.claim.sub', '%s', true); end \$\$;
+    select app_public.group_prediction_settings_get('%s');
+    select app_public.group_prediction_read_enter('%s', 'locks-ai', '%s');
+    select app_public.agent_group_prediction_groups_at(now(), '%s', 'locks-ai');" \
+    "${OWNER_UID}" "${OWNER_UID}" "${GID}" "${OWNER_UID}" "${GID}" "${OWNER_UID}"
+}
+
 # A publisher in flight holds the group row and waits for a completion's hold
 # on its queue row; a read, the old check aside, runs without waiting for it.
 reset_queue
@@ -369,12 +382,21 @@ bg_send R "begin; set local lock_timeout = '2s'; $(reader_checks_sql) select 're
 r_out="$(bg_read R)"
 [[ "${r_out}" == *"read done"* && "${r_out}" != *"ERROR"* ]] || fail "a read waited on a manager ('${r_out}')"
 bg_send R "rollback;"; bg_read R >/dev/null
+# The settings and agent reads, with Predictions on so that they have a group to lock.
+run_psql "insert into app_public.group_prediction_settings(group_id, enabled) values ('${GID}', true)
+  on conflict (group_id) do update set enabled = true;" >/dev/null
+bg_send R "begin; set local lock_timeout = '2s'; $(agent_reader_checks_sql) select 'read done';"
+r_out="$(bg_read R)"
+[[ "${r_out}" == *"read done"* && "${r_out}" != *"ERROR"* ]] ||
+  fail "a settings or agent read waited on a manager ('${r_out}')"
+bg_send R "rollback;"; bg_read R >/dev/null
 # A publisher still waits for the manager, which also holds the row FOR UPDATE.
 bg_send R "begin; set local lock_timeout = '1s'; $(publish_sql new)"
 [[ "$(bg_read R)" == *"lock timeout"* ]] || fail "a publisher did not wait for a manager"
 bg_send R "rollback;"; bg_read R >/dev/null
 bg_send E "rollback;"; bg_read E >/dev/null
 bg_stop E; bg_stop R
+run_psql "delete from app_public.group_prediction_settings where group_id = '${GID}';" >/dev/null
 pass "reads: do not wait for a manager; a publisher still does"
 
 # Two publishers of one group still serialise on the row.

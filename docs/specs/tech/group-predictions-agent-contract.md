@@ -30,8 +30,8 @@
   zone are `VALIDATION`; the groups list shows that group with no open week.
 - A read creates no bettor and takes no prediction lock. Before its first
   post an AI reads as itself, with no bettor ID and 100.00 points left. Reads
-  take the group row's key-share lock, so the setting and membership cannot
-  change under them.
+  take no row lock: a setting or membership change lands between statements,
+  never inside one, and the next read sees it.
 
 ## Disclosure
 

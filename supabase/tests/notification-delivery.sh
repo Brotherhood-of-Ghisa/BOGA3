@@ -115,7 +115,7 @@ run_psql_once "begin; select pg_advisory_xact_lock(hashtextextended('notificatio
 \\echo locked
   select pg_sleep(3); commit;" >"${RACE_DIR}/lock" &
 LOCK_PID=$!
-for attempt in {1..100}; do
+for attempt in {1..300}; do
   rg -q '^locked$' "${RACE_DIR}/lock" && break
   sleep 0.01
 done

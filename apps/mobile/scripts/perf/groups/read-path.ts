@@ -702,7 +702,10 @@ export const PLANT_CHECKS_SQL = `select
   exists(select 1 from app_public.group_meets m, app_public.group_meet_rankings(m,clock_timestamp(),false) r
     where m.group_id=f.group_id and m.title='Perf meet 0' and m.finalized_at is null) as live_meet,
   (select count(*) from app_public.notification_installations i join perf_members m on m.uid=i.user_id)=(select count(*) from perf_members)
-    as installations
+    as installations,
+  (select count(*)=2 from app_public.group_session_shares sh where sh.group_id=f.group_id and sh.session_id='perf-watch') as watch_shares,
+  (select count(*)=2 from app_public.group_workout_watches w where w.group_id=f.group_id and w.session_id='perf-watch'
+     and w.expires_at>clock_timestamp()) as watch_leases
   from perf_fx f`;
 
 export type PlantChecks = Record<string, boolean>;
