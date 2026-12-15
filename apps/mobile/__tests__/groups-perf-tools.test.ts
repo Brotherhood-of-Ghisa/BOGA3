@@ -6,7 +6,7 @@
 import crypto from 'node:crypto';
 
 import { cronMinutes, runsPerHour } from '../scripts/perf/groups/cron';
-import { FIXTURE_EXERCISES, FIXTURE_SPLITS, fixtureStatements, validateFixtureSpec } from '../scripts/perf/groups/fixture';
+import { FIXTURE_EXERCISES, FIXTURE_SPLITS, fixtureReceiptTriggers, fixtureStatements, validateFixtureSpec } from '../scripts/perf/groups/fixture';
 import { rpcCall } from '../scripts/perf/groups/session';
 import { pushEntities, scenarioIncomplete, type StepResult } from '../scripts/perf/groups/tier1';
 import {
@@ -86,6 +86,17 @@ describe('fixture', () => {
     expect(members('abc1')).not.toBe(members('abc2'));
     expect(members('abc1')).toContain("substr(md5('perf-member-abc1'),1,12)||'40008000'||lpad(to_hex(n),12,'0')");
     expect(members('abc1')).not.toContain('gen_random_uuid');
+  });
+
+  test('the read fixture inserts historical receipts while ordinary fixtures use the live stamp', () => {
+    const spec = { members: 3, historyDays: 28, tag: 'historic' };
+    const ordinary = fixtureStatements(spec).join(';\n');
+    const historic = fixtureStatements(spec, true).join(';\n');
+    expect(ordinary).not.toContain('server_received_at');
+    expect(historic.match(/client_updated_at_ms,server_received_at/g)).toHaveLength(5);
+    expect(historic).toContain('case when p.ex=0 then to_timestamp((s.started_at+k*120000)/1000.0) else now() end');
+    expect(fixtureReceiptTriggers(false)).toHaveLength(5);
+    expect(fixtureReceiptTriggers(true)).toEqual(fixtureReceiptTriggers(false).map((sql) => sql.replace('disable', 'enable')));
   });
 
   test.each([

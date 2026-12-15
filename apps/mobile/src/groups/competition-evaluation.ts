@@ -2,10 +2,11 @@
 // public readers must construct allowlisted protocol-4 projections separately.
 import { isWorkingSetType } from '../exercise-calculations/set-semantics.ts';
 import type { LoadInputMode } from '../exercise-core/index.ts';
-import { isNormalizedCompetition, validateCompetitionRules, type CompetitionMetric,
+import { isCompetitionValue, isNormalizedCompetition, validateCompetitionRules, type CompetitionMetric,
   type CompetitionValue } from './competition-contract.ts';
-import { scoreCompetitionPerformance } from './competition-score.ts';
+import { projectCompetitionPerformance, scoreCompetitionPerformance } from './competition-score.ts';
 import type { CompetitionRulesWire } from './competition-wire.ts';
+import { GROUP_EVAL_RULES_VERSION } from './set-facts.ts';
 
 /** The performed set an evaluated score came from; private calculation context never is. */
 export type CompetitionPerformanceSnapshot = {
@@ -89,8 +90,11 @@ export type CompetitionEvaluation = {
   group_id: string;
   group_exercise_id: string;
   rules_revision: number;
+  scorer_version: number;
   source_token: string;
   scores: EvaluatedCompetitionSet[];
+  /** Exceptional working-set projections for aggregators. Null means arithmetic overflow. */
+  score_exceptions: { member_user_id: string; set_id: string; metric: 'e1rm' | 'volume'; value: number | null }[];
   baseline_scores: (CompetitionValue & { member_user_id: string; set_id: string; fingerprint: string })[];
 };
 
@@ -112,6 +116,18 @@ function performanceSnapshot(row: CompetitionSourceSet): CompetitionPerformanceS
     achieved_at_ms: row.achieved_at_ms, exercise_order_index: row.exercise_order_index, set_order_index: row.set_order_index };
 }
 
+function scoreExceptions(row: CompetitionSourceSet, projection: ReturnType<typeof projectCompetitionPerformance>,
+  working: boolean): CompetitionEvaluation['score_exceptions'] {
+  if (!row.counting || !working) return [];
+  const exceptions: CompetitionEvaluation['score_exceptions'] = [];
+  for (const { metric, value } of projection.values) {
+    if (metric === 'seconds' || (Number.isFinite(value) && (!projection.kernelOverflow || value <= 0))) continue;
+    exceptions.push({ member_user_id: row.member_user_id, set_id: row.set_id, metric,
+      value: Number.isFinite(value) ? value : null });
+  }
+  return exceptions;
+}
+
 export function evaluateCompetitionGraph(graph: CompetitionEvaluationGraph): CompetitionEvaluation {
   const wire = graph.rules;
   const checked = validateCompetitionRules({ name: graph.name, loadInputMode: wire.load_input_mode,
@@ -121,17 +137,22 @@ export function evaluateCompetitionGraph(graph: CompetitionEvaluationGraph): Com
     wire.rules_revision < 1 || !graph.source_token) throw new Error('Invalid competition evaluation rules snapshot');
   const keys = new Set<string>();
   const scores: EvaluatedCompetitionSet[] = [];
+  const score_exceptions: CompetitionEvaluation['score_exceptions'] = [];
+  const normalized = isNormalizedCompetition(checked.value);
   for (const row of graph.sets) {
     if (typeof row.live !== 'boolean' || typeof row.counting !== 'boolean') throw new Error('Missing competition source eligibility');
     if (row.set_type !== null && typeof row.set_type !== 'string') throw new Error('Missing competition source set type');
     const key = JSON.stringify([row.member_user_id, row.set_id]);
     if (keys.has(key)) throw new Error('Duplicate competition evaluation source set');
     keys.add(key);
-    const values = scoreCompetitionPerformance({ recordingMode: row.recording_mode, durationSec: row.duration_sec,
+    const projection = projectCompetitionPerformance({ recordingMode: row.recording_mode, durationSec: row.duration_sec,
       weightValue: row.weight_value, repsValue: row.reps_value,
       performanceStatus: row.performance_status, live: row.live, source: { loadInputMode: row.source_load_input_mode },
       ...privateContext(row, checked.value.defaultMetric !== 'seconds' && row.recording_mode !== 'hold' &&
-        row.duration_sec == null && isNormalizedCompetition(checked.value)) }, checked.value);
+        row.duration_sec == null && normalized) }, checked.value);
+    const working = isWorkingSetType(row.set_type);
+    const values = projection.kernelOverflow ? [] : projection.values.filter(value => isCompetitionValue(value, normalized));
+    score_exceptions.push(...scoreExceptions(row, projection, working));
     for (const value of values) {
       const fingerprint = row.fingerprints[value.metric];
       if (!fingerprint) throw new Error('Missing dependency fingerprint for an eligible competition score');
@@ -140,7 +161,7 @@ export function evaluateCompetitionGraph(graph: CompetitionEvaluationGraph): Com
         exercise_definition_id: row.exercise_definition_id, achieved_at_ms: row.achieved_at_ms,
         exercise_order_index: row.exercise_order_index, set_order_index: row.set_order_index,
         set_created_at_ms: row.set_created_at_ms, fingerprint, counting: row.counting,
-        working: isWorkingSetType(row.set_type), performance: performanceSnapshot(row) });
+        working, performance: performanceSnapshot(row) });
     }
   }
   const baseline_scores = isNormalizedCompetition(checked.value) ? [] : (graph.ordinary_baselines ?? []).flatMap(previous => {
@@ -155,5 +176,6 @@ export function evaluateCompetitionGraph(graph: CompetitionEvaluationGraph): Com
       .map(value => ({ ...value, member_user_id: previous.member_user_id, set_id: previous.set_id, fingerprint: previous.fingerprint }));
   });
   return { contract_version: 4, group_id: graph.group_id, group_exercise_id: graph.group_exercise_id,
-    rules_revision: wire.rules_revision, source_token: graph.source_token, scores, baseline_scores };
+    rules_revision: wire.rules_revision, scorer_version: GROUP_EVAL_RULES_VERSION,
+    source_token: graph.source_token, scores, score_exceptions, baseline_scores };
 }

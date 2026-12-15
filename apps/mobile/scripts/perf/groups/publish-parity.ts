@@ -99,7 +99,8 @@ select jsonb_build_object(
     from app_public.group_metric_eval_queue q, fx where q.group_id=fx.group_id),
   'workouts', (select coalesce(jsonb_agg(to_jsonb(w) order by w.member_user_id,w.session_id),'[]')
     from app_public.notification_workouts w join members m on m.user_id=w.member_user_id),
-  'bindings', (select coalesce(jsonb_agg(to_jsonb(b) order by b.member_user_id,b.set_id),'[]')
+  -- The legacy publisher did not persist the reading receipt; the CoW contract tests it separately.
+  'bindings', (select coalesce(jsonb_agg(to_jsonb(b)-'reading_received_at' order by b.member_user_id,b.set_id),'[]')
     from app_public.group_set_body_weight_bindings b join members m on m.user_id=b.member_user_id)
 ) as snapshot`;
 
