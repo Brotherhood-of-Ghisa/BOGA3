@@ -7,12 +7,15 @@
 // a difference never changes a stored board; the scope also holds the group's
 // publication lock only while that one exercise is compared.
 //
+// The compare's reach: scores, entries, Certified scope and board state exactly;
+// events only as far as record rescore baselines.
+//
 // An exercise with a comparison job still queued or claimed has a stored board
 // that is behind by design; it is reported as queued and never compared.
 
 import { evaluateCompetitionGraph, type CompetitionEvaluationGraph } from '../../src/groups/competition-evaluation.ts';
 import {
-  describeDifference, SECTION_SQL, SECTIONS, snapshotDifferences, withPositions,
+  describeDifference, SECTION_SQL, SECTIONS, settledBaselines, snapshotDifferences, withPositions,
   type Difference, type Row, type Snapshot,
 } from './compare.ts';
 
@@ -26,7 +29,7 @@ export type Db = {
 export type GroupExercise = { id: string; group_id: string; name: string };
 
 export type ExerciseResult =
-  | { exercise: GroupExercise; status: 'compared'; rows: number; differences: Difference[] }
+  | { exercise: GroupExercise; status: 'compared'; rows: number; differences: Difference[]; settled: number }
   | { exercise: GroupExercise; status: 'queued'; causes: string[] }
   /** Nothing to rebuild: the exercise was archived meanwhile, or has no source graph (frozen). */
   | { exercise: GroupExercise; status: 'skipped'; reason: string }
@@ -114,9 +117,11 @@ const rebuilt = async (db: Db, exercise: GroupExercise, fromScratch: boolean): P
  * it, which finds what the rebuild path would change in scores, Certified
  * scope, events and board state; one with the current revision's entries
  * dropped first, which finds an entry the stored board has wrong. Events are
- * history no rebuild can write again, so the compare checks what a rescore
- * derives of them (a record's rescore baseline, a void it owes) and that it
- * adds or removes none.
+ * history no rebuild can write again, and a rescore (cause `rules`) leaves
+ * records, voids and lead changes as they are, so the only event data the
+ * compare checks is each record's rescore baseline (a stored null that the
+ * rebuild settles is counted, not reported). A missing or extra record, void
+ * or lead-change event is not detected.
  */
 export const compareExercise = (db: Db, exercise: GroupExercise): Promise<ExerciseResult> => db.scope(async (): Promise<ExerciseResult> => {
   try {
@@ -139,7 +144,8 @@ export const compareExercise = (db: Db, exercise: GroupExercise): Promise<Exerci
         const key = JSON.stringify(difference);
         return seen.has(key) ? false : (seen.add(key), true);
       });
-    return { exercise, status: 'compared', rows: SECTIONS.reduce((sum, section) => sum + stored[section].length, 0), differences };
+    return { exercise, status: 'compared', rows: SECTIONS.reduce((sum, section) => sum + stored[section].length, 0), differences,
+      settled: settledBaselines(stored, over) };
   } catch (error) {
     return { exercise, status: 'failed', error: (error as Error).message };
   }
@@ -150,6 +156,8 @@ export type Report = {
   compared: number;
   rows: number;
   differences: number;
+  /** Stored records that held no rescore baseline and were given one: informational. */
+  settled: number;
   queued: number;
   skipped: number;
   failed: number;
@@ -164,13 +172,14 @@ export const MAX_LINES_PER_EXERCISE = 20;
 /** Folds the results into the counts, the exit code and the report lines. */
 export const summarize = (results: ExerciseResult[]): Report => {
   const lines: string[] = [];
-  const count = { compared: 0, rows: 0, differences: 0, queued: 0, skipped: 0, failed: 0 };
+  const count = { compared: 0, rows: 0, differences: 0, settled: 0, queued: 0, skipped: 0, failed: 0 };
   for (const result of results) {
     const where = `group ${result.exercise.group_id}, exercise "${result.exercise.name}" (${result.exercise.id})`;
     if (result.status === 'compared') {
       count.compared += 1;
       count.rows += result.rows;
       count.differences += result.differences.length;
+      count.settled += result.settled;
       for (const difference of result.differences.slice(0, MAX_LINES_PER_EXERCISE)) lines.push(`DIFF ${describeDifference(result.exercise, difference)}`);
       if (result.differences.length > MAX_LINES_PER_EXERCISE) {
         lines.push(`DIFF ${where}: ${result.differences.length - MAX_LINES_PER_EXERCISE} more differences not listed`);

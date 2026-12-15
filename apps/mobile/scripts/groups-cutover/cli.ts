@@ -37,7 +37,8 @@ export const parseArgs = (argv: string[]): Filter => {
 export const clientDb = (client: Client): Db => ({
   query: async <T,>(sql: string, params: unknown[] = []) => (await client.query(sql, params)).rows as T[],
   scope: async <T,>(work: () => Promise<T>): Promise<T> => {
-    await client.query('begin');
+    // One snapshot for the whole scope: a set synced meanwhile cannot make a stored row look stale.
+    await client.query('begin isolation level repeatable read');
     try {
       return await work();
     } finally {
@@ -60,7 +61,7 @@ export const main = async (client: Client, argv: string[], out: (line: string) =
   for (const line of report.lines) out(`[groups-cutover] ${line}`);
   const seconds = ((Date.now() - started) / 1000).toFixed(1);
   const totals = `${report.compared} exercises compared (${report.rows} stored rows), ${report.differences} differences, `
-    + `${report.queued} queued, ${report.skipped} skipped, ${report.failed} failed (${seconds} s)`;
+    + `${report.settled} record baselines settled (not differences), ${report.queued} queued, ${report.skipped} skipped, ${report.failed} failed (${seconds} s)`;
   if (report.exitCode === 0) out(`[groups-cutover] ok: ${totals}. Stored boards are untouched.`);
   else if (report.exitCode === 2) out(`[groups-cutover] NOT COMPARED: ${totals}. Rerun once the comparison queue has drained.`);
   else out(`[groups-cutover] FAIL: ${totals}. Stop the rollout. Stored boards are untouched.`);

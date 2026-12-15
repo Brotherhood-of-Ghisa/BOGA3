@@ -8,7 +8,7 @@ import { Client } from 'pg';
 
 import { clientDb, main, parseArgs } from '../scripts/groups-cutover/cli';
 import {
-  describeDifference, SECTION_SQL, SECTIONS, snapshotDifferences, withPositions,
+  describeDifference, SECTION_SQL, SECTIONS, settledBaselines, snapshotDifferences, withPositions,
   type Row, type Snapshot,
 } from '../scripts/groups-cutover/compare';
 import { PLANTS } from '../scripts/groups-cutover/plants';
@@ -74,6 +74,27 @@ describe('snapshotDifferences', () => {
   });
 });
 
+describe('settled baselines', () => {
+  const record = (baseline: unknown, over: Row = {}): Row => ({ position: 1, kind: 'record', member_user_id: MEMBER, set_id: 's1', rule_rescore_baseline: baseline, payload: { v: 1 }, ...over });
+  const baseline = { e1rm: { value: 100 } };
+
+  test('a record whose null baseline the rebuild settles is counted, not a difference', () => {
+    const stored = { ...empty(), events: [record(null)] };
+    const rebuilt = { ...empty(), events: [record(baseline)] };
+    expect(snapshotDifferences(stored, rebuilt)).toEqual([]);
+    expect(settledBaselines(stored, rebuilt)).toBe(1);
+  });
+
+  test('a baseline that changes, or a null settled with another change, is still a difference', () => {
+    const changed = snapshotDifferences({ ...empty(), events: [record(baseline)] }, { ...empty(), events: [record({ e1rm: { value: 999 } })] });
+    expect(changed).toHaveLength(1);
+    expect(changed[0].columns[0]).toContain('rule_rescore_baseline');
+    const also = snapshotDifferences({ ...empty(), events: [record(null)] }, { ...empty(), events: [record(baseline, { payload: { v: 2 } })] });
+    expect(also).toHaveLength(1);
+    expect(settledBaselines({ ...empty(), events: [record(baseline)] }, { ...empty(), events: [record(baseline)] })).toBe(0);
+  });
+});
+
 describe('withPositions', () => {
   test('replaces an event id inside a payload by its position and leaves other ids alone', () => {
     const known = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -92,7 +113,7 @@ describe('describeDifference', () => {
 });
 
 const compared = (differences: number): ExerciseResult => ({
-  exercise: EXERCISE, status: 'compared', rows: 10,
+  exercise: EXERCISE, status: 'compared', rows: 10, settled: 0,
   differences: Array.from({ length: differences }, (_, index) => ({ section: 'scores' as const, kind: 'changed' as const, row: `row ${index}`, columns: ['value: 1 → 2'] })),
 });
 
@@ -244,7 +265,7 @@ describe('the command line', () => {
     const db = clientDb(client);
     await db.scope(async () => db.query('select 1'));
     await expect(db.scope(async () => { throw new Error('x'); })).rejects.toThrow('x');
-    expect(statements).toEqual(['begin', 'select 1', 'rollback', 'begin', 'rollback']);
+    expect(statements).toEqual(['begin isolation level repeatable read', 'select 1', 'rollback', 'begin isolation level repeatable read', 'rollback']);
   });
 
   test('main prints the verdict and returns the exit code; it never commits', async () => {

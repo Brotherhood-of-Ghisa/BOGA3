@@ -79,6 +79,24 @@ const columnChanges = (stored: Row, rebuilt: Row): string[] => {
     .map((name) => `${name}: ${canonical(stored[name])} → ${canonical(rebuilt[name])}`);
 };
 
+/**
+ * A record whose stored rescore baseline is null and which the rebuild settles
+ * (nothing else differs) is not a difference: records written before baselines
+ * settled in the call that writes them hold none, and any rebuild gives them one.
+ */
+const isSettledBaseline = (section: Section, stored: Row, rebuilt: Row): boolean =>
+  section === 'events' && stored.kind === 'record' && stored.rule_rescore_baseline === null && rebuilt.rule_rescore_baseline !== null
+  && columnChanges(stored, rebuilt).every((change) => change.startsWith('rule_rescore_baseline:'));
+
+/** How many stored records a rebuild settles a baseline for; informational, never a difference. */
+export const settledBaselines = (stored: Snapshot, rebuilt: Snapshot): number => {
+  const after = new Map(rebuilt.events.map((row) => [rowKey('events', row), row]));
+  return stored.events.filter((row) => {
+    const other = after.get(rowKey('events', row));
+    return other !== undefined && isSettledBaseline('events', row, other);
+  }).length;
+};
+
 const sectionDifferences = (section: Section, stored: Row[], rebuilt: Row[]): Difference[] => {
   const after = new Map(rebuilt.map((row) => [rowKey(section, row), row]));
   const seen = new Set<string>();
@@ -92,7 +110,7 @@ const sectionDifferences = (section: Section, stored: Row[], rebuilt: Row[]): Di
       continue;
     }
     const columns = columnChanges(row, other);
-    if (columns.length > 0) found.push({ section, kind: 'changed', row: rowLabel(section, row), columns });
+    if (columns.length > 0 && !isSettledBaseline(section, row, other)) found.push({ section, kind: 'changed', row: rowLabel(section, row), columns });
   }
   for (const row of rebuilt) {
     if (!seen.has(rowKey(section, row))) found.push({ section, kind: 'extra', row: rowLabel(section, row), columns: [] });

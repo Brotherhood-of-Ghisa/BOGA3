@@ -212,13 +212,16 @@ the first step that fails; repair forward.
    It rebuilds every group exercise with the full-rebuild path, scoring with the
    app's own code, in a transaction it always rolls back, and compares the
    result with the stored boards: scores, entries (rebuilt again from
-   scratch), Certified scope and the event data a rescore derives. Stored
-   boards are never changed. `--group <uuid>` or `--exercise <uuid>` narrows
-   a rerun.
+   scratch), Certified scope and board state, and each record's rescore
+   baseline. Events are history: a missing or extra record, void or
+   lead-change event is not detected. Stored boards are never changed.
+   `--group <uuid>` or `--exercise <uuid>` narrows a rerun.
    - **Exit 0, "0 differences":** the rollout may continue.
    - **Exit 1:** each `DIFF` line names the group, exercise and row. Any
      difference or `FAILED` line stops the rollout; keep the output (it holds
-     ids, not credentials) and do not run later steps.
+     ids, not credentials) and do not run later steps. A lone `FAILED` line
+     naming a serialization error means a sync write landed meanwhile: rerun
+     that exercise before treating it as real.
    - **Exit 2:** an exercise still had a queued job and was not compared. Wait
      for the queue to drain and run it again.
 4. Verify as "Group evaluator" step 4 and `docs/procedures/rule-upgrade.md`,

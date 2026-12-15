@@ -183,7 +183,8 @@ export class PropertyRun {
     } catch (error) {
       if (!(error instanceof DivergenceFound)) failures.push(`step ${this.step} (${this.operation}): ${(error as Error).message}`);
     } finally {
-      await (committed ? this.session.commit() : this.session.rollback()).catch(() => undefined);
+      if (committed) await this.session.commit().catch((error: Error) => { failures.push(`commit failed: ${error.message}`); });
+      else await this.session.rollback().catch(() => undefined);
     }
     return { seed: this.options.seed, steps: this.options.steps, operations, digests, publications: this.publications,
       fullRebuilds: this.fullRebuilds, deltaPublications: this.deltaPublications, planted: this.planted,

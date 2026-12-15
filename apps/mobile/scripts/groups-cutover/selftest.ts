@@ -68,6 +68,15 @@ const inTransaction = async (context: RunContext): Promise<void> => {
       console.log(`[groups-cutover] planted ${name}: ${report.differences} difference(s), exit ${report.exitCode}`);
     });
   }
+  // Records written before baselines settled with their write hold none; a rebuild gives them one and reports no difference.
+  await context.scope(async () => {
+    const [{ n }] = await context.exec<{ n: string }>(`with u as (update app_public.group_events set rule_rescore_baseline=null
+      where group_id=$1 and kind='record' and rule_rescore_baseline is not null returning 1) select count(*) as n from u`, [context.groupId]);
+    const unsettled = await runCutoverCompare(db, { groupId: context.groupId });
+    expect(Number(n) > 0, 'the history held no record baseline to unsettle');
+    expect(unsettled.exitCode === 0 && unsettled.settled > 0, `unsettled record baselines were not accepted (settled ${unsettled.settled}):\n${reportLines(unsettled)}`);
+    console.log(`[groups-cutover] ${n} record baselines unsettled: ${unsettled.settled} settled, exit ${unsettled.exitCode}`);
+  });
   const restored = await runCutoverCompare(db, { groupId: context.groupId });
   expect(restored.exitCode === 0, `the plants leaked out of their scopes:\n${reportLines(restored)}`);
 };
