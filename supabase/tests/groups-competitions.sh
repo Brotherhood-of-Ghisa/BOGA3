@@ -722,6 +722,27 @@ next_cuam; push "${ATHLETE_TOKEN}" 'session start restored' \
 drain 'session start restored'
 [[ "$(athlete_value volume)" == "${BOUND_VOLUME}" ]] || fail 'restoring the session start binds the original reading'
 pair
+# An edit that commits after the publisher built its graph is not bound with
+# that graph's reading: its key and context would come from two snapshots, and
+# the binding would then stand. The evaluation the edit queued binds it.
+expect_sql 'an edit after the graph was built keeps the bound reading for its evaluation' "begin;
+  do \$\$ declare graph jsonb:=app_public.group_metric_eval_source_graph('${GID}','${GX}'); bound text; begin
+    if not (graph->'rules'->>'bodyweight_calculations_enabled')::boolean then raise exception 'bodyweight is off'; end if;
+    select source_key into strict bound from app_public.group_set_body_weight_bindings
+      where member_user_id='${ATHLETE_UID}' and set_id='${T}-ATHLETE-set';
+    perform app_public.group_set_body_weight_bind(graph);
+    if (select source_key from app_public.group_set_body_weight_bindings
+        where member_user_id='${ATHLETE_UID}' and set_id='${T}-ATHLETE-set') is distinct from bound then
+      raise exception 'an unchanged set bound again'; end if;
+    set local session_replication_role=replica;
+    update app_public.exercise_sets set reps_value='7' where owner_user_id='${ATHLETE_UID}' and id='${T}-ATHLETE-set';
+    perform app_public.group_set_body_weight_bind(graph);
+    if (select source_key from app_public.group_set_body_weight_bindings
+        where member_user_id='${ATHLETE_UID}' and set_id='${T}-ATHLETE-set') is distinct from bound then
+      raise exception 'an edit after the graph was built bound the graph''s reading'; end if;
+  end \$\$;
+  select true;
+  rollback;" t
 # The migration binds every set an enabled positive comparison published, with
 # exactly the context a live lookup gives.
 BACKFILL_SQL="$(sed -n '/^-- Bind what the enabled positive comparisons last published/,/^on conflict (member_user_id, set_id) do nothing;/p' \

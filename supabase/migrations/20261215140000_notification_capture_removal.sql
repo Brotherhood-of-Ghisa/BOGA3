@@ -42,6 +42,50 @@ begin
   return result;
 end $function$;
 
+-- The bodyweight binding takes its context from the publisher's graph, so it
+-- binds only sets whose raw values still match that graph: key and context
+-- then come from one snapshot. The digest check above used to roll back a
+-- publication whose source moved; now a set edited after the graph was built
+-- is left for the evaluation its edit queued, which binds it with the reading
+-- its new values select. Live definition from
+-- 20261023120000_group_bodyweight_bind_probe.sql.
+create or replace function app_public.group_set_body_weight_bind(p_graph jsonb)
+returns void language plpgsql security definer set search_path=app_public,pg_temp as $$
+begin
+  if p_graph->'rules'->>'default_metric'='seconds' or not coalesce((p_graph->'rules'->>'bodyweight_calculations_enabled')::boolean, false)
+     or coalesce((p_graph->'rules'->>'bodyweight_contribution')::double precision, 0) <= 0 then
+    return;
+  end if;
+  insert into app_public.group_set_body_weight_bindings as b (member_user_id, set_id, source_key, context)
+  select k.member_user_id, k.set_id, k.source_key, k.context
+    from (select r.member_user_id, r.set_id,
+                 (select app_public.group_set_body_weight_key(es, r.achieved_at_ms)
+                    from app_public.exercise_sets es
+                   where es.owner_user_id = r.member_user_id and es.id = r.set_id
+                     and es.weight_value is not distinct from r.weight_value and es.reps_value is not distinct from r.reps_value
+                     and es.performance_status is not distinct from r.performance_status
+                     and es.recording_mode is not distinct from r.recording_mode
+                     and es.duration_sec is not distinct from r.duration_sec and es.set_type is not distinct from r.set_type) as source_key,
+                 (select x.source_key from app_public.group_set_body_weight_bindings x
+                   where x.member_user_id = r.member_user_id and x.set_id = r.set_id) as bound_key,
+                 jsonb_build_object('body_weight_kg', r.body_weight_kg, 'body_weight_source', r.body_weight_source,
+                   'body_weight_measurement_id', r.body_weight_measurement_id,
+                   'body_weight_measured_at', r.body_weight_measured_at_ms) as context
+            from jsonb_to_recordset(p_graph->'sets') as r(member_user_id uuid, set_id text, achieved_at_ms bigint,
+                   weight_value text, reps_value text, performance_status text, recording_mode text,
+                   duration_sec integer, set_type text,
+                   body_weight_kg jsonb, body_weight_source jsonb, body_weight_measurement_id jsonb,
+                   body_weight_measured_at_ms jsonb)
+           -- A fence: each probe and key runs once per set, not again per reference.
+           offset 0) k
+   where k.source_key is not null and k.source_key is distinct from k.bound_key
+   order by k.member_user_id, k.set_id
+  on conflict (member_user_id, set_id) do update
+    set source_key = excluded.source_key, context = excluded.context, bound_at = now()
+    where b.source_key is distinct from excluded.source_key;
+end;
+$$;
+
 -- 2. Pruning without the proof columns and frozen targets. Live definitions
 -- from 20261022201529_notification_moment_admission.sql.
 create or replace function app_public.notification_prune()
