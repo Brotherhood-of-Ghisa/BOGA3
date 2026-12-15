@@ -186,6 +186,15 @@ bumps `generation` and is available now; completion writes only if
 `generation` is unchanged. Failures back off (2 s … 5 min) and
 park at `group_eval_max_attempts()`.
 
+**Full rebuild.** `group_metric_eval_rebuild` is each comparison's full-rebuild
+path: it rescores the whole source graph and rebuilds scores, entries (All and
+Certified, every metric, with previous best), Certified scope and events. Jobs
+whose causes change every set's score (`rules`, from rules edits and the
+bodyweight toggle; a member's `load_mode`; `compatibility`) are marked
+`full_rebuild`; coalescing keeps the mark. Every job publishes this way today;
+any other path must match it, publication by publication
+(`groups-board-properties`).
+
 **Notifications.** Publication writes no notification rows; completion
 summaries read current boards when sent. If changing workout notifications, load
 [notification-delivery-contract.md](notification-delivery-contract.md).

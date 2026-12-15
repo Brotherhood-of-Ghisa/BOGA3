@@ -71,11 +71,26 @@ test('one drain runs session jobs, then comparison jobs, and counts what each ev
     'group_metric_eval_claim', 'group_metric_eval_prepare', 'group_metric_eval_publish', 'group_metric_eval_claim',
     'group_cow_eval_claim', 'group_meet_eval_advance',
   ]);
-  expect(calls[3].args).toEqual({ p_job_id: 1, p_generation: 3, p_facts: [] });
+  expect(calls[3].args).toEqual({ p_job_id: 1, p_generation: 3, p_facts: [], p_bands: {} });
   expect(calls[0].args).toEqual({ p_rules_version: GROUP_EVAL_RULES_VERSION, p_limit: RULES_REQUEUE_LIMIT });
   expect(calls[7].args).toEqual({ p_job_id: 9, p_generation: 2, p_claim_id: 'c', p_evaluation: null });
   expect(summary).toMatchObject({ claimed: 2, metricClaimed: 1, completed: 1, requeued: 1, failed: 0, metricRequeued: 1, setsScored: 3 });
   expect(summary.graphBytes).toBe(Buffer.byteLength(JSON.stringify(graph)));
+});
+
+test('a session job sends its excluded blocks as incognito bands, as the Edge drain does', async () => {
+  const calls: Call[] = [];
+  const hidden = { session_exercise_id: 'b1', weight_value: '60', reps_value: '5', performance_status: null };
+  const rpc = fakeRpc({
+    group_eval_claim: [{ jobs: [{ job_id: 1, kind: 'session', member_user_id: 'u1', session_id: 's1', generation: 1 }] }],
+    group_eval_session_rows: [{ ...sessionRows, incognito_sets: [hidden, hidden] }],
+    group_eval_complete: [{ completed: true }],
+  }, calls);
+
+  await runGroupEval(rpc);
+
+  expect(calls.find((call) => call.name === 'group_eval_complete')?.args)
+    .toEqual({ p_job_id: 1, p_generation: 1, p_facts: [], p_bands: { b1: 'short' } });
 });
 
 test('a failed job is recorded with its SQLSTATE, or EVALX when it has none', async () => {

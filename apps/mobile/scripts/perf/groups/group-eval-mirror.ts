@@ -16,6 +16,7 @@ import {
   type CompetitionEvaluationGraph,
 } from '../../../src/groups/competition-evaluation.ts';
 import { evaluateCoWGraph, type CoWEvaluationGraph } from '../../../src/groups/cow-evaluation.ts';
+import { incognitoBands, type IncognitoSet } from '../../../src/groups/incognito.ts';
 
 export const CLAIM_LIMIT = 20;
 export const MAX_CLAIM_ROUNDS = 10;
@@ -63,15 +64,18 @@ const sqlstateOf = (error: unknown): string => {
 const processJob = async (rpc: Rpc, job: Job, summary: DrainSummary): Promise<void> => {
   try {
     let facts: GroupSetFact[] | null = null;
+    let bands = {};
     if (job.kind === 'session') {
-      const rows = await rpc<GroupEvalSessionRows>('group_eval_session_rows', {
+      const rows = await rpc<GroupEvalSessionRows & { incognito_sets?: IncognitoSet[] }>('group_eval_session_rows', {
         p_member_user_id: job.member_user_id,
         p_session_id: job.session_id,
       });
-      facts = normalizeGroupSetFacts(rows);
+      const { incognito_sets: incognitoSets, ...ordinary } = rows;
+      facts = normalizeGroupSetFacts(ordinary);
+      bands = incognitoBands(incognitoSets ?? []);
     }
     const done = await rpc<{ completed: boolean }>('group_eval_complete', {
-      p_job_id: job.job_id, p_generation: job.generation, p_facts: facts,
+      p_job_id: job.job_id, p_generation: job.generation, p_facts: facts, p_bands: bands,
     });
     if (done.completed) summary.completed += 1;
     else summary.requeued += 1;
