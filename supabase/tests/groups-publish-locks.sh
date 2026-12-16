@@ -51,6 +51,9 @@ load_supabase_status_env
 [[ -n "${API_URL:-}" && -n "${ANON_KEY:-}" && -n "${JWT_SECRET:-}" ]] ||
   fail "local Supabase status env is incomplete (API_URL/ANON_KEY/JWT_SECRET)"
 DB_CONTAINER="$(resolve_db_container)" || exit 1
+# Held sessions keep group and queue rows locked; a statement here that waits
+# on one fails after 10 s instead of hanging the lane.
+PSQL_SESSION_OPTIONS='-c lock_timeout=10s'
 psql_session_start
 
 RUN_TAG="$(date +%s)-$$-${RANDOM}"
@@ -82,7 +85,9 @@ bg_start() {
   read -r in out <<<"$(bg_fds "${name}")"
   dir="$(mktemp -d)"
   mkfifo "${dir}/in" "${dir}/out"
-  docker exec -i -e PGOPTIONS='-c client_min_messages=warning' "${DB_CONTAINER}" \
+  # A held session's own wait ends at 20 s (a scenario's `set local` shortens
+  # it), before bg_read gives up at 30 s.
+  docker exec -i -e PGOPTIONS='-c client_min_messages=warning -c lock_timeout=20s' "${DB_CONTAINER}" \
     sh -c 'exec psql -X -U postgres -d postgres -Atq 2>&1' <"${dir}/in" >"${dir}/out" &
   printf -v "$(bg_var "${name}" PID)" '%s' "$!"
   printf -v "$(bg_var "${name}" DIR)" '%s' "${dir}"
@@ -111,12 +116,16 @@ bg_read() {
 }
 
 bg_stop() {
-  local name="$1" in out pid_var dir_var
-  pid_var="$(bg_var "${name}" PID)"; dir_var="$(bg_var "${name}" DIR)"
+  local name="$1" in out pid_var dir_var backend_var
+  pid_var="$(bg_var "${name}" PID)"; dir_var="$(bg_var "${name}" DIR)"; backend_var="$(bg_var "${name}" BACKEND)"
   [[ -n "${!pid_var:-}" ]] || return 0
   read -r in out <<<"$(bg_fds "${name}")"
   printf 'rollback;\n\\q\n' >&"${in}" 2>/dev/null || true
   eval "exec ${in}>&- ${out}<&-"
+  # A session still waiting on a lock never reads its \q (a failed scenario
+  # stops it mid-wait): end its backend, so the wait below returns.
+  [[ ! "${!backend_var:-}" =~ ^[0-9]+$ ]] || run_psql_once "select pg_terminate_backend(pid) from pg_stat_activity
+    where pid = ${!backend_var} and wait_event_type = 'Lock';" >/dev/null 2>&1 || true
   wait "${!pid_var}" 2>/dev/null || true
   rm -rf "${!dir_var}"
   printf -v "${pid_var}" '%s' ""
@@ -341,7 +350,8 @@ reader_checks_sql() {
 agent_reader_checks_sql() {
   printf "do \$\$ begin
       perform set_config('request.jwt.claims', json_build_object('sub','%s','role','authenticated')::text, true);
-      perform set_config('request.jwt.claim.sub', '%s', true); end \$\$;
+      perform set_config('request.jwt.claim.sub', '%s', true);
+      perform set_config('request.headers', '{\"x-boga-group-contract\":\"4\"}', true); end \$\$;
     select app_public.group_prediction_settings_get('%s');
     select app_public.group_prediction_read_enter('%s', 'locks-ai', '%s');
     select app_public.agent_group_prediction_groups_at(now(), '%s', 'locks-ai');" \
@@ -371,6 +381,9 @@ pass "reads: complete while a publisher is in flight"
 # A manager's FOR UPDATE (a rule change takes the same) made the old check, and
 # KEY SHARE before it, wait. The member checks take no lock, so they do not.
 reset_queue # before the manager's hold: queueing a job takes the group row KEY SHARE
+# Predictions on, also before the hold: the settings row's foreign key takes the group row KEY SHARE.
+run_psql "insert into app_public.group_prediction_settings(group_id, enabled) values ('${GID}', true)
+  on conflict (group_id) do update set enabled = true;" >/dev/null
 bg_start E; bg_start R
 bg_send E "begin; select app_public.group_require_member('${GID}', '${OWNER_UID}', true);"
 [[ "$(bg_read E)" == owner ]] || fail "manager lock not taken"
@@ -383,8 +396,6 @@ r_out="$(bg_read R)"
 [[ "${r_out}" == *"read done"* && "${r_out}" != *"ERROR"* ]] || fail "a read waited on a manager ('${r_out}')"
 bg_send R "rollback;"; bg_read R >/dev/null
 # The settings and agent reads, with Predictions on so that they have a group to lock.
-run_psql "insert into app_public.group_prediction_settings(group_id, enabled) values ('${GID}', true)
-  on conflict (group_id) do update set enabled = true;" >/dev/null
 bg_send R "begin; set local lock_timeout = '2s'; $(agent_reader_checks_sql) select 'read done';"
 r_out="$(bg_read R)"
 [[ "${r_out}" == *"read done"* && "${r_out}" != *"ERROR"* ]] ||
