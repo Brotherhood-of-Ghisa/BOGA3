@@ -60,13 +60,15 @@ In both libraries, an exercise's reaction (a card after its last set, Geezer
 after Complete exercise) judges its best working-set estimated 1RM against the
 1RM record before the session; a first time plays none. A single set reacts
 only with Celebration, when it took that record; Bottom replays the logger's.
-Thresholds live in `apps/mobile/src/sprites/mood.ts` and its tests.
+Each surface uses its screen's record (the page's follows Past records'
+gym filter); they need not match.
 Within a lift, BoGa Sprites on cards, loggers and Bottom never cut or fade, and
 leave equipment for standing clips; between sets they idle ([[sprites.sleep]])
 through rotating, exercise-seeded clips.
 
 Why: lifters choose how their character waits and reacts.
 Code: `apps/mobile/components/sprites/sprites-settings.tsx`;
+`apps/mobile/src/sprites/mood.ts`;
 `apps/mobile/src/sprites/reactions.ts`;
 `apps/mobile/components/sprites/workout-mini-selection.ts`;
 `apps/mobile/components/sprites/workout-mini-overlay.tsx`;
@@ -80,7 +82,7 @@ Code: `apps/mobile/components/sprites/sprites-settings.tsx`;
 | Place | Rule |
 | --- | --- |
 | Timer | Its bar and fullscreen, never Tools' timers. Rest timers sleep per [[sprites.sleep]]. |
-| Session cards | Right after the exercise's name: Small, Medium or Large (32, 48 or 64 pt), Medium by default. Reps: [[sprites.workout-reactions]]. |
+| Session cards | Right after the exercise's name: Small, Medium or Large (32, 48 or 64 pt), Medium by default. Reactions: [[sprites.workout-reactions]]. |
 | Platform | Starts at the gym summary. Between cards, three cartwheels on the departure edge precede an aerial to the next edge. Landings play the assigned lift from either library. Missing or unknown assignments get a generic move. |
 | Bottom | On + Add exercise, active sessions only: [[sprites.bottom-replay]] |
 | Default exercise logger | 64 pt above Complete exercise. Tapping demos one rep or five kettlebell swings. Sleep: [[sprites.sleep]]. A confirmed rep set plays Reps, then any set reaction ([[sprites.workout-reactions]]). |
