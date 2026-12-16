@@ -3,7 +3,7 @@ import {
 } from '@/src/sprites/mood';
 import { __resetLastActivityForTests, lastActivityLoggedMs, recordActivity } from '@/src/sprites/last-activity';
 
-// [[mood.card-mood]]: a working-set 1RM's tier against the 1RM record before the session.
+// [[sprites.workout-reactions]]: a working-set 1RM's tier against the 1RM record before the session.
 describe('oneRmTier', () => {
   it('is Great above the record, then bands at -5%, -15% and -25%', () => {
     expect(oneRmTier(100.1, 100)).toBe('great');

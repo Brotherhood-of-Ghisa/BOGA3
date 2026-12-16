@@ -21,7 +21,7 @@ import type { Keyframe } from '@/src/sprites/rig';
 import { bridge } from '@/src/sprites/routine';
 import { renderWithTheme } from './helpers/theme';
 
-// A BoGa session card ([[sprites.placement]], [[mood.card-mood]]): reps at key
+// A BoGa session card ([[sprites.placement]], [[sprites.workout-reactions]]): reps at key
 // moments and on a tap, through the routine player, so nothing cuts.
 
 const LOOK = { hairStyle: DEFAULT_SPRITE_CHARACTER.hairStyle, accessory: DEFAULT_SPRITE_CHARACTER.accessory, floor: false };

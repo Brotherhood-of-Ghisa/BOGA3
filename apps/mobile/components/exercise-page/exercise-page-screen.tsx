@@ -492,11 +492,11 @@ export function ExercisePageScreen({
 
   const onSetConfirmed = (set: ExercisePageSet, nextSets: ExercisePageSet[]) => {
     restTimer.onSetConfirmed();
-    recordLoggedSet(sessionId, { setId: set.id });
+    // A set reacts only when it took the 1RM record ([[sprites.workout-reactions]]); the Bottom sprite replays it.
+    const outcome = setOutcome(takesOneRepMaxRecord(nextSets, set.id, baseline, loadContext, recordSession));
+    recordLoggedSet(sessionId, { setId: set.id, outcome });
     if (!spriteLift && !miniExercise.playsSets) return;
-    // A set reacts only when it took the 1RM record ([[mood.card-mood]]).
-    const { reps } = confirmedSetSpriteMetrics(set, loadContext);
-    const played = { reps, outcome: setOutcome(takesOneRepMaxRecord(nextSets, set.id, baseline, loadContext, recordSession)) };
+    const played = { reps: confirmedSetSpriteMetrics(set, loadContext).reps, outcome };
     if (spriteLift) spritePlayback.confirm(played);
     else if (!completionAttempt.current) miniExercise.playSet(played);
   };
@@ -586,7 +586,7 @@ export function ExercisePageScreen({
     const onEnd = () => {
       if (completionAttempt.current === attempt) goBack();
     };
-    // The session's best working-set 1RM against the 1RM record ([[mood.card-mood]]).
+    // The session's best working-set 1RM against the 1RM record ([[sprites.workout-reactions]]).
     const reaction = tierOutcome(oneRmTier(exercisePageBestOneRepMax(nextSets, loadContext, recordSession), baseline?.oneRepMax ?? null));
     const cue = outcome === 'saved' ? miniExercise.playCompletion({ outcome: reaction, onEnd }) : null;
     if (cue) {

@@ -22,7 +22,7 @@ import { useSpriteSettings } from './use-sprite-settings';
 /**
  * The pieces a standing sprite shares: the exercise page's logger sprite and
  * the overview's Bottom sprite ([[sprites.placement]]) both perform a set's
- * reps then its reaction ([[mood.card-mood]]), and wait between sets through the long
+ * reps then its reaction ([[sprites.workout-reactions]]), and wait between sets through the long
  * idle (`useLongIdle`, which the cards and Geezer share too). A BoGa lift
  * plays all of it through one routine player ([[sprites.workout-reactions]]);
  * the Exercise Sprites style swaps clips.

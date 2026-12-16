@@ -6,8 +6,7 @@ import { uiSpace } from '@/components/ui/tokens';
 import type { SessionViewExerciseCard } from '@/src/session-recorder/session-view-model';
 import { isBoGaAnimation } from '@/src/sprites/animations';
 import { lastLoggedSet, type LoggedSet } from '@/src/sprites/last-activity';
-
-import { setOutcome } from '@/src/sprites/mood';
+import type { CompletionOutcome } from '@/src/sprites/reactions';
 
 import { useDefinitionLifts } from './card-sprite';
 import { BoGaStage, SpriteStage, STANDING_SPRITE_SIZE, useLongIdle, type SpriteCue } from './sprite-set-playback';
@@ -23,8 +22,8 @@ export const __resetBottomSpriteForTests = (): void => playedLogBySession.clear(
 
 export type BottomSpriteSet = {
   exerciseDefinitionId: string;
-  // The set is the session's 1RM record set, the one reaction a set earns ([[mood.card-mood]]).
-  oneRepMaxRecord: boolean;
+  // The reaction the logger gave it; none without a log.
+  outcome: CompletionOutcome | null;
   // Which log this is; null for a set no log on this run of the app names, which only a tap plays.
   logKey: string | null;
 };
@@ -37,18 +36,14 @@ type BottomCard = Pick<SessionViewExerciseCard, 'exerciseDefinitionId' | 'rows'>
  * restart, when no log is kept). Null before any set is done.
  */
 export function bottomSpriteSet(cards: readonly BottomCard[], logged: LoggedSet | null): BottomSpriteSet | null {
-  const loggedRow = (card: BottomCard) => card.rows.find(row => row.done && row.id === logged?.setId);
-  const loggedCard = logged ? cards.find(card => loggedRow(card) !== undefined) : undefined;
+  const holds = (card: BottomCard, setId?: string) =>
+    card.rows.some(row => row.done && (setId === undefined || row.id === setId));
+  const loggedCard = logged ? cards.find(card => holds(card, logged.setId)) : undefined;
   if (logged && loggedCard) {
-    return {
-      exerciseDefinitionId: loggedCard.exerciseDefinitionId,
-      oneRepMaxRecord: loggedRow(loggedCard)?.oneRepMaxRecord ?? false,
-      logKey: `${logged.setId}@${logged.atMs}`,
-    };
+    return { exerciseDefinitionId: loggedCard.exerciseDefinitionId, outcome: logged.outcome, logKey: `${logged.setId}@${logged.atMs}` };
   }
-  const lastDone = [...cards].reverse().find(card => card.rows.some(row => row.done));
-  const lastRow = lastDone?.rows.findLast(row => row.done);
-  return lastDone ? { exerciseDefinitionId: lastDone.exerciseDefinitionId, oneRepMaxRecord: lastRow?.oneRepMaxRecord ?? false, logKey: null } : null;
+  const lastDone = [...cards].reverse().find(card => holds(card));
+  return lastDone ? { exerciseDefinitionId: lastDone.exerciseDefinitionId, outcome: null, logKey: null } : null;
 }
 
 function useBottomSpritePlayback(sessionId: string, cards: readonly BottomCard[]) {
@@ -59,7 +54,7 @@ function useBottomSpritePlayback(sessionId: string, cards: readonly BottomCard[]
   const { stage, wake, cueEnded } = useLongIdle(sessionId, true);
   const nextId = useRef(0);
   const [cue, setCue] = useState<SpriteCue | undefined>(undefined);
-  const outcome = setOutcome(target?.oneRepMaxRecord ?? false);
+  const outcome = target?.outcome ?? null;
   const logKey = lift ? target?.logKey ?? null : null;
 
   // A newer log than the one last played plays once; reduced motion keeps the still frame.
@@ -85,7 +80,7 @@ function useBottomSpritePlayback(sessionId: string, cards: readonly BottomCard[]
 /**
  * The overview's Bottom sprite ([[sprites.bottom-replay]]): one 64 pt sprite
  * on + Add exercise; a BoGa one walks along it between idles. It plays the last logged set's lift, 3 reps then
- * Celebration if it took the 1RM record, then waits through the long idle
+ * the logger's reaction, then waits through the long idle
  * ([[sprites.sleep]]); a tap replays it and wakes it. A BoGa lift, or no lift, plays through the routine
  * player, so even standing with nothing in hand bridges into sleep and back;
  * another lift, or none, is another character.

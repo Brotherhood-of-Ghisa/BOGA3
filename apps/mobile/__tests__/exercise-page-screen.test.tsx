@@ -379,6 +379,8 @@ describe('ExercisePageScreen', () => {
     fireEvent.changeText(screen.getByTestId('exercise-set-logger-weight'), '120');
     fireEvent.changeText(screen.getByTestId('exercise-set-logger-reps'), '3');
     fireEvent.press(screen.getByTestId('exercise-set-logger-commit'));
+    // 120 × 3 takes the 1RM record: Celebration, which the Bottom sprite replays too.
+    expect(lastLoggedSet(SESSION)).toMatchObject({ outcome: 'celebration' });
     expect(screen.queryByTestId('workout-mini')).toBeNull();
     miniKeyboard(false);
     // Hidden behind the keyboard, Geezer reappears on the bench for the reps; the
@@ -721,7 +723,7 @@ describe('ExercisePageScreen', () => {
     expect(mockRouter.back).toHaveBeenCalledTimes(1);
   });
 
-  // [[mood.card-mood]]: Off (−5% to −15% of the 1RM record) plays nothing; a set takes no reaction unless it took the record.
+  // [[sprites.workout-reactions]]: Off (−5% to −15% of the 1RM record) plays nothing; a set takes no reaction unless it took the record.
   it('goes straight back after Complete exercise when the best working set is Off against the 1RM record', async () => {
     jest.replaceProperty(AppState, 'currentState', 'active');
     await seedMiniBench();
@@ -1042,8 +1044,8 @@ describe('ExercisePageScreen', () => {
     });
     await screen.findByTestId('rest-timer-countdown');
     expect(screen.UNSAFE_getByType(RoutineFrame).props).toMatchObject({ clip: 'bench/rep', repeat: 6 });
-    // The overview's Bottom sprite replays this set: the open set's row id.
-    expect(lastLoggedSet(SESSION)).toMatchObject({ setId: `${BENCH}_set_3` });
+    // The overview's Bottom sprite replays this set and the logger's reaction: 82.5 × 6 takes no record, so none.
+    expect(lastLoggedSet(SESSION)).toMatchObject({ setId: `${BENCH}_set_3`, outcome: null });
     expect(screen.getByTestId('exercise-page-sprite-replay')).toBeTruthy();
     expect(screen.queryByTestId('rest-timer-sprite', hidden)).toBeNull();
 

@@ -28,6 +28,17 @@ Code: `apps/mobile/src/preferences/model.ts`;
 `apps/mobile/components/sprites/animation-picker.tsx`;
 `apps/mobile/src/sprites/animations.ts`.
 
+### sprites.libraries · definition · accepted
+
+BoGa Sprites and Exercise Sprites are separate sprite systems, each with its
+own artwork, player and behaviour. A behaviour decided for one never extends to
+the other: a fact, setting or test that means both says so, and one naming a
+single library covers only that library.
+
+Why: the two libraries are built to behave differently; treating them as one
+system spreads one library's rules to the other.
+Code: `apps/mobile/src/sprites/animations.ts`.
+
 ### sprites.showcase · definition · accepted
 
 Settings → Sprites → Animation showcase is always offered, Sprites on or off.
@@ -44,15 +55,15 @@ Code: `apps/mobile/components/sprites/animation-showcase.tsx`;
 
 Customise saves Celebration and Tough Day per library, and Idle for Exercise
 Sprites only, per account on this device: None or a clip. Cards and logger use
-the animation's library. None skips the reaction. Back Squat waits
-loaded without idle, else racked. Geezer holds a set's final pose before its
-reaction. After Complete exercise saves, Geezer plays the tier's reaction
-([[mood.card-mood]]); no reaction, or None, returns at once.
+the animation's library. None skips the reaction.
+In both libraries, an exercise's reaction (a card after its last set, Geezer
+after Complete exercise) judges its best working-set estimated 1RM against the
+1RM record before the session; a first time plays none. A single set reacts
+only with Celebration, when it took that record; Bottom replays the logger's.
+Thresholds live in `apps/mobile/src/sprites/mood.ts` and its tests.
 Within a lift, BoGa Sprites on cards, loggers and Bottom never cut or fade, and
-leaves equipment for standing clips. It waits on it once when shown, or for On
-equipment after unreacted reps; then idles ([[sprites.sleep]]), breathing
-between Phone scroll, Fidget, Thinking, keepy-uppies, juggling, dancing and
-scratching: all rotate, exercise-seeded, none twice running.
+leave equipment for standing clips; between sets they idle ([[sprites.sleep]])
+through rotating, exercise-seeded clips.
 
 Why: lifters choose how their character waits and reacts.
 Code: `apps/mobile/components/sprites/sprites-settings.tsx`;
@@ -69,10 +80,10 @@ Code: `apps/mobile/components/sprites/sprites-settings.tsx`;
 | Place | Rule |
 | --- | --- |
 | Timer | Its bar and fullscreen, never Tools' timers. Rest timers sleep per [[sprites.sleep]]. |
-| Session cards | Right after the exercise's name: Small, Medium or Large (32, 48 or 64 pt), Medium by default. Reps: [[mood.card-mood]]. |
+| Session cards | Right after the exercise's name: Small, Medium or Large (32, 48 or 64 pt), Medium by default. Reps: [[sprites.workout-reactions]]. |
 | Platform | Starts at the gym summary. Between cards, three cartwheels on the departure edge precede an aerial to the next edge. Landings play the assigned lift from either library. Missing or unknown assignments get a generic move. |
 | Bottom | On + Add exercise, active sessions only: [[sprites.bottom-replay]] |
-| Default exercise logger | 64 pt above Complete exercise. Tapping demos one rep or five kettlebell swings. Sleep: [[sprites.sleep]]. A confirmed rep set plays Reps, then any set reaction ([[mood.card-mood]]). |
+| Default exercise logger | 64 pt above Complete exercise. Tapping demos one rep or five kettlebell swings. Sleep: [[sprites.sleep]]. A confirmed rep set plays Reps, then any set reaction ([[sprites.workout-reactions]]). |
 | Reduce Motion | Still frames; no walking. |
 | Never | The set logger's rows, or a finished session's cards and exercise page |
 

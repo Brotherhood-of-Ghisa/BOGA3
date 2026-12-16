@@ -45,7 +45,7 @@ export function useCardSprites() {
 
 export type MoodSpriteFacts = CardSpriteInput;
 
-/** A completed exercise's reps before its reaction ([[mood.card-mood]]). */
+/** A completed exercise's reps before its reaction ([[sprites.workout-reactions]]). */
 export const CARD_COMPLETION_REPS = 3;
 
 // The done sets each card last played, and whether it held a 1RM record then, so a remount never replays them.
@@ -113,7 +113,7 @@ function useCardCues(id: string, sessionId: string, { doneCount, oneRepMaxRecord
 }
 
 /**
- * A BoGa card ([[sprites.placement]], [[mood.card-mood]]): it waits through the
+ * A BoGa card ([[sprites.placement]], [[sprites.workout-reactions]]): it waits through the
  * session's long idle ([[sprites.sleep]]); each newly done set plays one rep,
  * the exercise's last set three and then the card's reaction; a 1RM record's
  * Celebration follows the rep of the set that took it. A tap while idling plays one rep; a tap

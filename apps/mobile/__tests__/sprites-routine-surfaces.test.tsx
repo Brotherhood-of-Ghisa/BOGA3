@@ -111,7 +111,7 @@ const SURFACES: Record<string, Surface> = {
   bottom: {
     render: (lift, done) => <SessionBottomSprite cards={[card(lift, done)]} sessionId="s" />,
     set: (lift, done, rerender) => {
-      act(() => recordLoggedSet('s', { setId: `set-${done}` }));
+      act(() => recordLoggedSet('s', { setId: `set-${done}`, outcome: 'celebration' }));
       rerender(SURFACES.bottom.render(lift, done));
     },
     tap: () => fireEvent.press(screen.getByLabelText('Replay last exercise')),

@@ -722,8 +722,8 @@ describe('the logger\'s BoGa routine', () => {
 // [[sprites.bottom-replay]]: the overview's Bottom sprite.
 describe('the Bottom session sprite', () => {
   const T = 1_000_000;
-  const row = (id: string, done = true, oneRepMaxRecord = false) => ({
-    id, typeLabel: '—', weightReps: '100 × 5', oneRepMax: '—', volume: '—', done, oneRepMaxRecord, weightRecord: false,
+  const row = (id: string, done = true) => ({
+    id, typeLabel: '—', weightReps: '100 × 5', oneRepMax: '—', volume: '—', done, oneRepMaxRecord: false, weightRecord: false,
   });
   const squatCard = (rows = [row('set-1')]) => card({ id: 'se-squat', exerciseDefinitionId: 'def-squat', rows });
   const bottom = (cards: SessionViewExerciseCard[]) => <SessionBottomSprite cards={cards} sessionId="s" />;
@@ -742,15 +742,10 @@ describe('the Bottom session sprite', () => {
 
   it('picks the last logged set once the overview shows it done, else the last done set, which only a tap plays', () => {
     const cards = [squatCard([row('set-1'), row('set-2', false)]), card({ id: 'se-row', exerciseDefinitionId: 'def-row', rows: [row('set-3', false)] })];
-    expect(bottomSpriteSet(cards, null)).toEqual({ exerciseDefinitionId: 'def-squat', oneRepMaxRecord: false, logKey: null });
-    expect(bottomSpriteSet(cards, { setId: 'set-2', atMs: T })).toMatchObject({ logKey: null });
-    expect(bottomSpriteSet([cards[0], card({ ...cards[1], rows: [row('set-3')] })], { setId: 'set-1', atMs: T }))
-      .toEqual({ exerciseDefinitionId: 'def-squat', oneRepMaxRecord: false, logKey: `set-1@${T}` });
-    // The replayed set's record flag is the one reaction it earns, logged or not.
-    const record = [squatCard([row('set-1', true, true), row('set-2')])];
-    expect(bottomSpriteSet(record, { setId: 'set-1', atMs: T })).toMatchObject({ oneRepMaxRecord: true });
-    expect(bottomSpriteSet(record, { setId: 'set-2', atMs: T })).toMatchObject({ oneRepMaxRecord: false });
-    expect(bottomSpriteSet([squatCard([row('set-1'), row('set-2', true, true)])], null)).toMatchObject({ oneRepMaxRecord: true });
+    expect(bottomSpriteSet(cards, null)).toEqual({ exerciseDefinitionId: 'def-squat', outcome: null, logKey: null });
+    expect(bottomSpriteSet(cards, { setId: 'set-2', outcome: 'celebration', atMs: T })).toMatchObject({ logKey: null });
+    expect(bottomSpriteSet([cards[0], card({ ...cards[1], rows: [row('set-3')] })], { setId: 'set-1', outcome: 'celebration', atMs: T }))
+      .toEqual({ exerciseDefinitionId: 'def-squat', outcome: 'celebration', logKey: `set-1@${T}` });
     expect(bottomSpriteSet([squatCard([row('set-1', false)])], null)).toBeNull();
   });
 
@@ -777,10 +772,10 @@ describe('the Bottom session sprite', () => {
     expect(view.UNSAFE_getByType(BoGaRoutinePlayer).props.walk).toEqual({ min: -(390 - 64) / 4 + 4, max: (390 - 56 - 64 - (390 - 64) / 2) / 2 - 4 });
   });
 
-  it('plays 3 reps of a newer logged set, whatever its reps, then Celebration when it took the 1RM record, then idles', async () => {
+  it('plays 3 reps of a newer logged set, whatever its reps, then the recent-form reaction, then idles', async () => {
     celebrate();
-    recordLoggedSet('s', { setId: 'set-1' });
-    const view = await renderBottom([squatCard([row('set-1', true, true)])]);
+    recordLoggedSet('s', { setId: 'set-1', outcome: 'celebration' });
+    const view = await renderBottom([squatCard()]);
     expect(BOTTOM_SPRITE_REPS).toBe(3);
     expect(view.UNSAFE_getByType(RoutineFrame).props).toMatchObject({ clip: 'squat/rep', repeat: 3 });
     advanceSpriteClip('squat/rep');
@@ -797,7 +792,7 @@ describe('the Bottom session sprite', () => {
     ['after its play', 'def-squat'],
     ['with nothing in hand', 'def-row'],
   ])('rotates the idle clips while waiting %s', async (_, exerciseDefinitionId) => {
-    recordLoggedSet('s', { setId: 'set-1' });
+    recordLoggedSet('s', { setId: 'set-1', outcome: null });
     const view = await renderBottom([card({ id: 'se-squat', exerciseDefinitionId, rows: [row('set-1')] })]);
     const played = new Set<string>();
     // 100 s, well inside the 300 s before it sleeps.
@@ -811,21 +806,21 @@ describe('the Bottom session sprite', () => {
 
   it('skips the reaction when the set has no estimated 1RM, as the logger does', async () => {
     celebrate();
-    recordLoggedSet('s', { setId: 'set-1' });
+    recordLoggedSet('s', { setId: 'set-1', outcome: null });
     const view = await renderBottom([squatCard()]);
     for (let rep = 0; rep < 3; rep += 1) advanceSpriteClip('squat/rep');
     expect(clip(view)).toBe('squat/waiting');
   });
 
   it('plays 3 kettlebell swings too', async () => {
-    recordLoggedSet('s', { setId: 'set-1' });
+    recordLoggedSet('s', { setId: 'set-1', outcome: null });
     const view = await renderBottom([card({ id: 'se-swing', exerciseDefinitionId: 'def-swing', rows: [row('set-1')] })]);
     expect(view.UNSAFE_getByType(KettlebellSwingSprite).props.repeat).toBe(3);
   });
 
   it('plays several sets logged while away once, and never again on a remount', async () => {
-    recordLoggedSet('s', { setId: 'set-1' });
-    recordLoggedSet('s', { setId: 'set-2' });
+    recordLoggedSet('s', { setId: 'set-1', outcome: null });
+    recordLoggedSet('s', { setId: 'set-2', outcome: null });
     const first = await renderBottom([squatCard([row('set-1'), row('set-2')])]);
     expect(clip(first)).toBe('squat/rep');
     for (let rep = 0; rep < 3; rep += 1) advanceSpriteClip('squat/rep');
@@ -838,7 +833,7 @@ describe('the Bottom session sprite', () => {
   });
 
   it('waits for the overview to show the logged set done, then plays it', async () => {
-    recordLoggedSet('s', { setId: 'set-2' });
+    recordLoggedSet('s', { setId: 'set-2', outcome: null });
     const view = await renderBottom([squatCard([row('set-1'), row('set-2', false)])]);
     expect(clip(view)).toBe('squat/waiting');
     view.rerender(bottom([squatCard([row('set-1'), row('set-2')])]));
@@ -867,11 +862,11 @@ describe('the Bottom session sprite', () => {
     expect(clip(view)).toBe('asleep');
   });
 
-  it('plays no reaction after a logged set that took no 1RM record, whatever its reactions', async () => {
+  it('plays no reaction after a logged set the logger gave none, whatever its reactions', async () => {
     updatePreferences({ spriteReactions: {
       ...DEFAULT_SPRITE_REACTIONS, boga: { celebration: 'sunglasses', toughDay: 'wipeout', idle: null },
     } });
-    recordLoggedSet('s', { setId: 'set-1' });
+    recordLoggedSet('s', { setId: 'set-1', outcome: null });
     const view = await renderBottom([squatCard()]);
     for (let rep = 0; rep < 3; rep += 1) advanceSpriteClip('squat/rep');
     // It waits on its equipment, as after any unreacted reps.
@@ -880,8 +875,8 @@ describe('the Bottom session sprite', () => {
 
   it('replays the logged set\'s whole play on a tap, reaction included', async () => {
     celebrate();
-    recordLoggedSet('s', { setId: 'set-1' });
-    const view = await renderBottom([squatCard([row('set-1', true, true)])]);
+    recordLoggedSet('s', { setId: 'set-1', outcome: 'celebration' });
+    const view = await renderBottom([squatCard()]);
     for (let rep = 0; rep < 3; rep += 1) advanceSpriteClip('squat/rep');
     advanceSpriteClip('sunglasses');
     expect(clip(view)).toBe('standing');
@@ -904,7 +899,7 @@ describe('the Bottom session sprite', () => {
   });
 
   it('idles without playing when the logged exercise has no animation', async () => {
-    recordLoggedSet('s', { setId: 'set-1' });
+    recordLoggedSet('s', { setId: 'set-1', outcome: null });
     const view = await renderBottom([card({ id: 'se-row', exerciseDefinitionId: 'def-row', rows: [row('set-1')] })]);
     expect(clip(view)).toBe('standing');
     replay();
@@ -922,7 +917,7 @@ describe('the Bottom session sprite', () => {
   });
 
   it('drops a play its set\'s undo cut short, so the lift\'s return does not replay it', async () => {
-    recordLoggedSet('s', { setId: 'set-1' });
+    recordLoggedSet('s', { setId: 'set-1', outcome: null });
     const view = await renderBottom([squatCard()]);
     expect(clip(view)).toBe('squat/rep');
     view.rerender(bottom([squatCard([row('set-1', false)])]));
@@ -933,7 +928,7 @@ describe('the Bottom session sprite', () => {
 
   it('shows a still frame with Reduce Motion, playing nothing', async () => {
     jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
-    recordLoggedSet('s', { setId: 'set-1' });
+    recordLoggedSet('s', { setId: 'set-1', outcome: null });
     const view = await renderBottom([squatCard()]);
     expect(clip(view)).toBe('squat/waiting');
     replay();
@@ -959,7 +954,7 @@ describe('the timer\'s sleep beside the logger and Bottom sprites\' long idle', 
     const playback = useExercisePageSpritePlayback('squat', 'def-squat', 's');
     const logSet = () => {
       restTimer.onSetConfirmed();
-      recordLoggedSet('s', { setId: 'set-2' });
+      recordLoggedSet('s', { setId: 'set-2', outcome: null });
       playback.confirm({ reps: 1, outcome: null });
     };
     return (
@@ -996,7 +991,7 @@ describe('the timer\'s sleep beside the logger and Bottom sprites\' long idle', 
       jest.useFakeTimers({ now: T });
       updatePreferences({ spriteIdleMin: 1 });
       // The set that started the rest, already shown done on the overview.
-      recordLoggedSet('s', { setId: 'set-1' });
+      recordLoggedSet('s', { setId: 'set-1', outcome: null });
       startRestTimer('s', D, T);
       if (extraSec) adjustRestTimer('s', extraSec, T);
       const view = renderWithTheme(<><ExercisePage autoStart /><Overview cards={[squatCard([row('set-1')])]} /></>);
@@ -1023,7 +1018,7 @@ describe('the timer\'s sleep beside the logger and Bottom sprites\' long idle', 
 
   it('sleeps the logger and Bottom sprites the Idle time after the last set, and a set logged on the exercise page wakes both until the Idle time after they step off', async () => {
     jest.useFakeTimers({ now: T });
-    recordLoggedSet('s', { setId: 'set-1' });
+    recordLoggedSet('s', { setId: 'set-1', outcome: null });
     const page = <ExercisePage autoStart={false} />;
     const view = renderWithTheme(<>{page}<Overview cards={[squatCard([row('set-1'), row('set-2', false)])]} /></>);
     await act(async () => {});
@@ -1050,7 +1045,7 @@ describe('the timer\'s sleep beside the logger and Bottom sprites\' long idle', 
 
   it('wakes the Bottom sprite when the overview regains focus after a touch on the logger, before its cards change', async () => {
     jest.useFakeTimers({ now: T });
-    recordLoggedSet('s', { setId: 'set-1' });
+    recordLoggedSet('s', { setId: 'set-1', outcome: null });
     // Every sprite on the overview listens for focus, as in the app.
     let focused = true;
     const listeners: { event: string; callback: () => void }[] = [];

@@ -140,7 +140,7 @@ describe('exercise page model', () => {
     });
   });
 
-  // [[mood.card-mood]]: the one set reaction a sprite plays.
+  // [[sprites.workout-reactions]]: the one set reaction a sprite plays.
   it('takes the 1RM record only for the working set the row highlights, never a warm-up or without a baseline', () => {
     const baseline = { oneRepMax: 100, weight: { weight: 85, reps: 5 }, volume: null };
     const sets = [performedSet('warm', '120', '3', 'warm_up'), performedSet('a', '90', '8', 'rir_1'), performedSet('b', '80', '3', 'rir_0')];

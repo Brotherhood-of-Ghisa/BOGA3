@@ -157,7 +157,7 @@ describe('the session\'s step-off clock', () => {
     const stop = subscribeToSpriteActivity(listener);
     recordSpritesShown('s', T0);
     expect(listener).not.toHaveBeenCalled();
-    recordLoggedSet('s', { setId: 'set-1' }, T0);
+    recordLoggedSet('s', { setId: 'set-1', outcome: null }, T0);
     recordActivity('s', T0);
     recordCueEnd('s', false, T0);
     expect(listener).toHaveBeenCalledTimes(3);
@@ -403,7 +403,7 @@ describe.each(Object.keys(SURFACES) as Surface[])('long idle on the %s', (surfac
     const { view, shown } = await renderSurface();
     advanceTo(T0 + 3 * MIN);
     expect(shown().clip).toBe('asleep');
-    act(() => recordLoggedSet('s', { setId: 'set-2' }));
+    act(() => recordLoggedSet('s', { setId: 'set-2', outcome: null }));
     if (surface === 'card') view.rerender(<CardSprite card={card({ doneCount: 2 })} character={DEFAULT_SPRITE_CHARACTER} lift="squat" sessionId="s" size={48} />);
     if (surface === 'geezer') view.rerender(geezer({ kind: 'rep', animation: 'squat', id: 1, reps: 2, clip: null }));
     if (surface === 'bottom') view.rerender(<SessionBottomSprite cards={[card({ rows: [row('set-1'), row('set-2')] })]} sessionId="s" />);
@@ -485,7 +485,7 @@ it('ignores the Reps setting on cards and the Bottom sprite', async () => {
   await act(async () => {});
   fireEvent.press(screen.getByLabelText('Replay last exercise'));
   expect(bottom.UNSAFE_getByType(RoutineFrame).props).toMatchObject({ clip: 'squat/rep', repeat: 3 });
-  act(() => recordLoggedSet('s', { setId: 'set-2' }));
+  act(() => recordLoggedSet('s', { setId: 'set-2', outcome: null }));
   frames(400);
   bottom.rerender(<SessionBottomSprite cards={[card({ rows: [row('set-1'), row('set-2')] })]} sessionId="s" />);
   expect(bottom.UNSAFE_getByType(RoutineFrame).props).toMatchObject({ clip: 'squat/rep', repeat: 3 });

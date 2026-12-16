@@ -6,7 +6,7 @@ import type { CompletionOutcome } from './reactions';
 
 /**
  * Which reaction a sprite plays: a working-set 1RM's tier against the
- * exercise's 1RM record ([[mood.card-mood]]), pinned by `sprites-mood.test.ts`.
+ * exercise's 1RM record ([[sprites.workout-reactions]]), pinned by `sprites-mood.test.ts`.
  * Pure: the card and logger components pass in what they already know.
  */
 

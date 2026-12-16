@@ -192,7 +192,7 @@ const pageRecordOf = (
 
 /**
  * Whether `setId` is the session's 1RM record set with the page's sets as they
- * are now: the one set reaction a sprite plays ([[mood.card-mood]]). A
+ * are now: the one set reaction a sprite plays ([[sprites.workout-reactions]]). A
  * warm-up, or any set without a baseline, never is.
  */
 export const takesOneRepMaxRecord = (
