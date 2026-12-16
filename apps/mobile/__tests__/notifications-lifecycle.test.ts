@@ -16,6 +16,7 @@ import { __resetNotificationsForTests, disableNotifications, enableNotifications
   getGroupNotificationPreferences, refreshNotificationStatus, saveNotificationCategories, setGroupNotificationMeets, setGroupNotificationMuted,
   startNotificationLifecycle, subscribeNotificationState } from '@/src/notifications';
 import { NOTIFICATION_PREFERENCES_MAX_AGE_MS } from '@/src/notifications/lifecycle';
+import { clearStoredRegistration, NOTIFICATION_REGISTRATION_MAX_AGE_MS } from '@/src/notifications/registration-fingerprint';
 import { setNotificationAccount, getNotificationAccount } from '@/src/notifications/auth-boundary';
 
 const acquireNativeToken = getNotificationNativeAdapter().getToken;
@@ -149,6 +150,7 @@ test('serializes delayed account A registration and unregister before account B 
     return Promise.resolve({ data: defaults, error: null });
   });
   await enableNotifications();
+  clearStoredRegistration();
   holdNextA = true;
   const stop = startNotificationLifecycle();
   try {
@@ -218,20 +220,16 @@ test('foreground preferences expire after ten minutes and permission or token ch
     const advance = (ms = 0) => jest.advanceTimersByTimeAsync(ms);
     const onStateChange = subscribe.mock.calls.find(([event]) => event === 'change')?.[1] as (status: AppStateStatus) => void;
     const reads = () => mockRpc.mock.calls.filter(([name]) => name === 'notification_preferences_get').length;
-    const registrations = () => mockRpc.mock.calls.filter(([name]) => name === 'notification_register').length;
     await advance();
     expect(reads()).toBe(1);
-    expect(registrations()).toBe(1);
     await advance(NOTIFICATION_PREFERENCES_MAX_AGE_MS - 1);
     onStateChange('active');
     await advance();
     expect(reads()).toBe(1);
-    expect(registrations()).toBe(1);
     await advance(1);
     onStateChange('active');
     await advance();
     expect(reads()).toBe(2);
-    expect(registrations()).toBe(2);
 
     jest.mocked(native.getPermission).mockResolvedValue('denied');
     onStateChange('active');
@@ -248,6 +246,123 @@ test('foreground preferences expire after ten minutes and permission or token ch
     subscribe.mockRestore();
     jest.useRealTimers();
   }
+});
+
+describe('registration fingerprint', () => {
+  const registrations = () => mockRpc.mock.calls.filter(([name]) => name === 'notification_register');
+  const key = 'boga-notifications-registration:local';
+  let onStateChange: (status: AppStateStatus) => void;
+  let stop: () => void;
+  let subscribe: jest.SpyInstance;
+  const advance = (ms = 0) => jest.advanceTimersByTimeAsync(ms);
+  const foreground = async (ms = 0) => { await advance(ms); onStateChange('active'); await advance(); };
+  beforeEach(async () => {
+    jest.useFakeTimers();
+    subscribe = jest.spyOn(AppState, 'addEventListener').mockReturnValue({ remove: jest.fn() });
+    await enableNotifications();
+    mockRpc.mockClear();
+    jest.mocked(native.getToken).mockClear();
+    stop = startNotificationLifecycle();
+    onStateChange = subscribe.mock.calls.find(([event]) => event === 'change')?.[1] as (status: AppStateStatus) => void;
+    await advance();
+  });
+  afterEach(() => { stop(); subscribe.mockRestore(); jest.useRealTimers(); });
+
+  test('a launch and foregrounds under 24 hours make no register call and a foreground never reads the token', async () => {
+    expect(registrations()).toHaveLength(0);
+    expect(getNotificationSnapshot().registered).toBe(true);
+    jest.mocked(native.getToken).mockClear();
+    await foreground(NOTIFICATION_PREFERENCES_MAX_AGE_MS);
+    await foreground(NOTIFICATION_PREFERENCES_MAX_AGE_MS);
+    await foreground(NOTIFICATION_REGISTRATION_MAX_AGE_MS - 3 * NOTIFICATION_PREFERENCES_MAX_AGE_MS - 1_000);
+    expect(registrations()).toHaveLength(0);
+    expect(native.getToken).not.toHaveBeenCalled();
+    expect(getNotificationSnapshot().registered).toBe(true);
+  });
+
+  test('a fingerprint 24 hours old registers once and stores a new time', async () => {
+    await foreground(NOTIFICATION_REGISTRATION_MAX_AGE_MS);
+    expect(registrations()).toHaveLength(1);
+    await foreground(NOTIFICATION_PREFERENCES_MAX_AGE_MS);
+    expect(registrations()).toHaveLength(1);
+  });
+
+  test('a failed registration stores no fingerprint, so the next launch registers', async () => {
+    stop();
+    __resetNotificationsForTests();
+    setNotificationAccount({ userId: notificationUser, authSessionId: notificationSession }, 'captured-token');
+    clearStoredRegistration();
+    mockRpc.mockClear();
+    const respond = mockRpc.getMockImplementation()!;
+    let failed = false;
+    mockRpc.mockImplementation((name, args) => {
+      if (!failed && name === 'notification_register') { failed = true; return Promise.resolve({ data: null, error: { message: 'offline' }, status: 0 }); }
+      return respond(name, args);
+    });
+    await enableNotifications();
+    expect(registrations()).toHaveLength(1);
+    expect(Storage.getItemSync(key)).toBeNull();
+    stop = startNotificationLifecycle();
+    await advance();
+    expect(registrations()).toHaveLength(2);
+    expect(Storage.getItemSync(key)).not.toBeNull();
+  });
+
+  test.each([
+    ['token rotation', () => jest.mocked(native.getToken).mockResolvedValue('ExpoPushToken[rotated]'), true],
+    ['installation id', () => jest.mocked(native.getRegistrationMaterial).mockReturnValue({ installationId: '88888888-8888-4888-8888-888888888888',
+      capability: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', encryptionKey: 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=' }), false],
+    ['encryption key', () => jest.mocked(native.getRegistrationMaterial).mockReturnValue({ installationId: '77777777-7777-4777-8777-777777777777',
+      capability: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', encryptionKey: 'CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC=' }), false],
+    ['capability', () => jest.mocked(native.getRegistrationMaterial).mockReturnValue({ installationId: '77777777-7777-4777-8777-777777777777',
+      capability: 'DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD=', encryptionKey: 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=' }), false],
+    ['permission', () => jest.mocked(native.getPermission).mockResolvedValue('provisional'), false],
+  ])('a %s change registers at once', async (_label, change, viaTokenEvent) => {
+    change();
+    if (viaTokenEvent) jest.mocked(native.listen).mock.calls[0][1]();
+    else onStateChange('active');
+    await advance();
+    // A changed key or installation no longer matches the Keychain binding either.
+    expect(registrations()).toHaveLength(1);
+    expect(getNotificationSnapshot().registered).toBe(true);
+  });
+
+  test('a new auth session or account registers the new binding and the old fingerprint is gone', async () => {
+    setNotificationAccount({ userId: notificationUser, authSessionId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' }, 'next-session-token');
+    await advance();
+    expect(registrations()).toHaveLength(1);
+    expect(native.readBinding()).toMatchObject({ authSessionId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' });
+    setNotificationAccount({ userId: '99999999-9999-4999-8999-999999999999', authSessionId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc' }, 'other-user-token');
+    await advance();
+    expect(registrations()).toHaveLength(2);
+    setNotificationAccount(null);
+    await advance();
+    expect(Storage.getItemSync(key)).toBeNull();
+    expect(registrations()).toHaveLength(2);
+  });
+
+  test('turning notifications off clears the fingerprint and turning them on registers again', async () => {
+    await disableNotifications();
+    expect(Storage.getItemSync(key)).toBeNull();
+    await enableNotifications();
+    expect(registrations()).toHaveLength(1);
+    expect(Storage.getItemSync(key)).not.toBeNull();
+  });
+
+  test('losing the Keychain binding registers even under a matching fingerprint', async () => {
+    native.invalidateBinding();
+    await foreground();
+    expect(registrations()).toHaveLength(1);
+  });
+
+  test('an unreadable stored fingerprint registers', async () => {
+    Storage.setItemSync(key, '{not json');
+    await foreground();
+    expect(registrations()).toHaveLength(1);
+    Storage.setItemSync(key, JSON.stringify({ inputs: 'x', token: 'y', at: Date.now() + 60_000 }));
+    await foreground(NOTIFICATION_PREFERENCES_MAX_AGE_MS);
+    expect(registrations()).toHaveLength(2);
+  });
 });
 
 
