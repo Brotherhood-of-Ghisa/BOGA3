@@ -83,7 +83,10 @@ Account, Auth session, token or encryption-key changes rotate a random binding
 UUID and cancel unsent old-binding deliveries. Tokens are unique within the
 configured project/environment. A single registration allocator lock serializes
 token reassignment before any installation row locks; enqueue and pruning share
-that allocator before their intent/FK or installation writes. Permission and opt-in are installation state;
+that allocator before their intent/FK or installation writes. A registration whose
+active installation row already holds every input (account, Auth session, token,
+encryption key, permission, opt-in) returns its binding first, with no allocator
+lock, row lock or write; any difference takes the locked path. Permission and opt-in are installation state;
 categories and group mutes are account preferences ([[notifications.defaults]]).
 The sender verifies the current binding and live Auth session again at handoff.
 Permission is the latest client report; OS changes cannot be observed instantly.

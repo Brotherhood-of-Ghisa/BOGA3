@@ -256,8 +256,11 @@ transaction, and applies only the members that graph holds; it writes no notific
 summaries read current boards when sent: load
 [notification-delivery-contract.md](notification-delivery-contract.md) if changing them). Previous ordinary winners are rescored
 by the same kernel using current source modes, as comparison baselines only;
-their raw snapshots and immutable audits stay intact. Readers take shared group locks so a
-policy change cannot split authorization and disclosure. Publication writes
+their raw snapshots and immutable audits stay intact. Group reads take no lock on the `groups` row,
+a deliberate performance choice: a read waits for no publisher, rule change or management call, and none waits for it.
+The cost: a read of several statements may mix board rows from either side of a concurrent publication, or
+authorization and disclosure from either side of a policy change; every statement still reads one rules
+revision, and the next read agrees. Mutating RPCs keep their locks. Publication writes
 only the score rows whose values changed (disk IO): a random score token changes
 when its score does and an unchanged score keeps it; certify also refreshes the
 live source fingerprint.

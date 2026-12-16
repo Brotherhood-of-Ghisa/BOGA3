@@ -30,7 +30,9 @@ import {
   PARITY_DAYS,
   PARITY_PLANT_STATEMENTS,
   plantedAll,
+  plantStatements,
   pointCost,
+  postSteadyPlantStatements,
   READ_PATH_DAYS,
   READ_PATH_RPCS,
   readPathBudgets,
@@ -165,12 +167,36 @@ describe('the group read, evaluator write and notification RPCs the lane budgets
     'group_list_mine', 'group_get', 'group_competition_exercise_list', 'group_exercise_votes_list',
     'group_metric_eval_publish', 'group_metric_eval_prepare', 'group_eval_complete',
     'notification_workout_enqueue', 'notification_workout_prepare', 'notification_begin_send',
+    'group_workout_watch_v2', 'group_workout_watch_audience_v2', 'group_workout_share_state',
+    'notification_register', 'notification_preferences_get',
     'notification_work_pending', 'notification_claim', 'notification_receipt_claim', 'notification_prune_due', 'notification_prune',
   ];
 
   test('each has exactly one scenario and a budget entry, and nothing else is measured', () => {
     expect(READ_PATH_RPCS.map((rpc) => rpc.fn).sort()).toEqual([...SURFACE_RPCS].sort());
     expect(Object.keys(readPathBudgets()).sort()).toEqual([...SURFACE_RPCS].sort());
+  });
+
+  test('the watch and registration reads are called as the app calls them, on rows the fixture plants', () => {
+    const context = {
+      groupId: 'g', watch: { member: 'm2', sessionId: 'perf-watch', watchId: 'w1' },
+      installation: { id: 'i1', encryptionKey: 'k', token: 'LocalPushToken[x]' },
+    } as unknown as ReadPathContext;
+    const args = (fn: string) => READ_PATH_RPCS.find((rpc) => rpc.fn === fn)!.args!(context);
+    expect(args('group_workout_watch_v2')).toEqual({
+      p_group_id: 'g', p_member_user_id: 'm2', p_session_id: 'perf-watch', p_action: 'refresh', p_watch_id: 'w1' });
+    expect(args('group_workout_watch_audience_v2')).toEqual({ p_session_id: 'perf-watch' });
+    expect(args('group_workout_share_state')).toEqual({ p_session_id: 'perf-watch' });
+    expect(args('notification_preferences_get')).toEqual({});
+    const register = args('notification_register') as Record<string, unknown>;
+    expect(register).toMatchObject({ p_installation_id: 'i1', p_encryption_key: 'k', p_token: 'LocalPushToken[x]', p_permission: true, p_opted_in: true });
+    // The capability every planted installation holds is the one registration presents, in the server's wire form.
+    expect(register.p_capability).toMatch(/^[A-Za-z0-9+/]{43}=$/);
+    expect(plantStatements().join('\n')).toContain(`decode('${String(register.p_capability)}','base64')`);
+    // Both live sessions and the leases on them are planted with the triggers off, after steady state.
+    const planted = postSteadyPlantStatements(true).join('\n');
+    expect(planted).toContain(`insert into app_public.group_workout_watches`);
+    expect(planted.indexOf('session_replication_role=replica')).toBeGreaterThan(-1);
   });
 
   test('every member call has arguments, and every cascade RPC is one its worker calls', () => {

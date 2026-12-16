@@ -105,6 +105,37 @@ BINDING="$(jq -r '.binding_id' <<<"${BODY}")"
 check 'register response contains no token/key/account' 'keys|sort == ["binding_id","opted_in","payload_version","permission"]'
 rpc "${A_TOKEN}" notification_register "${REGISTER}"; expect_ok 'idempotent registration'
 check 'same binding on unchanged register' '.binding_id==$b' --arg b "${BINDING}"
+# An unchanged registration is answered from the row: no write, and no
+# allocator lock (it returns while another transaction holds that lock). Each
+# input that differs still writes and keeps the binding it does not rotate.
+install_stamp() { run_psql "select xmin::text||':'||updated_at::text from app_public.notification_installations where id='${INSTALL_ID}';"; }
+STAMP="$(install_stamp)"
+RACE_DIR="$(mktemp -d)"
+run_psql_once "begin; select pg_advisory_xact_lock(hashtextextended('notification-registration',0));
+\\echo locked
+  select pg_sleep(3); commit;" >"${RACE_DIR}/lock" &
+LOCK_PID=$!
+for attempt in {1..300}; do
+  rg -q '^locked$' "${RACE_DIR}/lock" && break
+  sleep 0.01
+done
+rg -q '^locked$' "${RACE_DIR}/lock" || fail 'registration lock barrier was not acquired'
+curl --silent --show-error --fail --max-time 2 -X POST -H "apikey: ${ANON_KEY}" -H "Authorization: Bearer ${A_TOKEN}" \
+  -H 'Content-Profile: app_public' -H 'Content-Type: application/json' --data "${REGISTER}" \
+  "${API_URL}/rest/v1/rpc/notification_register" >"${RACE_DIR}/unchanged" || fail 'an unchanged registration waited for the allocator lock'
+jq -e --arg b "${BINDING}" '.binding_id==$b' "${RACE_DIR}/unchanged" >/dev/null || fail 'unchanged registration changed the binding'
+wait "${LOCK_PID}"
+rm -rf "${RACE_DIR}"; RACE_DIR=""
+[[ "$(install_stamp)" == "${STAMP}" ]] || fail 'an unchanged registration wrote the installation row'
+for change in '.p_permission=false' '.p_opted_in=false' '.p_permission=true|.p_opted_in=true'; do
+  rpc "${A_TOKEN}" notification_register "$(jq "${change}" <<<"${REGISTER}")"; expect_ok "registration with ${change}"
+  check "registration with ${change} keeps the binding" '.binding_id==$b' --arg b "${BINDING}"
+  [[ "$(install_stamp)" != "${STAMP}" ]] || fail "registration with ${change} did not write"
+  STAMP="$(install_stamp)"
+done
+check 'the changed registration reports its inputs' '.permission==true and .opted_in==true'
+rpc "${A_TOKEN}" notification_register "${REGISTER}"; expect_ok 'unchanged again'
+[[ "$(install_stamp)" == "${STAMP}" ]] || fail 'the restored registration was rewritten'
 rpc "${C_TOKEN}" notification_register "$(jq '.p_capability="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="' <<<"${REGISTER}")"
 expect_error NOT_FOUND 'wrong installation capability'
 rpc "${A_TOKEN}" notification_register "$(jq '.p_environment="production"|.p_token="ExpoPushToken[prod]"' <<<"${REGISTER}")"

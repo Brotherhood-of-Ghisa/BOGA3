@@ -16,7 +16,7 @@ groups-contract "Server rules" 1–4, reached only through `group_meet_*` RPCs
 that follow its "Authorization" and "RPC conventions" (load
 [groups-contract.md](groups-contract.md) when changing meet posture or
 tokens): every mutation locks the group row `FOR UPDATE` before its role
-check, reads take `KEY SHARE`. Like every group reader, they refuse a client without
+check, reads take no row lock. Like every group reader, they refuse a client without
 Hold support in a group with a Hold comparison (`UPDATE_REQUIRED`). Times travel as epoch ms; the app shows them in
 the device's zone ([[meets.local-time]]) and takes entry in the group's
 calendar zone, which the meet read carries (null for a group without one)

@@ -45,12 +45,16 @@ run_psql_once() {
 # ends with `discard all`, so the next one starts from a fresh session state
 # (settings, temp tables, session locks), and a call that leaves a transaction
 # open fails. Notices are not shown (client_min_messages=warning).
+# PSQL_SESSION_OPTIONS adds startup settings (`discard all` keeps them): a
+# lane that holds locks from other sessions sets a lock_timeout, so a call
+# that waits on one fails instead of hanging the lane.
 PSQL_SESSION_DIR=""
 PSQL_SESSION_PID=""
+PSQL_SESSION_OPTIONS="${PSQL_SESSION_OPTIONS:-}"
 psql_session_start() {
   PSQL_SESSION_DIR="$(mktemp -d)"
   mkfifo "${PSQL_SESSION_DIR}/in" "${PSQL_SESSION_DIR}/out"
-  docker exec -i -e PGOPTIONS='-c client_min_messages=warning' "${DB_CONTAINER}" \
+  docker exec -i -e PGOPTIONS="-c client_min_messages=warning ${PSQL_SESSION_OPTIONS}" "${DB_CONTAINER}" \
     sh -c 'exec psql -X -U postgres -d postgres -Atq 2>&1' \
     <"${PSQL_SESSION_DIR}/in" >"${PSQL_SESSION_DIR}/out" &
   PSQL_SESSION_PID=$!
