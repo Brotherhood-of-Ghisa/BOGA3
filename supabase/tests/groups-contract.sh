@@ -903,16 +903,17 @@ for poll in $(seq 1 12); do
 done
 [[ "${watch_writes}" -ge 3 && "${watch_writes}" -le 4 ]] ||
   fail "twelve 15 s polls wrote the lease ${watch_writes} times, not once per four"
-# The worst case: a refresh that did not renew (just over 60 s left), then a
+# The worst case: a refresh that did not renew (just over 60 s left; 63 s
+# here, margin for the call), then a
 # failed poll, so the next refresh that reaches the server comes 45 s later
 # plus latency (50 s here). The viewer is still listed when it arrives, and
 # that refresh renews.
-run_psql "update app_public.group_workout_watches set expires_at=clock_timestamp()+interval '61 seconds'
+run_psql "update app_public.group_workout_watches set expires_at=clock_timestamp()+interval '63 seconds'
   where id='${WATCH_ID}';" >/dev/null
 before="$(watch_stamp)"
 rpc "${VIEWER_TOKEN}" group_workout_watch_v2 "${WATCH_REFRESH}"
-expect_ok "a refresh with 61 s left is answered"
-[[ "$(watch_stamp)" == "${before}" ]] || fail "a refresh with 61 s left rewrote the lease"
+expect_ok "a refresh with 63 s left is answered"
+[[ "$(watch_stamp)" == "${before}" ]] || fail "a refresh with 63 s left rewrote the lease"
 run_psql "update app_public.group_workout_watches set expires_at=expires_at-interval '50 seconds'
   where id='${WATCH_ID}';" >/dev/null
 [[ "$(run_psql "select expires_at > clock_timestamp()

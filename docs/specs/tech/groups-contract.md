@@ -112,7 +112,7 @@ Spec 10 rules 15–19 own the model. Also: execute is granted to `anon` so
 the function raises `AUTH_REQUIRED` instead of PostgREST's 42501; every
 mutating RPC locks the `groups` row `FOR UPDATE` before role checks,
 serializing role changes, transfers, removals and leaves; publishers take `FOR
-NO KEY UPDATE` and reads take no row lock: they wait for no one
+NO KEY UPDATE` and reads take no row lock: they wait for no group-row holder
 and see a mid-read publication later only. Create and join need a username (`USERNAME_REQUIRED`); the owner cannot
 leave (`OWNER_MUST_TRANSFER`) and becomes admin on transfer. Admins invite, edit, manage group exercises,
 remove members and cancel certifications.

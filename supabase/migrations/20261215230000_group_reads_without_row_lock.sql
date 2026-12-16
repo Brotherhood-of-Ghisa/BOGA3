@@ -5,8 +5,8 @@
 -- (FOR UPDATE), and it made those wait for every reader in flight. A read now
 -- takes none. Each statement of a read sees its own snapshot, so a read of
 -- several statements may mix rows from either side of a concurrent publication
--- or rule change; the next read is consistent. Every statement still reads
--- the one rules revision the read began with.
+-- or rule change; the next read is consistent. Each statement reads one
+-- rules revision.
 --
 -- Mutating RPCs keep their own locks: management, rule changes and
 -- certification take the row FOR UPDATE through group_require_member(…, true),
