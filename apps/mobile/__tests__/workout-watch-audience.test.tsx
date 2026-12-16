@@ -199,16 +199,25 @@ it('polls at once on focus and when the app returns to the foreground', async ()
     const onChange = appStateChanges[0];
     await advance(10_000);
     act(() => onChange('background'));
-    await advance(60_000);
+    await advance(2_000);
     expect(readAudience).toHaveBeenCalledTimes(1);
     act(() => onChange('active'));
     await advance(0);
     expect(readAudience).toHaveBeenCalledTimes(2);
+    // A second `active` with a poll timer pending still polls at once.
+    await advance(5_000);
+    act(() => onChange('active'));
+    await advance(0);
+    expect(readAudience).toHaveBeenCalledTimes(3);
+    await advance(29_999);
+    expect(readAudience).toHaveBeenCalledTimes(3);
+    await advance(1);
+    expect(readAudience).toHaveBeenCalledTimes(4);
 
     view.unmount();
     render(<WorkoutWatchAudience sessionId="session" startedAtMs={STARTED_AT} />);
     await advance(0);
-    expect(readAudience).toHaveBeenCalledTimes(3);
+    expect(readAudience).toHaveBeenCalledTimes(5);
   } finally { jest.useRealTimers(); }
 });
 

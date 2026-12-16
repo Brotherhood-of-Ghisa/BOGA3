@@ -49,7 +49,12 @@ export function createWorkoutWatchPoll(
     /** `now` polls at once, for a return to the foreground. */
     resume: (now = false) => {
       paused = false;
-      if (now) { dueAt = Date.now(); pollAfterRead = running; }
+      if (now) {
+        dueAt = Date.now();
+        pollAfterRead = running;
+        if (timer !== null) clearTimeout(timer);
+        timer = null;
+      }
       schedule();
     },
     pause,
