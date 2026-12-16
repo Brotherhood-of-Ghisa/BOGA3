@@ -59,3 +59,39 @@ begin
   execute replace(_definition, ' for key share;', ';');
 end
 $reads$;
+
+-- A removal can now commit between a caller's member check and its own read
+-- of the membership. The callers that read it into a variable answer
+-- NOT_FOUND then, as the check would have, not a raw "no rows" or NOT NULL
+-- error.
+do $membership$
+declare
+  _cases constant text[][] := array[
+    array['app_public.group_technique_access(uuid,uuid,uuid,boolean,boolean)',
+      E'select m.id into strict membership_id from app_public.group_memberships m\n'
+      || E'    where m.group_id = p_group_id and m.user_id = p_user_id and m.ended_at is null;\n',
+      'membership_id'],
+    array['app_public.group_shared_technique_access(uuid,uuid,uuid,boolean)',
+      E'select m.id into strict membership_id from app_public.group_memberships m\n'
+      || E'    where m.group_id = p_group_id and m.user_id = p_user_id and m.ended_at is null;\n',
+      'membership_id'],
+    array['app_public.group_workout_watch(uuid,uuid,text,text,uuid,text)',
+      E'select m.id into membership from app_public.group_memberships m\n'
+      || E'    where m.group_id = p_group_id and m.user_id = viewer and m.ended_at is null;\n',
+      'membership']];
+  _definition text;
+  _i int;
+begin
+  for _i in 1 .. array_length(_cases, 1) loop
+    _definition := pg_get_functiondef(_cases[_i][1]::regprocedure);
+    if (length(_definition) - length(replace(_definition, _cases[_i][2], ''))) <> length(_cases[_i][2]) then
+      raise exception '%: membership read not found exactly once', _cases[_i][1];
+    end if;
+    execute replace(_definition, _cases[_i][2],
+      replace(_cases[_i][2], 'into strict', 'into')
+      || '  if ' || _cases[_i][3] || E' is null then\n'
+      || E'    raise exception ''NOT_FOUND: group not found'' using errcode = ''P0001'';\n'
+      || E'  end if;\n');
+  end loop;
+end
+$membership$;

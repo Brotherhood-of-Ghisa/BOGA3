@@ -924,6 +924,43 @@ expect_ok "a viewer that waited out one backed-off poll stays present"
 [[ "$(run_psql "select expires_at > clock_timestamp() + interval '115 seconds'
   from app_public.group_workout_watches where id='${WATCH_ID}';")" == "t" ]] ||
   fail "the viewer's next refresh did not renew the lease"
+# Member checks take no lock, so a removal can commit between a call's check
+# and its own read of the membership. Stood in for by a check that passes
+# (in a transaction that rolls back): the call answers NOT_FOUND, as the
+# check would have, not a raw database error.
+race_error() { # race_error <call>: the error the viewer's call raises once the membership has ended
+  run_psql "begin;
+    create or replace function app_public.group_competition_require_member(p_group uuid, p_user uuid)
+      returns text language sql as \$\$ select 'member' \$\$;
+    set local session_replication_role = replica;
+    update app_public.group_memberships set ended_at = clock_timestamp(), end_reason = 'left'
+      where group_id = '${GA}' and user_id = '${VIEWER_UID}' and ended_at is null;
+    update app_public.groups set technique_videos_enabled = true where id = '${GA}';
+    insert into app_public.group_exercises(id, group_id, name, load_input_mode)
+      values ('00000000-0000-4000-8000-0000000000e1', '${GA}', 'Race lift', 'total_load');
+    insert into app_public.group_shared_exercises(id, group_id, shared_by_user_id, name, load_input_mode)
+      values ('00000000-0000-4000-8000-0000000000e2', '${GA}', '${ATHLETE_UID}', 'Race lift', 'total_load');
+    set local session_replication_role = origin;
+    do \$\$ begin
+      perform set_config('request.jwt.claims', json_build_object('sub','${VIEWER_UID}','role','authenticated')::text, true);
+      perform set_config('request.jwt.claim.sub', '${VIEWER_UID}', true);
+      perform set_config('request.headers', '{\"x-boga-group-contract\":\"4\"}', true);
+    end \$\$;
+    create temp table race_out(err text) on commit drop;
+    do \$\$ begin $1; insert into race_out values ('no error');
+      exception when others then insert into race_out values (sqlstate || ' ' || sqlerrm); end \$\$;
+    select err from race_out;
+    rollback;"
+}
+for call in \
+  "perform app_public.group_workout_watch('${GA}', '${ATHLETE_UID}', '${S1}', 'join')" \
+  "perform * from app_public.group_technique_access('${GA}', '00000000-0000-4000-8000-0000000000e1', '${VIEWER_UID}', false, true)" \
+  "perform * from app_public.group_shared_technique_access('${GA}', '00000000-0000-4000-8000-0000000000e2', '${VIEWER_UID}', false)"; do
+  race_out="$(race_error "${call}")"
+  [[ "${race_out}" == "P0001 NOT_FOUND: group not found" ]] ||
+    fail "a removal after the member check: '${call%%(*}' raised '${race_out}', not NOT_FOUND"
+done
+pass "a removal between the member check and the membership read answers NOT_FOUND"
 run_psql "update app_public.group_workout_watches set expires_at=clock_timestamp()-interval '20 seconds'
   where id='${WATCH_ID}';" >/dev/null
 rpc "${VIEWER_TOKEN}" group_workout_watch_v2 "${WATCH_REFRESH}"
