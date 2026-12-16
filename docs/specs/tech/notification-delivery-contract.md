@@ -143,7 +143,12 @@ group changes remount their controls. No background write queue is introduced.
 Foreground checks read OS permission locally and reuse confirmed server
 preferences for ten minutes. Permission or token changes refresh preferences
 immediately. Explicit Settings refreshes and account changes also read the server.
-The refresh also reconciles enabled installations with the server.
+The client stores a fingerprint of the last successful registration (installation,
+token, key hash, user, auth session, permission, opt-in) with its time and calls
+`notification_register` only when it differs, the Keychain binding is gone or it is
+24 hours old; the 24 hours is how a server-side retirement without a local token
+event is repaired. A launch, Settings visit or token event reads the token; a plain
+foreground trusts the listener. Account change, disable and permission loss clear it.
 The root tap bridge stays alongside the mounted navigator, waits for its key
 and existing auth/first-sync gates, then requires a live authorized session read.
 It rechecks identity after that request. Offline taps retain only the encrypted

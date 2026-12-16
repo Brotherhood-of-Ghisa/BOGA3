@@ -42,18 +42,17 @@ Code: `supabase/migrations/20261014133141_notification_workout_events.sql`, `sup
 
 Group members can opt into Watch on a shared active workout for synced sets,
 provisional group PRs and GRs, [[exercise.incognito]] cards and recent cheers.
-Other members see its summary. Entirely Incognito workouts can still trigger
-alerts. Lifters see watchers and cheers, with each accessible source group
-named when several are accessible.
+Other members see its summary. Entirely Incognito workouts still
+trigger alerts. Lifters see watchers and cheers, naming each source group if several.
 
-Navigation pauses presence. Returning in the same app run resumes it. Explicit
-Leave and completion end Watch. Completed sessions open the usual detail.
-Watch is independent of push preferences.
+Navigation pauses presence; returning in the same run resumes it. Leave and
+completion end Watch; completed sessions open the usual detail. Watch ignores
+push preferences.
 
-While focused and foregrounded, watchers and lifters with a shared workout poll
-every 15 seconds. Cheers span polls. Failed polls back off up to 60 seconds
-and reset after success. A viewer who closes the app stays listed up to 120
-seconds.
+While focused, watchers poll every 15 seconds. A lifter with a shared workout
+polls every 15 seconds while the last answer showed a watcher or cheer, else
+every 30; focus and foreground poll at once. Failed polls back off to 60
+seconds and reset on success. A closed viewer lingers up to 120 seconds.
 
 Code: `apps/mobile/src/groups/use-workout-watch.ts`, `supabase/migrations/20261215210000_group_workout_watch_polling.sql` and `supabase/migrations/20261215231000_group_workout_watch_lease.sql`.
 

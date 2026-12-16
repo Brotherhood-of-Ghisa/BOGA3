@@ -6,7 +6,7 @@ import { getWorkoutAudience, getWorkoutShareState, toGroupApiError, updateWorkou
 import { groupCacheKeys } from './cache';
 import { useGroupResource } from './use-group-resource';
 import { forgetWorkoutWatch, rememberWorkoutWatch, wantsWorkoutWatch, workoutWatchKey } from './workout-watch-intent';
-import { createWorkoutWatchPoll } from './workout-watch-poll';
+import { createWorkoutWatchPoll, WORKOUT_AUDIENCE_IDLE_POLL_MS, WORKOUT_WATCH_POLL_MS } from './workout-watch-poll';
 import type { WorkoutAudience, WorkoutCheer, WorkoutShareState, WorkoutWatch, WorkoutWatchScope } from './workout-watch-wire';
 
 const SHARE_READ_RETRY_MS = 60_000;
@@ -214,19 +214,24 @@ export function useWorkoutAudience(sessionId: string, shared: boolean) {
   useFocusEffect(useCallback(() => {
     if (!shared) return;
     let generation = 0;
+    // Nothing is known before the first response, so the first wait is the idle one.
+    let watched = false;
     const poll = createWorkoutWatchPoll(async () => {
       const current = generation;
       try {
         const data = await getWorkoutAudience(sessionId);
-        if (current === generation) setAudience(data);
+        if (current === generation) {
+          watched = data.viewers.length > 0 || data.cheers.length > 0;
+          setAudience(data);
+        }
         return 'success';
       } catch (cause) {
         if (current === generation) setAudience(null);
         return canNoLongerWatch(cause) ? 'stop' : 'retry';
       }
-    }, true);
+    }, true, () => watched ? WORKOUT_WATCH_POLL_MS : WORKOUT_AUDIENCE_IDLE_POLL_MS);
     const subscription = AppState.addEventListener('change', state => {
-      if (state === 'active') poll.resume();
+      if (state === 'active') poll.resume(true);
       else {
         generation++;
         poll.pause();

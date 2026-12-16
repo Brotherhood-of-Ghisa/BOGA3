@@ -884,7 +884,8 @@ appId: com.dinoderek.mobile
       STEP: watch-device
 - extendedWaitUntil:
     visible: { id: "workout-watch-received-cheer" }
-    timeout: 22000
+    # An idle lifter polls every 30 s, so a visit that lands just after a poll shows within one more.
+    timeout: 40000
 - takeScreenshot: "groups-watch-lifter"
 - tapOn: { id: "workout-watch-audience" }
 - extendedWaitUntil:

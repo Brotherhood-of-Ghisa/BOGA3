@@ -1,5 +1,6 @@
 import * as mockReact from 'react';
-import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react-native';
+import { AppState, type AppStateStatus } from 'react-native';
 
 import { WorkoutWatchAudience } from '@/components/groups/workout-watch-audience';
 import { getWorkoutAudience, toGroupApiError, updateWorkoutWatch } from '@/src/groups/api';
@@ -13,7 +14,14 @@ let mockShareError: {code: string} | null;
 const mockRefreshShare = jest.fn(async () => undefined);
 const STARTED_AT = 10_000;
 const noShare = { session_id: 'session', shared: false, membership_periods: [] };
+const appStateChanges: ((state: AppStateStatus) => void)[] = [];
+afterEach(() => cleanup());
 beforeEach(() => {
+  appStateChanges.length = 0;
+  jest.mocked(AppState.addEventListener).mockReset().mockImplementation(((event: string, handler: (state: AppStateStatus) => void) => {
+    if (event === 'change') appStateChanges.push(handler);
+    return { remove: jest.fn() };
+  }) as typeof AppState.addEventListener);
   mockUser = 'lifter';
   mockShareState = { ...noShare, membership_periods: [{ joined_at_ms: 1, ended_at_ms: null }] };
   mockShareError = null;
@@ -125,15 +133,118 @@ it('rechecks a failed share lookup while focused and stops retrying once it lear
   } finally { jest.useRealTimers(); }
 });
 
-it('polls the audience at 15 seconds, backs off to 60 seconds, and resets on success', async () => {
+const watcherNow = { viewers: [{ id: 'watcher', name: 'Nico' }], cheers: [] };
+const cheerNow = { viewers: [], cheers: [{ id: 'cheer', name: 'Nico', emoji: '🤡' as const, group_name: null }] };
+const nobody = { viewers: [], cheers: [] };
+const advance = (ms: number) => act(async () => jest.advanceTimersByTimeAsync(ms));
+
+it.each([['a watcher', watcherNow], ['a cheer', cheerNow]])('polls a shared session every 15 seconds while the last response showed %s', async (_label, response) => {
   jest.useFakeTimers();
   try {
-    readAudience.mockResolvedValue({ viewers: [], cheers: [] })
-      .mockResolvedValueOnce({ viewers: [], cheers: [] })
+    readAudience.mockResolvedValue(response);
+    render(<WorkoutWatchAudience sessionId="session" startedAtMs={STARTED_AT} />);
+    await advance(0);
+    expect(readAudience).toHaveBeenCalledTimes(1);
+    await advance(14_999);
+    expect(readAudience).toHaveBeenCalledTimes(1);
+    await advance(1);
+    expect(readAudience).toHaveBeenCalledTimes(2);
+    await advance(15_000);
+    expect(readAudience).toHaveBeenCalledTimes(3);
+  } finally { jest.useRealTimers(); }
+});
+
+it('polls a shared session every 30 seconds while nobody watches', async () => {
+  jest.useFakeTimers();
+  try {
+    readAudience.mockResolvedValue(nobody);
+    render(<WorkoutWatchAudience sessionId="session" startedAtMs={STARTED_AT} />);
+    await advance(0);
+    expect(readAudience).toHaveBeenCalledTimes(1);
+    await advance(29_999);
+    expect(readAudience).toHaveBeenCalledTimes(1);
+    await advance(1);
+    expect(readAudience).toHaveBeenCalledTimes(2);
+    await advance(30_000);
+    expect(readAudience).toHaveBeenCalledTimes(3);
+  } finally { jest.useRealTimers(); }
+});
+
+it('changes cadence at the next poll when a watcher arrives or leaves', async () => {
+  jest.useFakeTimers();
+  try {
+    readAudience.mockResolvedValueOnce(nobody).mockResolvedValueOnce(watcherNow).mockResolvedValueOnce(watcherNow).mockResolvedValue(nobody);
+    render(<WorkoutWatchAudience sessionId="session" startedAtMs={STARTED_AT} />);
+    await advance(0);
+    await advance(30_000);
+    expect(readAudience).toHaveBeenCalledTimes(2);
+    await advance(15_000);
+    expect(readAudience).toHaveBeenCalledTimes(3);
+    await advance(15_000);
+    expect(readAudience).toHaveBeenCalledTimes(4);
+    await advance(29_999);
+    expect(readAudience).toHaveBeenCalledTimes(4);
+    await advance(1);
+    expect(readAudience).toHaveBeenCalledTimes(5);
+  } finally { jest.useRealTimers(); }
+});
+
+it('polls at once on focus and when the app returns to the foreground', async () => {
+  jest.useFakeTimers();
+  try {
+    readAudience.mockResolvedValue(nobody);
+    const view = render(<WorkoutWatchAudience sessionId="session" startedAtMs={STARTED_AT} />);
+    await advance(0);
+    expect(readAudience).toHaveBeenCalledTimes(1);
+    const onChange = appStateChanges[0];
+    await advance(10_000);
+    act(() => onChange('background'));
+    await advance(2_000);
+    expect(readAudience).toHaveBeenCalledTimes(1);
+    act(() => onChange('active'));
+    await advance(0);
+    expect(readAudience).toHaveBeenCalledTimes(2);
+    // A second `active` with a poll timer pending still polls at once.
+    await advance(5_000);
+    act(() => onChange('active'));
+    await advance(0);
+    expect(readAudience).toHaveBeenCalledTimes(3);
+    await advance(29_999);
+    expect(readAudience).toHaveBeenCalledTimes(3);
+    await advance(1);
+    expect(readAudience).toHaveBeenCalledTimes(4);
+
+    view.unmount();
+    render(<WorkoutWatchAudience sessionId="session" startedAtMs={STARTED_AT} />);
+    await advance(0);
+    expect(readAudience).toHaveBeenCalledTimes(5);
+  } finally { jest.useRealTimers(); }
+});
+
+it('polls once at foreground when the app was backgrounded during a read', async () => {
+  jest.useFakeTimers();
+  try {
+    let finish!: (value: typeof nobody) => void;
+    readAudience.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; })).mockResolvedValue(nobody);
+    render(<WorkoutWatchAudience sessionId="session" startedAtMs={STARTED_AT} />);
+    await advance(0);
+    const onChange = appStateChanges[0];
+    act(() => onChange('background'));
+    act(() => onChange('active'));
+    await act(async () => finish(nobody));
+    await advance(0);
+    expect(readAudience).toHaveBeenCalledTimes(2);
+  } finally { jest.useRealTimers(); }
+});
+
+it('backs off a failing audience poll to 60 seconds and resets on success', async () => {
+  jest.useFakeTimers();
+  try {
+    readAudience.mockResolvedValue(watcherNow)
+      .mockResolvedValueOnce(watcherNow)
       .mockRejectedValueOnce(new Error('offline'))
       .mockRejectedValueOnce(new Error('offline'))
       .mockRejectedValueOnce(new Error('offline'));
-    const advance = (ms: number) => act(async () => jest.advanceTimersByTimeAsync(ms));
     const view = render(<WorkoutWatchAudience sessionId="session" startedAtMs={STARTED_AT} />);
     await advance(14_999);
     expect(readAudience).toHaveBeenCalledTimes(1);
@@ -146,6 +257,21 @@ it('polls the audience at 15 seconds, backs off to 60 seconds, and resets on suc
     view.unmount();
     await advance(60_000);
     expect(readAudience).toHaveBeenCalledTimes(6);
+  } finally { jest.useRealTimers(); }
+});
+
+it('keeps the last known watcher state through a failed poll', async () => {
+  jest.useFakeTimers();
+  try {
+    readAudience.mockResolvedValueOnce(watcherNow).mockRejectedValueOnce(new Error('offline')).mockResolvedValue(watcherNow);
+    render(<WorkoutWatchAudience sessionId="session" startedAtMs={STARTED_AT} />);
+    await advance(15_000);
+    expect(readAudience).toHaveBeenCalledTimes(2);
+    await advance(29_999);
+    expect(readAudience).toHaveBeenCalledTimes(2);
+    await advance(1);
+    await advance(15_000);
+    expect(readAudience).toHaveBeenCalledTimes(4);
   } finally { jest.useRealTimers(); }
 });
 
