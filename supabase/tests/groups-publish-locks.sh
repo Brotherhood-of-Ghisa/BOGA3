@@ -16,7 +16,8 @@
 #     publisher holds it FOR NO KEY UPDATE: the completion goes on, commits,
 #     and the publisher finishes after it;
 #   - readers: a screen read holding its member check does not block a
-#     publisher (the old FOR SHARE check, or the old FOR UPDATE publisher, did);
+#     publisher (the old FOR SHARE check, or the old FOR UPDATE publisher, did),
+#     and no live definition but the listed writers takes a share lock on it;
 #   - CoW: lifecycle advance skips a group row held by either publisher or
 #     a manager. After the manager releases it, start waits for queued scoring.
 #   - stream: a reader that builds a page in one statement and decorates it
@@ -423,6 +424,19 @@ bg_send R "begin; set local lock_timeout = '2s'; $(publish_sql new)"
 bg_send R "rollback;"; bg_read R >/dev/null
 bg_stop P; bg_stop R
 pass "publishers: two on one group still serialise"
+
+# Every live definition, not only the reads above: only these writers take a
+# share lock on the group row, so a read that gains one fails here. The old
+# reader check is the plant the pattern must catch.
+SHARE_LOCK_PATTERN='\mgroups\M[^;]*\mfor\s+(key\s+)?share\M'
+expect_sql_eq "the share-lock pattern catches the old reader check" \
+  "select \$plant\$${OLD_READER_SQL}\$plant\$ ~* '${SHARE_LOCK_PATTERN}';" t
+expect_sql_eq "only writers take a share lock on the group row" \
+  "select string_agg(p.proname, ',' order by p.proname) from pg_proc p
+     join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname in ('app_public', 'public') and p.prosrc ~* '${SHARE_LOCK_PATTERN}';" \
+  group_prediction_enter,notification_admit_moments_counted,notification_begin_send,notification_workout_enqueue
+pass "definitions: no read takes a share lock on the group row"
 
 # =============================================================================
 echo "[${LANE_LABEL}] CoW publication against a comparison publisher and a manager"
