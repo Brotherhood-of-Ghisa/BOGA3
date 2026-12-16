@@ -1,7 +1,4 @@
 /* eslint-disable import/first */
-jest.mock('@/src/sprites/recent-form', () => ({
-  loadRecentBestE1rms: () => Promise.resolve(new Map([['def-squat', [100]], ['def-bench', [100]]])),
-}));
 jest.mock('@/src/exercise-catalog/cache', () => ({
   useExerciseCatalog: () => ({ exercises: [{ id: 'def-squat', spriteAnimation: 'squat' }, { id: 'def-bench', spriteAnimation: 'bench' }] }),
 }));
@@ -38,6 +35,7 @@ import { updatePreferences } from '@/src/preferences/hooks';
 import type { SessionViewExerciseCard } from '@/src/session-recorder/session-view-model';
 import type { BoGaAnimation } from '@/src/sprites/animations';
 import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
+import type { CompletionOutcome } from '@/src/sprites/reactions';
 import { SPRITE_FPS, type ClipId } from '@/src/sprites/clips';
 import { __resetLastActivityForTests, recordActivity, recordLoggedSet, steppedOffAtMs } from '@/src/sprites/last-activity';
 import { BORED_CLIP_ID, GETTING_UP_CLIP_ID, SITTING_CLIP_ID } from '@/src/sprites/long-idle';
@@ -68,7 +66,7 @@ const row = (id: string) => ({
 });
 const card = (lift: 'squat' | 'bench', doneCount: number): SessionViewExerciseCard => ({
   id: 'se-1', name: lift, doneCount, totalCount: 40, rows: Array.from({ length: doneCount }, (_, index) => row(`set-${index + 1}`)), record: [],
-  exerciseDefinitionId: DEFINITION[lift], oneRepMaxRecord: false, sessionBestE1rmKg: null,
+  exerciseDefinitionId: DEFINITION[lift], oneRepMaxRecord: false, sessionBestE1rmKg: null, recordOneRepMaxKg: null,
 });
 
 /** One surface for a lift: what it shows for the sets done so far, and how a set or a tap reaches it. */
@@ -80,7 +78,7 @@ type Surface = {
   // What the surface does once a play ends, before the long idle.
   settle?: (lift: 'squat' | 'bench', rerender: (element: React.JSX.Element) => void) => void;
 };
-const logger: { confirm?: (set: { reps: number; oneRepMax: number | null }) => void } = {};
+const logger: { confirm?: (set: { reps: number; outcome: CompletionOutcome | null }) => void } = {};
 function Logger({ lift }: { lift: BoGaAnimation }) {
   const playback = useExercisePageSpritePlayback(lift, DEFINITION[lift as 'squat' | 'bench'], 's');
   useEffect(() => { logger.confirm = playback.confirm; });
@@ -94,13 +92,13 @@ const geezer = (lift: BoGaAnimation, cue: WorkoutMiniCue | null) => (
 );
 const SURFACES: Record<string, Surface> = {
   card: {
-    render: (lift, done) => <CardSprite card={card(lift, done)} character={DEFAULT_SPRITE_CHARACTER} lift={lift} recentBestsKg={[100]} sessionId="s" size={48} />,
+    render: (lift, done) => <CardSprite card={card(lift, done)} character={DEFAULT_SPRITE_CHARACTER} lift={lift} sessionId="s" size={48} />,
     set: (lift, done, rerender) => rerender(SURFACES.card.render(lift, done)),
     tap: () => fireEvent.press(screen.getByTestId('session-view-exercise-se-1-sprite-replay', hidden)),
   },
   logger: {
     render: lift => <Logger lift={lift} />,
-    set: () => act(() => logger.confirm!({ reps: 2, oneRepMax: 120 })),
+    set: () => act(() => logger.confirm!({ reps: 2, outcome: 'celebration' })),
     tap: () => fireEvent.press(screen.getByLabelText('Play a demo rep')),
   },
   geezer: {
@@ -113,7 +111,7 @@ const SURFACES: Record<string, Surface> = {
   bottom: {
     render: (lift, done) => <SessionBottomSprite cards={[card(lift, done)]} sessionId="s" />,
     set: (lift, done, rerender) => {
-      act(() => recordLoggedSet('s', { setId: `set-${done}`, oneRepMaxKg: 120 }));
+      act(() => recordLoggedSet('s', { setId: `set-${done}`, outcome: 'celebration' }));
       rerender(SURFACES.bottom.render(lift, done));
     },
     tap: () => fireEvent.press(screen.getByLabelText('Replay last exercise')),

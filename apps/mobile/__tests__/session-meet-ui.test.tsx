@@ -174,7 +174,7 @@ describe('session page meet row', () => {
 describe('Challenge tag', () => {
   const card = {
     id: 'se1', name: 'Squat', doneCount: 1, totalCount: 2, rows: [], record: [],
-    exerciseDefinitionId: 'def-squat', oneRepMaxRecord: false, sessionBestE1rmKg: null,
+    exerciseDefinitionId: 'def-squat', oneRepMaxRecord: false, sessionBestE1rmKg: null, recordOneRepMaxKg: null,
   };
   it('marks a recorder card only when asked to', () => {
     const { rerender } = renderWithTheme(<SessionExerciseCard card={card} />);

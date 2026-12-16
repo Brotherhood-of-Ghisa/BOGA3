@@ -52,11 +52,13 @@ export type SessionViewExerciseCard = {
   // The card's `record` band: a line per record it holds, empty without one.
   record: RecordLine[];
   injuryWarning?: 'acute' | 'managing' | 'monitoring' | null;
-  // What the card's sprite reads (`cardMood`): the definition, whether
-  // the session took its 1RM record and the session's best estimated 1RM.
+  // What the card's sprite reads (`cardOutcome`): the definition, whether
+  // the session took its 1RM record, the session's best working-set
+  // estimated 1RM and the 1RM record before the session (null without one).
   exerciseDefinitionId: string;
   oneRepMaxRecord: boolean;
   sessionBestE1rmKg: number | null;
+  recordOneRepMaxKg: number | null;
 };
 
 export type SessionViewModel = {
@@ -190,10 +192,11 @@ export const buildSessionViewModel = (
     const context = exercise.loadContext ?? ordinaryLoadContext();
     const figures = exercise.sets.map(set => toRowFigures(set, context));
     // One record of each kind per exercise, across every block of it in the session.
+    const baseline = recordBaselineByDefinitionId.get(exercise.exerciseDefinitionId) ?? null;
     const record = deriveExercisePersonalRecord({
       exerciseDefinitionId: exercise.exerciseDefinitionId,
       exercises: insightExercises,
-      baseline: recordBaselineByDefinitionId.get(exercise.exerciseDefinitionId) ?? null,
+      baseline,
     });
 
     const rows = figures.map((row): SessionViewSetRow => {
@@ -220,6 +223,7 @@ export const buildSessionViewModel = (
       exerciseDefinitionId: exercise.exerciseDefinitionId,
       oneRepMaxRecord: record?.sets.some((set) => set.oneRepMax) ?? false,
       sessionBestE1rmKg: sessionBestEstimatedOneRepMax(exercise.exerciseDefinitionId, insightExercises),
+      recordOneRepMaxKg: baseline?.oneRepMax ?? null,
     };
   });
 

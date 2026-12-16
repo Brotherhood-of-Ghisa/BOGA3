@@ -21,7 +21,7 @@ import type { Keyframe } from '@/src/sprites/rig';
 import { bridge } from '@/src/sprites/routine';
 import { renderWithTheme } from './helpers/theme';
 
-// A BoGa session card ([[sprites.placement]], [[mood.card-mood]]): reps at key
+// A BoGa session card ([[sprites.placement]], [[sprites.workout-reactions]]): reps at key
 // moments and on a tap, through the routine player, so nothing cuts.
 
 const LOOK = { hairStyle: DEFAULT_SPRITE_CHARACTER.hairStyle, accessory: DEFAULT_SPRITE_CHARACTER.accessory, floor: false };
@@ -31,12 +31,12 @@ const hidden = { includeHiddenElements: true };
 
 const card = (overrides: Partial<SessionViewExerciseCard> = {}): SessionViewExerciseCard => ({
   id: 'se-1', name: 'Barbell Back Squat', doneCount: 0, totalCount: 3, rows: [], record: [],
-  exerciseDefinitionId: 'def-squat', oneRepMaxRecord: false, sessionBestE1rmKg: null, ...overrides,
+  exerciseDefinitionId: 'def-squat', oneRepMaxRecord: false, sessionBestE1rmKg: null, recordOneRepMaxKg: 100, ...overrides,
 });
 const sprite = (overrides: Partial<SessionViewExerciseCard> = {}, {
-  lift = 'squat', recentBestsKg = [100], size = 48,
-}: { lift?: BoGaAnimation; recentBestsKg?: number[] | null; size?: number } = {}) => (
-  <CardSprite card={card(overrides)} character={DEFAULT_SPRITE_CHARACTER} lift={lift} recentBestsKg={recentBestsKg} sessionId="s" size={size} />
+  lift = 'squat', size = 48,
+}: { lift?: BoGaAnimation; size?: number } = {}) => (
+  <CardSprite card={card(overrides)} character={DEFAULT_SPRITE_CHARACTER} lift={lift} sessionId="s" size={size} />
 );
 const choose = (boga: { celebration?: 'sunglasses' | null; idle?: 'resting' | null }) =>
   updatePreferences({ spriteReactions: { ...DEFAULT_SPRITE_REACTIONS, boga: { celebration: null, toughDay: null, idle: null, ...boga } } });
@@ -106,19 +106,19 @@ it('plays three reps when the exercise completes, then its reaction, then idles'
   expect(shown()).toMatchObject({ clip: 'squat/rep', repeat: 1 });
 });
 
-it('plays Tough Day after the completion\'s reps when the best is below your usual', () => {
+it('plays Tough Day after the completion\'s reps when the best is Rough or worse against the 1RM record', () => {
   updatePreferences({ spriteReactions: { ...DEFAULT_SPRITE_REACTIONS, boga: { celebration: 'sunglasses', toughDay: 'wipeout', idle: null } } });
   const view = renderWithTheme(sprite({ doneCount: 2 }));
   view.rerender(sprite({ doneCount: 3, sessionBestE1rmKg: 70 }));
   expect(playRuns('wipeout').filter(([, part]) => part === 'own').map(([clip]) => clip)).toEqual(['squat/rep', 'wipeout']);
 });
 
-it('takes the completion\'s reaction once recent form loads during the reps', () => {
+it('takes the completion\'s reaction once the 1RM record loads during the reps', () => {
   choose({ celebration: 'sunglasses' });
-  const view = renderWithTheme(sprite({ doneCount: 2 }, { recentBestsKg: null }));
-  view.rerender(sprite({ doneCount: 3, sessionBestE1rmKg: 110 }, { recentBestsKg: null }));
+  const view = renderWithTheme(sprite({ doneCount: 2, recordOneRepMaxKg: null }));
+  view.rerender(sprite({ doneCount: 3, sessionBestE1rmKg: 98, recordOneRepMaxKg: null }));
   tick(4);
-  view.rerender(sprite({ doneCount: 3, sessionBestE1rmKg: 110 }));
+  view.rerender(sprite({ doneCount: 3, sessionBestE1rmKg: 98 }));
   expect(playRuns('sunglasses').filter(([, part]) => part === 'own').map(([clip]) => clip)).toEqual(['squat/rep', 'sunglasses']);
 });
 
@@ -200,7 +200,7 @@ it('rotates the idle clips while it waits, never one twice running', () => {
 it('keeps two cards on one screen out of step, each in its own exercise\'s order', () => {
   renderWithTheme(<>
     {sprite()}
-    <CardSprite card={card({ id: 'se-2', exerciseDefinitionId: 'def-squat-2' })} character={DEFAULT_SPRITE_CHARACTER} lift="squat" recentBestsKg={[100]} sessionId="s" size={48} />
+    <CardSprite card={card({ id: 'se-2', exerciseDefinitionId: 'def-squat-2' })} character={DEFAULT_SPRITE_CHARACTER} lift="squat" sessionId="s" size={48} />
   </>);
   const both = () => screen.UNSAFE_getAllByType(RoutineFrame).map(frame => frame.props.clip as ClipId);
   const changes: [number[], number[]] = [[], []];

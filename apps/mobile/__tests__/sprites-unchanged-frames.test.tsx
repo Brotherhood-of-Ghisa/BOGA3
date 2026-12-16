@@ -62,7 +62,7 @@ const played = (tree: () => unknown) => digest(Array.from({ length: STEPS }, () 
 const EXERCISE_SPRITES = SPRITE_LIBRARIES[1].animations as readonly SpriteAnimation[];
 const card = (doneCount: number): SessionViewExerciseCard => ({
   id: 'se-1', name: 'Exercise', doneCount, totalCount: 3, rows: [], record: [],
-  exerciseDefinitionId: 'def-1', oneRepMaxRecord: false, sessionBestE1rmKg: null,
+  exerciseDefinitionId: 'def-1', oneRepMaxRecord: false, sessionBestE1rmKg: null, recordOneRepMaxKg: null,
 });
 
 beforeEach(async () => {
@@ -141,7 +141,7 @@ it('plays the Exercise Sprites reactions as before', () => {
 it('plays an Exercise Sprites lift on a session card as before, waiting and for a done set', () => {
   const drawn = EXERCISE_SPRITES.map((lift) => {
     const sprite = (done: number) => (
-      <CardSprite card={card(done)} character={DEFAULT_SPRITE_CHARACTER} lift={lift} recentBestsKg={[100]} sessionId="s" size={48} />
+      <CardSprite card={card(done)} character={DEFAULT_SPRITE_CHARACTER} lift={lift} sessionId="s" size={48} />
     );
     const shown = renderWithTheme(sprite(0));
     const waiting = played(() => shown.toJSON());

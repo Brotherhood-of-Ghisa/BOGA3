@@ -1,5 +1,4 @@
 /* eslint-disable import/first */
-jest.mock('@/src/sprites/recent-form', () => ({ loadRecentBestE1rms: () => Promise.resolve(new Map([['def-squat', [100]]])) }));
 jest.mock('@/src/exercise-catalog/cache', () => ({ useExerciseCatalog: () => ({ exercises: [{ id: 'def-squat', spriteAnimation: 'squat' }] }) }));
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }) }));
 
@@ -51,7 +50,7 @@ const frames = (count: number) => act(() => { jest.advanceTimersByTime((count * 
 const advanceTo = (atMs: number) => act(() => { jest.advanceTimersByTime(atMs - Date.now()); });
 const card = (overrides: Partial<SessionViewExerciseCard> = {}): SessionViewExerciseCard => ({
   id: 'se-1', name: 'Barbell Back Squat', doneCount: 1, totalCount: 3, rows: [], record: [],
-  exerciseDefinitionId: 'def-squat', oneRepMaxRecord: false, sessionBestE1rmKg: null, ...overrides,
+  exerciseDefinitionId: 'def-squat', oneRepMaxRecord: false, sessionBestE1rmKg: null, recordOneRepMaxKg: 100, ...overrides,
 });
 
 beforeEach(async () => {
@@ -158,7 +157,7 @@ describe('the session\'s step-off clock', () => {
     const stop = subscribeToSpriteActivity(listener);
     recordSpritesShown('s', T0);
     expect(listener).not.toHaveBeenCalled();
-    recordLoggedSet('s', { setId: 'set-1', oneRepMaxKg: null }, T0);
+    recordLoggedSet('s', { setId: 'set-1', outcome: null }, T0);
     recordActivity('s', T0);
     recordCueEnd('s', false, T0);
     expect(listener).toHaveBeenCalledTimes(3);
@@ -336,7 +335,7 @@ const geezer = (cue: WorkoutMiniCue | null) => (
   />
 );
 const SURFACES = {
-  card: () => <CardSprite card={card()} character={DEFAULT_SPRITE_CHARACTER} lift="squat" recentBestsKg={[100]} sessionId="s" size={48} />,
+  card: () => <CardSprite card={card()} character={DEFAULT_SPRITE_CHARACTER} lift="squat" sessionId="s" size={48} />,
   logger: () => <Logger />,
   geezer: () => geezer(null),
   // A set done before this run: the lift stands there without playing it.
@@ -404,8 +403,8 @@ describe.each(Object.keys(SURFACES) as Surface[])('long idle on the %s', (surfac
     const { view, shown } = await renderSurface();
     advanceTo(T0 + 3 * MIN);
     expect(shown().clip).toBe('asleep');
-    act(() => recordLoggedSet('s', { setId: 'set-2', oneRepMaxKg: 100 }));
-    if (surface === 'card') view.rerender(<CardSprite card={card({ doneCount: 2 })} character={DEFAULT_SPRITE_CHARACTER} lift="squat" recentBestsKg={[100]} sessionId="s" size={48} />);
+    act(() => recordLoggedSet('s', { setId: 'set-2', outcome: null }));
+    if (surface === 'card') view.rerender(<CardSprite card={card({ doneCount: 2 })} character={DEFAULT_SPRITE_CHARACTER} lift="squat" sessionId="s" size={48} />);
     if (surface === 'geezer') view.rerender(geezer({ kind: 'rep', animation: 'squat', id: 1, reps: 2, clip: null }));
     if (surface === 'bottom') view.rerender(<SessionBottomSprite cards={[card({ rows: [row('set-1'), row('set-2')] })]} sessionId="s" />);
     if (surface === 'logger') {
@@ -439,7 +438,7 @@ it('wakes a bench card from asleep through its entry before the rep', async () =
   updatePreferences({ spriteIdleMin: 3 });
   recordActivity('s', T0);
   const view = renderWithTheme(
-    <CardSprite card={card()} character={DEFAULT_SPRITE_CHARACTER} lift="bench" recentBestsKg={[100]} sessionId="s" size={48} />,
+    <CardSprite card={card()} character={DEFAULT_SPRITE_CHARACTER} lift="bench" sessionId="s" size={48} />,
   );
   await act(async () => {});
   advanceTo(T0 + 3 * MIN);
@@ -471,7 +470,7 @@ it('ignores the Reps setting on cards and the Bottom sprite', async () => {
   jest.useFakeTimers({ now: T0 });
   updatePreferences({ spriteReps: 10 });
   const cardAt = (doneCount: number) => (
-    <CardSprite card={card({ doneCount })} character={DEFAULT_SPRITE_CHARACTER} lift="squat" recentBestsKg={[100]} sessionId="s" size={48} />
+    <CardSprite card={card({ doneCount })} character={DEFAULT_SPRITE_CHARACTER} lift="squat" sessionId="s" size={48} />
   );
   const cards = renderWithTheme(cardAt(1));
   await act(async () => {});
@@ -486,7 +485,7 @@ it('ignores the Reps setting on cards and the Bottom sprite', async () => {
   await act(async () => {});
   fireEvent.press(screen.getByLabelText('Replay last exercise'));
   expect(bottom.UNSAFE_getByType(RoutineFrame).props).toMatchObject({ clip: 'squat/rep', repeat: 3 });
-  act(() => recordLoggedSet('s', { setId: 'set-2', oneRepMaxKg: null }));
+  act(() => recordLoggedSet('s', { setId: 'set-2', outcome: null }));
   frames(400);
   bottom.rerender(<SessionBottomSprite cards={[card({ rows: [row('set-1'), row('set-2')] })]} sessionId="s" />);
   expect(bottom.UNSAFE_getByType(RoutineFrame).props).toMatchObject({ clip: 'squat/rep', repeat: 3 });
