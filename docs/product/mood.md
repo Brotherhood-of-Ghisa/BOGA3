@@ -2,26 +2,27 @@
 
 ### mood.card-mood · calculation · accepted
 
-After the last set, compare the best estimated 1RM to the median best of the
-last 6 completed sessions with an estimate, across all gyms:
+A reaction compares the best working-set estimated 1RM to the 1RM record
+before this session (gym-scoped when split, [[gym.split]]). Warm-ups and other
+non-working sets never count.
 
-| This session vs that median | Mood |
-| --- | --- |
-| +2.5% or more | Above your usual |
-| within ±2.5% | Your usual |
-| −2.5% to −10% | Below your usual |
-| lower | Way below |
-| no estimate this session | Your usual |
-| no earlier estimate | First time |
+| Best vs that record | Tier | Reaction |
+| --- | --- | --- |
+| beats it | Great | Celebration |
+| 0% to −5% | Good | Celebration |
+| −5% to −15% | Off | none |
+| −15% to −25% | Rough | Tough Day |
+| lower | Very rough | Tough Day |
+| no record, or no working-set 1RM | — | none |
 
-Each earlier done set plays a rep. On a BoGa Sprites card the last plays
-three, then its reaction, and idles; sets done while away play once; a tap plays
-one rep unless mid-play. A gym-scoped (when split, [[gym.split]])
-1RM record requests Celebration (BoGa Sprites: after its set), as does Above your usual.
-Both below-usual moods request Tough Day ([[sprites.workout-reactions]]).
-Comparison ignores History's look-back ([[comparison.allowed-periods]]) and gym split.
+The tier ends an exercise: a card after its last set, Geezer after Complete
+exercise ([[sprites.workout-reactions]]). A single set (logger, Bottom) reacts
+only when it is the session's 1RM record set: Celebration. Each earlier done
+set plays a rep; on a BoGa Sprites card the last plays three, then its
+reaction. Sets done while away play once; a tap plays one rep unless mid-play.
 
-Why: recent form, not the all-time best, so a layoff, deload or technique
-change never reads as failing for weeks.
-Code: `apps/mobile/src/sprites/mood.ts`; `apps/mobile/src/sprites/recent-form.ts`;
-`apps/mobile/components/sprites/card-sprite.tsx`.
+Why: one yardstick, the record lifters already see, so a set reads the same on
+every surface; a planned back-off set is not a failure.
+Code: `apps/mobile/src/sprites/mood.ts`;
+`apps/mobile/components/sprites/card-sprite.tsx`;
+`apps/mobile/components/exercise-page/exercise-page-screen.tsx`.

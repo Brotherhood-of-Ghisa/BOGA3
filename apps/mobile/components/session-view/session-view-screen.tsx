@@ -13,7 +13,7 @@ import { useTitleBarTimer } from '@/components/session-recorder/title-bar-timer'
 import type { Session } from '@/components/session-recorder/types';
 import { AttachedNoteSheet } from '@/components/notes/attached-note-sheet';
 import { SessionExerciseCard } from '@/components/session-view/session-exercise-card';
-import { CardSprite, useCardSpriteForm } from '@/components/sprites/card-sprite';
+import { CardSprite, useCardSprites } from '@/components/sprites/card-sprite';
 import { SessionBottomSprite } from '@/components/sprites/session-bottom-sprite';
 import { useSpriteSettings } from '@/components/sprites/use-sprite-settings';
 import { SessionGymSheet } from '@/components/session-view/session-gym-sheet';
@@ -145,7 +145,6 @@ export type SessionViewScreenProps = {
   | { placement: 'page' }
 );
 
-const NO_CARDS: SessionViewExerciseCard[] = [];
 const PLATFORM_GYM = { marginTop: uiSpace.lg };
 
 // The exercise cards, each with its sprite where [[sprites.placement]] places one
@@ -158,13 +157,13 @@ function SessionExerciseCards({ cards, active, challengeExerciseIds, onOpen, mea
   measure?: MeasurePlatformAnchor;
   sessionId: string;
 }) {
-  const { settings, liftOf, form } = useCardSpriteForm(active ? cards : NO_CARDS);
+  const { settings, liftOf } = useCardSprites();
   const spriteOf = (card: SessionViewExerciseCard) => {
     const lift = active ? liftOf(card) : null;
     if (!lift) return null;
     return (
       <CardSprite
-        card={card} character={settings.character} lift={lift} recentBestsKg={form?.get(card.exerciseDefinitionId) ?? null}
+        card={card} character={settings.character} lift={lift}
         sessionId={sessionId} size={settings.sessionSize}
       />
     );

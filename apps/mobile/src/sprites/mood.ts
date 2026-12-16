@@ -1,74 +1,75 @@
+import { beatsRecord } from '@/src/exercise-calculations/records';
+
 import { SPRITE_FPS, type TimerClipId } from './clips';
-import type { CardMood } from './lift-clips';
 import { GETTING_UP_FRAMES } from './long-idle';
 import type { CompletionOutcome } from './reactions';
 
 /**
- * Which clip a sprite plays: a card's mood is [[mood.card-mood]], pinned by
- * `sprites-mood.test.ts`. Pure: the card and timer components pass in what
- * they already know.
+ * Which reaction a sprite plays: a working-set 1RM's tier against the
+ * exercise's 1RM record ([[mood.card-mood]]), pinned by `sprites-mood.test.ts`.
+ * Pure: the card and logger components pass in what they already know.
  */
 
-/** How many of an exercise's latest completed sessions form its recent form. */
-export const RECENT_FORM_SESSIONS = 6;
-export const ABOVE_RATIO = 1.025;
-export const USUAL_RATIO = 0.975;
-export const BELOW_RATIO = 0.9;
+/** The lowest share of the 1RM record each tier below Great reaches; lower is Very rough. */
+export const GOOD_FLOOR = 0.95;
+export const OFF_FLOOR = 0.85;
+export const ROUGH_FLOOR = 0.75;
 export const READY_SEC = 10;
 /** `sleepAtMs`'s idle time. No sprite reads `sleepAtMs` now: BoGa follows `longIdleAt`, the timer's sprite `timerClip`. */
 export const IDLE_SLEEP_SEC = 300;
 
-export type OneRmMood = Extract<CardMood, 'first' | 'above' | 'usual' | 'below' | 'way-below'>;
+export type OneRmTier = 'great' | 'good' | 'off' | 'rough' | 'very-rough';
 
-export const median = (values: readonly number[]): number => {
-  const sorted = [...values].sort((a, b) => a - b);
-  const middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
-};
+const positive = (value: number | null): value is number => value !== null && Number.isFinite(value) && value > 0;
 
 /**
- * This session's best estimated 1RM against the median of the exercise's
- * recent sessions' bests (newest first, at most `RECENT_FORM_SESSIONS` used).
- * No earlier session is a first time; a session without a 1RM is the usual.
+ * A working set's (or session's best working set's) estimated 1RM against
+ * the 1RM record before this session: Great beats it, Good is within 5%,
+ * Off within 15%, Rough within 25%, else Very rough. Null without either,
+ * which is a first time or no working set.
  */
-export const oneRmMood = (sessionBestKg: number | null, recentBestsKg: readonly number[]): OneRmMood => {
-  const recent = recentBestsKg.slice(0, RECENT_FORM_SESSIONS).filter((value) => Number.isFinite(value) && value > 0);
-  if (recent.length === 0) return 'first';
-  if (sessionBestKg === null || !Number.isFinite(sessionBestKg)) return 'usual';
-  const ratio = sessionBestKg / median(recent);
-  if (ratio >= ABOVE_RATIO) return 'above';
-  if (ratio >= USUAL_RATIO) return 'usual';
-  if (ratio >= BELOW_RATIO) return 'below';
-  return 'way-below';
+export const oneRmTier = (bestKg: number | null, recordKg: number | null): OneRmTier | null => {
+  if (!positive(bestKg) || !positive(recordKg)) return null;
+  if (beatsRecord(bestKg, recordKg)) return 'great';
+  const ratio = bestKg / recordKg;
+  if (ratio >= GOOD_FLOOR) return 'good';
+  if (ratio >= OFF_FLOOR) return 'off';
+  if (ratio >= ROUGH_FLOOR) return 'rough';
+  return 'very-rough';
 };
+
+/** Great and Good request Celebration, Rough and Very rough Tough Day; Off and no tier none. */
+export function tierOutcome(tier: OneRmTier | null): CompletionOutcome | null {
+  if (tier === 'great' || tier === 'good') return 'celebration';
+  if (tier === 'rough' || tier === 'very-rough') return 'toughDay';
+  return null;
+}
+
+/** A single set reacts only when it took the 1RM record: Celebration, else none. */
+export const setOutcome = (oneRepMaxRecord: boolean): CompletionOutcome | null => (oneRepMaxRecord ? 'celebration' : null);
 
 export type CardSpriteInput = {
   doneCount: number;
   totalCount: number;
   // The session took a 1RM record on this exercise.
   oneRepMaxRecord: boolean;
+  // The session's best working-set 1RM.
   sessionBestE1rmKg: number | null;
-  // Recent sessions' best 1RMs, newest first; null while they load.
-  recentBestsKg: readonly number[] | null;
+  // The 1RM record before this session; null without one or while it loads.
+  recordOneRepMaxKg: number | null;
 };
+
+export const allSetsDone = ({ doneCount, totalCount }: Pick<CardSpriteInput, 'doneCount' | 'totalCount'>): boolean =>
+  totalCount > 0 && doneCount >= totalCount;
 
 /**
- * A 1RM record requests a celebration; every set done settles on the recent-form mood;
- * a set done plays a rep; before any set, a first time or waiting.
+ * A card's reaction: once every set is done, the session's tier; before
+ * that, Celebration while it holds a 1RM record, else none.
  */
-export const cardMood = (input: CardSpriteInput): CardMood => {
-  if (input.oneRepMaxRecord) return 'pr';
-  const allDone = input.totalCount > 0 && input.doneCount >= input.totalCount;
-  if (allDone) return input.recentBestsKg === null ? 'waiting' : oneRmMood(input.sessionBestE1rmKg, input.recentBestsKg);
-  if (input.doneCount > 0) return 'rep';
-  return input.recentBestsKg?.length === 0 ? 'first' : 'waiting';
+export const cardOutcome = (input: CardSpriteInput): CompletionOutcome | null => {
+  if (allSetsDone(input)) return tierOutcome(oneRmTier(input.sessionBestE1rmKg, input.recordOneRepMaxKg));
+  return setOutcome(input.oneRepMaxRecord);
 };
-
-export function reactionOutcome(mood: CardMood): CompletionOutcome | null {
-  if (mood === 'pr' || mood === 'above') return 'celebration';
-  if (mood === 'below' || mood === 'way-below') return 'toughDay';
-  return null;
-}
 
 /** The rest countdown as the sleep rule sees it: none (idle, dismissed or repeating), running, or completed. */
 export type RestSleepState =

@@ -55,6 +55,7 @@ import {
   loggerValuesFor,
   confirmedSetSpriteMetrics,
   exercisePageBestOneRepMax,
+  takesOneRepMaxRecord,
   planCompleteExercise,
   recordBandFor,
   toggleSetPerformed,
@@ -72,7 +73,7 @@ import { useSessionExerciseDraft, type SessionExerciseMutationKind } from '@/src
 import { RestTimerBar } from '@/components/session-recorder/rest-timer-bar';
 import { useTitleBarTimer } from '@/components/session-recorder/title-bar-timer';
 import { stopWorkoutMiniCue, useWorkoutMiniExercise, type WorkoutMiniCue } from '@/components/sprites/workout-mini-selection';
-import { oneRmMood } from '@/src/sprites/mood';
+import { oneRmTier, setOutcome, tierOutcome } from '@/src/sprites/mood';
 
 import {
   EffortSheet,
@@ -221,12 +222,12 @@ const notifyIfSetConfirmed = (
   previous: ExercisePageSet[],
   next: ExercisePageSet[],
   setId: string,
-  onConfirmed: (set: ExercisePageSet) => void,
+  onConfirmed: (set: ExercisePageSet, sets: ExercisePageSet[]) => void,
 ): void => {
   const before = previous.find((set) => set.id === setId);
   const after = next.find((set) => set.id === setId);
   if (before && after && !isPerformed(before) && isPerformed(after)) {
-    onConfirmed(after);
+    onConfirmed(after, next);
   }
 };
 
@@ -328,8 +329,7 @@ export function ExercisePageScreen({
   const timerHost = useTitleBarTimer(restTimer, trainingPreferences.timerInTitleBar);
   const spriteLift = usePageSpriteLift(exercise?.exerciseDefinitionId ?? null, !isCompletedSession);
   const spritePlayback = useExercisePageSpritePlayback(
-    spriteLift, exercise?.exerciseDefinitionId ?? null,
-    sessionId, miniExercise.trackRecentForm,
+    spriteLift, exercise?.exerciseDefinitionId ?? null, sessionId,
   );
   const isFilteredByGym = isGymFiltered(listPreferences.pastRecordsGymScope, currentGymId);
   const records = useExerciseRecords(
@@ -490,13 +490,15 @@ export function ExercisePageScreen({
     updateSets((current) => updateLoggerValues(current, openSet.id, { setType }), 'structural');
   };
 
-  const onSetConfirmed = (set: ExercisePageSet) => {
+  const onSetConfirmed = (set: ExercisePageSet, nextSets: ExercisePageSet[]) => {
     restTimer.onSetConfirmed();
-    const metrics = confirmedSetSpriteMetrics(set, loadContext);
-    recordLoggedSet(sessionId, { setId: set.id, oneRepMaxKg: metrics.oneRepMax });
-    if (!spriteLift && !miniExercise.trackRecentForm) return;
-    if (spriteLift) spritePlayback.confirm(metrics);
-    else if (!completionAttempt.current) miniExercise.playSet(metrics, spritePlayback.recentBestsKg);
+    recordLoggedSet(sessionId, { setId: set.id });
+    if (!spriteLift && !miniExercise.playsSets) return;
+    // A set reacts only when it took the 1RM record ([[mood.card-mood]]).
+    const { reps } = confirmedSetSpriteMetrics(set, loadContext);
+    const played = { reps, outcome: setOutcome(takesOneRepMaxRecord(nextSets, set.id, baseline, loadContext, recordSession)) };
+    if (spriteLift) spritePlayback.confirm(played);
+    else if (!completionAttempt.current) miniExercise.playSet(played);
   };
 
   const onCommit = () => {
@@ -584,12 +586,9 @@ export function ExercisePageScreen({
     const onEnd = () => {
       if (completionAttempt.current === attempt) goBack();
     };
-    const recent = spritePlayback.recentBestsKg;
-    const toughDay = miniExercise.trackRecentForm && recent?.length
-      && oneRmMood(exercisePageBestOneRepMax(nextSets, loadContext, recordSession), recent) === 'way-below';
-    const cue = outcome === 'saved' ? miniExercise.playCompletion({
-      outcome: toughDay ? 'toughDay' : 'celebration', onEnd,
-    }) : null;
+    // The session's best working-set 1RM against the 1RM record ([[mood.card-mood]]).
+    const reaction = tierOutcome(oneRmTier(exercisePageBestOneRepMax(nextSets, loadContext, recordSession), baseline?.oneRepMax ?? null));
+    const cue = outcome === 'saved' ? miniExercise.playCompletion({ outcome: reaction, onEnd }) : null;
     if (cue) {
       attempt.cue = cue;
       attempt.timer = setTimeout(onEnd, reducedMotion ? MINI_COMPLETION_STILL_MS : MINI_COMPLETION_TIMEOUT_MS);

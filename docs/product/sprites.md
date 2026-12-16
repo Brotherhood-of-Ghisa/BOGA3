@@ -46,9 +46,8 @@ Customise saves Celebration and Tough Day per library, and Idle for Exercise
 Sprites only, per account on this device: None or a clip. Cards and logger use
 the animation's library. None skips the reaction. Back Squat waits
 loaded without idle, else racked. Geezer holds a set's final pose before its
-reaction. After Complete exercise saves, Geezer plays Tough Day if the best
-estimated 1RM is Way below your usual ([[mood.card-mood]]), else Celebration;
-None returns at once.
+reaction. After Complete exercise saves, Geezer plays the tier's reaction
+([[mood.card-mood]]); no reaction, or None, returns at once.
 Within a lift, BoGa Sprites on cards, loggers and Bottom never cut or fade, and
 leaves equipment for standing clips. It waits on it once when shown, or for On
 equipment after unreacted reps; then idles ([[sprites.sleep]]), breathing
@@ -73,7 +72,7 @@ Code: `apps/mobile/components/sprites/sprites-settings.tsx`;
 | Session cards | Right after the exercise's name: Small, Medium or Large (32, 48 or 64 pt), Medium by default. Reps: [[mood.card-mood]]. |
 | Platform | Starts at the gym summary. Between cards, three cartwheels on the departure edge precede an aerial to the next edge. Landings play the assigned lift from either library. Missing or unknown assignments get a generic move. |
 | Bottom | On + Add exercise, active sessions only: [[sprites.bottom-replay]] |
-| Default exercise logger | 64 pt above Complete exercise. Tapping demos one rep or five kettlebell swings. Sleep: [[sprites.sleep]]. A confirmed rep set plays Reps, then any recent-form reaction ([[sprites.workout-reactions]]). |
+| Default exercise logger | 64 pt above Complete exercise. Tapping demos one rep or five kettlebell swings. Sleep: [[sprites.sleep]]. A confirmed rep set plays Reps, then any set reaction ([[mood.card-mood]]). |
 | Reduce Motion | Still frames; no walking. |
 | Never | The set logger's rows, or a finished session's cards and exercise page |
 

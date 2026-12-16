@@ -66,8 +66,6 @@ export function steppedOffAtMs(sessionId: string | null, onEquipmentSec: number)
 /** The set an exercise page last confirmed, as the overview's Bottom sprite replays it ([[sprites.bottom-replay]]). */
 export type LoggedSet = {
   setId: string;
-  // The set's estimated 1RM, for the recent-form reaction; null without one.
-  oneRepMaxKg: number | null;
   atMs: number;
 };
 

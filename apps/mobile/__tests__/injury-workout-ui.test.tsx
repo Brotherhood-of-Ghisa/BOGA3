@@ -290,6 +290,7 @@ describe('injury workout UI components', () => {
       exerciseDefinitionId: 'def-squat',
       oneRepMaxRecord: false,
       sessionBestE1rmKg: null,
+      recordOneRepMaxKg: null,
       id: 'se-1',
       name: 'Barbell Back Squat',
       doneCount: 2,

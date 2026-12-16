@@ -18,6 +18,7 @@ import {
   planCompleteExercise,
   confirmedSetSpriteMetrics,
   recordBandFor,
+  takesOneRepMaxRecord,
   toggleSetPerformed,
   updateLoggerValues,
   type ExerciseRecordBaseline,
@@ -137,6 +138,21 @@ describe('exercise page model', () => {
       weightRecord: false,
       oneRepMaxRecord: false,
     });
+  });
+
+  // [[mood.card-mood]]: the one set reaction a sprite plays.
+  it('takes the 1RM record only for the working set the row highlights, never a warm-up or without a baseline', () => {
+    const baseline = { oneRepMax: 100, weight: { weight: 85, reps: 5 }, volume: null };
+    const sets = [performedSet('warm', '120', '3', 'warm_up'), performedSet('a', '90', '8', 'rir_1'), performedSet('b', '80', '3', 'rir_0')];
+    const context = ordinaryLoadContext();
+    expect(takesOneRepMaxRecord(sets, 'warm', baseline, context, null)).toBe(false);
+    expect(takesOneRepMaxRecord(sets, 'a', baseline, context, null)).toBe(true);
+    expect(takesOneRepMaxRecord(sets, 'b', baseline, context, null)).toBe(false);
+    expect(takesOneRepMaxRecord(sets, 'a', null, context, null)).toBe(false);
+    // A later set that beats it takes the record from it.
+    const beaten = [...sets, performedSet('c', '100', '6', 'rir_0')];
+    expect(takesOneRepMaxRecord(beaten, 'a', baseline, context, null)).toBe(false);
+    expect(takesOneRepMaxRecord(beaten, 'c', baseline, context, null)).toBe(true);
   });
 
   it('highlights the 1RM record\'s set and the Weight record\'s set, not every qualifying one', () => {

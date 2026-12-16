@@ -1,6 +1,4 @@
 /* eslint-disable import/first */
-const mockLoadRecent = jest.fn();
-jest.mock('@/src/sprites/recent-form', () => ({ loadRecentBestE1rms: (ids: string[]) => mockLoadRecent(ids) }));
 // The catalogue's exercises, each with its synced animation ([[sprites.settings]]).
 let mockCatalogExercises: { id: string; spriteAnimation: string | null }[] = [];
 jest.mock('@/src/exercise-catalog/cache', () => ({ useExerciseCatalog: () => ({ exercises: mockCatalogExercises }) }));
@@ -13,7 +11,7 @@ jest.mock('expo-router', () => ({
   Stack: { Screen: ({ options }: { options: { title: string } }) => require('react').createElement('Text', { testID: 'stack-title' }, options.title) },
 }));
 
-import { act, fireEvent, renderHook, screen, waitFor, within } from '@testing-library/react-native';
+import { act, fireEvent, renderHook, screen, within } from '@testing-library/react-native';
 import { Storage } from 'expo-sqlite/kv-store';
 import * as Reanimated from 'react-native-reanimated';
 import { Path, Rect } from 'react-native-svg';
@@ -24,7 +22,7 @@ import SettingsSpritesColourRoute from '@/app/settings-sprites-colour';
 import { AnimationRow } from '@/components/sprites/animation-picker';
 import { ExerciseRepSprite, ImportedSpriteArtwork } from '@/components/sprites/exercise-rep-sprite';
 import { KettlebellSwingSprite } from '@/components/sprites/kettlebell-swing-sprite';
-import { __resetCardSpritesForTests, CardSprite, useCardSpriteForm } from '@/components/sprites/card-sprite';
+import { __resetCardSpritesForTests, CardSprite, useCardSprites } from '@/components/sprites/card-sprite';
 import { CharacterColourScreen, CharacterSettingsScreen } from '@/components/sprites/character-settings';
 import { ReactionSprite, WorkoutReactionSprite } from '@/components/sprites/reaction-sprite';
 import { SpriteView, useSpriteFrame } from '@/components/sprites/sprite-view';
@@ -66,7 +64,7 @@ const values = () => getAccountLocalPreferenceState().values;
 
 const card = (overrides: Partial<SessionViewExerciseCard> = {}): SessionViewExerciseCard => ({
   id: 'se-1', name: 'Barbell Back Squat', doneCount: 0, totalCount: 3, rows: [], record: [],
-  exerciseDefinitionId: 'def-squat', oneRepMaxRecord: false, sessionBestE1rmKg: null, ...overrides,
+  exerciseDefinitionId: 'def-squat', oneRepMaxRecord: false, sessionBestE1rmKg: null, recordOneRepMaxKg: 100, ...overrides,
 });
 
 const spritesOn = () => updatePreferences({ spritesEnabled: true, sessionSpriteMode: 'cards', spritesInTimer: true });
@@ -85,7 +83,6 @@ beforeEach(async () => {
   });
   mockCatalogExercises = [];
   mockPush.mockReset();
-  mockLoadRecent.mockReset();
   mockParams = {};
 });
 afterEach(() => {
@@ -278,7 +275,7 @@ it('replays kettlebell swings on tap and celebrates a card record', () => {
     ...DEFAULT_SPRITE_REACTIONS, 'exercise-sprites': { ...DEFAULT_SPRITE_REACTIONS['exercise-sprites'], celebration: 'medal' },
   } });
   const sprite = (record: boolean, doneCount = 0) => <CardSprite card={card({ oneRepMaxRecord: record, doneCount })} lift="kettlebell-swing"
-    character={DEFAULT_SPRITE_CHARACTER} recentBestsKg={[100]} sessionId="s" size={48} />;
+    character={DEFAULT_SPRITE_CHARACTER} sessionId="s" size={48} />;
   const view = renderWithTheme(sprite(false));
   expect(view.UNSAFE_getByType(KettlebellSwingSprite).props.standing).toBe(true);
   fireEvent.press(screen.getByTestId('session-view-exercise-se-1-sprite-replay', { includeHiddenElements: true }));
@@ -483,13 +480,13 @@ describe('the session card sprite', () => {
   it('draws in the card only when given, right after the name', () => {
     const { rerender } = renderWithTheme(<SessionExerciseCard card={card()} />);
     expect(screen.queryByTestId('session-view-exercise-se-1-sprite', { includeHiddenElements: true })).toBeNull();
-    rerender(<SessionExerciseCard card={card()} sprite={<CardSprite card={card()} character={DEFAULT_SPRITE_CHARACTER} lift="squat" recentBestsKg={[100]} sessionId="s" size={48} />} />);
+    rerender(<SessionExerciseCard card={card()} sprite={<CardSprite card={card()} character={DEFAULT_SPRITE_CHARACTER} lift="squat" sessionId="s" size={48} />} />);
     expect(screen.getByTestId('session-view-exercise-se-1-sprite', { includeHiddenElements: true })).toBeTruthy();
   });
 
   it('plays the clips of the lift the exercise is given', () => {
     const rects = (lift: 'squat' | 'bench') => {
-      const view = renderWithTheme(<CardSprite card={card()} character={DEFAULT_SPRITE_CHARACTER} lift={lift} recentBestsKg={[100]} sessionId="s" size={48} />);
+      const view = renderWithTheme(<CardSprite card={card()} character={DEFAULT_SPRITE_CHARACTER} lift={lift} sessionId="s" size={48} />);
       const count = view.UNSAFE_getAllByType(Rect).length;
       view.unmount();
       return count;
@@ -506,7 +503,7 @@ describe('the session card sprite', () => {
 
   it('replays on a tap', () => {
     jest.useFakeTimers();
-    renderWithTheme(<CardSprite card={card({ doneCount: 1 })} character={DEFAULT_SPRITE_CHARACTER} lift="squat" recentBestsKg={[100]} sessionId="s" size={48} />);
+    renderWithTheme(<CardSprite card={card({ doneCount: 1 })} character={DEFAULT_SPRITE_CHARACTER} lift="squat" sessionId="s" size={48} />);
     const frames = clipById('squat/rep').keyframes.length;
     act(() => { jest.advanceTimersByTime((frames * 1000) / 12 + 200); });
     fireEvent.press(screen.getByTestId('session-view-exercise-se-1-sprite-replay', { includeHiddenElements: true }));
@@ -524,7 +521,7 @@ describe('the session card sprite', () => {
     } });
     const renderCard = (doneCount: number) => (
       <CardSprite card={card({ doneCount, oneRepMaxRecord: true })} character={DEFAULT_SPRITE_CHARACTER}
-        lift={lift} recentBestsKg={[100]} sessionId="s" size={32} />
+        lift={lift} sessionId="s" size={32} />
     );
     const view = renderWithTheme(renderCard(1));
     const reaction = () => view.UNSAFE_queryByType(WorkoutReactionSprite);
@@ -545,7 +542,7 @@ describe('the session card sprite', () => {
       ...DEFAULT_SPRITE_CHARACTER, top: '#556677', hairStyle: 'ponytail', accessory: 'cap',
     } as const;
     const renderCard = (lift: 'squat' | 'barbell-back-squat', overrides: Partial<SessionViewExerciseCard>) =>
-      <CardSprite card={card({ doneCount: 1, ...overrides })} character={character} lift={lift} recentBestsKg={[100]} sessionId="s" size={32} />;
+      <CardSprite card={card({ doneCount: 1, ...overrides })} character={character} lift={lift} sessionId="s" size={32} />;
     const { rerender } = renderWithTheme(renderCard('barbell-back-squat', {}));
     const sprite = screen.getByTestId('session-view-exercise-se-1-sprite', { includeHiddenElements: true });
     expect(sprite).toHaveProp('width', 32);
@@ -573,7 +570,7 @@ describe('the session card sprite', () => {
   ] as const)('plays one %s rep per set or tap, then the lifter waits', (animation, asset) => {
     jest.useFakeTimers();
     const renderCard = (doneCount: number) => (
-      <CardSprite card={card({ doneCount })} character={DEFAULT_SPRITE_CHARACTER} lift={animation} recentBestsKg={[100]} sessionId="s" size={32} />
+      <CardSprite card={card({ doneCount })} character={DEFAULT_SPRITE_CHARACTER} lift={animation} sessionId="s" size={32} />
     );
     const { rerender } = renderWithTheme(renderCard(1));
     const posePaths = () => screen.UNSAFE_getAllByType(Path).map(path => path.props.d);
@@ -605,7 +602,7 @@ describe('the session card sprite', () => {
     // A BoGa card plays its reaction after the completing set's reps (`sprites-card-routine.test.tsx`).
     const renderCard = (score: number) => (
       <CardSprite card={card({ doneCount: 3, sessionBestE1rmKg: score })} character={DEFAULT_SPRITE_CHARACTER}
-        lift="seated-leg-extension-machine-exercise-sprites" recentBestsKg={[100]} sessionId="s" size={48} />
+        lift="seated-leg-extension-machine-exercise-sprites" sessionId="s" size={48} />
     );
     const { rerender } = renderWithTheme(renderCard(110));
     expect(screen.UNSAFE_getByType(ReactionSprite).props.clip).toBe('medal');
@@ -613,8 +610,7 @@ describe('the session card sprite', () => {
     expect(screen.UNSAFE_getByType(ReactionSprite).props.clip).toBe('mirror-check');
   });
 
-  it('plays each card\'s lift, and loads recent form, only for exercises whose definition has a listed animation', async () => {
-    mockLoadRecent.mockResolvedValue(new Map([['def-squat', [100, 90]], ['def-dead', [140]]]));
+  it('plays each card\'s lift only for exercises whose definition has a listed animation', () => {
     mockCatalogExercises = [
       { id: 'def-squat', spriteAnimation: 'squat' },
       { id: 'def-dead', spriteAnimation: 'deadlift' },
@@ -627,14 +623,9 @@ describe('the session card sprite', () => {
     const bench = card({ id: 'se-2', exerciseDefinitionId: 'def-bench' });
     const later = card({ id: 'se-3', exerciseDefinitionId: 'def-later' });
     const cards = [squat, dead, bench, later];
-    const { result, rerender } = renderHook(({ list }: { list: SessionViewExerciseCard[] }) => useCardSpriteForm(list), { initialProps: { list: cards } });
-    expect(result.current.form).toBeNull();
+    const { result } = renderHook(() => useCardSprites());
     expect(result.current.liftOf(squat)).toBeNull();
-    expect(mockLoadRecent).not.toHaveBeenCalled();
     act(() => spritesOn());
-    rerender({ list: [...cards] });
-    await waitFor(() => expect(result.current.form?.get('def-squat')).toEqual([100, 90]));
-    expect(mockLoadRecent).toHaveBeenCalledWith(['def-dead', 'def-squat']);
     expect(cards.map(result.current.liftOf)).toEqual(['squat', 'deadlift', null, null]);
     act(() => updatePreferences({ exerciseSpriteMode: 'mini' }));
     expect(result.current.liftOf(squat)).toBe('squat');
@@ -642,14 +633,6 @@ describe('the session card sprite', () => {
     expect(result.current.liftOf(squat)).toBeNull();
     act(() => updatePreferences({ sessionSpriteMode: 'off' }));
     expect(result.current.liftOf(squat)).toBeNull();
-  });
-
-  it('treats a failed history read as no history', async () => {
-    mockLoadRecent.mockRejectedValue(new Error('db'));
-    mockCatalogExercises = [{ id: 'def-squat', spriteAnimation: 'squat' }];
-    act(() => spritesOn());
-    const { result } = renderHook(() => useCardSpriteForm([card()]));
-    await waitFor(() => expect(result.current.form).toEqual(new Map()));
   });
 });
 

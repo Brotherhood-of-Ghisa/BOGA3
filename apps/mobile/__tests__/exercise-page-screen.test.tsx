@@ -721,6 +721,52 @@ describe('ExercisePageScreen', () => {
     expect(mockRouter.back).toHaveBeenCalledTimes(1);
   });
 
+  // [[mood.card-mood]]: Off (−5% to −15% of the 1RM record) plays nothing; a set takes no reaction unless it took the record.
+  it('goes straight back after Complete exercise when the best working set is Off against the 1RM record', async () => {
+    jest.replaceProperty(AppState, 'currentState', 'active');
+    await seedMiniBench();
+    // 72 × 8 ≈ 91.2, 89% of the 102.1 record; the 60 × 10 warm-up counts for nothing.
+    localDatabase().update(exerciseSets).set({ weightValue: '72' }).where(eq(exerciseSets.id, `${BENCH}_set_2`)).run();
+    act(() => updatePreferences({
+      spritesEnabled: true, exerciseSpriteMode: 'mini',
+      spriteReactions: { ...DEFAULT_SPRITE_REACTIONS, boga: { idle: null, celebration: 'sunglasses', toughDay: 'wipeout' } },
+    }));
+    mockPathname = loggerPath();
+    renderWithTheme(<><ExercisePageScreen sessionExerciseId={BENCH} sessionId={SESSION} /><WorkoutMiniHost /></>);
+    await screen.findByTestId('workout-mini');
+    await act(async () => {});
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('exercise-complete'));
+      pressAlertButton('Complete');
+    });
+    expect(screen.queryByTestId(/workout-mini-(celebration|toughDay)-/, { includeHiddenElements: true })).toBeNull();
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+  });
+
+  it('plays a logged working set\'s reps without a reaction when it takes no 1RM record', async () => {
+    jest.replaceProperty(AppState, 'currentState', 'active');
+    jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(false);
+    await seedMiniBench();
+    act(() => updatePreferences({
+      spritesEnabled: true, exerciseSpriteMode: 'mini',
+      spriteReactions: { ...DEFAULT_SPRITE_REACTIONS, boga: { idle: null, celebration: 'sunglasses', toughDay: 'wipeout' } },
+    }));
+    mockPathname = loggerPath();
+    jest.useFakeTimers();
+    renderWithTheme(<><ExercisePageScreen sessionExerciseId={BENCH} sessionId={SESSION} /><WorkoutMiniHost /></>);
+    await screen.findByLabelText('Geezer, Barbell Bench Press');
+    await act(async () => {});
+    // 60 × 3 is far below the 102.1 record: it would have been Tough Day by tier, but a set reacts only to a record.
+    fireEvent.changeText(screen.getByTestId('exercise-set-logger-weight'), '60');
+    fireEvent.changeText(screen.getByTestId('exercise-set-logger-reps'), '3');
+    fireEvent.press(screen.getByTestId('exercise-set-logger-commit'));
+    expect(geezerFrame()).toMatchObject({ clip: 'bench/rep', repeat: 3 });
+    const runs = geezerRuns(({ clip, bridge: bridging }) => clip !== 'bench/rep' && !bridging);
+    expect(runs.map(([clip]) => clip)).not.toContain('sunglasses');
+    expect(runs.map(([clip]) => clip)).not.toContain('wipeout');
+    expect(geezerFrame().clip).not.toMatch(/sunglasses|wipeout/);
+  });
+
   it('lets the imported squat rack and play Medal when the keyboard delays the reaction', async () => {
     jest.replaceProperty(AppState, 'currentState', 'active');
     await seedMiniBench(false, 'barbell-back-squat');
@@ -996,8 +1042,8 @@ describe('ExercisePageScreen', () => {
     });
     await screen.findByTestId('rest-timer-countdown');
     expect(screen.UNSAFE_getByType(RoutineFrame).props).toMatchObject({ clip: 'bench/rep', repeat: 6 });
-    // The overview's Bottom sprite replays this set: the open set's row id and its estimated 1RM.
-    expect(lastLoggedSet(SESSION)).toMatchObject({ setId: `${BENCH}_set_3`, oneRepMaxKg: expect.any(Number) });
+    // The overview's Bottom sprite replays this set: the open set's row id.
+    expect(lastLoggedSet(SESSION)).toMatchObject({ setId: `${BENCH}_set_3` });
     expect(screen.getByTestId('exercise-page-sprite-replay')).toBeTruthy();
     expect(screen.queryByTestId('rest-timer-sprite', hidden)).toBeNull();
 

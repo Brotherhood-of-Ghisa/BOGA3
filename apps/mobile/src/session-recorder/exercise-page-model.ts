@@ -190,6 +190,19 @@ const pageRecordOf = (
 ): ExercisePersonalRecord | null =>
   deriveExercisePersonalRecord({ exerciseDefinitionId: PAGE_DEFINITION, baseline, exercises: pageExercises(sets, context, session) });
 
+/**
+ * Whether `setId` is the session's 1RM record set with the page's sets as they
+ * are now: the one set reaction a sprite plays ([[mood.card-mood]]). A
+ * warm-up, or any set without a baseline, never is.
+ */
+export const takesOneRepMaxRecord = (
+  sets: readonly ExercisePageSet[],
+  setId: string,
+  baseline: ExerciseRecordBaseline | null,
+  context: LoadContext,
+  session: SetRowSession | null,
+): boolean => pageRecordOf(sets, baseline, context, session)?.sets.some((set) => set.setId === setId && set.oneRepMax) ?? false;
+
 /** Use the confirmed row's own figures for the exercise sprite. */
 export function confirmedSetSpriteMetrics(set: ExercisePageSet, context: LoadContext) {
   return metricsOf(set.weightValue, set.repsValue, context, set);
