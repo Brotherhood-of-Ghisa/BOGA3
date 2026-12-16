@@ -115,8 +115,8 @@ describe('session view model', () => {
     expect(firstTime.record).toEqual([]);
   });
 
-  // `cardMood` reads these three.
-  it('gives each card its definition, the session\'s best 1RM and whether it took the 1RM record', () => {
+  // `cardOutcome` reads these four.
+  it('gives each card its definition, the session\'s best 1RM, the 1RM record before it and whether it took the record', () => {
     const beaten = buildSessionViewModel(session([bench]), new Map([['def_bench', baseline(197.9, 165, 5)]])).cards[0];
     expect(beaten.exerciseDefinitionId).toBe('def_bench');
     expect(beaten.oneRepMaxRecord).toBe(true);
@@ -124,9 +124,15 @@ describe('session view model', () => {
     const notBeaten = buildSessionViewModel(session([bench]), new Map([['def_bench', baseline(210, 165, 5)]])).cards[0];
     expect(notBeaten.oneRepMaxRecord).toBe(false);
     expect(notBeaten.sessionBestE1rmKg).toBeCloseTo(204.3, 1);
+    expect(beaten.recordOneRepMaxKg).toBe(197.9);
+    expect(notBeaten.recordOneRepMaxKg).toBe(210);
     const empty = buildSessionViewModel(session([{ ...bench, sets: [blankSet('x')] }]), new Map()).cards[0];
     expect(empty.sessionBestE1rmKg).toBeNull();
     expect(empty.oneRepMaxRecord).toBe(false);
+    expect(empty.recordOneRepMaxKg).toBeNull();
+    // A warm-up, however heavy, is no working set: it sets no best for the sprite's tier.
+    const warmUpOnly = { ...bench, sets: [doneSet('w', '250', '5', 'warm_up')] };
+    expect(buildSessionViewModel(session([warmUpOnly]), new Map([['def_bench', baseline(197.9, 165, 5)]])).cards[0].sessionBestE1rmKg).toBeNull();
   });
 
   it('marks the 1RM and Weight records on their own sets, a band line each', () => {

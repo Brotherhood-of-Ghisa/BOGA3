@@ -5,7 +5,6 @@ import { getAccountLocalPreferenceAccountRevision, getAccountLocalPreferenceStat
 import type { SessionExerciseDraftState } from '@/src/session-recorder/use-session-exercise-draft';
 import { isBoGaAnimation, isSpriteAnimation, type SpriteAnimation } from '@/src/sprites/animations';
 import { spriteReaction, type CompletionOutcome, type ReactionClip } from '@/src/sprites/reactions';
-import { oneRmMood, reactionOutcome } from '@/src/sprites/mood';
 import { playedReps } from '@/src/sprites/routine-settings';
 
 import { useSpriteSettings } from './use-sprite-settings';
@@ -27,7 +26,7 @@ type CompletionCue = {
 };
 export type WorkoutMiniCue = RepCue | CompletionCue;
 type SetPlayback = Pick<RepCue, 'kind' | 'reps'> & { outcome: CompletionOutcome | null };
-type CompletionPlayback = Pick<CompletionCue, 'outcome' | 'onEnd'>;
+type CompletionPlayback = Pick<CompletionCue, 'onEnd'> & { outcome: CompletionOutcome | null };
 type PlaybackRequest = SetPlayback | (CompletionPlayback & { kind: 'complete' }) | { kind: 'idle' };
 
 export type WorkoutMiniSelection = {
@@ -86,7 +85,7 @@ export function useWorkoutMiniExercise(
   const definitionId = active ? draft.exercise.exerciseDefinitionId : null;
   const name = active ? draft.exercise.name : null;
   const { exerciseMode } = useSpriteSettings();
-  const trackRecentForm = active && exerciseMode === 'mini' && isSpriteAnimation(animation);
+  const playsSets = active && exerciseMode === 'mini' && isSpriteAnimation(animation);
 
   const clear = useCallback(() => {
     const current = selection;
@@ -114,8 +113,8 @@ export function useWorkoutMiniExercise(
     const clip = outcome ? spriteReaction(pending.spriteReactions ?? values.spriteReactions, animation, outcome) : null;
     let cue: WorkoutMiniCue;
     if (request.kind === 'complete') {
-      if (!clip) return null;
-      cue = { ...request, animation, id: ++cueId, clip, previousRep: current.cue?.kind === 'rep' ? current.cue : null };
+      if (!clip || !outcome) return null;
+      cue = { ...request, outcome, animation, id: ++cueId, clip, previousRep: current.cue?.kind === 'rep' ? current.cue : null };
     } else {
       // The Reps setting is BoGa's; Exercise Sprites play the logged reps.
       const reps = isBoGaAnimation(animation) ? playedReps(request.reps, pending.spriteReps ?? values.spriteReps) : request.reps;
@@ -125,13 +124,12 @@ export function useWorkoutMiniExercise(
     return cue;
   };
 
-  const playSet = ({ reps, oneRepMax }: { reps: number | null; oneRepMax: number | null }, recentBestsKg: readonly number[] | null) => {
+  const playSet = ({ reps, outcome }: { reps: number | null; outcome: CompletionOutcome | null }) => {
     if (reps === null) {
       play({ kind: 'idle' });
       return;
     }
-    const mood = oneRmMood(oneRepMax, recentBestsKg ?? []);
-    play({ kind: 'rep', reps, outcome: reactionOutcome(mood) });
+    play({ kind: 'rep', reps, outcome });
   };
 
   useFocusEffect(useCallback(() => {
@@ -146,5 +144,5 @@ export function useWorkoutMiniExercise(
     selectExercise(workout, { id: exerciseId, definitionId, name });
   }, [clear, definitionId, draft.status, exerciseId, name, sessionId]));
 
-  return { clear, playSet, playCompletion: (request: CompletionPlayback) => play({ kind: 'complete', ...request }), trackRecentForm };
+  return { clear, playSet, playCompletion: (request: CompletionPlayback) => play({ kind: 'complete', ...request }), playsSets };
 }

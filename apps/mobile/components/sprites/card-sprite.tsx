@@ -8,9 +8,8 @@ import {
   KETTLEBELL_SWING_ANIMATION, isBoGaAnimation, isSpriteAnimation, type BoGaAnimation, type ExerciseSpriteAnimation, type SpriteAnimation,
 } from '@/src/sprites/animations';
 import type { SpriteCharacter } from '@/src/sprites/character';
-import { cardMood, reactionOutcome, type CardSpriteInput } from '@/src/sprites/mood';
+import { allSetsDone, cardOutcome, type CardSpriteInput } from '@/src/sprites/mood';
 import { spriteReaction } from '@/src/sprites/reactions';
-import { loadRecentBestE1rms } from '@/src/sprites/recent-form';
 
 import { BoGaRoutinePlayer } from './boga-routine-player';
 import { ExerciseRepSprite } from './exercise-rep-sprite';
@@ -31,44 +30,22 @@ export function useDefinitionLifts(): ReadonlyMap<string, SpriteAnimation> {
   }, [exercises]);
 }
 
-/** The recent best 1RMs of each definition in `ids`, or null while they load; reads nothing for no ids. */
-export function useRecentForm(ids: readonly string[]): Map<string, number[]> | null {
-  const key = [...ids].sort().join('|');
-  const [form, setForm] = useState<{ key: string; bests: Map<string, number[]> } | null>(null);
-  useEffect(() => {
-    if (key === '') return undefined;
-    let live = true;
-    loadRecentBestE1rms(key.split('|'))
-      .then((bests) => { if (live) setForm({ key, bests }); })
-      .catch(() => { if (live) setForm({ key, bests: new Map() }); });
-    return () => { live = false; };
-  }, [key]);
-  return form?.key === key ? form.bests : null;
-}
-
-/**
- * Which cards play an animation and the recent form of each, or null while it
- * loads. Reads no form when sprites are off in the session.
- */
-export function useCardSpriteForm(cards: readonly SessionViewExerciseCard[]) {
+/** Which cards play an animation ([[sprites.placement]]): none unless the session shows card sprites. */
+export function useCardSprites() {
   const settings = useSpriteSettings();
   const lifts = useDefinitionLifts();
   const showCards = settings.sessionMode === 'cards';
-  const ids = useMemo(() => (showCards
-    ? [...new Set(cards.map((card) => card.exerciseDefinitionId).filter((id) => lifts.has(id)))]
-    : []), [cards, showCards, lifts]);
   return {
     settings,
     // The card's lift, or null when it plays none.
     liftOf: (card: SessionViewExerciseCard): SpriteAnimation | null =>
       (showCards ? lifts.get(card.exerciseDefinitionId) ?? null : null),
-    form: useRecentForm(ids),
   };
 }
 
-export type MoodSpriteFacts = Omit<CardSpriteInput, 'recentBestsKg'>;
+export type MoodSpriteFacts = CardSpriteInput;
 
-/** A completed exercise's reps before its reaction ([[mood.card-mood]]). */
+/** A completed exercise's reps before its reaction ([[sprites.workout-reactions]]). */
 export const CARD_COMPLETION_REPS = 3;
 
 // The done sets each card last played, and whether it held a 1RM record then, so a remount never replays them.
@@ -85,7 +62,6 @@ type MoodSpriteProps = {
   // The session, whose clock the card's long idle follows ([[sprites.sleep]]).
   sessionId: string;
   character: SpriteCharacter;
-  recentBestsKg: readonly number[] | null;
   size: number;
   testID: string;
   style?: StyleProp<ViewStyle>;
@@ -137,21 +113,20 @@ function useCardCues(id: string, sessionId: string, { doneCount, oneRepMaxRecord
 }
 
 /**
- * A BoGa card ([[sprites.placement]], [[mood.card-mood]]): it waits through the
+ * A BoGa card ([[sprites.placement]], [[sprites.workout-reactions]]): it waits through the
  * session's long idle ([[sprites.sleep]]); each newly done set plays one rep,
  * the exercise's last set three and then the card's reaction; a 1RM record's
  * Celebration follows the rep of the set that took it. A tap while idling plays one rep; a tap
  * during a cue changes nothing.
  */
-function BoGaMoodSprite({ id, facts, lift, seed, sessionId, character, recentBestsKg, size, testID, style }: MoodSpriteProps & { lift: BoGaAnimation }) {
+function BoGaMoodSprite({ id, facts, lift, seed, sessionId, character, size, testID, style }: MoodSpriteProps & { lift: BoGaAnimation }) {
   const { reactions, routine } = useSpriteSettings();
   const reduced = useReducedMotion();
   const { cue, tap, end, rest } = useCardCues(id, sessionId, facts, reduced);
-  const mood = cardMood({ ...facts, recentBestsKg });
-  const outcome = reactionOutcome(mood);
+  const outcome = cardOutcome(facts);
   const reaction = outcome ? bogaClip(spriteReaction(reactions, lift, outcome)) : null;
   // The completion's reaction, or Celebration after the set that took the record; a tap plays the rep alone.
-  const reacts = cue?.kind === 'complete' || (cue?.record === true && mood === 'pr');
+  const reacts = cue?.kind === 'complete' || (cue?.record === true && outcome === 'celebration');
   const routineCue = cue && { id: cue.id, reps: cue.reps, reaction: reacts ? reaction : null };
   return (
     <Pressable
@@ -169,15 +144,15 @@ function BoGaMoodSprite({ id, facts, lift, seed, sessionId, character, recentBes
 }
 
 /** An Exercise Sprites lift demonstrates a rep or plays the named reaction for its mood; a rep replays on each set done or tap. */
-function ImportedMoodSprite({ facts, lift, character, recentBestsKg, size, testID, style }: MoodSpriteProps & { lift: ExerciseSpriteAnimation }) {
+function ImportedMoodSprite({ facts, lift, character, size, testID, style }: MoodSpriteProps & { lift: ExerciseSpriteAnimation }) {
   const { reactions } = useSpriteSettings();
   const reduced = useReducedMotion();
-  const mood = cardMood({ ...facts, recentBestsKg });
-  const outcome = reactionOutcome(mood);
+  const outcome = cardOutcome(facts);
   const reaction = outcome ? spriteReaction(reactions, lift, outcome) : null;
   const idle = spriteReaction(reactions, lift, 'idle');
-  const rep = mood === 'rep' || (mood === 'pr' && !reaction && facts.doneCount > 0 && facts.doneCount < facts.totalCount);
-  const cue = `${facts.doneCount}:${mood}`;
+  // A set done mid-exercise plays its rep, unless it took the record and has a Celebration to play instead.
+  const rep = facts.doneCount > 0 && !allSetsDone(facts) && !reaction;
+  const cue = `${facts.doneCount}:${outcome ?? 'none'}`;
   const [replay, setReplay] = useState<{ count: number; cue: string | null }>({ count: 0, cue: null });
   const [finishedRep, setFinishedRep] = useState<string | null>(null);
   if (replay.cue !== null && replay.cue !== cue) setReplay({ ...replay, cue: null });
@@ -214,11 +189,10 @@ function ImportedCardSprite({ animation, onEnd, rep, replayed, ...artwork }: {
  * overhangs the header by an eighth of its size above and below, so a larger
  * sprite grows the header rather than covering the first set row.
  */
-export function CardSprite({ card, lift, character, recentBestsKg, sessionId, size }: {
+export function CardSprite({ card, lift, character, sessionId, size }: {
   card: SessionViewExerciseCard;
   lift: SpriteAnimation;
   character: SpriteCharacter;
-  recentBestsKg: readonly number[] | null;
   sessionId: string;
   size: number;
 }) {
@@ -228,7 +202,6 @@ export function CardSprite({ card, lift, character, recentBestsKg, sessionId, si
       facts={card}
       id={card.id}
       lift={lift}
-      recentBestsKg={recentBestsKg}
       seed={card.exerciseDefinitionId}
       sessionId={sessionId}
       size={size}

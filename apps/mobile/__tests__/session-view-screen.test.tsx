@@ -429,7 +429,7 @@ describe('Session view', () => {
     await setSpriteAnimation(EXERCISE_BLOCK_HISTORY_FIXTURE.secondaryExerciseId, 'squat');
     const benchSet = (await readSession(SESSION))!.exercises.find(exercise => exercise.id === BENCH)!.sets
       .find(set => set.performanceStatus === null && set.repsValue !== '')!;
-    recordLoggedSet(SESSION, { setId: benchSet.id, oneRepMaxKg: null });
+    recordLoggedSet(SESSION, { setId: benchSet.id, outcome: null });
     updatePreferences({ spritesEnabled: true, sessionSpriteMode: 'bottom' });
     try {
       await renderReady();

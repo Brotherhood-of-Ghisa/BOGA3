@@ -1,3 +1,5 @@
+import type { CompletionOutcome } from './reactions';
+
 /**
  * Each session's sprite clock ([[sprites.sleep]]): when it last logged a set
  * or woke a sprite, when a sprite last finished playing a set, and when its
@@ -66,8 +68,8 @@ export function steppedOffAtMs(sessionId: string | null, onEquipmentSec: number)
 /** The set an exercise page last confirmed, as the overview's Bottom sprite replays it ([[sprites.bottom-replay]]). */
 export type LoggedSet = {
   setId: string;
-  // The set's estimated 1RM, for the recent-form reaction; null without one.
-  oneRepMaxKg: number | null;
+  // The reaction the logger gave the set, which the Bottom sprite replays; null for none.
+  outcome: CompletionOutcome | null;
   atMs: number;
 };
 
