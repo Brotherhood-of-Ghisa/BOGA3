@@ -12,10 +12,14 @@ import flatBench from '@/src/sprites/dumbbell-bench-press-exercise-sprites.previ
 import dumbbellPreacher from '@/src/sprites/dumbbell-preacher-curl-exercise-sprites.preview.json';
 import bicepsCurl from '@/src/sprites/dumbbell-biceps-curl.preview.json';
 import inclineBench from '@/src/sprites/incline-dumbbell-bench-press.preview.json';
+import landmine from '@/src/sprites/landmine-press.preview.json';
+import luRaise from '@/src/sprites/lu-raise.preview.json';
 import facePull from '@/src/sprites/lying-face-pull.preview.json';
 import { buildRamps } from '@/src/sprites/palette';
+import plank from '@/src/sprites/plank.preview.json';
 import preacherCurl from '@/src/sprites/preacher-curl-exercise-sprites.preview.json';
 import pullUp from '@/src/sprites/pull-up.preview.json';
+import sidePlank from '@/src/sprites/side-plank.preview.json';
 import smithPress from '@/src/sprites/smith-incline-bench-press-60-exercise-sprites.preview.json';
 import pushdown from '@/src/sprites/triceps-pushdown-v-bar-exercise-sprites.preview.json';
 import legCurl from '@/src/sprites/seated-leg-curl-machine-exercise-sprites.preview.json';
@@ -45,6 +49,10 @@ const artwork: Readonly<Record<ExerciseRepAnimation, RepArtwork>> = {
   'seated-leg-curl-machine-exercise-sprites': legCurl,
   'seated-leg-extension-machine-exercise-sprites': legExtension,
   'dumbbell-arnold-press-exercise-sprites': arnoldPress,
+  'lu-raise': luRaise,
+  plank,
+  'side-plank': sidePlank,
+  'landmine-press': landmine,
 };
 
 function useExerciseRepFrame(frames: readonly RepFrame[], loop: boolean, repeat: number, paused: boolean) {

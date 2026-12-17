@@ -563,7 +563,7 @@ export function flatBench(project: ReturnType<typeof projectView>): Shape[] {
   ];
 }
 
-function rotateArtwork(shapes: Shape[], around: Point, degrees: number): Shape[] {
+export function rotateArtwork(shapes: Shape[], around: Point, degrees: number): Shape[] {
   const radians = degrees * Math.PI / 180;
   const cosine = Math.cos(radians);
   const sine = Math.sin(radians);

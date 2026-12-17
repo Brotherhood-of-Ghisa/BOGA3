@@ -15,11 +15,20 @@ type Layers = {
   hip: Point;
   wrists: Point[];
   lying?: boolean;
+  headTilt?: number;
 };
 
 const headOrigin = faceOrigin({ x: 60, y: 62 });
 const band = ({ x, y }: Point, width: number) =>
   line({ x: x - 5, y: y - 3 }, { x: x + 2, y: y + 2 }, width, 'goldAccent');
+
+function positionHead({ head, lying, headTilt }: Layers) {
+  // The player rotates the shared (60, 62) head anchor about (54, 77).
+  if (lying) return { head: [head.x - 39, head.y - 71], headTilt: -90 };
+  if (headTilt === 90) return { head: [head.x - 69, head.y - 83], headTilt };
+  const origin = faceOrigin(head);
+  return { head: [origin.x - headOrigin.x, origin.y - headOrigin.y] };
+}
 
 export function compilePreview(source: ClipSource, palette: Palette, viewBox: string,
   draw: (angles: ReturnType<typeof samplePose>) => Layers) {
@@ -32,14 +41,10 @@ export function compilePreview(source: ClipSource, palette: Palette, viewBox: st
     viewBox,
     frames: frames.map(({ atMs }) => {
       const layers = draw(samplePose(source.poses, atMs));
-      const head = faceOrigin(layers.head);
       return {
         atMs,
         body: toPixelPaths(layers.back, ink),
-        // The shared head anchor lands at (39, 71) after rotating about (54, 77).
-        ...(layers.lying
-          ? { head: [layers.head.x - 39, layers.head.y - 71], headTilt: -90 }
-          : { head: [head.x - headOrigin.x, head.y - headOrigin.y] }),
+        ...positionHead(layers),
         front: toPixelPaths(layers.front, ink),
         belt: toPixelPaths([band(layers.hip, 7)], accessory),
         wraps: toPixelPaths(layers.wrists.map(wrist => band(wrist, 5)), accessory),
