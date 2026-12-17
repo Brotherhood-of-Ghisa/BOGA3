@@ -180,3 +180,68 @@ it('binds an empty installation only once and refuses unowned pending work', () 
   client.acceptPrimary(other);
   expect(client.owner(other)).toBe(false);
 });
+
+function withIssuer(mismatch = false) {
+  const issuer = { url: 'https://coach.invalid', key: 'sb_publishable_coach' };
+  const calls: string[] = [];
+  global.fetch = async (input, init) => {
+    if (!String(input).startsWith(issuer.url + '/')) return transport(input, init);
+    const url = new URL(String(input));
+    calls.push(url.pathname);
+    const headers = new Headers(init?.headers);
+    expect(headers.get('apikey')).toBe(issuer.key);
+    expect(init?.redirect).toBe('error');
+    if (url.pathname === '/auth/v1/token') return response(session('coach'));
+    expect(headers.get('Authorization')).toBe('Bearer test-coach');
+    if (url.pathname === '/auth/v1/user') return response(mismatch ? { ...user, id: 'other' } : user);
+    return response([]);
+  };
+  client = new AtlasRecovery({
+    mode: 'recovery', owner: user.id, email: user.email, drKey: 'sb_publishable_secondary',
+    origins: { atlas: ATLAS_ORIGIN, frankfurt: FRANKFURT_ORIGIN }, reuseLocalData: true, issuer,
+  }, 'sb_publishable_primary', primary);
+  return calls;
+}
+
+it('pairs Cloud controls only on demand and never sends training calls or writer credentials there', async () => {
+  const calls = withIssuer();
+  expect(calls).toEqual([]);
+  const prompt = jest.spyOn(Alert, 'prompt').mockImplementation((_title, _message, buttons) => {
+    if (Array.isArray(buttons)) buttons[1].onPress?.('synthetic');
+  });
+  const [cloud, same] = await Promise.all([client.coachControls(), client.coachControls()]);
+  expect(same).toBe(cloud);
+  expect(prompt).toHaveBeenCalledTimes(1);
+  expect(mockStore.get(primary + '-coach')).toContain('test-coach');
+  expect((await cloud.auth.oauth.listGrants()).error).toBeNull();
+  expect((await cloud.from('agent_plan_permissions').select('*')).error).toBeNull();
+  expect((await cloud.from('sessions').select('*')).error).toBeTruthy();
+  expect(calls).toEqual(['/auth/v1/token', '/auth/v1/user', '/auth/v1/user/oauth/grants', '/rest/v1/agent_plan_permissions']);
+  expect((await client.signOutBoth()).error).toBeNull();
+  expect(mockStore.has(primary + '-coach')).toBe(false);
+});
+
+it('clears a mismatched issuer account without reading grants', async () => {
+  mockStore.set(primary + '-coach', JSON.stringify(session('coach')));
+  const calls = withIssuer(true);
+  await expect(client.coachControls()).rejects.toThrow();
+  expect(calls).toEqual(['/auth/v1/user', '/auth/v1/logout']);
+  expect(mockStore.has(primary + '-coach')).toBe(false);
+});
+
+it('cannot resume an outstanding Cloud prompt after sign-out', async () => {
+  const calls = withIssuer();
+  let resume!: () => void;
+  const prompted = new Promise<void>(resolve => {
+    jest.spyOn(Alert, 'prompt').mockImplementation((_title, _message, buttons) => {
+      if (Array.isArray(buttons)) resume = () => buttons[1].onPress?.('synthetic');
+      resolve();
+    });
+  });
+  const waiting = client.coachControls();
+  await prompted;
+  await client.signOutBoth();
+  resume();
+  await expect(waiting).rejects.toThrow();
+  expect(calls).toEqual([]);
+});

@@ -1,3 +1,4 @@
+import upgrade from './atlas-upgrade.json';
 import hosts from './atlas-hosts.json';
 import { DEV_BUNDLE_ID } from '@/src/utils/isDevMode';
 
@@ -19,6 +20,10 @@ export type UpgradeTarget = {
   applications: readonly string[];
   primary: string;
   standby: string;
+  primaryKey: string;
+  standbyKey: string;
+  issuer: string;
+  issuerKey: string;
 };
 
-export const ATLAS_UPGRADE: UpgradeTarget | null = null;
+export const ATLAS_UPGRADE: UpgradeTarget | null = upgrade.deployment;

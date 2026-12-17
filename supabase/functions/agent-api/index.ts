@@ -1,3 +1,4 @@
+import { forward, receive, routing, type Broker, type Receiver, type Grant, type Permissions } from './coach-route.ts';
 import { authTrace, claimFailure, claimObservations, privateTag, type Trace } from './auth-diagnostics.ts';
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.98.0';
 
@@ -95,14 +96,7 @@ const CORS_HEADERS = {
 
 type JsonObject = Record<string, unknown>;
 
-type AuthenticatedAgent = {
-  accessToken: string;
-  clientId: string;
-  expiresAt: number;
-  grantedAt: string;
-  scopes: string[];
-  userId: string;
-};
+type AuthenticatedAgent = Grant;
 
 type RateWindow = {
   count: number;
@@ -371,7 +365,6 @@ const authenticateAgentInner = async (request: Request, requestId: string): Prom
   }
 
   return {
-    accessToken,
     clientId,
     expiresAt: expiry,
     grantedAt,
@@ -4227,6 +4220,60 @@ const recordAudit = async (
   }
 };
 
+const unavailable = () => new ApiError(503, 'UPSTREAM_UNAVAILABLE', 'Workout service unavailable.', 5);
+
+// Only Cloud validates caller tokens, current OAuth consent and the switches
+// for that particular grant. No bearer, service key or raw headers cross over.
+async function relay(config: Broker, req: Request, agent: Grant, db: SupabaseClient, requestId: string) {
+  const url = new URL(req.url);
+  if (req.method === 'GET') rejectRequestBody(req);
+  if (Number(req.headers.get('content-length')) > MAX_REQUEST_BYTES) {
+    throw new ApiError(413, 'REQUEST_TOO_LARGE', 'The request body is too large.');
+  }
+  try {
+    const args = { p_owner: agent.userId, p_client: agent.clientId, p_granted: agent.grantedAt };
+    const { data, error } = await db.schema('app_public').rpc('coach_permissions', args);
+    if (error || !data || ['plan', 'edit', 'workout'].some(k => typeof data[k] !== 'boolean')) throw unavailable();
+    const result = await forward(config, req, { ...agent, permissions: data as Permissions }, requestId,
+      canonicalAgentPath(url) + url.search);
+    const current = await db.schema('app_public').rpc('coach_permissions', args);
+    if (current.error || !current.data || ['plan', 'edit', 'workout'].some(k => current.data[k] !== data[k])) {
+      throw unavailable();
+    }
+    return result;
+  } catch {
+    throw unavailable();
+  }
+}
+
+async function routedRequest(config: Receiver, request: Request) {
+  const db = createServerClient(getServiceRoleKey());
+  return receive(config, request, {
+    async locate() {
+      const { data, error } = await db.schema('app_public').rpc('coach_writer');
+      if (error || !data) throw unavailable();
+      return data;
+    },
+    async gate({ frame, operation: op }, finish) {
+      const { data, error } = await db.schema('app_public').rpc('coach_authorize', {
+        p_writer: op.writer, p_epoch: op.epoch, p_owner: op.userId, p_client: op.clientId,
+        p_granted: op.grantedAt, p_permissions: op.permissions, p_nonce: frame.nonce,
+        p_issued_ms: frame.issued, p_finish: finish, p_write: op.method !== 'GET',
+      });
+      return !error && data === true;
+    },
+    async dispatch(req, agent) {
+      const id = requestIdFor(req);
+      try {
+        enforceReadRateLimit(agent);
+        return successResponse(id, await dispatchAgentRequest(req, agent, db));
+      } catch (error) {
+        return errorResponse(id, error);
+      }
+    },
+  });
+}
+
 const handleRequest = async (request: Request): Promise<Response> => {
   const requestId = requestIdFor(request);
   // Preserve the public/audit ID contract; only server-shaped UUIDs enter logs.
@@ -4247,11 +4294,21 @@ const handleRequest = async (request: Request): Promise<Response> => {
   const trace = authTrace(diagnosticId);
   trace('http.request', { method: request.method, operation: routeToolName(path, request.method) });
   try {
+    let config;
+    try {
+      config = routing(Deno.env.get('BOGA_COACH_ROUTING'));
+      if (config && config.role !== 'issuer') return await routedRequest(config, request);
+    } catch {
+      throw unavailable();
+    }
     agent = await authenticateAgent(request, diagnosticId);
     enforceReadRateLimit(agent);
     serviceClient = createServerClient(getServiceRoleKey());
-    const data = await dispatchAgentRequest(request, agent, serviceClient);
-    response = successResponse(requestId, data);
+    // OAuth session checks contain no training data. Audit stays with the
+    // original grant, even while neither data server can accept traffic.
+    response = config && path !== '/v1/agent/session'
+      ? await relay(config, request, agent, serviceClient, requestId)
+      : successResponse(requestId, await dispatchAgentRequest(request, agent, serviceClient));
   } catch (error) {
     if (!(error instanceof ApiError)) {
       trace('http.failure', { classification: 'internal_error' });

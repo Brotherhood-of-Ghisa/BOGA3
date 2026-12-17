@@ -145,3 +145,16 @@ describe('private Atlas session', () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 });
+
+it('rejects a substitute release even when recovery flags and plausible public keys are provided', () => {
+  const approve = require('../atlas-upgrade.cjs');
+  const forged = {
+    IOS_BUNDLE_ID: 'com.phano.boga3', EXPO_PUBLIC_BOGA_RECOVERY: '1',
+    EXPO_PUBLIC_SUPABASE_URL: 'https://primary.invalid', BOGA_STANDBY_URL: 'https://backup.invalid',
+    EXPO_PUBLIC_SUPABASE_ANON_KEY: 'sb_publishable_a', EXPO_PUBLIC_BOGA_RECOVERY_KEY: 'sb_publishable_b',
+    BOGA_COACH_ISSUER: 'https://coach.invalid', BOGA_COACH_PUBLISHABLE_KEY: 'sb_publishable_c',
+  };
+  expect(() => approve(forged)).toThrow('approved');
+  expect(() => approve({ ...forged, EXPO_PUBLIC_BOGA_RECOVERY_OWNER: 'owner' })).toThrow('approved');
+  expect(() => approve({})).toThrow('approved');
+});

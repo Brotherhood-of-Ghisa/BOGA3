@@ -7,6 +7,7 @@ jest.mock('npm:@supabase/supabase-js@2.98.0', () => ({
   createClient: (...args: unknown[]) => mockCreateClient(...args),
 }), { virtual: true });
 
+let routingEnv: string | undefined;
 let handler: (request: Request) => Promise<Response>;
 const realFetch = globalThis.fetch;
 const originalDeno = (globalThis as any).Deno;
@@ -16,7 +17,7 @@ const token = (payload: unknown) => `header.${btoa(JSON.stringify(payload))}.sig
 let logSpy: jest.SpyInstance;
 beforeAll(() => {
   (globalThis as any).Deno = {
-    env: { get: (key: string) => ({ SUPABASE_URL: 'https://auth.example', SUPABASE_ANON_KEY: 'anon', SUPABASE_SERVICE_ROLE_KEY: 'service' }[key]) },
+    env: { get: (key: string) => ({ BOGA_COACH_ROUTING: routingEnv, SUPABASE_URL: 'https://auth.example', SUPABASE_ANON_KEY: 'anon', SUPABASE_SERVICE_ROLE_KEY: 'service' }[key]) },
     serve: (callback: typeof handler) => { handler = callback; },
   };
   require('../../../supabase/functions/agent-api/index.ts');
@@ -30,7 +31,7 @@ beforeEach(() => {
   // Reproduces the hosted Auth restriction. Valid OAuth requests must not call this endpoint.
   globalThis.fetch = jest.fn(async () => Response.json({ code: 'no_authorization' }, { status: 403 })) as typeof fetch;
 });
-afterEach(() => { logSpy.mockRestore(); });
+afterEach(() => { routingEnv = undefined; logSpy.mockRestore(); });
 const call = (authorization: string | null = `Bearer ${token(claims)}`) => handler(new Request('https://api.example/v1/agent/session', {
   headers: { ...(authorization === null ? {} : { authorization }), 'x-request-id': '12345678-1234-4123-8123-123456789012' },
 }));
@@ -169,4 +170,54 @@ describe('Agent API live authentication boundary diagnostics', () => {
     expect(JSON.stringify(logSpy.mock.calls)).not.toMatch(/private-user|private-client|signature|service-role/);
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
+});
+
+it('denies a malformed deployment and rejects direct token access at the writer', async () => {
+  routingEnv = '';
+  expect((await call()).status).toBe(503);
+  routingEnv = JSON.stringify({ role: 'atlas', key: 'a'.repeat(64) });
+  expect((await call()).status).toBe(503);
+  expect(mockGetUser).not.toHaveBeenCalled();
+});
+
+it('checks the live grant around a routed response and withholds results on revocation', async () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'crypto');
+  Object.defineProperty(globalThis, 'crypto', { value: require('node:crypto').webcrypto, configurable: true });
+  try {
+    routingEnv = JSON.stringify({ role: 'issuer',
+      atlas: { origin: 'https://node.tailnet.ts.net:10000', key: 'a'.repeat(64) },
+      frankfurt: { origin: 'https://abcdefghijklmnopqrst.supabase.co', key: 'b'.repeat(64) },
+    });
+    const granted = { data: { plan: true, edit: false, workout: false }, error: null };
+    const rpc = jest.fn().mockResolvedValue(granted);
+    const from = jest.fn(() => ({ insert: mockInsert }));
+    mockCreateClient.mockImplementation(() => ({
+      auth: { getUser: mockGetUser }, rpc: mockRpc, schema: () => ({ rpc }), from,
+    }));
+    globalThis.fetch = jest.fn(async (_url: string, init: RequestInit) => {
+      const frame = JSON.parse(String(init.body));
+      return Response.json(frame.operation ? { result: 'writer-only' } : { writer: 'atlas', epoch: 4 },
+        { headers: { 'x-boga-reply': frame.nonce } });
+    }) as typeof fetch;
+    const read = () => handler(new Request('https://api.example/v1/agent/session-plans', {
+      headers: { authorization: 'Bearer ' + token(claims) },
+    }));
+    expect((await call()).status).toBe(200);
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+    expect(await (await read()).json()).toEqual({ result: 'writer-only' });
+    expect(rpc).toHaveBeenCalledWith('coach_permissions', {
+      p_owner: claims.sub, p_client: claims.client_id, p_granted: '2026-01-01T00:00:00+00:00',
+    });
+    rpc.mockResolvedValueOnce(granted).mockResolvedValueOnce({ data: null, error: null });
+    const revoked = await read();
+    expect(revoked.status).toBe(503);
+    expect(await revoked.text()).not.toMatch(/writer-only/);
+    rpc.mockResolvedValueOnce({ data: null, error: null });
+    expect((await read()).status).toBe(503);
+    expect(globalThis.fetch).toHaveBeenCalledTimes(6);
+    expect(from.mock.calls.flat().every(t => t === 'agent_access_audit')).toBe(true);
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'crypto', original);
+    else Reflect.deleteProperty(globalThis, 'crypto');
+  }
 });

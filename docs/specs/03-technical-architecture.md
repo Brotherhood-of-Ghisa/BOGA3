@@ -18,6 +18,8 @@ Ordinary Cloud deployments retain their authentication, SQLite database and pref
 
 The Frankfurt controller chooses a single writer. Clients enforce time-limited permissions, persist the most recent routing decision and hold local changes when authority is uncertain. A switch first checks previously acknowledged workout revisions against a consistent snapshot. Unresolved conflicts stop recovery. Database write guards and reconciliation before handback are necessary even when all clients cooperate. When changing these checks, inspect `apps/mobile/src/auth/atlas-route.ts` and `apps/mobile/src/sync/atlas-recovery.ts`.
 
+The upgrade bundle pins the iOS identity, two writer destinations, OAuth issuer and all three publishable keys together. The issuer remains authoritative for coach consent, permission switches and access audit. Connected Agents verifies an independent issuer session against the signed-in account. Training data and agent names follow the writer. A routing failure leaves coaching unavailable until authority is clear. For deployment requirements, see `supabase/functions/agent-api/README.md`.
+
 ## Decision register
 
 **Source** names each decision’s owner; load linked specs when changing it.

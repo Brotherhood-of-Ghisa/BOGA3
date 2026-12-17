@@ -4,12 +4,13 @@ import { Alert, AppState, Platform } from 'react-native';
 import type { RecoveryProfile } from '@/src/config/atlas';
 import { AtlasRoute, requireRoute, ROUTE_RPC, sameRoute, type Route, type Writer } from './atlas-route';
 import { BackendStatus } from '@/src/connectivity/backend-status';
+import { createFetchWithTimeout } from './fetch-with-timeout';
 import { getAuthStorageAdapter } from './storage';
 
-function promptPassword(email: string): Promise<string | null> {
+function promptPassword(email: string, destination = 'Frankfurt'): Promise<string | null> {
   return new Promise(resolve => {
     if (Platform.OS !== 'ios') return resolve(null);
-    Alert.prompt('Connect Frankfurt', 'Enter the Frankfurt password for ' + email + '.', [
+    Alert.prompt('Connect ' + destination, 'Enter the ' + destination + ' password for ' + email + '.', [
       { text: 'Cancel', style: 'cancel', onPress: () => resolve(null) },
       { text: 'Connect', onPress: value => resolve(value || null) },
     ], 'secure-text');
@@ -26,8 +27,18 @@ function client(origin: string, key: string, storageKey: string, transport: type
   });
 }
 
+function allowCoachCall(path: string, method: string) {
+  if (path === '/auth/v1/user/oauth/grants') return method === 'GET' || method === 'DELETE';
+  if (path === '/auth/v1/token' || path === '/auth/v1/logout') return method === 'POST';
+  if (path === '/auth/v1/user' || path === '/rest/v1/agent_access_audit') return method === 'GET';
+  return /^\/rest\/v1\/agent_(plan|workout)_permissions$/.test(path)
+    && (method === 'GET' || method === 'POST');
+}
+
 export class AtlasRecovery {
   readonly status: BackendStatus;
+  private controls?: SupabaseClient;
+  private connecting?: Promise<SupabaseClient>;
   private readonly gate: AtlasRoute;
   private readonly clients: Record<Writer, SupabaseClient>;
   private selected: Route | null = null;
@@ -53,6 +64,50 @@ export class AtlasRecovery {
 
   get current() {
     return this.clients[this.selected?.writer ?? 'atlas'];
+  }
+
+  // Instantiate only when the user opens Connected Agents or uses handoff.
+  // A Cloud grant session never shares storage or a bearer with either writer.
+  coachControls() {
+    this.connecting ??= this.verifyControls().finally(() => { this.connecting = undefined; });
+    return this.connecting;
+  }
+
+  private controlTransport(origin: string) {
+    return createFetchWithTimeout(async (input, init) => {
+      const url = new URL(typeof input === 'string' ? input : 'url' in input ? input.url : String(input));
+      const method = init?.method?.toUpperCase() ?? 'GET';
+      requireRoute(url.origin === origin && allowCoachCall(url.pathname, method));
+      requireRoute(!this.signingOut || url.pathname === '/auth/v1/logout');
+      return fetch(input, { ...init, redirect: 'error', credentials: 'omit' });
+    });
+  }
+
+  private async verifyControls() {
+    const issuer = this.config.issuer;
+    const generation = this.generation;
+    requireRoute(this.reusesDeviceData && issuer && !this.signingOut && !!this.deviceOwner);
+    const active = this.current;
+    const primary = await active.auth.getUser();
+    const user = primary.data.user;
+    requireRoute(!primary.error && user?.id === this.deviceOwner && !!user.email && generation === this.generation);
+    this.controls ??= client(issuer.url, issuer.key, this.storageKey + '-coach', this.controlTransport(issuer.url));
+    const controls = this.controls;
+    const stored = await controls.auth.getSession();
+    requireRoute(!stored.error && generation === this.generation);
+    if (!stored.data.session) {
+      const password = await promptPassword(user.email, 'BoGa Cloud');
+      requireRoute(password && generation === this.generation);
+      const login = await controls.auth.signInWithPassword({ email: user.email, password });
+      requireRoute(!login.error && !!login.data.session);
+    }
+    const result = await controls.auth.getUser();
+    if (result.error || result.data.user?.id !== user.id || result.data.user.email !== user.email ||
+        generation !== this.generation || active !== this.current) {
+      await controls.auth.signOut({ scope: 'local' });
+      throw new Error('Unable to verify the connected agent account.');
+    }
+    return controls;
   }
 
   atlasPasswordClient() {
@@ -211,6 +266,7 @@ export class AtlasRecovery {
 
   private async clearPair() {
     const keys = [this.storageKey, this.storageKey + '-frankfurt'];
+    if (this.config.issuer) keys.push(this.storageKey + '-coach');
     const store = getAuthStorageAdapter();
     const removed = await Promise.allSettled(keys.map(async key => store.removeItem(key)));
     for (const result of removed) if (result.status === 'rejected') throw result.reason;
@@ -220,10 +276,10 @@ export class AtlasRecovery {
     this.signingOut = true;
     this.invalidate();
     try {
-      // Both SDKs clear their own local session even on remote revocation failure.
-      // Wait for both before allowing another route poll or reporting an error.
+      // The SDKs clear their own local session even on remote revocation failure.
+      // Wait for all before allowing another route poll or reporting an error.
       const results = await Promise.allSettled(
-        Object.values(this.clients).map(async c => c.auth.signOut({ scope: 'local' })),
+        Object.values(this.clients).concat(this.controls ?? []).map(async c => c.auth.signOut({ scope: 'local' })),
       );
       // An expired session can make the SDK return early before local removal.
       await this.clearPair();
