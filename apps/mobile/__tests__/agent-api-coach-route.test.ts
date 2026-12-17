@@ -136,3 +136,12 @@ it('bounds unsigned request content before consulting the controller and rejects
   await expect(h.accept('atlas', other)).rejects.toThrow();
   expect(h.received).toHaveLength(1);
 });
+
+it('binds concurrent dispatches to distinct consumed nonces', async () => {
+  const h = harness();
+  await Promise.all([h.send(), h.send()]);
+  const scoped = jest.mocked(h.controls.dispatch).mock.calls.map(args => args[2]);
+  const authorized = jest.mocked(h.controls.gate).mock.calls.filter(args => !args[1]).map(args => args[0].frame.nonce);
+  expect(new Set(scoped).size).toBe(2);
+  expect(scoped.sort()).toEqual(authorized.sort());
+});

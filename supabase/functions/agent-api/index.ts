@@ -276,7 +276,7 @@ const getValidatedUser = async (accessToken: string, trace: Trace, requestId: st
 };
 
 const fetchActiveGrant = async (
-  userId: string, clientId: string, trace: Trace, requestId: string,
+  userId: string, clientId: string, trace: Trace, requestId: string, paired: boolean,
 ): Promise<string | null> => {
   const start = performance.now();
   let result;
@@ -288,8 +288,13 @@ const fetchActiveGrant = async (
     };
     // This client has only server credentials. Never forward the OAuth bearer
     // to the grant-management endpoint or to this service-only RPC.
-    result = await createServerClient(getServiceRoleKey(), correlatedFetch)
-      .rpc('agent_active_oauth_grant', { p_owner: userId, p_client_id: clientId });
+    const service = createServerClient(getServiceRoleKey(), correlatedFetch);
+    const args = { p_owner: userId, p_client_id: clientId };
+    // The issuer revokes direct access to the legacy lookup at cutover.
+    // Losing the routing secret must never reopen its frozen snapshot.
+    result = paired
+      ? await service.schema('app_public').rpc('coach_grant', args)
+      : await service.rpc('agent_active_oauth_grant', args);
   } catch {
     trace('auth.grants', { classification: 'grants_unavailable',
       latency_ms: Math.round(performance.now() - start) });
@@ -311,7 +316,7 @@ const fetchActiveGrant = async (
   return result.data;
 };
 
-const authenticateAgentInner = async (request: Request, requestId: string): Promise<AuthenticatedAgent> => {
+const authenticateAgentInner = async (request: Request, requestId: string, paired: boolean): Promise<AuthenticatedAgent> => {
   const trace = authTrace(requestId);
   trace('auth.verify.start', { authorization_present: request.headers.has('authorization'),
     bearer_present: /^Bearer [^\s]+$/i.test(request.headers.get('authorization') ?? '') });
@@ -354,7 +359,7 @@ const authenticateAgentInner = async (request: Request, requestId: string): Prom
     throw new ApiError(401, 'UNAUTHORIZED', 'Agent authorization required.');
   }
 
-  const grantedAt = await fetchActiveGrant(user.id, clientId, trace, requestId);
+  const grantedAt = await fetchActiveGrant(user.id, clientId, trace, requestId, paired);
   trace('auth.grant_lookup', { classification: grantedAt ? 'active_grant_found' : 'active_grant_absent',
     verification_source: 'service_role_rpc',
     client_tag: await privateTag(Deno.env.get('AUTH_DIAGNOSTIC_HMAC_KEY'), 'client', clientId),
@@ -375,11 +380,11 @@ const authenticateAgentInner = async (request: Request, requestId: string): Prom
   };
 };
 
-const authenticateAgent = async (request: Request, requestId: string): Promise<AuthenticatedAgent> => {
+const authenticateAgent = async (request: Request, requestId: string, paired: boolean): Promise<AuthenticatedAgent> => {
   const trace = authTrace(requestId);
   const start = performance.now();
   try {
-    const agent = await authenticateAgentInner(request, requestId);
+    const agent = await authenticateAgentInner(request, requestId, paired);
     trace('auth.verify.result', { classification: 'accepted', latency_ms: Math.round(performance.now() - start) });
     return agent;
   } catch (error) {
@@ -4258,15 +4263,23 @@ async function routedRequest(config: Receiver, request: Request) {
       const { data, error } = await db.schema('app_public').rpc('coach_authorize', {
         p_writer: op.writer, p_epoch: op.epoch, p_owner: op.userId, p_client: op.clientId,
         p_granted: op.grantedAt, p_permissions: op.permissions, p_nonce: frame.nonce,
-        p_issued_ms: frame.issued, p_finish: finish, p_write: op.method !== 'GET',
+        p_issued_ms: frame.issued, p_expires: op.expiresAt,
+        p_tool: routeToolName(new URL('https://internal.invalid' + op.path).pathname, op.method),
+        p_finish: finish, p_write: op.method !== 'GET',
       });
       return !error && data === true;
     },
-    async dispatch(req, agent) {
+    async dispatch(req, agent, nonce) {
       const id = requestIdFor(req);
       try {
         enforceReadRateLimit(agent);
-        return successResponse(id, await dispatchAgentRequest(req, agent, db));
+        // Bind database requests to one authorized operation.
+        const scoped = createServerClient(getServiceRoleKey(), (input, init) => {
+          const headers = new Headers(init?.headers);
+          headers.set('x-boga-operation', nonce);
+          return fetch(input, { ...init, headers, redirect: 'error' });
+        });
+        return successResponse(id, await dispatchAgentRequest(req, agent, scoped));
       } catch (error) {
         return errorResponse(id, error);
       }
@@ -4301,7 +4314,7 @@ const handleRequest = async (request: Request): Promise<Response> => {
     } catch {
       throw unavailable();
     }
-    agent = await authenticateAgent(request, diagnosticId);
+    agent = await authenticateAgent(request, diagnosticId, config?.role === 'issuer');
     enforceReadRateLimit(agent);
     serviceClient = createServerClient(getServiceRoleKey());
     // OAuth session checks contain no training data. Audit stays with the

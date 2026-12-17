@@ -192,7 +192,9 @@ it('checks the live grant around a routed response and withholds results on revo
     const rpc = jest.fn().mockResolvedValue(granted);
     const from = jest.fn(() => ({ insert: mockInsert }));
     mockCreateClient.mockImplementation(() => ({
-      auth: { getUser: mockGetUser }, rpc: mockRpc, schema: () => ({ rpc }), from,
+      auth: { getUser: mockGetUser }, rpc: mockRpc, from,
+      schema: () => ({ rpc: (name: string, args: unknown) =>
+        name === 'coach_grant' ? mockRpc(name, args) : rpc(name, args) }),
     }));
     globalThis.fetch = jest.fn(async (_url: string, init: RequestInit) => {
       const frame = JSON.parse(String(init.body));
@@ -204,6 +206,7 @@ it('checks the live grant around a routed response and withholds results on revo
     }));
     expect((await call()).status).toBe(200);
     expect(globalThis.fetch).not.toHaveBeenCalled();
+    expect(mockRpc).toHaveBeenCalledWith('coach_grant', { p_owner: claims.sub, p_client_id: claims.client_id });
     expect(await (await read()).json()).toEqual({ result: 'writer-only' });
     expect(rpc).toHaveBeenCalledWith('coach_permissions', {
       p_owner: claims.sub, p_client: claims.client_id, p_granted: '2026-01-01T00:00:00+00:00',
@@ -216,6 +219,39 @@ it('checks the live grant around a routed response and withholds results on revo
     expect((await read()).status).toBe(503);
     expect(globalThis.fetch).toHaveBeenCalledTimes(6);
     expect(from.mock.calls.flat().every(t => t === 'agent_access_audit')).toBe(true);
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'crypto', original);
+    else Reflect.deleteProperty(globalThis, 'crypto');
+  }
+});
+
+it('uses only the signed operation at the database, including when a caller spoofs a nonce', async () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'crypto');
+  const crypto = require('node:crypto').webcrypto;
+  Object.defineProperty(globalThis, 'crypto', { value: crypto, configurable: true });
+  try {
+    const key = 'a'.repeat(64);
+    const nonce = crypto.randomUUID();
+    routingEnv = JSON.stringify({ role: 'atlas', key });
+    const rpc = jest.fn(async () => ({ data: true, error: null }));
+    const sdk = jest.requireActual('@supabase/supabase-js');
+    mockCreateClient.mockImplementation((url, credential, options) => options.global
+      ? sdk.createClient(url, credential, options) : { schema: () => ({ rpc }) });
+    const body = JSON.stringify({ nonce, issued: Date.now(), audience: 'atlas', operation: {
+      writer: 'atlas', epoch: 4, permissions: { plan: false, edit: false, workout: false },
+      userId: claims.sub, clientId: claims.client_id, expiresAt: claims.exp, grantedAt: '2026-01-01T00:00:00Z',
+      requestId: 'test', method: 'GET', path: '/v1/agent/session-plans', body: '', contentType: null, idempotency: null,
+    } });
+    const signature = require('node:crypto').createHmac('sha256', key).update(body).digest('base64');
+    globalThis.fetch = jest.fn(async () => Response.json([])) as typeof fetch;
+    const result = await handler(new Request('https://api.example/agent-api/internal', {
+      method: 'POST', body, headers: { 'x-boga-proof': signature, 'x-boga-operation': 'spoof' },
+    }));
+    expect(result.status).toBe(403);
+    expect(rpc).toHaveBeenCalledWith('coach_authorize', expect.objectContaining({
+      p_nonce: nonce, p_expires: claims.exp, p_tool: 'get_upcoming_session_plans', p_finish: false,
+    }));
+    expect(new Headers((globalThis.fetch as jest.Mock).mock.calls[0][1].headers).get('x-boga-operation')).toBe(nonce);
   } finally {
     if (original) Object.defineProperty(globalThis, 'crypto', original);
     else Reflect.deleteProperty(globalThis, 'crypto');

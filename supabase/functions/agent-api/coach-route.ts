@@ -144,7 +144,7 @@ async function verify(config: Receiver, request: Request): Promise<Frame> {
 export type Controls = {
   locate(): Promise<Decision>;
   gate(call: Accepted, finish: boolean): Promise<boolean>;
-  dispatch(request: Request, agent: Grant): Promise<Response>;
+  dispatch(request: Request, agent: Grant, nonce: string): Promise<Response>;
 };
 
 async function execute(call: Accepted, controls: Controls) {
@@ -159,7 +159,7 @@ async function execute(call: Accepted, controls: Controls) {
   });
   requireValid(await controls.gate(call, false));
   fresh(call.frame);
-  const response = await controls.dispatch(req, op);
+  const response = await controls.dispatch(req, op, call.frame.nonce);
   requireValid(await controls.gate(call, true));
   fresh(call.frame);
   return response;
