@@ -1,6 +1,7 @@
 import deadlift from '../clips/barbell-deadlift.ts';
 import flatBench from '../clips/dumbbell-bench-press-exercise-sprites.ts';
 import dumbbellPreacher from '../clips/dumbbell-preacher-curl-exercise-sprites.ts';
+import landmine from '../clips/landmine-press.ts';
 import luRaise from '../clips/lu-raise.ts';
 import plank from '../clips/plank.ts';
 import pullUp from '../clips/pull-up.ts';
@@ -20,6 +21,7 @@ const mobileViews = [
   [smithPress, 30],
   [pushdown, 0],
   [luRaise, 90],
+  [landmine, 30],
   // Centre the floor holds in the square mobile slot.
   [plank, 0, 72],
   [sidePlank, 0, 40],

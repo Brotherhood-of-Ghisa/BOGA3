@@ -1021,6 +1021,7 @@ describe('the exercise editor\'s Animation', () => {
     ['lu-raise', 'Lu Raise'],
     ['plank', 'Plank'],
     ['side-plank', 'Side Plank'],
+    ['landmine-press', 'Landmine Press'],
   ] as const)('previews, selects and reopens %s', (lift, choice) => {
     jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
     const character = { ...DEFAULT_SPRITE_CHARACTER, top: '#123456', acc: '#abc123', hairStyle: 'ponytail', accessory: 'cap' } as const;

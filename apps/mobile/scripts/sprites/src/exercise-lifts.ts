@@ -234,6 +234,40 @@ function luRaise(progress: number): Lift {
   };
 }
 
+function landminePress(progress: number): Lift {
+  const ankle = point(72, 218);
+  const knee = bone(ankle, lengths.shin, 0);
+  const hip = bone(knee, lengths.thigh, 0);
+  const shoulder = bone(hip, lengths.torso, 13);
+  const pivot = point(262.5, floorY - 17.5);
+  const angle = -47.5 + 12.6 * progress;
+  const along = (distance: number) => bone(pivot, distance, angle);
+  const grip = along(217);
+  return {
+    figure: { ankle, knee, hip, shoulder, head: bone(shoulder, lengths.head, 4) },
+    arm: side => armTo(space(shoulder, side * 20), space(grip, side * 6), side, true),
+    held: view => {
+      const base = view(pivot);
+      // Project the loaded plate perpendicular to the shaft as it pivots.
+      const rim = (distance: number, radius: number, role: PaletteRole) =>
+        polygon(Array.from({ length: 16 }, (_, i) => {
+          const phase = i * Math.PI / 8;
+          return view(bone(along(distance), radius * Math.cos(phase), angle + 90), radius * Math.sin(phase));
+        }), role);
+      return [
+        line(base, view(along(223)), 12, 'outline'),
+        line(base, view(along(223)), 5, 'slateHighlight'),
+        box(shift(base, -18, 7.5), 36, 10, 'outline'),
+        circle(base, 12, 'outline'), circle(base, 6, 'slateHighlight'),
+        line(view(bone(along(185), 16, angle - 90)), view(bone(along(185), 16, angle + 90)), 18, 'outline'),
+        rim(190, 23, 'outline'), rim(180, 23, 'outline'),
+        rim(188, 19, 'plateShadow'), rim(183, 18, 'plateBase'),
+        circle(view(along(178)), 8, 'outline'), circle(view(along(178)), 4, 'goldAccent'),
+      ];
+    },
+  };
+}
+
 const lifts: Record<Exclude<ExerciseEquipment, 'forearm-plank' | 'side-plank'>, (progress: number) => Lift> = {
   'deadlift-barbell': deadlift,
   'flat-dumbbell-bench': progress => press(progress, false),
@@ -242,6 +276,7 @@ const lifts: Record<Exclude<ExerciseEquipment, 'forearm-plank' | 'side-plank'>, 
   'pull-up-bar': pullUp,
   'v-bar-cable': pushdown,
   'lu-raise-dumbbells': luRaise,
+  'landmine-barbell': landminePress,
 };
 
 export function equipmentLayers(equipment: ExerciseEquipment, lift: number, angle: ViewAngle) {

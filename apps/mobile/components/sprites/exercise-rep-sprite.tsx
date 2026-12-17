@@ -12,6 +12,7 @@ import flatBench from '@/src/sprites/dumbbell-bench-press-exercise-sprites.previ
 import dumbbellPreacher from '@/src/sprites/dumbbell-preacher-curl-exercise-sprites.preview.json';
 import bicepsCurl from '@/src/sprites/dumbbell-biceps-curl.preview.json';
 import inclineBench from '@/src/sprites/incline-dumbbell-bench-press.preview.json';
+import landmine from '@/src/sprites/landmine-press.preview.json';
 import luRaise from '@/src/sprites/lu-raise.preview.json';
 import facePull from '@/src/sprites/lying-face-pull.preview.json';
 import { buildRamps } from '@/src/sprites/palette';
@@ -51,6 +52,7 @@ const artwork: Readonly<Record<ExerciseRepAnimation, RepArtwork>> = {
   'lu-raise': luRaise,
   plank,
   'side-plank': sidePlank,
+  'landmine-press': landmine,
 };
 
 function useExerciseRepFrame(frames: readonly RepFrame[], loop: boolean, repeat: number, paused: boolean) {

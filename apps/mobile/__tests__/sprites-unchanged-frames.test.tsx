@@ -156,8 +156,8 @@ it('plays an Exercise Sprites lift on a session card as before, waiting and for 
 const PINNED = {
   timer: { frames: 'c620049918a169d6', choices: 'ff51019f44120a0d' },
   timerSprite: '5bd91257f6bd45d5',
-  picker: '261db25b75a5641f',
+  picker: 'd3fa9e0026f850d9',
   umarell: 'c5cfe44ee8764a5f',
   reactions: 'a97ec8b191bca16d',
-  exerciseSpritesCards: 'b04978b37627306c',
+  exerciseSpritesCards: 'e59294ab9611ee39',
 };

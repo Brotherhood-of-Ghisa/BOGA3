@@ -18,9 +18,9 @@ const digest = (contents: Buffer) => createHash('sha256').update(contents).diges
 // Standalone catalog and the unchanged squat and phone exports.
 const reference = {
   'barbell-back-squat.preview.json': '9681209b614468c27de616fb5485a868de2122d0477fc49e879074a558da402c',
-  'index.html': '58f6a2da115721d073e9be9232cc7c778e4db64289c71820096b31a9279b3ee0',
-  'manifest.json': '625b0528627521c218544d7017018ab35896937b111287a80c86e7970d28cf4e',
-  'sprites.svg': '563af2f5f0719d70625b432003121a12d88a5131d142dd15c307f8d3bf149a2f',
+  'index.html': '51245c2e700585b52bf378722d82c41bc219cba050853adfbf86a026d89a4dc2',
+  'manifest.json': '0be5283b3c67a357e942681f1864fbb80a5f304a96994f0ac8e77a107b7e4f87',
+  'sprites.svg': '5680871d303d3d5cfae3e5be29fde0bcbda143d2c1257a0ac158b9012fec5b70',
   'scrolling-phone.reaction.json': 'db099e95fa073f85138e014d2ddc78f1d7eaac5da5fdf35e982262ce7de844d0',
 };
 
@@ -34,6 +34,7 @@ const mobileViews = {
   'lu-raise': ['lu-raise-dumbbells', 90],
   plank: ['forearm-plank', 0],
   'side-plank': ['side-plank', 0],
+  'landmine-press': ['landmine-barbell', 30],
 } as const;
 
 it('regenerates the standalone catalog and shipped BoGa artwork byte for byte on two clean builds', () => {
