@@ -27,7 +27,10 @@ export type Motion = keyof typeof motionLimits;
 const reactionEquipment = ['none', 'phone', 'medal', 'kettlebell'] as const;
 export type ReactionEquipment = typeof reactionEquipment[number];
 
-const exerciseEquipment = ['deadlift-barbell', 'flat-dumbbell-bench', 'preacher-dumbbell', 'smith-incline-bench', 'pull-up-bar', 'v-bar-cable'] as const;
+const exerciseEquipment = [
+  'deadlift-barbell', 'flat-dumbbell-bench', 'preacher-dumbbell', 'smith-incline-bench', 'pull-up-bar', 'v-bar-cable',
+  'lu-raise-dumbbells', 'forearm-plank', 'side-plank',
+] as const;
 export type ExerciseEquipment = typeof exerciseEquipment[number];
 const equipmentKinds = ['barbell', 'dumbbells', 'incline-bench', 'bench-rope-cable', ...reactionEquipment, ...exerciseEquipment] as const;
 

@@ -10,10 +10,13 @@ import preacher from '../scripts/sprites/clips/dumbbell-preacher-curl-exercise-s
 import press from '../scripts/sprites/clips/incline-dumbbell-bench-press.ts';
 import jumping from '../scripts/sprites/clips/jumping.ts';
 import landing from '../scripts/sprites/clips/landing.ts';
+import luRaise from '../scripts/sprites/clips/lu-raise.ts';
 import facePull from '../scripts/sprites/clips/lying-face-pull.ts';
 import medal from '../scripts/sprites/clips/medal.ts';
 import phone from '../scripts/sprites/clips/scrolling-phone.ts';
+import plank from '../scripts/sprites/clips/plank.ts';
 import pullUp from '../scripts/sprites/clips/pull-up.ts';
+import sidePlank from '../scripts/sprites/clips/side-plank.ts';
 import smithPress from '../scripts/sprites/clips/smith-incline-bench-press-60-exercise-sprites.ts';
 import pushdown from '../scripts/sprites/clips/triceps-pushdown-v-bar-exercise-sprites.ts';
 import waiting from '../scripts/sprites/clips/waiting-standing.ts';
@@ -344,6 +347,47 @@ test('geometry detects a stretched limb, detached equipment, stroke clipping and
   assert.ok(errors.includes('equipment detached from the grip'));
   assert.ok(errors.some(issue => issue.includes('including stroke exceeds the SVG viewport')));
   assert.ok(errors.some(issue => issue.includes('penetrates the floor')));
+});
+
+test('sweeps a dumbbell in each hand from the thighs through a wide T to overhead and back', () => {
+  const at = (lift: number) => equipmentLayers(luRaise.equipment, lift, 90);
+  const start = at(0);
+  const wide = at(50);
+  const peak = at(100);
+  for (const i of [0, 1]) {
+    expect(start.wrists[i].y).toBeGreaterThanOrEqual(start.hip.y - 3);
+    expect(Math.abs(wide.wrists[i].x - wide.head.x)).toBeGreaterThan(65);
+    expect(peak.wrists[i].y).toBeLessThan(peak.head.y - 20);
+  }
+  for (const { atMs } of compileClip(luRaise, 'lu-raise.ts').frames) {
+    const { front, wrists } = at(samplePose(luRaise.poses, atMs).lift);
+    const hubs = front.filter(shape => shape.kind === 'circle' && shape.role === 'goldAccent');
+    expect(hubs).toHaveLength(4);
+    for (const hand of wrists) {
+      expect(hubs.filter(hub => hub.kind === 'circle' &&
+        Math.hypot(hub.center.x - hand.x, hub.center.y - hand.y) < 18)).toHaveLength(2);
+    }
+  }
+});
+
+test.each([plank, sidePlank])('$id breathes without moving the supports, hips or head', source => {
+  const at = (lift: number) => equipmentLayers(source.equipment, lift, 0);
+  const start = at(0);
+  const { near, far, hip, head } = start;
+  expect(near.elbow.x).toBe(near.shoulder.x);
+  expect(near.wrist.y).toBe(near.elbow.y);
+  expect(near.elbow.y).toBeGreaterThan(hip.y);
+  if (source === plank) {
+    expect(far.elbow.y).toBe(near.elbow.y);
+    expect(far.wrist.y).toBe(near.wrist.y);
+  } else {
+    expect(far.wrist.y).toBeLessThan(head.y - 60);
+    expect(far.wrist.x).toBe(near.elbow.x);
+  }
+  expect(at(100).back).not.toEqual(start.back);
+  for (const { atMs } of compileClip(source, source.id + '.ts').frames) {
+    expect(at(samplePose(source.poses, atMs).lift)).toMatchObject({ near, far, hip, head });
+  }
 });
 
 test('keeps the Smith bar on its rails and both pull-up grips on the fixed bar through the tween', () => {

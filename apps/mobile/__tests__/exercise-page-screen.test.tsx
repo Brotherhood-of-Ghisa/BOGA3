@@ -104,6 +104,9 @@ import bicepsCurl from '@/src/sprites/dumbbell-biceps-curl.preview.json';
 import inclineBench from '@/src/sprites/incline-dumbbell-bench-press.preview.json';
 import facePull from '@/src/sprites/lying-face-pull.preview.json';
 import arnoldPress from '@/src/sprites/dumbbell-arnold-press-exercise-sprites.preview.json';
+import luRaise from '@/src/sprites/lu-raise.preview.json';
+import plank from '@/src/sprites/plank.preview.json';
+import sidePlank from '@/src/sprites/side-plank.preview.json';
 import { DEFAULT_SPRITE_REACTIONS } from '@/src/sprites/reactions';
 import { REACTION_ARTWORK } from '@/src/sprites/reaction-artwork';
 import {
@@ -485,6 +488,7 @@ describe('ExercisePageScreen', () => {
   it.each([
     ['barbell-back-squat', backSquat], ['lying-face-pull', facePull],
     ['dumbbell-biceps-curl', bicepsCurl], ['dumbbell-arnold-press-exercise-sprites', arnoldPress],
+    ['lu-raise', luRaise], ['plank', plank], ['side-plank', sidePlank],
   ] as const)('plays the imported %s selected in the editor and returns to waiting', async (animation, preview) => {
     jest.replaceProperty(AppState, 'currentState', 'active');
     jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(false);

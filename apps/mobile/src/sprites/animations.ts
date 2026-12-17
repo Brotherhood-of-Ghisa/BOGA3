@@ -19,6 +19,7 @@ export const SPRITE_LIBRARIES = [
       'dumbbell-biceps-curl', 'incline-dumbbell-bench-press',
       'preacher-curl-exercise-sprites', 'seated-leg-curl-machine-exercise-sprites',
       'seated-leg-extension-machine-exercise-sprites', 'dumbbell-arnold-press-exercise-sprites',
+      'lu-raise', 'plank', 'side-plank',
     ],
   },
 ] as const;
@@ -59,6 +60,9 @@ export const SPRITE_ANIMATION_LABELS: Readonly<Record<SpriteAnimation, string>> 
   'seated-leg-curl-machine-exercise-sprites': 'Seated Leg Curl Machine',
   'seated-leg-extension-machine-exercise-sprites': 'Seated Leg Extension Machine',
   'dumbbell-arnold-press-exercise-sprites': 'Dumbbell Arnold Press',
+  'lu-raise': 'Lu Raise',
+  plank: 'Plank',
+  'side-plank': 'Side Plank',
   pullup: 'Pull-up', curl: 'Bicep curl', pushdown: 'Tricep pushdown',
 };
 

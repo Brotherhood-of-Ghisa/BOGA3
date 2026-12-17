@@ -1,9 +1,10 @@
 import {
   bone, box, circle, drawArm, drawJersey, dumbbell, face, flatBench, floorY, frontShoe, lengths, line, lyingHead,
-  point, polygon, projectView, shift, shoe, shortsLeg, turnedHeads, validateArmLengths, validateDrawing, weightPlate,
+  pixelSize, point, polygon, projectView, rotateArtwork, shift, shoe, shortsLeg, turnedHeads, validateArmLengths, validateDrawing, weightPlate,
 } from './geometry.ts';
 import type { Point, Shape, SpacePoint, SpatialArm, ViewAngle } from './geometry.ts';
 import type { PaletteRole } from './palette.ts';
+import { plankLayers } from './planks.ts';
 import type { ExerciseEquipment } from './source.ts';
 
 type Side = -1 | 1;
@@ -192,20 +193,72 @@ function pushdown(progress: number): Lift {
   };
 }
 
-const lifts: Record<ExerciseEquipment, (progress: number) => Lift> = {
+// Keep the handle across the hand as the arm turns. Centre each small end on
+// a pixel so its outline and hub don't flicker as the dumbbell rotates.
+function raisedDumbbell(grip: Point, sweep: number) {
+  const dx = 14 * Math.cos(sweep);
+  const dy = -14 * Math.sin(sweep);
+  const snap = (v: number) => (Math.floor(v / pixelSize) + 0.5) * pixelSize;
+  const end = (sign: Side) => point(snap(grip.x + sign * dx), snap(grip.y + sign * dy));
+  const left = end(-1);
+  const right = end(1);
+  const bell = (center: Point) => {
+    const a = shift(center, -dy / 3, dx / 3);
+    const b = shift(center, dy / 3, -dx / 3);
+    return [line(a, b, 15, 'outline'), line(a, b, 7, 'plateBase'), circle(center, 3, 'goldAccent')];
+  };
+  return [line(left, right, 8, 'outline'), ...bell(left), ...bell(right)];
+}
+
+function luRaise(progress: number): Lift {
+  // Lift just forward of the frontal plane. Both dumbbells travel with the hands
+  // through shoulder height, all the way to a narrow overhead V.
+  const hip = bone(leftFoot, lengths.shin + lengths.thigh, 0);
+  const shoulder = bone(hip, lengths.torso, 0);
+  const sweep = (20 + 143 * progress) * Math.PI / 180;
+  const forward = 15 * Math.PI / 180;
+  const along = (side: Side, reach: number) => {
+    const radius = reach * Math.sin(sweep);
+    return space(shift(shoulder, radius * Math.sin(forward), reach * Math.cos(sweep)),
+      side * (23 + radius * Math.cos(forward)));
+  };
+  const reach = lengths.upperArm + lengths.forearm;
+  return {
+    figure: { hip, shoulder, head: bone(shoulder, 31, 0), knee: bone(leftFoot, lengths.shin, 0), ankle: leftFoot },
+    arm: side => ({ shoulder: along(side, 0), elbow: along(side, lengths.upperArm), wrist: along(side, reach) }),
+    held: view => ([-1, 1] as const).flatMap(side => {
+      const wrist = along(side, reach);
+      const direction = Math.sign(view(shoulder, wrist.depth).x - view(shoulder).x);
+      return raisedDumbbell(view(wrist, wrist.depth), direction * sweep);
+    }),
+  };
+}
+
+const lifts: Record<Exclude<ExerciseEquipment, 'forearm-plank' | 'side-plank'>, (progress: number) => Lift> = {
   'deadlift-barbell': deadlift,
   'flat-dumbbell-bench': progress => press(progress, false),
   'preacher-dumbbell': preacher,
   'smith-incline-bench': progress => press(progress, true),
   'pull-up-bar': pullUp,
   'v-bar-cable': pushdown,
+  'lu-raise-dumbbells': luRaise,
 };
 
 export function equipmentLayers(equipment: ExerciseEquipment, lift: number, angle: ViewAngle) {
+  if (equipment === 'forearm-plank' || equipment === 'side-plank') {
+    return plankLayers(equipment, lift / 100, angle);
+  }
   const { figure, arm, scene, held, dumbbells } = lifts[equipment](lift / 100);
   const { shoulder, hip, head, lying } = figure;
   const sideView = projectView(angle);
-  const project = (at: Point, depth = 0) => sideView(lying ? shift(at, 0, (at.x - 253) * angle / 170) : at, depth);
+  const project = (at: Point, depth = 0) => {
+    // Frame the full overhead reach without moving the planted shoes.
+    if (equipment === 'lu-raise-dumbbells') {
+      const zoom = 0.88;
+      return sideView(shift(leftFoot, (at.x - leftFoot.x) * zoom, (at.y - leftFoot.y) * zoom), depth * zoom);
+    }
+    return sideView(lying ? shift(at, 0, (at.x - 253) * angle / 170) : at, depth);
+  };
   const projectJoint = (at: SpacePoint) => project(at, at.depth);
   const far = arm(-1);
   const near = arm(1);
@@ -220,9 +273,15 @@ export function equipmentLayers(equipment: ExerciseEquipment, lift: number, angl
     circle(projectJoint(limb.wrist), 6, 'outline'),
     circle(projectJoint(limb.wrist), 4, shaded ? 'skinShadow' : 'skinHighlight'),
   ];
-  const draw = (limb: SpatialArm, shaded: boolean) => drawArm({
-    shoulder: projectJoint(limb.shoulder), elbow: projectJoint(limb.elbow), wrist: projectJoint(limb.wrist),
-  }, shaded);
+  const draw = (limb: SpatialArm, shaded: boolean) => {
+    const shoulder = projectJoint(limb.shoulder);
+    const elbow = projectJoint(limb.elbow);
+    const wrist = projectJoint(limb.wrist);
+    return [
+      ...(equipment === 'lu-raise-dumbbells' ? [line(shoulder, wrist, 20, 'outline')] : []),
+      ...drawArm({ shoulder, elbow, wrist }, shaded),
+    ];
+  };
   const frontal = angle >= 60 && !lying;
   const chest = project(shoulder);
   const waist = project(hip);
@@ -247,11 +306,14 @@ export function equipmentLayers(equipment: ExerciseEquipment, lift: number, angl
     ...(dumbbells ? dumbbell(projectJoint(near.wrist), false, angle >= 60) : []),
     ...grip(far, true), ...grip(near, false),
   ];
-  return { back, front, head: faceAt, hip: waist, wrists: [projectJoint(far.wrist), projectJoint(near.wrist)], far, near, lying };
+  return { back, front, head: faceAt, hip: waist, wrists: [projectJoint(far.wrist), projectJoint(near.wrist)],
+    far, near, lying, faceAngle: angle, headTilt: 0 };
 }
 
 export function equipmentFrame(equipment: ExerciseEquipment, lift: number, angle: ViewAngle) {
-  const { back, front, head, far, near, lying } = equipmentLayers(equipment, lift, angle);
-  const shapes = [...back, ...(lying ? lyingHead(head, angle) : face(head, angle === 0 ? undefined : turnedHeads[angle])), ...front];
+  const { back, front, head, far, near, lying, faceAngle, headTilt } = equipmentLayers(equipment, lift, angle);
+  const pixels = faceAngle === 0 ? undefined : turnedHeads[faceAngle];
+  const portrait = lying ? lyingHead(head, angle) : face(head, pixels);
+  const shapes = [...back, ...(headTilt ? rotateArtwork(portrait, head, headTilt) : portrait), ...front];
   return { shapes, issues: [...validateDrawing(shapes), ...validateArmLengths(far), ...validateArmLengths(near)] };
 }

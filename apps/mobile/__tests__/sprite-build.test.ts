@@ -18,9 +18,9 @@ const digest = (contents: Buffer) => createHash('sha256').update(contents).diges
 // Standalone catalog and the unchanged squat and phone exports.
 const reference = {
   'barbell-back-squat.preview.json': '9681209b614468c27de616fb5485a868de2122d0477fc49e879074a558da402c',
-  'index.html': '539b8997595b27c961709a1afd23975f41900973c444b57135e244b763ed0fb2',
-  'manifest.json': '10951d6ccd5490b44f77b380db64d0287a4720f1df52e1fed9ec1d790fbc3766',
-  'sprites.svg': '853785b827b3252d5dd177077b2c6239686851e3825533e9edca37339f6bbc51',
+  'index.html': 'a2465418c3288e509cf31110a98ed6b8cc13f95232c96acbddcee6b3e5843150',
+  'manifest.json': '625b0528627521c218544d7017018ab35896937b111287a80c86e7970d28cf4e',
+  'sprites.svg': 'e65ea4d9b237c7dd1678d05b084c0158d7c293f72d8c6add92c3592cda9a4afd',
   'scrolling-phone.reaction.json': 'db099e95fa073f85138e014d2ddc78f1d7eaac5da5fdf35e982262ce7de844d0',
 };
 
@@ -31,6 +31,9 @@ const mobileViews = {
   'smith-incline-bench-press-60-exercise-sprites': ['smith-incline-bench', 30],
   'pull-up': ['pull-up-bar', 90],
   'triceps-pushdown-v-bar-exercise-sprites': ['v-bar-cable', 0],
+  'lu-raise': ['lu-raise-dumbbells', 90],
+  plank: ['forearm-plank', 0],
+  'side-plank': ['side-plank', 0],
 } as const;
 
 it('regenerates the standalone catalog and shipped BoGa artwork byte for byte on two clean builds', () => {
@@ -67,7 +70,11 @@ it('regenerates the standalone catalog and shipped BoGa artwork byte for byte on
       expect(asset.viewAngle).toBe(angle);
       expect(asset.frames[0].body).toEqual(toPixelPaths(layers.back, shape =>
         shape.garment === 'shoe' ? palette[shape.role] : characterInk(palette, shape)));
-      if (angle > 0) expect(asset.adornments.heads.short).not.toEqual(sideHead);
+      if (angle > 0 || id === 'side-plank') expect(asset.adornments.heads.short).not.toEqual(sideHead);
+      if (id === 'plank' || id === 'side-plank') {
+        expect(asset.frames[0].headTilt).toBe(90);
+        expect(asset.frames[0].head).toEqual([layers.head.x - 69, layers.head.y - 83]);
+      }
     }
     const shipped = join(mobile, 'src/sprites');
     for (const asset of readdirSync(shipped).filter((file) => file.endsWith('.json'))) {
