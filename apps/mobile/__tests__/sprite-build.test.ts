@@ -18,9 +18,9 @@ const digest = (contents: Buffer) => createHash('sha256').update(contents).diges
 // Standalone catalog and the unchanged squat and phone exports.
 const reference = {
   'barbell-back-squat.preview.json': '9681209b614468c27de616fb5485a868de2122d0477fc49e879074a558da402c',
-  'index.html': 'a2465418c3288e509cf31110a98ed6b8cc13f95232c96acbddcee6b3e5843150',
+  'index.html': '58f6a2da115721d073e9be9232cc7c778e4db64289c71820096b31a9279b3ee0',
   'manifest.json': '625b0528627521c218544d7017018ab35896937b111287a80c86e7970d28cf4e',
-  'sprites.svg': 'e65ea4d9b237c7dd1678d05b084c0158d7c293f72d8c6add92c3592cda9a4afd',
+  'sprites.svg': '563af2f5f0719d70625b432003121a12d88a5131d142dd15c307f8d3bf149a2f',
   'scrolling-phone.reaction.json': 'db099e95fa073f85138e014d2ddc78f1d7eaac5da5fdf35e982262ce7de844d0',
 };
 

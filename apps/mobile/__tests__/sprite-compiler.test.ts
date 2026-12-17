@@ -94,7 +94,7 @@ test('paints later layers over earlier ones as grid-aligned SVG runs', () => {
 });
 
 test('keeps authored poses at exact times and samples actual motion between them', () => {
-  const lifts = [deadlift, flatPress, preacher, smithPress, pullUp, pushdown];
+  const lifts = [deadlift, flatPress, preacher, smithPress, pullUp, pushdown, luRaise, plank, sidePlank];
   for (const { file, source } of [...entries, ...lifts.map(source => ({ source, file: source.id + '.ts' }))]) {
     const { frames } = compileClip(source, file);
     assert.deepEqual(frames.filter(frame => frame.label).map(({ atMs, label }) => ({ atMs, label })),

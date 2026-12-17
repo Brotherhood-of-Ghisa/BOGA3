@@ -62,6 +62,11 @@ export function plankLayers(equipment: 'forearm-plank' | 'side-plank', breath: n
   const shoulders = project(chest);
   // Only the ribcage expands. The spine, feet and supporting forearms stay put.
   const ribs = shift(shoulders, -6, -4 * breath);
+  // Seen end-on the head hides the chest. Carry the highlight up the back
+  // with the breath, and keep both sleeves behind the face.
+  const highlight = shift(waist, 5, -8 - 4 * breath * angle / 90);
+  const endOn = !side && angle === 90;
+  const nearArm = arm(near, false);
   const back: Shape[] = [
     box(point(45, floorY - 5), 230, 5, 'ground'),
     ...leg(-1), ...leg(1), ...arm(far, !side),
@@ -69,9 +74,10 @@ export function plankLayers(equipment: 'forearm-plank' | 'side-plank', breath: n
     line(waist, ribs, side ? 39 : 33, 'outline'),
     line(waist, ribs, side ? 31 : 25, 'jerseyShadow'),
     line(shift(waist, 0, -3), shift(ribs, 0, -3), side ? 21 : 15, 'jerseyBase'),
-    line(shift(waist, 5, -8), shift(ribs, -5, -9), 5, 'jerseyHighlight'),
+    line(highlight, shift(ribs, -5, -9), 5, 'jerseyHighlight'),
+    ...(endOn ? nearArm : []),
   ];
   const faceAngle = side ? ({ 0: 90, 30: 60, 60: 30, 90: 0 } as const)[angle] : angle;
-  return { back, front: arm(near, false), head, hip: waist, wrists: [joint(far.wrist), joint(near.wrist)],
+  return { back, front: endOn ? [] : nearArm, head, hip: waist, wrists: [joint(far.wrist), joint(near.wrist)],
     far, near, lying: false, faceAngle, headTilt: side ? 90 : 90 - angle };
 }
