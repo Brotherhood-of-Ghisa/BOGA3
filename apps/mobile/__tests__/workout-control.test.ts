@@ -8,6 +8,9 @@ import { changeWorkoutControl } from '@/src/sync/workout-control';
 import { MergeRpcError } from '@/src/sync/exercise-merge';
 import type { ConnectedAgent } from '@/src/auth/connected-agents';
 
+const mockRecovery = jest.fn();
+jest.mock('@/src/auth/supabase', () => ({ getAtlasRecovery: () => mockRecovery() }));
+
 let mockOwner: string | null = 'owner';
 let mockDatabase: LocalDatabase;
 const mockCycle = jest.fn();
@@ -30,6 +33,7 @@ beforeEach(() => {
   mockDatabase.insert(exerciseDefinitions).values({ id: 'bench', name: 'Bench' }).run();
   mockDatabase.insert(sessionExercises).values({ id: 'block', sessionId: 'workout', exerciseDefinitionId: 'bench', name: 'Bench', orderIndex: 0 }).run();
   mockDatabase.insert(exerciseSets).values({ id: 'set', sessionExerciseId: 'block', orderIndex: 0, weightValue: '40', repsValue: '5' }).run();
+  mockRecovery.mockReset();
   mockCycle.mockReset().mockResolvedValue('converged'); mockRpc.mockReset().mockResolvedValue({});
   jest.spyOn(NetInfo, 'fetch').mockResolvedValue({ isConnected: true } as Awaited<ReturnType<typeof NetInfo.fetch>>);
 });
@@ -128,4 +132,47 @@ it('refuses transfer with any unsynced child, including a quarantined row, and d
   mockCycle.mockImplementationOnce(async () => { mockOwner = 'other'; return 'converged'; });
   await expect(changeWorkoutControl('workout', agent)).rejects.toThrow(/account changed/);
   expect(mockRpc).not.toHaveBeenCalled();
+});
+
+it('renews a paired challenge on retry and sends only the durable action plus proof to the writer', async () => {
+  const rpc = jest.fn().mockResolvedValueOnce({ error: {} }).mockResolvedValueOnce({ data: 'second' }).mockResolvedValueOnce({ data: 'signed' });
+  const route = { p_writer: 'atlas', p_epoch: 17 };
+  mockRecovery.mockReturnValue({ coachWriter: () => route, coachControls: async () => ({ schema: () => ({ rpc }) }) });
+  mockRpc.mockResolvedValueOnce('first').mockResolvedValueOnce('second');
+  await expect(changeWorkoutControl('workout', agent)).rejects.toThrow(/confirm/);
+  const pending = pendingWorkoutControl(mockDatabase, 'workout');
+  expect(pending).not.toHaveProperty('p_ticket');
+  expect(mockRpc).toHaveBeenCalledTimes(1);
+  await changeWorkoutControl('workout', null);
+  expect(rpc).toHaveBeenLastCalledWith('coach_ticket', { p_nonce: 'second' });
+  expect(rpc).toHaveBeenCalledWith('coach_handoff', { ...pending, ...route, p_nonce: 'second' });
+  expect(mockRpc).toHaveBeenLastCalledWith('coach_set_control', { ...pending, p_ticket: 'signed' }, 'owner');
+  expect(pendingWorkoutControl(mockDatabase, 'workout')).toBeNull();
+  await changeWorkoutControl('workout', null);
+  expect(mockRpc).toHaveBeenLastCalledWith('workout_set_control', expect.objectContaining({ p_client_id: null }), 'owner');
+  expect(rpc).toHaveBeenCalledTimes(3);
+});
+
+it('holds an unconfirmed handoff across a change of writer epoch', async () => {
+  mockRpc.mockResolvedValueOnce('proof');
+  const coachWriter = jest.fn().mockReturnValueOnce({ p_writer: 'atlas', p_epoch: 5 })
+    .mockReturnValue({ p_writer: 'atlas', p_epoch: 6 });
+  mockRecovery.mockReturnValue({ coachWriter, coachControls: async () => ({ schema: () => ({ rpc: async () => ({ data: 'proof' }) }) }) });
+  await expect(changeWorkoutControl('workout', agent)).rejects.toThrow(/confirm/);
+  expect(mockRpc).toHaveBeenCalledTimes(1);
+  expect(pendingWorkoutControl(mockDatabase, 'workout')).not.toBeNull();
+});
+
+it('can resolve an existing receipt without a reachable issuer after fencing the older attempt', async () => {
+  mockRecovery.mockReturnValue({
+    coachWriter: () => ({ p_writer: 'atlas', p_epoch: 3 }),
+    coachControls: async () => { throw new Error('offline'); },
+  });
+  mockRpc.mockResolvedValueOnce('fresh').mockResolvedValueOnce({ idempotent_replay: true });
+  await changeWorkoutControl('workout', agent);
+  const action = mockRpc.mock.calls[0][1].p_action;
+  expect(mockRpc).toHaveBeenLastCalledWith('coach_set_control', expect.objectContaining({
+    p_id: action, p_ticket: null,
+  }), 'owner');
+  expect(pendingWorkoutControl(mockDatabase, 'workout')).toBeNull();
 });

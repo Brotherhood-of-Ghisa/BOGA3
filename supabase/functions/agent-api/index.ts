@@ -4240,7 +4240,15 @@ async function relay(config: Broker, req: Request, agent: Grant, db: SupabaseCli
     const { data, error } = await db.schema('app_public').rpc('coach_permissions', args);
     if (error || !data || ['plan', 'edit', 'workout'].some(k => typeof data[k] !== 'boolean')) throw unavailable();
     const result = await forward(config, req, { ...agent, permissions: data as Permissions }, requestId,
-      canonicalAgentPath(url) + url.search);
+      canonicalAgentPath(url) + url.search, async (op, nonce) => {
+        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(op)));
+        const { data: reservation, error: failed } = await db.schema('app_public').rpc('coach_reserve', {
+          ...args, p_writer: op.writer, p_epoch: op.epoch, p_nonce: nonce, p_expires: op.expiresAt, p_write: op.method !== 'GET',
+          p_digest: Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join(''),
+        });
+        if (failed || !reservation) throw unavailable();
+        return reservation;
+      });
     const current = await db.schema('app_public').rpc('coach_permissions', args);
     if (current.error || !current.data || ['plan', 'edit', 'workout'].some(k => current.data[k] !== data[k])) {
       throw unavailable();
@@ -4259,11 +4267,18 @@ async function routedRequest(config: Receiver, request: Request) {
       if (error || !data) throw unavailable();
       return data;
     },
+    async challenge({ writer, epoch, userId }) {
+      const { data, error } = await db.schema('app_public').rpc('coach_challenge', {
+        p_writer: writer, p_epoch: epoch, p_owner: userId,
+      });
+      if (error || !data) throw unavailable();
+      return data;
+    },
     async gate({ frame, operation: op }, finish) {
       const { data, error } = await db.schema('app_public').rpc('coach_authorize', {
         p_writer: op.writer, p_epoch: op.epoch, p_owner: op.userId, p_client: op.clientId,
         p_granted: op.grantedAt, p_permissions: op.permissions, p_nonce: frame.nonce,
-        p_issued_ms: frame.issued, p_expires: op.expiresAt,
+        p_issued_ms: frame.issued, p_expires: op.expiresAt, p_version: frame.version,
         p_tool: routeToolName(new URL('https://internal.invalid' + op.path).pathname, op.method),
         p_finish: finish, p_write: op.method !== 'GET',
       });

@@ -21,6 +21,10 @@ The issuer handles session checks and audit locally. For training requests, its 
 
 Only signed POST requests reach the internal receiver. The service-only `coach_authorize` must consume each nonce once, check the enrolled owner, current writer lease, epoch and grant flags, and confirm completion within eight seconds. Every dispatch database request carries `x-boga-operation`. Transaction and commit guards must verify its open nonce, tool, current grant, writer epoch and the earlier of proof or token expiry. Preserve existing OAuth and domain checks. Missing controls, expired proofs or a writer change prevent a successful response. A lost response may follow a committed change. Retain the original idempotency key for reconciliation.
 
+Paired provisioning is separate from migrations. When preparing a protected installation, load `supabase/scripts/coach/common.sql` and either `issuer.sql` or both `receiver.sql` and `agent.sql` in that directory. Install transactionally over the deployment's enrollment, writer checks, permission and operation guards. Require the app and service roles to reach the same private lease check. The phone gateway permits POST to `coach_challenge` and `coach_set_control`. Provision independent handoff keys per writer, separate from Edge credentials. Verify all five revocation triggers, every statement and deferred guard and clock health before activation. Exclude projections from both transfer directions.
+
+The writer starts a four-second challenge before the issuer reserves a mutation for five seconds under grant locks. Only a committed reservation permits dispatch. Revocation drains matching reservations. The signed version orders switch snapshots. Revalidate reads before release. A restart, clock step, loss of authority or incomplete guards requires holding traffic until reverified.
+
 For server verification and deployment order, load
 [OAuth diagnostics](../../../services/boga-mcp/AUTH-DIAGNOSTICS.md).
 

@@ -36,6 +36,7 @@ function harness(writer: Writer = 'atlas') {
   const consumed = new Set<string>();
   const controls: Controls = {
     locate: jest.fn(async () => current),
+    challenge: jest.fn(async () => crypto.randomUUID()),
     gate: jest.fn(async ({ frame, operation }, finish) => {
       if (operation.writer !== current.writer || operation.epoch !== current.epoch) return false;
       if (finish) return consumed.has(frame.nonce);
@@ -57,8 +58,9 @@ function harness(writer: Writer = 'atlas') {
     expect(req.url).toBe(config[role].origin + '/functions/v1/agent-api/internal');
     return accept(role, req);
   }) as typeof fetch;
-  const send = () => forward(config, request(), identity, 'trace', path);
-  return { requests, received, accept, controls, send, change: (next: Decision) => { current = next; } };
+  const reserve = jest.fn(async () => ({ issued: Date.now(), version: 1, permissions: identity.permissions }));
+  const send = () => forward(config, request(), identity, 'trace', path, reserve);
+  return { reserve, requests, received, accept, controls, send, change: (next: Decision) => { current = next; } };
 }
 
 it('requires an explicit role and separate HTTPS destinations and proof keys', () => {
@@ -94,7 +96,7 @@ it.each(['atlas', 'frankfurt'] as const)('rebuilds only signed fields at %s and 
 it('refuses altered, replayed and cross-writer messages before dispatch', async () => {
   const h = harness();
   await h.send();
-  const req = h.requests[1];
+  const req = h.requests[2];
   await expect(h.accept('atlas', req.clone())).rejects.toThrow();
   await expect(h.accept('frankfurt', req.clone())).rejects.toThrow();
   const altered = (await req.clone().text()).replace('owner', 'other');
@@ -108,7 +110,7 @@ it('does not release stale data or retry when authority changes after execution'
     .mockResolvedValueOnce({ writer: 'frankfurt', epoch: 11 });
   await expect(h.send()).rejects.toThrow();
   expect(h.received).toHaveLength(1);
-  expect(h.requests).toHaveLength(3);
+  expect(h.requests).toHaveLength(4);
 });
 
 it('fails closed on a missing decision, denied grant, expired message, or failed completion', async () => {
@@ -121,14 +123,14 @@ it('fails closed on a missing decision, denied grant, expired message, or failed
   jest.mocked(h.controls.gate).mockResolvedValueOnce(true).mockResolvedValueOnce(false);
   await expect(h.send()).rejects.toThrow();
   const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 9000);
-  try { await expect(h.accept('atlas', h.requests[2].clone())).rejects.toThrow(); } finally { clock.mockRestore(); }
+  try { await expect(h.accept('atlas', h.requests[3].clone())).rejects.toThrow(); } finally { clock.mockRestore(); }
   expect(h.received).toHaveLength(1);
 });
 
 it('bounds unsigned request content before consulting the controller and rejects a different receiver path', async () => {
   const h = harness();
   const huge = new Request('https://issuer.invalid' + path, { method: 'POST', body: 'x'.repeat(65537) });
-  await expect(forward(config, huge, identity, 'trace', path)).rejects.toThrow();
+  await expect(forward(config, huge, identity, 'trace', path, h.reserve)).rejects.toThrow();
   expect(h.requests).toHaveLength(0);
   await h.send();
   const req = h.requests[1];
@@ -144,4 +146,22 @@ it('binds concurrent dispatches to distinct consumed nonces', async () => {
   const authorized = jest.mocked(h.controls.gate).mock.calls.filter(args => !args[1]).map(args => args[0].frame.nonce);
   expect(new Set(scoped).size).toBe(2);
   expect(scoped.sort()).toEqual(authorized.sort());
+});
+
+it('requires committed authority for the exact operation before dispatch and never extends a delayed reservation', async () => {
+  const h = harness();
+  h.reserve.mockRejectedValueOnce(new Error('connection lost'));
+  await expect(h.send()).rejects.toThrow();
+  expect(h.requests).toHaveLength(2);
+  expect(h.reserve).toHaveBeenCalledWith(expect.objectContaining({
+    writer: 'atlas', epoch: 10, userId: 'owner', path, idempotency: 'receipt',
+  }), expect.any(String));
+  for (const offset of [-8000, 2000]) {
+    h.reserve.mockResolvedValueOnce({ issued: Date.now() + offset, version: 2, permissions: identity.permissions });
+    await expect(h.send()).rejects.toThrow();
+  }
+  h.reserve.mockResolvedValueOnce({ issued: Date.now(), version: 3, permissions: { ...identity.permissions, plan: false } });
+  await expect(h.send()).rejects.toThrow();
+  expect(h.controls.gate).not.toHaveBeenCalled();
+  expect(h.received).toHaveLength(0);
 });

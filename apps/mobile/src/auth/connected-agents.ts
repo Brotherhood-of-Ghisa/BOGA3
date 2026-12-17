@@ -54,7 +54,10 @@ const grantMatchesPermission = (
   if (!permission || permission[flag] !== true) return false;
   const stored = Date.parse(permission.granted_at);
   const live = Date.parse(grantedAt);
-  return Number.isFinite(stored) && Number.isFinite(live) && stored === live;
+  // Date.parse truncates sub-millisecond grant differences.
+  const fraction = (value: string) => (value.match(/\.(\d+)/)?.[1] ?? '').replace(/0+$/, '');
+  return Number.isFinite(stored) && Number.isFinite(live) && stored === live
+    && fraction(permission.granted_at) === fraction(grantedAt);
 };
 
 const normalizeGrant = (

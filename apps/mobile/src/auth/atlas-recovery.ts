@@ -28,6 +28,7 @@ function client(origin: string, key: string, storageKey: string, transport: type
 }
 
 function allowCoachCall(path: string, method: string) {
+  if (path === '/rest/v1/rpc/coach_handoff' || path === '/rest/v1/rpc/coach_ticket') return method === 'POST';
   if (path === '/auth/v1/user/oauth/grants') return method === 'GET' || method === 'DELETE';
   if (path === '/auth/v1/token' || path === '/auth/v1/logout') return method === 'POST';
   if (path === '/auth/v1/user' || path === '/rest/v1/agent_access_audit') return method === 'GET';
@@ -71,6 +72,13 @@ export class AtlasRecovery {
   coachControls() {
     this.connecting ??= this.verifyControls().finally(() => { this.connecting = undefined; });
     return this.connecting;
+  }
+
+  coachWriter(owner: string) {
+    const route = this.selected;
+    requireRoute(this.reusesDeviceData && route && route.owner === owner && this.gate.confirmedUntil);
+    this.gate.check(route);
+    return { p_writer: route.writer, p_epoch: route.epoch };
   }
 
   private controlTransport(origin: string) {
