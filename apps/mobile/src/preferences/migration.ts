@@ -1,5 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
-import { Storage } from 'expo-sqlite/kv-store';
+import { Storage } from '@/src/config/device-storage';
 import { normalizeLegacyPreferences, browsingPreferenceFields } from './model';
 import { type PreferenceProfile, readScopedPreferences, writeScopedPreference } from './storage';
 
@@ -14,7 +14,8 @@ export const migrationCompleteKey = (profile: PreferenceProfile) =>
   `boga3.accountPreferences.v1.${encodeURIComponent(profile)}.browsingMigrated`;
 
 export async function migrateBrowsingPreferences(profile: PreferenceProfile): Promise<void> {
-  if (profile === 'local') return;
+  // The unscoped Keychain entry belongs to the ordinary client.
+  if (profile === 'local' || process.env.EXPO_PUBLIC_BOGA_ATLAS) return;
   const owner = Storage.getItemSync(LEGACY_PREFERENCES_OWNER_KEY);
   const claimant = owner ?? pendingOwner;
   if (claimant !== null && claimant !== profile) return;

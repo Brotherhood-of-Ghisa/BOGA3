@@ -8,7 +8,7 @@ import {
   preferenceFields,
   preferenceValidationMessages,
 } from './model';
-import { Storage } from 'expo-sqlite/kv-store';
+import { Storage } from '@/src/config/device-storage';
 import { type PreferenceProfile, hasLegacyMuscleCountingProfile, initializeMuscleCountingPreferences, readScopedPreferences, writeScopedPreference } from './storage';
 import {
   pickSyncedPreferences,

@@ -1,3 +1,4 @@
+import { mobileDatabaseName } from '@/src/config/atlas';
 import { drizzle } from 'drizzle-orm/expo-sqlite';
 import { migrate } from 'drizzle-orm/expo-sqlite/migrator';
 import { deleteDatabaseAsync, openDatabaseSync, type SQLiteDatabase } from 'expo-sqlite';
@@ -9,8 +10,6 @@ import { logEvent } from '@/src/logging';
 import { localRuntimeMigrations } from './migrations';
 import { maintainInfraFreeStarterCatalog } from './infra-free-catalog-bootstrap';
 import * as schema from './schema';
-
-const LOCAL_DATABASE_NAME = 'scaffolding-local.db';
 
 type ForeignKeyPragmaRow = {
   foreign_keys?: number | boolean | string | null;
@@ -30,7 +29,7 @@ export const getSqliteDatabase = () => {
     return sqliteDatabase;
   }
 
-  sqliteDatabase = openDatabaseSync(LOCAL_DATABASE_NAME);
+  sqliteDatabase = openDatabaseSync(mobileDatabaseName());
   configureForeignKeyEnforcement(sqliteDatabase);
   return sqliteDatabase;
 };
@@ -229,7 +228,7 @@ export const resetLocalAppData = (): Promise<LocalDatabase> =>
     runtimeMigrationPromise = null;
 
     await databaseToClose?.closeAsync();
-    await deleteDatabaseAsync(LOCAL_DATABASE_NAME);
+    await deleteDatabaseAsync(mobileDatabaseName());
 
     // Re-bootstrap inline while still holding the lock. Calling the exported
     // `bootstrapLocalDataLayer()` here would deadlock — it would queue behind

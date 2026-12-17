@@ -1,6 +1,12 @@
+import { isAtlasTest } from '@/src/config/atlas';
 import type { OAuthGrant } from '@supabase/supabase-js';
 
 import { getRequiredSupabaseMobileClient } from './supabase';
+
+const agentClient = () => {
+  if (isAtlasTest()) throw new Error('Connected agents are disabled on Atlas.');
+  return getRequiredSupabaseMobileClient();
+};
 
 export type ConnectedAgent = {
   clientId: string;
@@ -62,7 +68,8 @@ const normalizeGrant = (
 });
 
 export const listConnectedAgents = async (): Promise<ConnectedAgent[]> => {
-  const client = getRequiredSupabaseMobileClient();
+  if (isAtlasTest()) return [];
+  const client = agentClient();
   const { data: grants, error } = await client.auth.oauth.listGrants();
   if (error) {
     throw new Error(error.message || 'Unable to load connected agents right now.');
@@ -138,7 +145,7 @@ export const revokeConnectedAgent = async (clientId: string): Promise<void> => {
   if (!/^[A-Za-z0-9_-]{1,200}$/.test(normalizedClientId)) {
     throw new Error('Connected agent identifier is invalid.');
   }
-  const { error } = await getRequiredSupabaseMobileClient().auth.oauth.revokeGrant({
+  const { error } = await agentClient().auth.oauth.revokeGrant({
     clientId: normalizedClientId,
   });
   if (error) {
@@ -164,7 +171,7 @@ export const setAgentPlanPermission = async (
     throw new Error('This connection has changed. Reload the list and try again.');
   }
 
-  const client = getRequiredSupabaseMobileClient();
+  const client = agentClient();
   const { data: userData, error: userError } = await client.auth.getUser();
   const ownerId = userData?.user?.id;
   if (userError || !ownerId) {
@@ -217,7 +224,7 @@ export async function setAgentPlanEditEnabled(
     throw new Error('This connection has changed. Reload the list and try again.');
   }
 
-  const client = getRequiredSupabaseMobileClient();
+  const client = agentClient();
   const { data: userData, error: userError } = await client.auth.getUser();
   const ownerId = userData?.user?.id;
   if (userError || !ownerId) {
@@ -245,7 +252,7 @@ export const setAgentWorkoutLoggingEnabled = async (clientId: string, enabled: b
   const normalizedClientId = clientId.trim();
   if (!/^[A-Za-z0-9_-]{1,200}$/.test(normalizedClientId)) throw new Error('Connected agent identifier is invalid.');
   if (!Number.isFinite(Date.parse(grantedAt))) throw new Error('This connection has changed. Reload the list and try again.');
-  const client = getRequiredSupabaseMobileClient();
+  const client = agentClient();
   const { data, error: userError } = await client.auth.getUser();
   if (userError || !data?.user?.id) throw new Error('Sign in again to change access for this coach.');
   const { error } = await client.from('agent_workout_permissions').upsert({
@@ -275,7 +282,7 @@ export const setAgentName = async (clientId: string, typed: string): Promise<str
   if (!/^[A-Za-z0-9_-]{1,200}$/.test(normalizedClientId)) {
     throw new Error('Connected agent identifier is invalid.');
   }
-  const client = getRequiredSupabaseMobileClient();
+  const client = agentClient();
   const { data: userData, error: userError } = await client.auth.getUser();
   const ownerId = userData?.user?.id;
   if (userError || !ownerId) {

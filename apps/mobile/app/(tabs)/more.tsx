@@ -1,3 +1,4 @@
+import { isAtlasTest } from '@/src/config/atlas';
 import * as Linking from 'expo-linking';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -26,6 +27,10 @@ export default function MoreScreen() {
   // no agent to show: signed out, or signed in with none connected.
   const connectsExternally = !user || agentNames?.length === 0;
 
+  const groups = isAtlasTest()
+    ? MORE_GROUPS.map(group => group.filter(item => item.key !== 'connect-ai'))
+    : MORE_GROUPS;
+
   const openDestination = async (destination: MoreDestination) => {
     if (destination.action.type === 'route') {
       router.push(destination.action.href);
@@ -49,7 +54,7 @@ export default function MoreScreen() {
       contentContainerStyle={styles.content}
       contentInsetAdjustmentBehavior="automatic"
       testID="more-screen">
-      {MORE_GROUPS.map((destinations, groupIndex) => (
+      {groups.map((destinations, groupIndex) => (
         <Card key={groupIndex} testID={`more-group-${groupIndex + 1}`}>
           {destinations.map((destination, index) => {
             const isConnect = destination.action.type === 'connect-ai';

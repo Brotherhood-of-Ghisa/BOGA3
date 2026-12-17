@@ -20,6 +20,9 @@
 // pulls a long-armed idle state forward into the short debounce window.
 
 import { AppState, type AppStateStatus } from 'react-native';
+import { recoveryEnabled } from '@/src/config/atlas';
+import { getAtlasRecovery } from '@/src/auth/supabase';
+import { setAtlasTransport } from '@/src/utils/atlas-timing';
 import NetInfo, { type NetInfoState } from '@react-native-community/netinfo';
 
 import { logEvent } from '@/src/logging/logEvent';
@@ -438,6 +441,7 @@ const projectNetInfoState = (netState: NetInfoState): NetworkProjection => {
 
 const handleNetInfoState = (netState: NetInfoState): void => {
   const wasOnline = isOnline();
+  setAtlasTransport(netState.type);
   networkProjection = projectNetInfoState(netState);
   const nowOnline = isOnline();
   if (nowOnline === wasOnline) {
@@ -542,6 +546,7 @@ export const startSyncScheduler = (): void => {
     // for a broken-native-module reason; it sits inside the same try only so a
     // partially-wired start still tears down cleanly.
     localWriteUnsubscribe = subscribeToLocalWrites(handleLocalWrite);
+    if (recoveryEnabled()) getAtlasRecovery()?.watch(requestSync);
   } catch (error) {
     void logEvent({
       level: 'error',
@@ -559,6 +564,7 @@ export const startSyncScheduler = (): void => {
  * OFFLINE so a subsequent start begins from a clean slate.
  */
 export const stopSyncScheduler = (): void => {
+  if (recoveryEnabled()) getAtlasRecovery()?.stop();
   cancelTimer();
 
   if (netInfoUnsubscribe !== null) {

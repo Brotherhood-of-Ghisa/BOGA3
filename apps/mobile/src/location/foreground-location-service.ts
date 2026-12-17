@@ -1,3 +1,4 @@
+import { isAtlasTest } from '@/src/config/atlas';
 import * as Location from 'expo-location';
 
 export const DEFAULT_LOCATION_READ_TIMEOUT_MS = 10_000;
@@ -90,6 +91,8 @@ const withTimeout = async <T>(promise: Promise<T>, timeoutMs: number): Promise<T
 export const requestForegroundLocationPermission = async (
   locationApi: LocationApi = defaultLocationApi
 ): Promise<ForegroundLocationPermissionResult> => {
+  // Synthetic workouts must never include a real gym location.
+  if (isAtlasTest()) return { status: 'unavailable', reason: 'services_disabled' };
   try {
     const servicesEnabled = await locationApi.hasServicesEnabledAsync();
 

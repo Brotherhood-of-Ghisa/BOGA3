@@ -210,6 +210,11 @@ jest.mock('react-native-reanimated', () => {
 // importing tokens. As in the real store, an async read or write runs when its
 // promise settles, in call order, not when it is called
 // (`ui-theme-launch.test.ts` pins this).
+// Setup loads account preferences before individual suites install their native
+// bundle ID mocks. Keep that import on the in-memory store. The Atlas tests
+// load the actual storage selector with their own native environment.
+jest.mock('@/src/config/device-storage', () => jest.requireMock('expo-sqlite/kv-store'));
+
 jest.mock('expo-sqlite/kv-store', () => {
   const items = new Map<string, string>();
   const Storage = {
@@ -229,7 +234,7 @@ jest.mock('expo-sqlite/kv-store', () => {
     getAllKeysSync: () => [...items.keys()],
     clearSync: () => items.clear(),
   };
-  return { __esModule: true, Storage, AsyncStorage: Storage, default: Storage };
+  return { __esModule: true, Storage, SQLiteStorage: jest.fn(), AsyncStorage: Storage, default: Storage };
 });
 
 // Database snapshots write files under Documents and copy the native database,

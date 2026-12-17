@@ -7,6 +7,7 @@ import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { OpenConnectionLogContext } from '@/components/connectivity/connection-status-context';
 import { describeConnectionError, formatAge, formatDeviceConnection, useConnectionClock, useConnectionDiagnostics } from '@/components/connectivity/connection-summary';
 import { ActionRow, FormSection, StatePanel, ValueRow } from '@/components/ui';
+import { BackendRows } from './backend-rows';
 import { refreshDeviceConnection } from '@/src/connectivity/device';
 import type { ConnectionError } from '@/src/connectivity/diagnostics';
 import { SETTINGS_SUB_PAGES } from '@/src/navigation/routes';
@@ -163,6 +164,8 @@ function SyncStatusPanelContent({
         <StatePanel body="Sign in through Account to sync your training data." fill={false} />}
 
       {isSignedIn || diagnostics ? <NetworkStatusRow connection={diagnostics ? connection : null} status={status} /> : null}
+      {isSignedIn
+        ? <BackendRows userId={diagnostics?.userId} /> : null}
       {connection.lastAttemptAt === null ? null : <ValueRow divider label="Last Groups attempt"
         value={formatAge(connection.lastAttemptAt, now)} />}
       {(isSignedIn || preferenceError || connection.lastError) ? <ValueRow

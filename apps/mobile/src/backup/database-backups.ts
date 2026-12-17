@@ -1,3 +1,4 @@
+import { backendStorage } from '@/src/config/atlas';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { AppState, Platform, type AppStateStatus } from 'react-native';
@@ -23,8 +24,6 @@ import {
 // and the account wipe never touches; Export shares a sanitized temporary copy.
 // Neither needs a permission.
 
-const BACKUP_DIRECTORY = 'backups';
-
 export type SnapshotReason = 'scheduled' | 'session-completed' | 'export';
 
 export type ShareClient = {
@@ -40,7 +39,8 @@ const fileSystemPath = (uri: string): string => decodeURIComponent(uri.replace(/
 
 /** The snapshot directory under Documents. */
 export const createDocumentsSnapshotStore = (): SnapshotStore => {
-  const directory = () => new Directory(Paths.document, BACKUP_DIRECTORY);
+  const folder = backendStorage()?.backups ?? 'backups';
+  const directory = () => new Directory(Paths.document, folder);
   const file = (name: string) => new File(directory(), name);
   return {
     ensure: () => directory().create({ intermediates: true, idempotent: true }),

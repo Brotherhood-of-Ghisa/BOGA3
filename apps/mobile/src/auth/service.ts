@@ -1,13 +1,18 @@
+import { bootstrapLocalDataLayer } from '@/src/data/bootstrap';
+import { countDirtyRows, hasSyncHistory, readLocalDataOwner } from '@/src/data/local-wipe';
+import { reportAtlasTiming } from '@/src/utils/atlas-timing';
+import { isAtlasTest, recoveryEnabled, requireAtlasAccount } from '@/src/config/atlas';
 import type { AuthChangeEvent, Session, SupabaseClient, User } from '@supabase/supabase-js';
 
 import {
   getMobileAuthRuntimeConfig,
+  getAtlasRecovery,
   getRequiredSupabaseMobileClient,
   __resetSupabaseMobileClientForTests,
 } from './supabase';
 import { __resetAuthStorageAdapterForTests } from './storage';
 import { flushLogs, logEvent, setLoggingUserId } from '@/src/logging';
-import { wipeLocalForAccountSwitch } from '@/src/sync/account-wipe';
+import { withLocalDataLock, wipeLocalForAccountSwitch } from '@/src/sync/account-wipe';
 import { clearAuthRequired } from '@/src/sync/auth-required-signal';
 import { requestSync } from '@/src/sync/scheduler';
 import { __resetNotificationAccountForTests, notificationSessionIdentity, setNotificationAccount } from '@/src/notifications/auth-boundary';
@@ -81,7 +86,13 @@ const setAuthSnapshot = (nextSnapshot: Partial<AuthSnapshot>) => {
   emitAuthSnapshot();
 };
 
-const createReadySnapshotFromSession = (session: Session | null): AuthSnapshot => {
+const authorizedSession = (session: Session | null): Session | null => {
+  if (!recoveryEnabled()) return session;
+  return getAtlasRecovery()?.owner(session) ? session : null;
+};
+
+const createReadySnapshotFromSession = (candidate: Session | null): AuthSnapshot => {
+  const session = authorizedSession(candidate);
   const runtimeConfig = getMobileAuthRuntimeConfig();
   setNotificationAccount(notificationSessionIdentity(session), session?.access_token);
 
@@ -107,7 +118,8 @@ const createReadySnapshotFromSession = (session: Session | null): AuthSnapshot =
   };
 };
 
-const handleAuthStateChange = (_event: AuthChangeEvent, session: Session | null) => {
+const handleAuthStateChange = (_event: AuthChangeEvent, candidate: Session | null) => {
+  const session = authorizedSession(candidate);
   const nextUserId = session?.user?.id ?? null;
 
   // A live session definitively resolves any earlier "no signed-in user" signal a
@@ -117,6 +129,12 @@ const handleAuthStateChange = (_event: AuthChangeEvent, session: Session | null)
   // the user on sign-in. The sign-in handler also clears the flag, but a tick
   // later: the SIGNED_IN event re-renders the tree before that clear lands.
   if (nextUserId !== null) {
+    if (recoveryEnabled()) {
+      // The auth callback runs inside the SDK session lock.
+      setTimeout(() => {
+        void getAtlasRecovery()?.enrol().then(() => requestSync()).catch(() => undefined);
+      }, 0);
+    }
     clearAuthRequired();
 
     // Kick the first authenticated sync cycle now that a session is live, rather
@@ -197,8 +215,8 @@ export const bootstrapAuthState = async () => {
 
   if (!authBootstrapPromise) {
     const client = getRequiredSupabaseMobileClient();
-
-    ensureAuthSubscription(client);
+    const recovery = recoveryEnabled() ? getAtlasRecovery() : null;
+    if (!recovery) ensureAuthSubscription(client);
     setAuthSnapshot({
       status: 'restoring',
       isConfigured: true,
@@ -206,8 +224,25 @@ export const bootstrapAuthState = async () => {
       lastError: null,
     });
 
-    authBootstrapPromise = client.auth
-      .getSession()
+    const restoring = recovery ? withLocalDataLock(async () => {
+      if (recovery.reusesDeviceData) {
+        const db = await bootstrapLocalDataLayer();
+        const owner = readLocalDataOwner(db);
+        recovery.bindDevice(owner, !owner && !hasSyncHistory(db) && countDirtyRows(db) === 0);
+        const primary = await recovery.atlasPasswordClient().auth.getSession();
+        recovery.acceptPrimary(primary.data.session);
+      }
+      recovery.onSwitch = (next, session) => {
+        authSubscription?.unsubscribe();
+        authSubscription = null;
+        ensureAuthSubscription(next);
+        handleAuthStateChange('SIGNED_IN', session);
+      };
+      await recovery.select().catch(() => undefined);
+      ensureAuthSubscription(recovery.current);
+      return recovery.current.auth.getSession();
+    }) : client.auth.getSession();
+    authBootstrapPromise = restoring
       .then(({ data, error }) => {
         if (error) {
           setLoggingUserId(null);
@@ -230,6 +265,15 @@ export const bootstrapAuthState = async () => {
         emitAuthSnapshot();
         return authSnapshot;
       })
+      .catch((error: unknown) => {
+        if (!recovery?.reusesDeviceData) throw error;
+        setLoggingUserId(null);
+        setAuthSnapshot({
+          status: 'ready', session: null, user: null,
+          lastError: 'Could not verify the owner of this device’s data. Your local workouts are preserved.',
+        });
+        return authSnapshot;
+      })
       .finally(() => {
         authBootstrapPromise = null;
       });
@@ -249,17 +293,32 @@ export const clearAuthError = () => {
 };
 
 export const signInWithPassword = async ({ email, password }: SignInWithPasswordCredentials) => {
-  const client = getRequiredSupabaseMobileClient();
+  requireAtlasAccount(email);
+  const client = recoveryEnabled()
+    ? getAtlasRecovery()?.atlasPasswordClient() : getRequiredSupabaseMobileClient();
+  if (!client) throw new Error('Atlas sign-in unavailable.');
   setNotificationAccount(null);
 
   setAuthSnapshot({
     lastError: null,
   });
 
+  const startedAt = performance.now();
   const { data, error } = await client.auth.signInWithPassword({
     email,
     password,
   });
+  if (!error && data.session && recoveryEnabled()) {
+    getAtlasRecovery()?.acceptPrimary(data.session);
+    if (!authorizedSession(data.session)) {
+      await client.auth.signOut({ scope: 'local' });
+      throw new Error('Use the account that owns the workouts on this device.');
+    }
+    if (getAtlasRecovery()?.reusesDeviceData && authSnapshot.user?.id !== data.session.user.id) {
+      handleAuthStateChange('SIGNED_IN', data.session);
+    }
+  }
+  if (!error && data.session) reportAtlasTiming('login', startedAt);
 
   if (error) {
     void logEvent({
@@ -316,7 +375,21 @@ export const signOut = async () => {
   // flush the server will reject every interval until the snapshot lands.
   setLoggingUserId(null);
 
-  const { error } = await client.auth.signOut();
+  const recovery = recoveryEnabled() ? getAtlasRecovery() : null;
+  const { error } = recovery
+    ? await withLocalDataLock(async () => {
+      try {
+        return await recovery.signOutBoth();
+      } finally {
+        // A failed refresh can bypass the SDK's SIGNED_OUT callback.
+        // Always withdraw the account, but only wipe after complete success.
+        authSubscription?.unsubscribe();
+        authSubscription = null;
+        setAuthSnapshot({ session: null, user: null });
+        ensureAuthSubscription(recovery.current);
+      }
+    })
+    : await client.auth.signOut();
 
   if (error) {
     setAuthSnapshot({
@@ -336,6 +409,7 @@ export const signOut = async () => {
 };
 
 export const updateUserEmail = async ({ email }: UpdateUserEmailInput): Promise<UpdateUserEmailResult> => {
+  if (isAtlasTest() || recoveryEnabled()) throw new Error('Account changes are disabled on Atlas.');
   const client = getRequiredSupabaseMobileClient();
   const trimmedEmail = email.trim();
   const { data, error } = await client.auth.updateUser({
@@ -353,6 +427,7 @@ export const updateUserEmail = async ({ email }: UpdateUserEmailInput): Promise<
 };
 
 export const updateUserPassword = async ({ password }: UpdateUserPasswordInput): Promise<UpdateUserPasswordResult> => {
+  if (isAtlasTest() || recoveryEnabled()) throw new Error('Account changes are disabled on Atlas.');
   const client = getRequiredSupabaseMobileClient();
   const { data, error } = await client.auth.updateUser({
     password,

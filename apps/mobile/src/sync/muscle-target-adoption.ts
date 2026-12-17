@@ -13,7 +13,7 @@
 //     are held locally. Already-adopted accounts repeat this once for Volume.
 //
 // A failed server read leaves everything as it was; the next cycle retries.
-import { Storage } from 'expo-sqlite/kv-store';
+import { Storage } from '@/src/config/device-storage';
 
 import { getRequiredSupabaseMobileClient } from '@/src/auth/supabase';
 import {

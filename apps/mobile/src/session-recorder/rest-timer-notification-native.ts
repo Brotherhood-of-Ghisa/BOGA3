@@ -1,3 +1,4 @@
+import { isAtlasTest } from '@/src/config/atlas';
 import {
   AndroidImportance,
   cancelScheduledNotificationAsync,
@@ -75,6 +76,7 @@ async function ensureNotificationPermissionsAsync(): Promise<boolean> {
 }
 
 export function scheduleRestTimerNotification(endsAtMs: number): void {
+  if (isAtlasTest()) return;
   const remainingMs = endsAtMs - Date.now();
   if (remainingMs <= 0) {
     cancelRestTimerNotification();
@@ -120,6 +122,7 @@ export function scheduleRestTimerNotification(endsAtMs: number): void {
 }
 
 export function cancelRestTimerNotification(): void {
+  if (isAtlasTest()) return;
   operations = operations
     .then(async () => {
       await cancelScheduledNotificationAsync(REST_TIMER_NOTIFICATION_ID);

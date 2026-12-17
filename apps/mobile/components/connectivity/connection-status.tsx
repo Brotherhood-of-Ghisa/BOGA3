@@ -107,7 +107,7 @@ export function ConnectionStatus({ diagnostics, enabled = true, children }: {
   useEffect(() => watchDeviceConnection(diagnostics), [diagnostics]);
   useEffect(() => {
     if (!diagnostics.userId) return;
-    return subscribeToSyncEvents(diagnostics.userId, diagnostics.reportSync);
+    return subscribeToSyncEvents(diagnostics.userId, diagnostics.reportSync, diagnostics.reportBackend);
   }, [diagnostics]);
 
   return (

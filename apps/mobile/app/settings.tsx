@@ -123,7 +123,7 @@ function AboutSection() {
       ? { testID: 'settings-about-release', label: 'Release', value: runtimeMetadata.releaseCodename }
       : null,
     runtimeMetadata.displayFlavor
-      ? { testID: 'settings-about-flavor', label: 'Flavor', value: runtimeMetadata.displayFlavor === 'preview' ? 'Preview' : 'Local' }
+      ? { testID: 'settings-about-flavor', label: 'Flavor', value: ({ preview: 'Preview', local: 'Local', atlas: 'Atlas' })[runtimeMetadata.displayFlavor] }
       : null,
   ].filter((row): row is { testID: string; label: string; value: string } => row !== null);
 

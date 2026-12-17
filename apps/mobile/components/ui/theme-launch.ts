@@ -1,4 +1,4 @@
-import { Storage } from 'expo-sqlite/kv-store';
+import { Storage } from '@/src/config/device-storage';
 
 import { readPhoneScheme } from '@/components/ui/theme-native';
 import {

@@ -1,3 +1,4 @@
+import { isAtlasTest, recoveryEnabled } from '@/src/config/atlas';
 import { Stack } from 'expo-router';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
@@ -31,7 +32,8 @@ export default function SignInScreen() {
   const styles = useStyles();
   const { clearAuthError, disabledReason, isConfigured, lastError, signInWithPassword, status } = useAuth();
 
-  const [email, setEmail] = useState('');
+  const atlas = isAtlasTest();
+  const [email, setEmail] = useState(atlas ? 'atlas-owner@example.com' : '');
   const [password, setPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -99,7 +101,15 @@ export default function SignInScreen() {
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
           style={styles.flex}>
-          <PageHeader title="Sign in" />
+          <PageHeader title={atlas ? 'Atlas test' : 'Sign in'} />
+          {atlas ? (
+            <Notice
+              message={recoveryEnabled()
+                ? 'Atlas and Frankfurt use HTTPS. Enter only the Atlas test password here.'
+                : 'Use only the Atlas test password. This private HTTP connection is unencrypted.'}
+              testID="atlas-sign-in-notice"
+            />
+          ) : null}
 
           {authDisabledMessage ? (
             <Notice
@@ -134,7 +144,7 @@ export default function SignInScreen() {
                 placeholder="Enter password"
                 secureTextEntry
                 testID="sign-in-password-input"
-                textContentType="password"
+                textContentType={atlas ? 'none' : 'password'}
                 value={password}
               />
 

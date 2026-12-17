@@ -27,8 +27,15 @@ import { and, asc, eq, isNotNull, isNull, notInArray, sql } from 'drizzle-orm';
 import { mergePullCanApply, syncExerciseMerges, validateMergeOutcomes } from './exercise-merge';
 import { attachWorkoutLifecycle, clearWorkoutLifecycle, deferredWorkoutHeaders } from './workout-lifecycle';
 import type { MergeWireEntity } from '@/src/exercise-core/merge-types';
+import type { Writer } from '@/src/auth/atlas-route';
+import { backendProfile } from '@/src/config/atlas';
+import { recordBackendEvent } from '@/src/connectivity/backend-status';
+import { reportAtlasTiming } from '@/src/utils/atlas-timing';
 import { getSignedInUserId } from '@/src/auth/session-user';
-import { getRequiredSupabaseMobileClient } from '@/src/auth/supabase';
+import { readRawCursorState, writeRawCursorState } from './cursor-state';
+import { readLocalDataOwner } from '@/src/data/local-wipe';
+import { prepareRecovery, rememberAcceptedWorkout } from './atlas-recovery';
+import { getAtlasRecovery, getRequiredSupabaseMobileClient } from '@/src/auth/supabase';
 import { ensureLocalDataOwnedBy, withLocalDataLock } from '@/src/sync/account-wipe';
 import { clearAuthRequired, markAuthRequired } from '@/src/sync/auth-required-signal';
 import { clearCycleError, markCycleError } from '@/src/sync/cycle-error-signal';
@@ -159,7 +166,7 @@ export class SyncCycleError extends Error {
 export type SyncCycleOutcome = 'converged' | 'auth-required' | 'fk-violation' | 'update-required' | 'internal';
 
 /** Entity envelopes transferred during a cycle, including completed work before a failure. */
-export type SyncTransferCounts = { pushed: number; pulled: number };
+export type SyncTransferCounts = { pushed: number; pulled: number; initialPull?: boolean; workoutPush?: boolean; backend?: Writer; recovered?: number };
 
 type CycleMeasurement = { userId: string | null; startedAt: number; transfer: SyncTransferCounts };
 
@@ -527,6 +534,10 @@ const logCycleOutcome = (
   // When sign-out clears the logging mirror, a late cycle cannot queue a log
   // owned by the previous account or expose its technical context to the next.
   const sameAccount = measurement.userId === getLoggingUserId();
+  if (sameAccount && measurement.userId && outcome === 'converged') {
+    const { initialPull, workoutPush } = measurement.transfer;
+    reportAtlasTiming(initialPull ? 'initial' : workoutPush ? 'workout' : 'incremental', measurement.startedAt);
+  }
   const detail = sameAccount && error instanceof SyncCycleError ? error.detail : undefined;
 
   try {
@@ -538,6 +549,7 @@ const logCycleOutcome = (
       userId: sameAccount ? measurement.userId : null,
       context: {
         outcome,
+        ...(sameAccount && measurement.transfer.backend ? { backend: measurement.transfer.backend } : {}),
         error_code: errorCode,
         duration_ms: Math.round(performance.now() - measurement.startedAt),
         pushed_rows: measurement.transfer.pushed,
@@ -546,6 +558,9 @@ const logCycleOutcome = (
         ...(detail ? { fk_violation: detail } : {}),
       },
     }).catch(() => undefined);
+    if (sameAccount && measurement.userId && measurement.transfer.recovered && measurement.transfer.backend === 'frankfurt') {
+      recordBackendEvent(measurement.userId, { change: 'recovered', backend: 'frankfurt', count: measurement.transfer.recovered });
+    }
   } catch {
     // Best-effort: cycle-result logging must never change the cycle's result.
   }
@@ -1620,27 +1635,6 @@ export const applyMergeRows = (tx: Transaction, rows: MergeWireEntity[], force =
   return changed;
 };
 
-const readRawCursorState = (tx: Transaction): Record<string, unknown> => {
-  const row = tx
-    .select({ pullCursor: schema.syncRuntimeState.pullCursor })
-    .from(schema.syncRuntimeState)
-    .where(eq(schema.syncRuntimeState.id, PRIMARY_RUNTIME_STATE_ID))
-    .get();
-
-  const raw = row?.pullCursor;
-  if (!raw) {
-    return {};
-  }
-  if (typeof raw === 'string') {
-    try {
-      return JSON.parse(raw) as Record<string, unknown>;
-    } catch {
-      return {};
-    }
-  }
-  return raw as Record<string, unknown>;
-};
-
 const readCursorMap = (tx: Transaction): PullCursorMap => {
   const raw = readRawCursorState(tx);
   const map: PullCursorMap = {};
@@ -1675,16 +1669,6 @@ export const writeCursorAndPendingMoves = (
     updatePendingMoves(state, [...otherLayers, ...pendingMoves]);
   }
   writeRawCursorState(tx, state);
-};
-
-const writeRawCursorState = (tx: Transaction, state: Record<string, unknown>): void => {
-  tx.insert(schema.syncRuntimeState)
-    .values({ id: PRIMARY_RUNTIME_STATE_ID, pullCursor: state as never })
-    .onConflictDoUpdate({
-      target: schema.syncRuntimeState.id,
-      set: { pullCursor: state as never },
-    })
-    .run();
 };
 
 const updatePendingMoves = (state: Record<string, unknown>, moves: ProvisionalMove[]): void => {
@@ -1777,7 +1761,7 @@ const callOwnerSyncRpc = async (database: LocalDatabase, name: string, args: Rec
   return result as RpcResult;
 };
 
-const callSyncPush = async (database: LocalDatabase, entities: WireEntity[]): Promise<PushVersion | null> => {
+const callSyncPush = async (database: LocalDatabase, entities: WireEntity[]): Promise<{ version: PushVersion | null; preserved: Set<string> }> => {
   // The dedicated endpoint proves support atomically. Never let a legacy
   // server accept the parent while silently dropping its privacy flag.
   const guarded = entities.some(row => row.type === 'session_exercises' && row.fields.exclude_from_groups === true);
@@ -1794,7 +1778,13 @@ const callSyncPush = async (database: LocalDatabase, entities: WireEntity[]): Pr
     throw new SyncCycleError(code, message);
   }
   const preserved = validateMergeOutcomes(data, entities);
-  return preserved || entities.some(entity => entity.lifecycle_action) ? null : readPushVersion(data);
+  const held = new Set<string>();
+  if (preserved) {
+    for (const item of (data as { outcomes: { type: string; id: string; outcome: string }[] }).outcomes) {
+      if (item.outcome === 'preserved') held.add(rowKey(item.type, item.id));
+    }
+  }
+  return { version: preserved || entities.some(entity => entity.lifecycle_action) ? null : readPushVersion(data), preserved: held };
 };
 
 /**
@@ -2203,7 +2193,10 @@ export const runFirstFullPull = async (
   database: LocalDatabase,
   reporter?: PullProgressReporter,
   transfer?: SyncTransferCounts,
-): Promise<number> => (await runPullLeg(database, reporter, transfer, true)).received;
+): Promise<number> => {
+  if (transfer) transfer.initialPull = true;
+  return (await runPullLeg(database, reporter, transfer, true)).received;
+};
 
 /** Stable map key for a row's identity across the in-flight push window. */
 const rowKey = (type: EntityTableName, id: string): string => `${type} ${id}`;
@@ -2346,8 +2339,12 @@ const runPushLeg = async (database: LocalDatabase, transfer: SyncTransferCounts,
       attempted.add(rowKey(entity.type, entity.id));
     }
 
-    const version = await callSyncPush(database, batch);
+    const { version, preserved } = await callSyncPush(database, batch);
+    if (batch.some(row => ['sessions', 'session_exercises', 'exercise_sets'].includes(row.type))) {
+      transfer.workoutPush = true;
+    }
     transfer.pushed += batch.length;
+    const trackRecovery = backendProfile().mode === 'recovery';
 
     // Clear the dirty bit one row at a time, each in its own transaction, so a
     // concurrent local edit on a different row is never clobbered and a row
@@ -2357,7 +2354,7 @@ const runPushLeg = async (database: LocalDatabase, transfer: SyncTransferCounts,
       if (expected === undefined) {
         continue;
       }
-      database.transaction((tx) => {
+      const recovered = database.transaction((tx) => {
         const transaction = tx as Transaction;
         const table = ENTITY_TABLES[entity.type] as typeof schema.gyms;
         const current = transaction
@@ -2367,6 +2364,8 @@ const runPushLeg = async (database: LocalDatabase, transfer: SyncTransferCounts,
           .get() as { localUpdatedAtMs: number } | undefined;
 
         if (current && current.localUpdatedAtMs === expected) {
+          const restored = trackRecovery && !preserved.has(rowKey(entity.type, entity.id))
+            && rememberAcceptedWorkout(transaction, entity);
           transaction
             .update(table)
             .set({ localDirty: false } as never)
@@ -2377,8 +2376,10 @@ const runPushLeg = async (database: LocalDatabase, transfer: SyncTransferCounts,
               .where(eq(schema.syncRuntimeState.id, PRIMARY_RUNTIME_STATE_ID)).get()?.accountUserId;
             if (owner) clearWorkoutLifecycle(transaction, owner, entity.id);
           }
+          return restored;
         }
       });
+      if (recovered) transfer.recovered = (transfer.recovered ?? 0) + 1;
     }
 
     // Persist the version only after all local acknowledgements have committed.
@@ -2422,6 +2423,25 @@ const runPushLeg = async (database: LocalDatabase, transfer: SyncTransferCounts,
  */
 export const runSyncCycle = (): Promise<SyncCycleOutcome> => withLocalDataLock(runSyncCycleLocked);
 
+const resolveSyncOwner = async (database: LocalDatabase, transfer: SyncTransferCounts) => {
+  const profile = backendProfile();
+  if (profile.mode !== 'recovery') {
+    if (profile.mode === 'fixed') transfer.backend = 'atlas';
+    return getSignedInUserId();
+  }
+  const recovery = getAtlasRecovery();
+  if (!recovery) throw new Error('Recovery client unavailable.');
+  // The native background task can start before the foreground auth service.
+  const stored = recovery.reusesDeviceData && readLocalDataOwner(database);
+  if (stored) recovery.bindDevice(stored, false);
+  const owner = await prepareRecovery(database, recovery, {
+    pull: callVersionedPull, serialize: entityToWire, reset: startVersionedReplay, bootstrap: runBootstrapper,
+    selected: writer => { transfer.backend = writer; },
+  });
+  if (owner !== await getSignedInUserId()) throw new Error('Recovery owner changed.');
+  return owner;
+};
+
 const runSyncCycleLocked = async (): Promise<SyncCycleOutcome> => {
   const measurement: CycleMeasurement = { userId: getLoggingUserId(), startedAt: performance.now(), transfer: { pushed: 0, pulled: 0 } };
   // Rows the push legs sent: once the cycle ends, server-derived readers
@@ -2435,7 +2455,7 @@ const runSyncCycleLocked = async (): Promise<SyncCycleOutcome> => {
     // bootstrapper below restores this account from scratch instead of pulling
     // incrementally from the previous account's positions. No session (null) is
     // left to the RPCs, which report AUTH_REQUIRED without mutating anything.
-    const userId = await getSignedInUserId();
+    const userId = await resolveSyncOwner(database, measurement.transfer);
     measurement.userId = userId;
     if (userId) {
       await ensureLocalDataOwnedBy(database, userId);

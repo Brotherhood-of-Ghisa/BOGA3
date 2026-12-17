@@ -1,4 +1,4 @@
-import { Storage } from 'expo-sqlite/kv-store';
+import { Storage } from '@/src/config/device-storage';
 import { getAppFlavor } from '@/src/utils/app-flavor';
 
 export const NOTIFICATION_REGISTRATION_MAX_AGE_MS = 24 * 60 * 60_000;

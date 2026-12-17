@@ -1,3 +1,4 @@
+import { isAtlasTest } from '@/src/config/atlas';
 import { Platform } from 'react-native';
 
 import type { BodyWeightHealthStoreAdapter, HealthQuantity, HealthStoreAdapter, HealthWorkout, HealthWorkoutChanges } from './types';
@@ -105,7 +106,7 @@ const unsupportedAdapter: HealthStoreAdapter = {
 
 let override: HealthStoreAdapter | null = null;
 export const getHealthStoreAdapter = (): HealthStoreAdapter =>
-  override ?? (Platform.OS === 'ios' ? iosAdapter : unsupportedAdapter);
+  override ?? (Platform.OS === 'ios' && !isAtlasTest() ? iosAdapter : unsupportedAdapter);
 export const setHealthStoreAdapterForTests = (adapter: HealthStoreAdapter | null): void => {
   override = adapter;
 };
@@ -129,4 +130,11 @@ const bodyWeightAdapter: BodyWeightHealthStoreAdapter = {
   },
 };
 
-export const getBodyWeightHealthStoreAdapter = (): BodyWeightHealthStoreAdapter => bodyWeightAdapter;
+const disabledBodyWeightAdapter: BodyWeightHealthStoreAdapter = {
+  supported: false,
+  requestAuthorization: async () => { throw new Error('Health import is disabled on Atlas.'); },
+  readChanges: async () => { throw new Error('Health import is disabled on Atlas.'); },
+};
+
+export const getBodyWeightHealthStoreAdapter = (): BodyWeightHealthStoreAdapter =>
+  isAtlasTest() ? disabledBodyWeightAdapter : bodyWeightAdapter;

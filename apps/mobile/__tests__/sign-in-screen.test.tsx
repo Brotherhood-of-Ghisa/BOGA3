@@ -1,5 +1,8 @@
 /* eslint-disable import/first */
 
+const mockIsAtlas = jest.fn(() => false);
+const mockRecovery = jest.fn(() => false);
+jest.mock('@/src/config/atlas', () => ({ isAtlasTest: () => mockIsAtlas(), recoveryEnabled: () => mockRecovery() }));
 const mockUseAuth = jest.fn();
 
 jest.mock('@/src/auth', () => ({
@@ -49,6 +52,33 @@ describe('SignInScreen', () => {
   beforeEach(() => {
     mockUseAuth.mockReset();
     __resetAuthRequiredSignalForTests();
+  });
+
+  it('labels the HTTPS recovery pilot separately from LAN sign-in', () => {
+    mockUseAuth.mockReturnValue(createAuthValue());
+    mockIsAtlas.mockReturnValue(true);
+    mockRecovery.mockReturnValue(true);
+    try {
+      render(<SignInScreen />);
+      expect(screen.getByText(/Atlas and Frankfurt use HTTPS/)).toBeTruthy();
+      expect(screen.queryByText(/unencrypted/)).toBeNull();
+    } finally {
+      mockRecovery.mockReturnValue(false);
+      mockIsAtlas.mockReturnValue(false);
+    }
+  });
+
+  it('identifies Atlas before a password is entered', () => {
+    mockUseAuth.mockReturnValue(createAuthValue());
+    mockIsAtlas.mockReturnValue(true);
+    try {
+      render(<SignInScreen />);
+      expect(screen.getByTestId('atlas-sign-in-notice')).toBeTruthy();
+      expect(screen.getByTestId('sign-in-email-input').props.value).toBe('atlas-owner@example.com');
+      expect(screen.getByTestId('sign-in-password-input').props.textContentType).toBe('none');
+    } finally {
+      mockIsAtlas.mockReturnValue(false);
+    }
   });
 
   it('renders the credential form when auth is configured and signed out', () => {

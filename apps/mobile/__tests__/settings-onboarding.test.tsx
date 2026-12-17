@@ -42,10 +42,12 @@ jest.mock('@/src/utils/isDevMode', () => ({
   isDevMode: () => true,
 }));
 
+let mockDisplayFlavor = 'preview';
+
 jest.mock('@/src/utils/runtime-metadata', () => ({
   readAppRuntimeMetadata: () => ({
     buildNumber: '45',
-    displayFlavor: 'preview',
+    displayFlavor: mockDisplayFlavor,
     releaseCodename: 'Ziocleziano',
     version: '1.2.3',
   }),
@@ -141,6 +143,16 @@ describe('the Settings home', () => {
     expect(screen.queryByTestId('settings-connected-agents-row')).toBeNull();
     expect(screen.queryByText('Tools')).toBeNull();
     await waitFor(() => expect(statusOf('settings-data-sync-row')).toBe('Data & sync, Up to date'));
+  });
+
+  it('identifies the private Atlas session in About', async () => {
+    mockDisplayFlavor = 'atlas';
+    try {
+      await renderSettings();
+      expect(statusOf('settings-about-flavor')).toBe('Flavor: Atlas');
+    } finally {
+      mockDisplayFlavor = 'preview';
+    }
   });
 
   it('reads the version, release and flavor as About rows', async () => {
