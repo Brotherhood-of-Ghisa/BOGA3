@@ -82,6 +82,7 @@ describe('main tab model', () => {
     expect(resolveMainTab(['(tabs)', 'exercise-catalog'])).toBe('more');
     expect(resolveMainTab(['(tabs)', 'settings'])).toBe('more');
     expect(resolveMainTab(['notes'])).toBe('more');
+    expect(resolveMainTab(['injuries'])).toBe('more');
     expect(resolveMainTab(['tools'])).toBe('more');
     expect(resolveMainTab(['bench-angle'])).toBe('more');
   });

@@ -28,7 +28,6 @@ jest.mock('expo-router', () => ({
 }));
 
 import InjuriesRoute from '../app/injuries';
-import { InjuriesSettingsRow } from '@/components/injuries/settings-row';
 import { InjuryEditorSheet } from '@/components/injuries/injury-editor-sheet';
 import * as injuriesData from '@/src/data/injuries';
 import { saveInjury, listInjuries } from '@/src/data/injuries';
@@ -171,21 +170,6 @@ describe('Injuries Screen (app/injuries.tsx)', () => {
     // Retry
     fireEvent.press(screen.getByText('Retry'));
     expect(await screen.findByTestId('injuries-empty-active')).toBeTruthy();
-  });
-});
-
-describe('InjuriesSettingsRow in Settings', () => {
-  it('displays None active when no injuries exist', async () => {
-    await seedMuscleGroups();
-    renderWithTheme(<InjuriesSettingsRow />);
-    expect(await screen.findByText('None active')).toBeTruthy();
-  });
-
-  it('displays count when active injuries exist', async () => {
-    await seedMuscleGroups();
-    await saveInjury({ label: 'Sprained ankle', status: 'acute' });
-    renderWithTheme(<InjuriesSettingsRow />);
-    expect(await screen.findByText('1 active')).toBeTruthy();
   });
 });
 
