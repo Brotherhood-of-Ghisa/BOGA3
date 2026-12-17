@@ -57,3 +57,4 @@ artifacts/
 # the launcher only clears the cache when a lane switches config.
 .maestro/.metro-supabase-signature
 /src/config/atlas-hosts.private.json*
+/src/config/atlas-upgrade.private.json*

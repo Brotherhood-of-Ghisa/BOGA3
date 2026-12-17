@@ -9,6 +9,7 @@ export type RecoveryProfile = {
   origins: { atlas: string; frankfurt: string };
   drKey: string;
   reuseLocalData?: true;
+  issuer?: { url: string; key: string };
 };
 
 type BackendProfile = { mode: 'direct' } | { mode: 'fixed' } | RecoveryProfile;
@@ -41,12 +42,15 @@ function resolveUpgrade(url: string, key: string, drKey: string): RecoveryProfil
   const target = ATLAS_UPGRADE;
   if (!target || !target.applications.includes(Application.applicationId ?? '')) return null;
   if (!publishable.test(key) || !publishable.test(drKey) || key === drKey) return null;
+  if (target.primaryKey !== key || target.standbyKey !== drKey || !target.issuer.startsWith('https://')
+    || !publishable.test(target.issuerKey) || [key, drKey].includes(target.issuerKey)
+    || [target.primary, target.standby].includes(target.issuer)) return null;
   if (url !== target.primary || deployment.primary.test(url) || !url.startsWith('https://')
     || !target.standby.startsWith('https://') || target.standby === url) return null;
   // Account identity comes from this installation and verified sessions,
   // never from a build variable containing a developer's personal details.
   return { mode: 'recovery', reuseLocalData: true, owner: '', email: '', drKey,
-    origins: { atlas: url, frankfurt: target.standby } };
+    issuer: { url: target.issuer, key: target.issuerKey }, origins: { atlas: url, frankfurt: target.standby } };
 }
 
 // All consumers, including the store openers, resolve the same profile. A
@@ -56,7 +60,7 @@ function resolveProfile(url: string, key: string): BackendProfile | null {
   const drKey = process.env.EXPO_PUBLIC_BOGA_RECOVERY_KEY ?? '';
   const owner = process.env.EXPO_PUBLIC_BOGA_RECOVERY_OWNER ?? '';
   if (!process.env.EXPO_PUBLIC_BOGA_ATLAS && !recovery && !drKey && !owner) {
-    return ordinaryDestination(url) ? { mode: 'direct' } : null;
+    return !ATLAS_UPGRADE && ordinaryDestination(url) ? { mode: 'direct' } : null;
   }
   if (process.env.EXPO_PUBLIC_BOGA_ATLAS === 'upgrade') {
     return recovery === '1' && !owner ? resolveUpgrade(url, key, drKey) : null;

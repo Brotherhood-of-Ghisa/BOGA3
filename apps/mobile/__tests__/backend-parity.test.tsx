@@ -23,6 +23,8 @@ jest.mock('@/src/config/atlas-deployment', () => ({
   ATLAS_UPGRADE: {
     applications: ['com.phano.boga3.dev', 'com.phano.boga3'],
     primary: 'https://migrated.invalid', standby: 'https://standby.invalid',
+    primaryKey: 'sb_publishable_primary', standbyKey: 'sb_publishable_secondary',
+    issuer: 'https://coach.invalid', issuerKey: 'sb_publishable_coach',
   },
   ATLAS_DEPLOYMENT: {
     applications: ['com.phano.boga3.dev', 'com.phano.boga3'], synthetic: false,

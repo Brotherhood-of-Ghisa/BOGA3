@@ -132,6 +132,7 @@ const handleAuthStateChange = (_event: AuthChangeEvent, candidate: Session | nul
     if (recoveryEnabled()) {
       // The auth callback runs inside the SDK session lock.
       setTimeout(() => {
+        if (authSnapshot.session !== session) return;
         void getAtlasRecovery()?.enrol().then(() => requestSync()).catch(() => undefined);
       }, 0);
     }

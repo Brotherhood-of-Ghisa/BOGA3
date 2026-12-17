@@ -13,6 +13,14 @@ writes accept `POST` (`PUT` for muscle targets, `PATCH` for plan mutations) and
 require current-grant permission, except group predictions. GET bodies and caller identity fields
 (`user_id`, `userId`, `owner_user_id`) are rejected.
 
+## Paired deployments
+
+An ordinary installation leaves `BOGA_COACH_ROUTING` unset. For a paired installation, provision both receivers and their database controls before changing the issuer. Keep the issuer on the existing OAuth project. Its JSON configuration specifies role `issuer` and two objects, `atlas` and `frankfurt`, each with an HTTPS `origin` and independent random 32-byte hex `key`. Each receiver gets only its role and matching key. Keep these secrets out of app builds. At cutover require the service-only `app_public.coach_grant` wrapper around the live grant lookup. Revoke direct service-role execution of the old lookup on the issuer so losing routing configuration cannot expose stale data. Restore the old grant ACL only after verified rollback.
+
+The issuer handles session checks and audit locally. For training requests, its service-only `app_public.coach_permissions` must revalidate active consent and return the exact grant’s plan, edit and workout flags before and after forwarding. Frankfurt’s service-only `coach_writer` must confirm the active writer and epoch. The issuer refuses ambiguous results and never retries mutations.
+
+Only signed POST requests reach the internal receiver. The service-only `coach_authorize` must consume each nonce once, check the enrolled owner, current writer lease, epoch and grant flags, and confirm completion within eight seconds. Every dispatch database request carries `x-boga-operation`. Transaction and commit guards must verify its open nonce, tool, current grant, writer epoch and the earlier of proof or token expiry. Preserve existing OAuth and domain checks. Missing controls, expired proofs or a writer change prevent a successful response. A lost response may follow a committed change. Retain the original idempotency key for reconciliation.
+
 For server verification and deployment order, load
 [OAuth diagnostics](../../../services/boga-mcp/AUTH-DIAGNOSTICS.md).
 
