@@ -1,3 +1,4 @@
+import { isAtlasTest } from '@/src/config/atlas';
 import type { Session } from '@supabase/supabase-js';
 import { getNotificationNativeAdapter } from './native-adapter';
 import { unregisterNotificationInstallation } from './api';
@@ -21,6 +22,7 @@ export const notificationSessionIdentity = (session: Session | null): Notificati
 
 /** Runs before auth mutation; a failed Keychain deletion must stop that mutation. */
 export const setNotificationAccount = (next: NotificationAccount | null, accessToken?: string): void => {
+  if (isAtlasTest()) return;
   const native = getNotificationNativeAdapter();
   const account = getNotificationAccount();
   const oldAccessToken = getNotificationAccessToken();

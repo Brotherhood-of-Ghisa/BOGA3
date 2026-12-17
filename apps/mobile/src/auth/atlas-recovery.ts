@@ -1,0 +1,242 @@
+import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js';
+import { Alert, AppState, Platform } from 'react-native';
+
+import type { RecoveryProfile } from '@/src/config/atlas';
+import { AtlasRoute, requireRoute, ROUTE_RPC, sameRoute, type Route, type Writer } from './atlas-route';
+import { BackendStatus } from '@/src/connectivity/backend-status';
+import { getAuthStorageAdapter } from './storage';
+
+function promptPassword(email: string): Promise<string | null> {
+  return new Promise(resolve => {
+    if (Platform.OS !== 'ios') return resolve(null);
+    Alert.prompt('Connect Frankfurt', 'Enter the Frankfurt password for ' + email + '.', [
+      { text: 'Cancel', style: 'cancel', onPress: () => resolve(null) },
+      { text: 'Connect', onPress: value => resolve(value || null) },
+    ], 'secure-text');
+  });
+}
+
+function client(origin: string, key: string, storageKey: string, transport: typeof fetch) {
+  return createClient(origin, key, {
+    auth: {
+      storageKey, storage: getAuthStorageAdapter(), persistSession: true,
+      autoRefreshToken: false, detectSessionInUrl: false,
+    },
+    global: { fetch: transport, headers: { 'x-boga-sync-protocol': '8', 'x-boga-incognito-sync': '1' } },
+  });
+}
+
+export class AtlasRecovery {
+  readonly status: BackendStatus;
+  private readonly gate: AtlasRoute;
+  private readonly clients: Record<Writer, SupabaseClient>;
+  private selected: Route | null = null;
+  private timer: ReturnType<typeof setInterval> | undefined;
+  private generation = 0;
+  private refreshing: Promise<Route> | null = null;
+  private prompted = false;
+  private signingOut = false;
+  private deviceOwner: string;
+  private cleanInstall = false;
+  private validatedToken: string | undefined;
+  onSwitch?: (client: SupabaseClient, session: Session) => void;
+
+  constructor(private readonly config: RecoveryProfile, key: string, private readonly storageKey: string) {
+    this.deviceOwner = config.owner;
+    this.status = new BackendStatus(() => this.deviceOwner);
+    this.gate = new AtlasRoute(() => this.deviceOwner, config.origins);
+    this.clients = {
+      atlas: client(config.origins.atlas, key, storageKey, this.gate.transport('atlas')),
+      frankfurt: client(config.origins.frankfurt, config.drKey, storageKey + '-frankfurt', this.gate.transport('frankfurt')),
+    };
+  }
+
+  get current() {
+    return this.clients[this.selected?.writer ?? 'atlas'];
+  }
+
+  atlasPasswordClient() {
+    if (this.current !== this.clients.atlas) throw new Error('Reopen BoGa to sign in to Atlas.');
+    return this.clients.atlas;
+  }
+
+  get reusesDeviceData() {
+    return !!this.config.reuseLocalData;
+  }
+
+  // Called under the local sync lock, before publishing an authenticated account.
+  bindDevice(owner: string | null, empty: boolean) {
+    requireRoute(this.reusesDeviceData && (owner || empty));
+    requireRoute(!this.deviceOwner || owner === this.deviceOwner);
+    this.deviceOwner = owner ?? '';
+    this.cleanInstall = !owner && empty;
+  }
+
+  acceptPrimary(s: Session | null) {
+    if (this.cleanInstall && !this.deviceOwner && s?.user.id && s.user.email) {
+      this.deviceOwner = s.user.id;
+      this.cleanInstall = false;
+    }
+  }
+
+  owner(s: Session | null): s is Session {
+    return !!this.deviceOwner && s?.user?.id === this.deviceOwner && !!s.user.email
+      && (this.reusesDeviceData || s.user.email === this.config.email);
+  }
+
+  async enrol() {
+    if (this.prompted || AppState.currentState === 'background') return;
+    const generation = this.generation;
+    const { atlas, frankfurt } = this.clients;
+    const secondary = await frankfurt.auth.getSession();
+    if (secondary.error || secondary.data.session) return;
+    const primary = await atlas.auth.getSession();
+    if (!this.owner(primary.data.session)) return;
+    const verified = await atlas.auth.getUser();
+    const email = primary.data.session.user.email;
+    if (!email || verified.error || verified.data.user?.id !== this.deviceOwner || verified.data.user.email !== email) return;
+    if (this.prompted || generation !== this.generation) return;
+    this.prompted = true;
+    const password = await promptPassword(email);
+    if (!password || generation !== this.generation) return;
+    const result = await frankfurt.auth.signInWithPassword({ email, password });
+    if (generation !== this.generation || !this.owner(result.data.session)) {
+      await frankfurt.auth.signOut({ scope: 'local' });
+      if (generation === this.generation) Alert.alert('Could not connect Frankfurt', 'Reopen BoGa to try again.');
+      return;
+    }
+    await this.refresh();
+  }
+
+  private async poll(generation: number) {
+    requireRoute(!this.signingOut);
+    const started = Date.now();
+    const { frankfurt } = this.clients;
+    const auth = await frankfurt.auth.getSession();
+    requireRoute(!auth.error && this.owner(auth.data.session));
+    const response = await frankfurt.schema('app_public').rpc(ROUTE_RPC, {});
+    requireRoute(!response.error && generation === this.generation);
+    if (this.reusesDeviceData) requireRoute(response.data?.version === 2);
+    const route = this.gate.accept(response.data, started);
+    const expires = this.gate.confirmedUntil;
+    if (expires) this.status.verified(route.writer, expires);
+    else this.status.pending();
+    return route;
+  }
+
+  private refresh() {
+    if (this.refreshing) return this.refreshing;
+    const generation = this.generation;
+    this.refreshing = this.poll(generation).catch((err: unknown) => {
+      if (generation === this.generation) {
+        this.gate.revoke();
+        this.status.unavailable();
+      }
+      throw err;
+    }).finally(() => {
+      if (generation === this.generation) this.refreshing = null;
+    });
+    return this.refreshing;
+  }
+
+  watch(nudge: () => void) {
+    if (this.timer !== undefined) return;
+    this.timer = setInterval(() => {
+      if (AppState.currentState !== 'active') return;
+      void this.refresh().then(route => {
+        if (!sameRoute(this.selected, route) || !this.validatedToken) nudge();
+        else this.gate.check(route);
+      }).catch(() => {
+        // A recovery cycle will retry through the existing scheduler. Never guess a writer.
+        this.validatedToken = undefined;
+      });
+    }, 5_000);
+  }
+
+  stop() {
+    clearInterval(this.timer);
+    this.timer = undefined;
+    this.invalidate();
+  }
+
+  private invalidate() {
+    this.generation++;
+    this.refreshing = null;
+    this.validatedToken = undefined;
+    this.gate.revoke();
+    this.status.reset();
+  }
+
+  // Called while holding the same lock as sync and account wipes. Polling never switches clients.
+  async select() {
+    const generation = this.generation;
+    try {
+      return await this.selectVerified(generation);
+    } catch (error) {
+      if (generation === this.generation) {
+        this.gate.revoke();
+        this.status.unavailable();
+        this.validatedToken = undefined;
+      }
+      throw error;
+    }
+  }
+
+  private async selectVerified(generation: number) {
+    const route = await this.refresh();
+    const next = this.clients[route.writer];
+    const { data, error } = await next.auth.getSession();
+    requireRoute(!error && this.owner(data.session));
+    if (this.validatedToken !== data.session.access_token || !sameRoute(this.selected, route)) {
+      const verified = await next.auth.getUser();
+      requireRoute(!verified.error && verified.data.user?.id === route.owner && verified.data.user.email === data.session.user.email);
+    }
+    requireRoute(generation === this.generation);
+    this.gate.activate(route, data.session.access_token);
+    const changed = this.current !== next;
+    this.selected = route;
+    this.validatedToken = data.session.access_token;
+    if (changed) this.onSwitch?.(next, data.session);
+    return route;
+  }
+
+  assertCurrent(route: Route) {
+    this.gate.check(route);
+  }
+
+  confirm(route: Route, previous?: Writer) {
+    this.gate.confirm(route);
+    this.status.verified(route.writer, this.gate.confirmedUntil!, previous);
+  }
+
+  private async clearPair() {
+    const keys = [this.storageKey, this.storageKey + '-frankfurt'];
+    const store = getAuthStorageAdapter();
+    const removed = await Promise.allSettled(keys.map(async key => store.removeItem(key)));
+    for (const result of removed) if (result.status === 'rejected') throw result.reason;
+  }
+
+  async signOutBoth() {
+    this.signingOut = true;
+    this.invalidate();
+    try {
+      // Both SDKs clear their own local session even on remote revocation failure.
+      // Wait for both before allowing another route poll or reporting an error.
+      const results = await Promise.allSettled(
+        Object.values(this.clients).map(async c => c.auth.signOut({ scope: 'local' })),
+      );
+      // An expired session can make the SDK return early before local removal.
+      await this.clearPair();
+      for (const result of results) {
+        if (result.status === 'rejected') throw result.reason;
+        if (result.value.error) return result.value;
+      }
+      return { error: null };
+    } finally {
+      this.invalidate();
+      this.selected = null;
+      this.prompted = false;
+      this.signingOut = false;
+    }
+  }
+}

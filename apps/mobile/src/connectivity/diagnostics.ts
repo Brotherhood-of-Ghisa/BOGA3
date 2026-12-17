@@ -1,3 +1,4 @@
+import type { BackendEvent } from './backend-status';
 import type { SyncEventData } from './sync-events';
 
 export type DeviceConnection = 'online' | 'offline' | 'unknown';
@@ -7,6 +8,7 @@ type EventEntry = { id: number; at: number };
 export type ConnectionEvent = EventEntry & (
   | { kind: 'connection'; state: 'online' | 'offline' }
   | { kind: 'error'; error: ConnectionError; operation?: string }
+  | { kind: 'backend'; data: BackendEvent }
   | { kind: 'sync'; data: SyncEventData }
 );
 
@@ -81,6 +83,11 @@ export function createConnectionDiagnostics(userId: string | null) {
       return reconnected;
     },
     reportError,
+    reportBackend(data: BackendEvent, at: number, seq: number) {
+      if (seq <= lastSyncSequence) return;
+      lastSyncSequence = seq;
+      addEvent({ id: ++sequence, at, kind: 'backend', data }, {});
+    },
     reportSync(data: SyncEventData, at: number, seq: number) {
       if (seq <= lastSyncSequence) return;
       lastSyncSequence = seq;

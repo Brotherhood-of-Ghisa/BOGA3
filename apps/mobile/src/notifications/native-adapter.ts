@@ -32,11 +32,12 @@ const requiredBridge = (): NativeBridge => {
   if (!bridge) throw new Error('Native notifications are unavailable.');
   return bridge;
 };
-const environment = getAppFlavor();
+const flavor = getAppFlavor();
+const environment = flavor === 'production' || flavor === 'preview' ? flavor : null;
 const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId ?? null;
 const adapter: NotificationNativeAdapter = {
-  supported: Platform.OS === 'ios' && !!bridge && environment !== 'local' && typeof projectId === 'string',
-  environment: environment === 'local' ? null : environment,
+  supported: Platform.OS === 'ios' && !!bridge && environment !== null && typeof projectId === 'string',
+  environment,
   projectId: typeof projectId === 'string' ? projectId : null,
   bundleId: Application.applicationId,
   getPermission: async () => permission(await getPermissionsAsync()),

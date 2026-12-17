@@ -1,5 +1,5 @@
 import { AppState } from 'react-native';
-import { Storage } from 'expo-sqlite/kv-store';
+import { Storage } from '@/src/config/device-storage';
 import { getAppFlavor } from '@/src/utils/app-flavor';
 import { getNotificationAccount, getNotificationAccountRevision, subscribeNotificationAccount } from './auth-boundary';
 import { getNotificationPreferences, NotificationApiError, registerNotificationInstallation,

@@ -1,4 +1,4 @@
-import { Storage } from 'expo-sqlite/kv-store';
+import { Storage } from '@/src/config/device-storage';
 import { getAppFlavor } from '@/src/utils/app-flavor';
 
 export type BodyWeightImportSettings = { enabled: boolean; since: string | null; anchor: string | null };

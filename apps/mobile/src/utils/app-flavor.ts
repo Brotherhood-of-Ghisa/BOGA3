@@ -1,3 +1,4 @@
+import { backendProfile, backendStorage, isAtlasTest } from '@/src/config/atlas';
 import * as Application from 'expo-application';
 
 import { DEV_BUNDLE_ID } from '@/src/utils/isDevMode';
@@ -15,10 +16,11 @@ export const PROD_BUNDLE_ID = 'com.phano.boga3';
  *   - `preview`    — the internal / TestFlight build (`com.phano.boga3.dev`).
  *                    The EAS `preview` and `dev` profiles share this bundle id
  *                    and the same Supabase backend, so they share a flavor.
+ *   - `atlas` — the dedicated private Metro session in that same dev client.
  *   - `local`      — anything else: `expo start` / `dev-remote.sh` dev clients
  *                    (default bundle `com.anonymous.boga3`) and unknown ids.
  */
-export type AppFlavor = 'production' | 'preview' | 'local';
+export type AppFlavor = 'production' | 'preview' | 'atlas' | 'local';
 
 /**
  * Resolves the deployment flavor from the native bundle id — the only runtime
@@ -26,6 +28,7 @@ export type AppFlavor = 'production' | 'preview' | 'local';
  * for both profiles.
  */
 export const getAppFlavor = (): AppFlavor => {
+  if (isAtlasTest()) return 'atlas';
   switch (Application.applicationId) {
     case PROD_BUNDLE_ID:
       return 'production';
@@ -45,4 +48,11 @@ export const getAppFlavor = (): AppFlavor => {
  * still isolating Preview / Full / local builds (which target different
  * backends) from reading one another's session.
  */
-export const getAuthStorageKey = (): string => `boga3-auth-${getAppFlavor()}`;
+export const getAuthStorageKey = (): string => {
+  const flavor = getAppFlavor();
+  const profile = backendProfile();
+  if (profile.mode === 'recovery' && profile.reuseLocalData) return `boga3-auth-${flavor}-paired`;
+  const scope = backendStorage()?.namespace;
+  const key = `boga3-auth-${flavor}`;
+  return scope && scope !== flavor ? `${key}-${scope}` : key;
+};

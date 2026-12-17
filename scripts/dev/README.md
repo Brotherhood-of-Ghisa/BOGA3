@@ -4,6 +4,20 @@ Interactive developer tools for a human at the keyboard. **No gate, agent
 workflow, or CI depends on anything in this directory** — agents normally have
 no reason to run these.
 
+Both Atlas launchers require a private `~/.config/boga/atlas-test/hosts.json`
+(mode 600) with just the hostnames `lan`, `public` and `standby`. Use a LAN IPv4
+address, a Funnel hostname and a Supabase hostname. The launchers install
+these pins only for synthetic Metro sessions. Tests use reserved examples.
+
+- `dev-atlas.sh` starts Metro for the private Atlas iPhone test from a linked
+  worktree. Put the Atlas publishable key in
+  `~/.config/boga/atlas-test/publishable-key`. Open the printed URL manually
+  in BoGa Dev or Preview on the home LAN or through WireGuard. Confirm Atlas
+  on the sign-in screen. Use synthetic credentials and workouts only over HTTP.
+  The launcher keeps the ordinary environment files untouched.
+- `dev-atlas-recovery.sh` starts the paired synthetic HTTPS client in a
+  linked worktree. Use `--check` to validate the private operator file
+  `~/.config/boga/atlas-test/recovery.json` without running Metro.
 - `dev-lan.sh` — one-stop local dev for a physical phone on the same Wi-Fi:
   boots this slot's Supabase, points `apps/mobile/.env.local` at the Mac's LAN
   IP, starts Expo/Metro over LAN.

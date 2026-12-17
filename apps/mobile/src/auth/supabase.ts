@@ -2,8 +2,10 @@ import 'react-native-url-polyfill/auto';
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
+import { backendProfile, recoveryEnabled } from '@/src/config/atlas';
 import { getAuthStorageKey } from '@/src/utils/app-flavor';
 
+import { AtlasRecovery } from './atlas-recovery';
 import { createFetchWithTimeout } from './fetch-with-timeout';
 import { getAuthStorageAdapter } from './storage';
 
@@ -29,6 +31,7 @@ const resolveMissingEnvNames = () => {
 };
 
 const createRuntimeConfig = (): MobileAuthRuntimeConfig => {
+  backendProfile();
   const missingEnvNames = resolveMissingEnvNames();
 
   if (missingEnvNames.length > 0) {
@@ -50,6 +53,7 @@ const createRuntimeConfig = (): MobileAuthRuntimeConfig => {
 
 let runtimeConfig: MobileAuthRuntimeConfig | null = null;
 let supabaseClient: SupabaseClient | null = null;
+let recovery: AtlasRecovery | null = null;
 
 export const getMobileAuthRuntimeConfig = () => {
   if (runtimeConfig) {
@@ -69,6 +73,12 @@ export const getSupabaseMobileClient = () => {
 
   if (!config.isConfigured || !config.url || !config.anonKey) {
     return null;
+  }
+
+  const profile = backendProfile();
+  if (profile.mode === 'recovery') {
+    recovery ??= new AtlasRecovery(profile, config.anonKey, getAuthStorageKey());
+    return recovery.current;
   }
 
   supabaseClient = createClient(config.url, config.anonKey, {
@@ -110,7 +120,18 @@ export const getRequiredSupabaseMobileClient = () => {
   return client;
 };
 
+// Reading Settings must never create a client or trigger a sign-in.
+export const getAtlasBackendStatus = () => recovery?.status;
+
+export function getAtlasRecovery() {
+  if (!recoveryEnabled()) return null;
+  getRequiredSupabaseMobileClient();
+  return recovery;
+}
+
 export const __resetSupabaseMobileClientForTests = () => {
+  recovery?.stop();
+  recovery = null;
   runtimeConfig = null;
   supabaseClient = null;
 };

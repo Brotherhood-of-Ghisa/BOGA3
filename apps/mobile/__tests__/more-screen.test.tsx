@@ -1,5 +1,8 @@
 /* eslint-disable import/first */
 
+const mockIsAtlas = jest.fn(() => false);
+jest.mock('@/src/config/atlas', () => ({ isAtlasTest: () => mockIsAtlas() }));
+
 const mockPush = jest.fn();
 const mockOpenURL = jest.fn();
 const mockUseAuth = jest.fn();
@@ -52,6 +55,18 @@ describe('More screen', () => {
 
   afterEach(() => {
     Platform.OS = originalPlatform;
+  });
+
+  it('keeps settings available without offering the external setup link on Atlas', () => {
+    mockIsAtlas.mockReturnValue(true);
+    mockUseAuth.mockReturnValue({ user: null });
+    try {
+      renderWithTheme(<MoreScreen />);
+      expect(screen.queryByTestId('more-connect-ai-row')).toBeNull();
+      expect(screen.getByTestId('more-settings-row')).toBeTruthy();
+    } finally {
+      mockIsAtlas.mockReturnValue(false);
+    }
   });
 
   beforeEach(() => {

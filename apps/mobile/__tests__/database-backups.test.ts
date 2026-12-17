@@ -1,3 +1,4 @@
+import * as atlas from '@/src/config/atlas';
 import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -159,6 +160,24 @@ afterEach(() => {
   jest.restoreAllMocks();
   mockDatabase.close();
   fs.rmSync(mockDocuments, { recursive: true, force: true });
+});
+
+test('Atlas snapshots cannot list or prune existing Dev snapshots', () => {
+  const ordinary = createDocumentsSnapshotStore();
+  ordinary.ensure();
+  fs.writeFileSync(ordinary.pathOf('preview.db'), 'existing');
+  const mode = jest.spyOn(atlas, 'backendStorage').mockReturnValue({
+    database: 'boga-atlas.db', preferences: 'boga-atlas-kv.db', backups: 'atlas-backups', namespace: 'atlas',
+  });
+  try {
+    const isolated = createDocumentsSnapshotStore();
+    isolated.ensure();
+    expect(isolated.list()).toEqual([]);
+    expect(isolated.pathOf('test.db')).toBe(path.join(mockDocuments, 'atlas-backups', 'test.db'));
+  } finally {
+    mode.mockRestore();
+  }
+  expect(ordinary.list()).toEqual(['preview.db']);
 });
 
 describe('snapshot names', () => {

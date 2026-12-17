@@ -12,6 +12,12 @@
 -> `Auth-gated sync v2 cycle (versioned pulls; per-row dirty bit + LWW) + first-sign-in bootstrap`
 -> `Supabase backend (local-first dev/test via Supabase local stack)`
 
+## Recovery routing
+
+Ordinary Cloud deployments retain their authentication, SQLite database and preference keys. A paired deployment pins its two origins in source. Only an explicitly approved migration of the same dataset can reuse local workouts, pending edits, preferences and backups. It requires independent authentication on both servers and the same account UUID as the local data owner. Synthetic testing uses separate local storage.
+
+The Frankfurt controller chooses a single writer. Clients enforce time-limited permissions, persist the most recent routing decision and hold local changes when authority is uncertain. A switch first checks previously acknowledged workout revisions against a consistent snapshot. Unresolved conflicts stop recovery. Database write guards and reconciliation before handback are necessary even when all clients cooperate. When changing these checks, inspect `apps/mobile/src/auth/atlas-route.ts` and `apps/mobile/src/sync/atlas-recovery.ts`.
+
 ## Decision register
 
 **Source** names each decision’s owner; load linked specs when changing it.

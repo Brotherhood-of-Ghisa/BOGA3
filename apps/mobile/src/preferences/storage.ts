@@ -1,4 +1,4 @@
-import { Storage } from 'expo-sqlite/kv-store';
+import { Storage } from '@/src/config/device-storage';
 import { DEFAULT_DISPLAY_EFFORTS } from '../exercise-calculations/effort-policy';
 import { readLegacySpriteReactions } from '../sprites/reactions';
 import {

@@ -56,3 +56,4 @@ artifacts/
 # Per-worktree marker of the Supabase config Metro's cache was last built with, so
 # the launcher only clears the cache when a lane switches config.
 .maestro/.metro-supabase-signature
+/src/config/atlas-hosts.private.json*
