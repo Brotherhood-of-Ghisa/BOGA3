@@ -78,7 +78,7 @@ it('defaults to all gyms including No gym and older sets, and changes plotted an
   fireEvent.press(screen.getByRole('radio', { name: 'No gym' }));
   await screen.findByText('1 set · 1 session');
   expect(screen.queryByTestId('rm-point-week-24:1')).toBeNull();
-  await screen.findByText('Exploratory fit');
+  await screen.findByTestId('rm-fit-all');
   fireEvent.press(screen.getByLabelText('gym: No gym'));
   fireEvent.press(screen.getByRole('radio', { name: 'All gyms' }));
   await screen.findByText('97 sets · 33 sessions');
@@ -91,7 +91,7 @@ it('defaults to all gyms including No gym and older sets, and changes plotted an
   expect(screen.queryByTestId('rm-point-week-1:1')).toBeNull();
   fireEvent.press(screen.getByLabelText('effort: All known RIR'));
   fireEvent.press(screen.getByRole('radio', { name: 'RIR 4' }));
-  await screen.findByText('Exploratory fit');
+  await screen.findByTestId('rm-fit-all');
   expect(screen.getByTestId('rm-curve-plot')).toBeTruthy();
   expect(screen.queryByTestId('rm-reference-line')).toBeNull();
   fireEvent.press(screen.getByLabelText('gym: Synthetic gym'));
@@ -138,7 +138,7 @@ it.each(['plateau', 'stable', 'gradual'] as const)('connects %s prefix views to 
     const expected = oracle.oracle.find(control => control.name === name)!.weekly[week - 1];
     const component = render(<PrefixPreview name={name} week={week} />);
     await screen.findByText(`${expected.sets} sets · ${expected.sessions} sessions`);
-    await screen.findByText('Exploratory fit');
+    await screen.findByTestId('rm-fit-all');
     expect(screen.queryByText(/Reference/)).toBeNull();
     expect(screen.queryByTestId('rm-point-week-24:1')).toBeNull();
     const first = wave.scenarios[name][(week - 1) * 3];

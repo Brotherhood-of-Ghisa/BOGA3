@@ -70,11 +70,11 @@ it.each([2, 6, 10, 14, 18, 22])('renders the held-load/RIR and load-step readout
   const model = (await loadRmCurve({ ...query, end: new Date(wave.scenarios.plateau[week * 3 - 1].completedAt + 1) }))!;
   render(<RmCurveContent {...props} read={read(model)} />);
   const p = model.observations.find(p => p.setId === `week-${week}:1`)!;
-  await screen.findByText('Exploratory fit');
+  await screen.findByTestId('rm-fit-all');
   const mark = curveGeometry(model, 300, assessSingleCurve(model, 'fixed').curves).points.find(mark => mark.id === p.setId)!;
   expect(screen.getByTestId(`rm-point-${p.setId}`).props).toMatchObject({ cx: mark.x, cy: mark.y });
   expect(screen.queryByText(/Reference/)).toBeNull();
-  await screen.findByText('Exploratory fit');
+  expect(screen.queryByText('Exploratory fit')).toBeNull();
   fireEvent(screen.getByTestId('rm-curve-plot'), 'accessibilityTap');
   expect(screen.getByText(`${p.reps} / ${p.rir}`)).toBeTruthy();
   expect(screen.getByText(`${formatWeight(p.weightKg)} / ${formatOneRepMax(p.existingOneRepMax)}`)).toBeTruthy();

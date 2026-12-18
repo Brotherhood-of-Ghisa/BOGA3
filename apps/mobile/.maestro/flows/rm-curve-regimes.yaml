@@ -1,9 +1,10 @@
 appId: com.dinoderek.mobile
 ---
-# Proves: chart taps, horizontal paging, overlap and date stepping, native sheets, History
+# Proves: two-curve tick comparison, chart taps, paging, overlap and date stepping, native sheets, History
 # stack return and intact planned workout values.
 # Why device: SVG/native touch geometry, sheets and navigation need the device;
-# Jest cannot prove that a horizontal swipe cancels a point tap while vertical drags still scroll.
+# Jest cannot prove that a horizontal swipe cancels a point tap while vertical drags still scroll,
+# or that the separate axis targets stay tappable without the floating legend blocking the chart.
 # Jest counterpart: strength-regimes-local-data.test.tsx, strength-regimes-ui.test.tsx,
 # rm-curve-navigation.test.tsx own numerics, source races, SQLite scope and controls.
 # Fixture is synthetic UI data, never calibration evidence or a real-user export.
@@ -34,12 +35,14 @@ appId: com.dinoderek.mobile
 - takeScreenshot: "03-default-controls"
 # Short screens fit the controls and plot but need a scroll to reach the fit readout.
 - scrollUntilVisible:
-    element: { id: "rm-fit-state" }
+    element: { text: "34 fitting sessions" }
     direction: DOWN
     centerElement: true
 - extendedWaitUntil:
-    visible: { text: "Exploratory fit" }
+    visible: { text: "All dates .*1RM .*" }
     timeout: 15000
+- assertNotVisible: { text: "Exploratory fit" }
+- assertNotVisible: { id: "rm-compare-axis" }
 - takeScreenshot: "03-one-curve"
 - scrollUntilVisible:
     element: { text: "gym: All gyms" }
@@ -72,24 +75,36 @@ appId: com.dinoderek.mobile
     timeout: 20000
 - assertVisible: { text: "Before .*" }
 - takeScreenshot: "05-rich"
-# Tap the known triplicate at five equivalent reps and 97.5 load.
+# Compare both corners, dismiss by tapping again, then inspect the triplicate without dismissing first.
 - scrollUntilVisible:
     element: { id: "rm-curve-plot" }
     direction: UP
     centerElement: true
+- tapOn: { id: "rm-rep-4" }
+- assertVisible: { id: "rm-comparison", text: "4RM.*Earlier.*Later.*Change.*%.*" }
+- takeScreenshot: "05-compare-four"
+- tapOn: { id: "rm-rep-9" }
+- assertVisible: { id: "rm-comparison", text: "9RM.*Earlier.*Later.*Change.*%.*" }
+- takeScreenshot: "05-compare-nine"
+- tapOn: { id: "rm-rep-9" }
+- assertNotVisible: { id: "rm-comparison" }
+- tapOn: { id: "rm-rep-4" }
 - tapOn:
     id: "rm-curve-plot"
     point: "44%,35%"
+- assertNotVisible: { id: "rm-comparison" }
 # Native hit coordinates must stay anchored when the inline details mount.
 - assertVisible: { id: "rm-browse-position", text: "Point 8 of 24" }
 - tapOn:
     id: "rm-curve-plot"
     point: "44%,35%"
 - assertVisible: { id: "rm-local-position", text: "Set 2 of 3 here .*" }
+- tapOn: { id: "rm-rep-4" }
 - swipe:
     from: { id: "rm-curve-plot" }
     direction: LEFT
     duration: 450
+- assertNotVisible: { id: "rm-comparison" }
 - assertVisible: { id: "rm-browse-position", text: "Point 9 of 24" }
 - assertVisible: { text: "Equivalent reps 5 · Load 95.0" }
 - swipe:
@@ -137,6 +152,7 @@ appId: com.dinoderek.mobile
     element: { id: "rm-order-date" }
     direction: UP
 - assertVisible: { id: "rm-order-date" }
+- assertNotVisible: { id: "rm-compare-axis" }
 - takeScreenshot: "07-insufficient"
 - tapOn: { id: "rm-curve-back" }
 - extendedWaitUntil:

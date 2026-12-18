@@ -1,10 +1,12 @@
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react-native';
 import { RmCurveContent } from '@/components/rm-curve/content';
 import { periodLabel, selectedPeriod } from '@/components/rm-curve/regimes';
+import { RmCurveChart } from '@/components/rm-curve/chart';
+import { comparisonFigures } from '@/components/rm-curve/comparison';
 import { curveGeometry } from '@/components/rm-curve/geometry';
 import { buildRmCurveModel } from '@/src/rm-curve/model';
 import type { RmCurveRow } from '@/src/data/rm-curve';
-import { assessRegimes, assessSingleCurve } from '@/src/strength-regimes/assessment';
+import { assessRegimes, assessSingleCurve, regimeCurve } from '@/src/strength-regimes/assessment';
 import { fitStrengthRegimes, fitStrengthTrajectory, iterateStrengthRegimes, iterateStrengthTrajectory, prepareRegimePoints, FitWorkLimitError } from '@/src/strength-regimes/fit';
 import { useRegimeAssessment } from '@/src/strength-regimes/use-assessment';
 import { generateRegimeHistory } from './helpers/regime-reliability-research';
@@ -255,4 +257,53 @@ it('shares the work budget across completed competitors instead of resetting it 
   const profile = iterateStrengthRegimes(sessions, { method: 'fixed', maxPointEvaluations: 1_000_000 - budget.remaining });
   for (let i = 0; i < constantChunks + 1; i++) expect(profile.next().done).toBe(false);
   expect(() => profile.next()).toThrow(FitWorkLimitError);
+});
+
+it('compares on the plotted load scale, including single reps, per-side loads and the final padded tick', () => {
+  const base = model();
+  const side = { ...base, definition: { ...base.definition, loadInputMode: 'per_side_load' as const } };
+  const sample = { ...side, observations: [2, 40].map(equivalentReps => ({ ...side.observations[0], equivalentReps })) };
+  const curves = [regimeCurve(sample, 180, 'newer'), regimeCurve(sample, 200, 'older')];
+  expect(curveGeometry(sample, 360, curves.slice(1)).comparisons).toHaveLength(0);
+  const plot = curveGeometry(sample, 360, curves);
+  expect(plot.comparisons.length).toBeGreaterThan(1);
+  for (const tick of plot.comparisons) {
+    expect(tick.later / tick.earlier).toBeCloseTo(0.9);
+    expect(plot.lines[0].line).toContain(`${tick.x},${plot.y(tick.later)}`);
+  }
+  const narrow = { ...sample, observations: sample.observations.map((row, i) => ({ ...row, equivalentReps: i ? 20 : 2 })) };
+  const fine = curveGeometry(narrow, 600, [regimeCurve(narrow, 200, 'older'), regimeCurve(narrow, 180, 'newer')]);
+  expect(fine.comparisons[0]).toMatchObject({ reps: 1, earlier: 100, later: 90 });
+  expect(fine.comparisons.at(-1)?.reps).toBe(21);
+  expect(fine.lines[0].line).toContain(`${fine.x(21)},${fine.y(fine.comparisons.at(-1)!.earlier)}`);
+});
+
+it('flags both off-scale predictions without moving the sets or clamping the comparison values', () => {
+  const base = model();
+  const sample = { ...base, observations: [200, 202.5].map((loadKg, i) => ({
+    ...base.observations[i], equivalentReps: 2, reps: 2, rir: 0, loadKg,
+  })) };
+  const curves = [regimeCurve(sample, 210.3, 'older'), regimeCurve(sample, 213, 'newer')];
+  const plot = curveGeometry(sample, 300, curves);
+  expect(plot.yTicks).toEqual(curveGeometry(sample, 300).yTicks);
+  expect(plot.y(210.3)).toBeLessThan(0);
+  const chart = (reps: number) => <RmCurveChart model={sample} curves={curves} selectedId={null}
+    onPick={jest.fn()} onCompare={jest.fn()} reps={reps} />;
+  const { rerender } = render(chart(1));
+  expect(screen.getByLabelText(/1RM.*Earlier 210\.3.*Later 213\.0/)).toBeTruthy();
+  expect(screen.getByTestId('rm-earlier-offscale').props.d).not.toEqual(screen.getByTestId('rm-later-offscale').props.d);
+  rerender(chart(2));
+  expect(screen.queryAllByTestId(/-offscale$/)).toHaveLength(0);
+});
+
+it('uses unrounded curve values for signed load and percentage changes with neutral rounded zero', () => {
+  expect(comparisonFigures({ earlier: 100, later: 90 })).toMatchObject({
+    change: { text: '−10.0', tone: 'negative' }, percent: '−10.0%',
+  });
+  expect(comparisonFigures({ earlier: 74.4364, later: 82.8795 })).toMatchObject({
+    earlier: '74.4', later: '82.9', change: { text: '+8.4', tone: 'positive' }, percent: '+11.3%',
+  });
+  expect(comparisonFigures({ earlier: 100, later: 99.99 })).toMatchObject({
+    change: { text: '0', tone: 'neutral' }, percent: '0%',
+  });
 });

@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import { FigureText, uiMark, useUiRoles } from '@/components/ui';
 import { useUiText, useUiTextTone } from '@/components/ui/text-roles';
@@ -27,25 +27,35 @@ export function RmRegimes({ model, result, method, controls, dateFormat }: {
   const tone = useUiTextTone();
   const assessment = result?.data;
   const index = useMemo(() => indexCurve(model), [model]);
-  const nav = browseCurve(index, controls);
-  const { point, onSelect } = controls;
+  // Comparing fitted values borrows the chart highlight, never the logged-set cursor.
+  const [reps, setReps] = useState<number | null>(null);
+  if (reps !== null && assessment?.curves.length !== 2) setReps(null);
+  const { point } = controls;
+  const browse: BrowseControls = {
+    ...controls,
+    onSelect: id => { setReps(null); controls.onSelect(id); },
+    onOrder: order => { setReps(null); controls.onOrder(order); },
+  };
+  const nav = browseCurve(index, browse);
   const period = point ? selectedPeriod(point.completedAt, assessment) : undefined;
   const pick = (ids: string[]) => {
-    if (ids.length) onSelect(ids[((point ? ids.indexOf(point.setId) : -1) + 1) % ids.length]);
+    if (!ids.length) return setReps(null);
+    browse.onSelect(ids[((point ? ids.indexOf(point.setId) : -1) + 1) % ids.length]);
   };
   const factor = model.definition.loadInputMode === 'per_side_load' ? 2 : 1;
   return <>
     <View style={styles.browseArea} testID="rm-browse" onKeyDown={event => handleBrowseKey(event, nav)}>
       <RmCurveChart model={model} index={index} selectedId={point?.setId ?? null} onPick={pick} onMove={nav.move}
+        reps={reps} onCompare={setReps}
         uncertainty={method === 'fixed' ? FIXED_REGIME_UNCERTAINTY : assessment?.uncertainty ?? null}
         curves={assessment?.curves ?? []} boundary={assessment?.boundary ?? null} />
-      <RmCurveDetails controls={controls} nav={nav} dateFormat={dateFormat} perSide={factor === 2}
+      <RmCurveDetails controls={browse} nav={nav} dateFormat={dateFormat} perSide={factor === 2}
         fitted={point && period ? index.fitted.has(point.setId) : undefined}
         period={period} periodLabel={period ? periodLabel(period, assessment?.boundary ?? null, dateFormat) : undefined} />
     </View>
-    <Text testID="rm-fit-state" accessibilityLiveRegion="polite" allowFontScaling={false} style={[text.body, tone.muted]}>
+    {!assessment?.curves.length && <Text testID="rm-fit-state" accessibilityLiveRegion="polite" allowFontScaling={false} style={[text.body, tone.muted]}>
       {result === null ? 'Fitting curves' : result.limited ? 'Choose a shorter range' : result.error ? 'Fit unavailable' : assessment?.message}
-    </Text>
+    </Text>}
     {assessment ? <Text allowFontScaling={false} style={text.body}><FigureText>{`${assessment.sampledSessions} fitting sessions`}</FigureText></Text> : null}
     {assessment?.curves.map(curve => <View key={curve.period} style={styles.legend}>
       <View style={[uiMark.ring(periodColour(roles, curve.period), LEGEND_DOT), curve.period === 'newer' ? { borderRadius: 0, transform: [{ rotate: '45deg' }] } : null]} />
