@@ -230,8 +230,12 @@ export const bootstrapAuthState = async () => {
         const db = await bootstrapLocalDataLayer();
         const owner = readLocalDataOwner(db);
         recovery.bindDevice(owner, !owner && !hasSyncHistory(db) && countDirtyRows(db) === 0);
-        const primary = await recovery.atlasPasswordClient().auth.getSession();
-        recovery.acceptPrimary(primary.data.session);
+        // A background cycle may already have selected Frankfurt. Only a
+        // clean install needs Atlas to learn the initial device identity.
+        if (!owner) {
+          const primary = await recovery.atlasPasswordClient().auth.getSession();
+          recovery.acceptPrimary(primary.data.session);
+        }
       }
       recovery.onSwitch = (next, session) => {
         authSubscription?.unsubscribe();

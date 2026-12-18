@@ -1,3 +1,5 @@
+import { sha256 } from '@noble/hashes/sha2';
+import { bytesToHex } from '@noble/hashes/utils';
 import { eq } from 'drizzle-orm';
 import { permitsTransition, requireRoute, sameRoute, type Route, type Writer } from '@/src/auth/atlas-route';
 import type { LocalDatabase } from '@/src/data/bootstrap';
@@ -15,7 +17,7 @@ const tables = {
   exercise_sets: schema.exerciseSets,
 };
 type Kind = keyof typeof tables;
-type Receipt = { type: Kind; id: string; stamp: number; restricted: boolean; recovering?: string };
+type Receipt = { type: Kind; id: string; stamp: number; digest?: string; restricted: boolean; recovering?: string };
 type Journal = { route: Route; receipts: Receipt[] };
 type Cursor = { server_received_at: string; owner_user_id: string; type: string; id: string } | null;
 type Page = { entities: Row[]; next_cursor: Cursor; has_more: boolean };
@@ -36,39 +38,90 @@ type Tools = {
 const key = (row: { type: string; id: string }) => quarantineKey(row.type, row.id);
 const isWorkout = (type: string): type is Kind => Object.hasOwn(tables, type);
 
-// Record only identities and revision stamps, in the dirty-bit transaction. A failed
-// write or concurrent edit must retain the ordinary dirty retry path instead.
-export function rememberAcceptedWorkout(tx: Transaction, row: Row) {
-  if (!isWorkout(row.type)) return;
+// Hash the canonical scalar fields. Keep no extra workout contents in the cursor.
+function digest(row: Row) {
+  return bytesToHex(sha256(JSON.stringify(Object.keys(row.fields).sort().map(k => [k, row.fields[k]]))));
+}
+
+function revision(row: Row, type: Kind): Receipt {
+  const restricted = row.fields.deleted_at != null || !!row.lifecycle_action || !!row.fields.merge_revision
+    || !!row.fields.logging_client_id || !!row.fields.logging_granted_at;
+  return { type, id: row.id, stamp: row.client_updated_at_ms, restricted, digest: digest(row) };
+}
+
+// Track revisions received from another phone or Coach, not just local pushes.
+// Only record an exact clean winner. Never replace a pending recovery marker
+// with an echo or revive permission to replay a protected revision.
+export function rememberPulledWorkouts(tx: Transaction, page: Row[], serialize: Tools['serialize']) {
+  if (!page.some(row => isWorkout(row.type))) return;
+  const state = readRawCursorState(tx);
+  const journal = state.atlas_recovery as Journal | undefined;
+  if (!journal) return; // Initial bootstrap has no confirmed route yet.
+  const receipts = new Map(journal.receipts.map(r => [key(r), r]));
+  let changed = false;
+  for (const row of page) {
+    if (!isWorkout(row.type)) continue;
+    const prior = receipts.get(key(row));
+    if (prior && prior.stamp >= row.client_updated_at_ms) continue;
+    const table = tables[row.type] as typeof schema.sessions;
+    const local = tx.select().from(table).where(eq(table.id, row.id)).get();
+    if (!local || local.localDirty || local.localUpdatedAtMs !== row.client_updated_at_ms) continue;
+    const current = revision(serialize(local, row.type), row.type);
+    if (current.digest !== digest(row)) continue;
+    const pending = prior?.recovering;
+    if (pending) {
+      for (const r of receipts.values()) if (r.recovering === pending) delete r.recovering;
+    }
+    receipts.set(key(row), current);
+    changed = true;
+  }
+  if (!changed) return;
+  journal.receipts = [...receipts.values()];
+  writeRawCursorState(tx, state);
+}
+
+// Persist the journal once in the same SQLite transaction as the dirty bits.
+// A later edit cancels recovery credit for the entire completed workout.
+export function rememberAcceptedWorkouts(tx: Transaction, rows: Row[]) {
+  if (!rows.some(row => isWorkout(row.type))) return 0;
   const state = readRawCursorState(tx);
   const journal = state.atlas_recovery as Journal | undefined;
   requireRoute(journal);
-  const prior = journal.receipts.find(r => key(r) === key(row));
-  const receipts = journal.receipts.filter(r => key(r) !== key(row));
-  // A clean local deletion is still a change the standby must account for.
-  const restricted = row.fields.deleted_at != null || !!row.lifecycle_action || !!row.fields.merge_revision;
-  receipts.push({ type: row.type, id: row.id, stamp: row.client_updated_at_ms, restricted });
-  // Never discard an acknowledged revision or stall primary sync at a lifetime row count.
-  // A new edit cannot prove recovery of the earlier revision.
-  const pending = prior?.recovering;
-  const unchanged = prior?.stamp === row.client_updated_at_ms && !restricted;
-  if (pending && !unchanged) {
-    for (const r of receipts) if (r.recovering === pending) delete r.recovering;
+  const receipts = new Map(journal.receipts.map(r => [key(r), r]));
+  const completed = new Set<string>();
+  const cancelled = new Set<string>();
+  for (const row of rows) {
+    if (!isWorkout(row.type)) continue;
+    const prior = receipts.get(key(row));
+    const current = revision(row, row.type);
+    receipts.set(key(row), current);
+    if (!prior?.recovering) continue;
+    if (prior.stamp === current.stamp && !current.restricted) completed.add(prior.recovering);
+    else cancelled.add(prior.recovering);
   }
-  state.atlas_recovery = { ...journal, receipts };
+  for (const id of cancelled) completed.delete(id);
+  for (const r of receipts.values()) {
+    if (!r.recovering) continue;
+    completed.delete(r.recovering);
+    if (cancelled.has(r.recovering)) delete r.recovering;
+  }
+  journal.receipts = [...receipts.values()];
   writeRawCursorState(tx, state);
-  return pending && unchanged && !receipts.some(r => r.recovering === pending);
+  return completed.size;
 }
 
 // Read all layers from one stable server revision. A missing page, concurrent
 // snapshot change or truncated scan cannot establish that a row is absent.
-async function snapshot(db: LocalDatabase, pull: Pull) {
+async function snapshot(db: LocalDatabase, pull: Pull, check: () => void) {
   const rows = new Map<string, Row>();
   let cursors: Record<string, Cursor> = Object.fromEntries(TOPO_LAYERS.map((_, i) => [i, null]));
   let version: string | undefined;
-  for (let count = 0; count < 50; count++) {
+  const visited = new Set<string>();
+  for (;;) {
+    check();
     const result = await pull(db, cursors, version ? { expected_version: version } : {});
     requireRoute(result && !result.restart && !result.unchanged && (!version || result.version === version));
+    requireRoute(result.version);
     version = result.version;
     const next: Record<string, Cursor> = {};
     for (const i of Object.keys(cursors)) {
@@ -79,13 +132,14 @@ async function snapshot(db: LocalDatabase, pull: Pull) {
         rows.set(key(row), row);
       }
       if (!page.has_more) continue;
-      requireRoute(page.next_cursor && page.entities.length && JSON.stringify(page.next_cursor) !== JSON.stringify(cursors[i]));
+      const cursor = JSON.stringify([i, page.next_cursor]);
+      requireRoute(page.next_cursor && page.entities.length && !visited.has(cursor));
+      visited.add(cursor);
       next[i] = page.next_cursor;
     }
     if (!Object.keys(next).length) return rows;
     cursors = next;
   }
-  throw new Error('Incomplete recovery snapshot.');
 }
 
 function checkStored(tx: Transaction, route: Route) {
@@ -107,17 +161,24 @@ function active(rows: Map<string, Row>, type: string, id: unknown) {
   return row;
 }
 
+function replayParent(rows: Map<string, Row>, type: Kind, id: unknown) {
+  const parent = active(rows, type, id);
+  requireRoute(!revision(parent, type).restricted);
+  return parent.fields;
+}
+
 function checkGraph(row: Row, available: Map<string, Row>, route: Route) {
   const f = row.fields;
   if (row.type === 'sessions') {
     requireRoute(Number(f.started_at) >= route.checkpoint && !f.source_plan_id && !f.source_plan_use_id);
     if (f.gym_id) active(available, 'gyms', f.gym_id);
   } else if (row.type === 'session_exercises') {
-    active(available, 'sessions', f.session_id);
+    replayParent(available, 'sessions', f.session_id);
     active(available, 'exercise_definitions', f.exercise_definition_id);
     requireRoute(!f.source_plan_exercise_id && !f.source_plan_use_id);
   } else {
-    active(available, 'session_exercises', f.session_exercise_id);
+    const block = replayParent(available, 'session_exercises', f.session_exercise_id);
+    replayParent(available, 'sessions', block.session_id);
     requireRoute(!f.source_plan_set_id && !f.source_plan_use_id);
   }
 }
@@ -141,6 +202,22 @@ function canRetry(previous: Route, next: Route) {
     previous.owner === next.owner && previous.checkpoint === next.checkpoint;
 }
 
+function checkExisting(receipt: Receipt, row: Row, existing: Row, dirty: boolean) {
+  const exact = existing.client_updated_at_ms === row.client_updated_at_ms && digest(existing) === digest(row);
+  if (!dirty) {
+    // A second device may be behind a fully replicated writer. A strictly
+    // newer, ordinary revision wins on the full pull before the next push.
+    const newer = existing.client_updated_at_ms > receipt.stamp && !receipt.restricted
+      && digest(row) === receipt.digest && !revision(existing, receipt.type).restricted;
+    requireRoute(exact || newer);
+    return;
+  }
+  requireRoute(!receipt.restricted && existing.fields.deleted_at == null && row.fields.deleted_at == null);
+  // A lost reply may leave the exact current edit dirty. Otherwise prove its
+  // original base still exists, including same-millisecond device conflicts.
+  requireRoute(exact || (existing.client_updated_at_ms === receipt.stamp && digest(existing) === receipt.digest));
+}
+
 function requeue(tx: Transaction, previous: Journal, route: Route, remote: Map<string, Row>, serialize: Tools['serialize']) {
   const available = new Map(remote);
   const missing: Receipt[] = [];
@@ -155,9 +232,7 @@ function requeue(tx: Transaction, previous: Journal, route: Route, remote: Map<s
     const row = serialize(local, receipt.type);
     const existing = remote.get(key(row));
     if (existing) {
-      requireRoute(existing.client_updated_at_ms === receipt.stamp);
-      if (!local.localDirty) requireRoute(Object.entries(row.fields).every(([name, value]) => existing.fields[name] === value));
-      else requireRoute(!receipt.restricted && existing.fields.deleted_at == null && !local.deletedAt);
+      checkExisting(receipt, row, existing, local.localDirty);
       continue;
     }
     // Handback requires the operator to have reconciled the two databases first.
@@ -165,7 +240,7 @@ function requeue(tx: Transaction, previous: Journal, route: Route, remote: Map<s
     // previously validated, still-dirty revision after a lost response.
     const retry = renewing && receipt.recovering && local.localDirty && local.localUpdatedAtMs === receipt.stamp;
     requireRoute(retry || (previous.route.writer === 'atlas' && route.writer === 'frankfurt'));
-    requireRoute(!receipt.restricted && !local.deletedAt && !local.mergeRevision);
+    requireRoute(!receipt.restricted && !revision(row, receipt.type).restricted);
     available.set(key(row), row);
     missing.push(receipt);
   }
@@ -209,7 +284,7 @@ export async function prepareRecovery(db: LocalDatabase, controls: Controls, too
     return previous;
   });
   if (previous !== null) {
-    const remote = previous?.receipts.length ? await snapshot(db, tools.pull) : new Map<string, Row>();
+    const remote = previous?.receipts.length ? await snapshot(db, tools.pull, () => controls.assertCurrent(route)) : new Map<string, Row>();
     db.transaction(t => {
       const tx = t as Transaction;
       controls.assertCurrent(route);

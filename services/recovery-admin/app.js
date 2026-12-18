@@ -48,6 +48,7 @@ function show(data) {
   report = data;
   const e = data.evidence;
   const emergency = e.mode === 'emergency';
+  const rebuild = e.mode === 'rebuild';
   const forward = e.destination === 'frankfurt';
   const action = forward ? 'promote Frankfurt' : 'return to Atlas';
   el('login').hidden = true;
@@ -62,12 +63,22 @@ function show(data) {
     row('times', 'Latest possible commit', date(Number(e.risk.latestUs) / 1000));
     el('risk-text').textContent = 'I accept possible loss of up to ' + seconds +
       ' seconds of changes for this incident and checkpoint ' + e.checkpoint.slice(0, 12) + '…';
+  } else if (rebuild) {
+    if (forward || e.ack || (e.ready && (!e.certified ||
+      ![e.target, e.ledger, e.activation].every(id => /^[a-f0-9]{64}$/.test(id))))) throw Error();
+    message('Return to rebuilt Atlas', e.ready
+      ? 'Frankfurt and the replacement match. The original Atlas stays isolated. Review the recovery record before returning.'
+      : 'Both sites must stay on hold until the replacement and recovery record are verified.');
+    row('checks', 'Independent rebuild check', e.certified ? 'Passed' : 'Unverified', e.certified ? 'ok' : 'fail');
+    row('identity', 'Replacement', e.target || 'Pending');
+    row('identity', 'Recovery record', e.ledger || 'Pending');
+    row('identity', 'Original activation', e.activation || 'Pending');
   } else message(forward ? 'Frankfurt promotion' : 'Return to Atlas', e.ready
     ? 'Both sites are held. The final copy matches. Unsynced phone edits may still be missing.'
     : 'Approval blocked. Treat unverified permission as active. Changes since the last copy may be missing. The gap is unknown.');
   row('times', 'Atlas contact before hold', date(e.lastContact));
   row('times', 'Atlas lease expiry', date(e.leaseEnd));
-  row('times', 'Atlas snapshot', date(e.sourceAt));
+  row('times', rebuild ? 'Last pre-loss snapshot' : 'Atlas snapshot', date(e.sourceAt));
   row('times', 'Frankfurt copy verified', date(e.verifiedAt));
   row('times', emergency ? 'Independent isolation check' : 'Fenced copies compared', date(e.proofAt));
   if (emergency) {
@@ -77,7 +88,10 @@ function show(data) {
   for (const [key, name] of Object.entries({
     online: 'Fresh Atlas contact', fenced: 'Lease and hold limits', accounts: 'Five accounts and guards',
     workers: 'Workers idle', integrity: 'Matching data and counters', ack: 'Final acknowledgement',
-  })) if (!emergency || !['ack', 'online'].includes(key)) row('checks', name, e[key] ? 'Passed' : 'Unverified', e[key] ? 'ok' : 'fail');
+  })) {
+    if ((emergency && ['ack', 'online'].includes(key)) || (rebuild && key === 'ack')) continue;
+    row('checks', name, e[key] ? 'Passed' : 'Unverified', e[key] ? 'ok' : 'fail');
+  }
   for (const key of ['id', 'epoch', 'checkpoint', 'snapshot', 'receipt']) row('identity', key, e[key]);
   el('loss').hidden = !emergency;
   el('accept-loss').required = emergency;

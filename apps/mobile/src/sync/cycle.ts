@@ -34,7 +34,7 @@ import { reportAtlasTiming } from '@/src/utils/atlas-timing';
 import { getSignedInUserId } from '@/src/auth/session-user';
 import { readRawCursorState, writeRawCursorState } from './cursor-state';
 import { readLocalDataOwner } from '@/src/data/local-wipe';
-import { prepareRecovery, rememberAcceptedWorkout } from './atlas-recovery';
+import { prepareRecovery, rememberAcceptedWorkouts, rememberPulledWorkouts } from './atlas-recovery';
 import { getAtlasRecovery, getRequiredSupabaseMobileClient } from '@/src/auth/supabase';
 import { ensureLocalDataOwnedBy, withLocalDataLock } from '@/src/sync/account-wipe';
 import { clearAuthRequired, markAuthRequired } from '@/src/sync/auth-required-signal';
@@ -1632,6 +1632,7 @@ export const applyMergeRows = (tx: Transaction, rows: MergeWireEntity[], force =
     const entities = rows.filter(row => row.type === type) as WireEntity[];
     if (entities.length) changed += applyPullPage(tx, entities, type, force);
   }
+  if (backendProfile().mode === 'recovery') rememberPulledWorkouts(tx, rows, entityToWire);
   return changed;
 };
 
@@ -1942,6 +1943,7 @@ const applyPageWithArbitrationRepair = async (
             changed += applyPullPage(transaction, forType, type, tracker);
           }
         }
+        if (backendProfile().mode === 'recovery') rememberPulledWorkouts(transaction, page.entities, entityToWire);
         writeCursorAndPendingMoves(
           transaction,
           layer,
@@ -2224,6 +2226,35 @@ const adoptPushVersion = (database: LocalDatabase, ack: PushVersion | null): boo
     return false;
   });
 
+function acknowledgeRow(tx: Transaction, entity: WireEntity, sentAt: Map<string, number>) {
+  const expected = sentAt.get(rowKey(entity.type, entity.id));
+  if (expected === undefined) return false;
+  const table = ENTITY_TABLES[entity.type] as typeof schema.gyms;
+  const current = tx.select({ localUpdatedAtMs: table.localUpdatedAtMs }).from(table)
+    .where(eq(table.id, entity.id)).get();
+  if (!current || current.localUpdatedAtMs !== expected) return false;
+  tx.update(table).set({ localDirty: false } as never)
+    .where(and(eq(table.id, entity.id), eq(table.localUpdatedAtMs, expected))).run();
+  if (entity.lifecycle_action) {
+    const owner = tx.select().from(schema.syncRuntimeState)
+      .where(eq(schema.syncRuntimeState.id, PRIMARY_RUNTIME_STATE_ID)).get()?.accountUserId;
+    if (owner) clearWorkoutLifecycle(tx, owner, entity.id);
+  }
+  return true;
+}
+
+function acknowledgeBatch(database: LocalDatabase, batch: WireEntity[], sentAt: Map<string, number>, preserved: Set<string>) {
+  if (backendProfile().mode !== 'recovery') {
+    for (const row of batch) database.transaction(t => acknowledgeRow(t as Transaction, row, sentAt));
+    return 0;
+  }
+  return database.transaction(t => {
+    const tx = t as Transaction;
+    const accepted = batch.filter(row => acknowledgeRow(tx, row, sentAt) && !preserved.has(rowKey(row.type, row.id)));
+    return rememberAcceptedWorkouts(tx, accepted);
+  });
+}
+
 const runPushLeg = async (database: LocalDatabase, transfer: SyncTransferCounts, versioned: boolean): Promise<PushLegResult> => {
   let pushedTotal = 0;
   let needsPull = false;
@@ -2344,43 +2375,8 @@ const runPushLeg = async (database: LocalDatabase, transfer: SyncTransferCounts,
       transfer.workoutPush = true;
     }
     transfer.pushed += batch.length;
-    const trackRecovery = backendProfile().mode === 'recovery';
-
-    // Clear the dirty bit one row at a time, each in its own transaction, so a
-    // concurrent local edit on a different row is never clobbered and a row
-    // edited again since serialise time keeps its dirty bit set.
-    for (const entity of batch) {
-      const expected = sentAt.get(rowKey(entity.type, entity.id));
-      if (expected === undefined) {
-        continue;
-      }
-      const recovered = database.transaction((tx) => {
-        const transaction = tx as Transaction;
-        const table = ENTITY_TABLES[entity.type] as typeof schema.gyms;
-        const current = transaction
-          .select({ localUpdatedAtMs: table.localUpdatedAtMs })
-          .from(table)
-          .where(eq(table.id, entity.id))
-          .get() as { localUpdatedAtMs: number } | undefined;
-
-        if (current && current.localUpdatedAtMs === expected) {
-          const restored = trackRecovery && !preserved.has(rowKey(entity.type, entity.id))
-            && rememberAcceptedWorkout(transaction, entity);
-          transaction
-            .update(table)
-            .set({ localDirty: false } as never)
-            .where(and(eq(table.id, entity.id), eq(table.localUpdatedAtMs, expected)))
-            .run();
-          if (entity.lifecycle_action) {
-            const owner = transaction.select().from(schema.syncRuntimeState)
-              .where(eq(schema.syncRuntimeState.id, PRIMARY_RUNTIME_STATE_ID)).get()?.accountUserId;
-            if (owner) clearWorkoutLifecycle(transaction, owner, entity.id);
-          }
-          return restored;
-        }
-      });
-      if (recovered) transfer.recovered = (transfer.recovered ?? 0) + 1;
-    }
+    const recovered = acknowledgeBatch(database, batch, sentAt, preserved);
+    if (recovered) transfer.recovered = (transfer.recovered ?? 0) + recovered;
 
     // Persist the version only after all local acknowledgements have committed.
     if (versioned && !adoptPushVersion(database, version)) needsPull = true;

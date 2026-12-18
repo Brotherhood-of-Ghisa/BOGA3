@@ -2,10 +2,10 @@ import { setLoggingUserId } from '@/src/logging/currentUser';
 import { logEvent } from '@/src/logging/logEvent';
 import { getSignedInUserId } from '@/src/auth/session-user';
 import type { Route } from '@/src/auth/atlas-route';
-import { PRIMARY_RUNTIME_STATE_ID } from '@/src/data/clock';
+import { PRIMARY_RUNTIME_STATE_ID, type Transaction } from '@/src/data/clock';
 import { CURRENT_APP_VERSION } from '@/src/data/exercise-catalog-seeds';
 import { exerciseDefinitions, exerciseSets, sessionExercises, sessions, syncRuntimeState } from '@/src/data/schema';
-import { entityToWire, runSyncCycle, type WireEntity } from '@/src/sync/cycle';
+import { applyMergeRows, entityToWire, runSyncCycle, type WireEntity } from '@/src/sync/cycle';
 import { TOPO_LAYERS } from '@/src/sync/topo-order';
 import { createInMemoryDatabase, type InMemoryDatabaseFixture, type InMemoryTestDatabase } from './helpers/in-memory-db';
 
@@ -303,4 +303,108 @@ it('replays from the original checkpoint after a delayed emergency and pins the 
   mockRecovery.select.mockResolvedValue(emergency);
   await expect(runSyncCycle()).resolves.toBe('converged');
   expect(writes).toHaveLength(1);
+});
+
+it('uses the clean winner from a second device as the base for a later offline edit', async () => {
+  mockRecovery.select.mockResolvedValue(atlas);
+  const set = saved[3];
+  remote = [...saved.slice(0, 3), { ...set, client_updated_at_ms: 310, fields: { ...set.fields, reps_value: '9' } }];
+  version++;
+  await expect(runSyncCycle()).resolves.toBe('converged');
+  expect(mockDatabase.select().from(exerciseSets).get()?.repsValue).toBe('9');
+  mockDatabase.update(exerciseSets).set({ localDirty: true, localUpdatedAtMs: 320, repsValue: '10' }).run();
+  mockRecovery.select.mockResolvedValue(frankfurt);
+  remote[3].fields.reps_value = '8';
+  await expect(runSyncCycle()).resolves.not.toBe('converged');
+  expect(writes).toEqual([]);
+  expect(mockDatabase.select().from(exerciseSets).get()?.localDirty).toBe(true);
+  remote[3].fields.reps_value = '9';
+  await expect(runSyncCycle()).resolves.toBe('converged');
+  expect(writes.flat()).toMatchObject([{ id: 'set', fields: { reps_value: '10' } }]);
+});
+
+it('recovers a workout from the second phone that only pulled it, with no duplicate from the first', async () => {
+  const second = createInMemoryDatabase();
+  try {
+    mockDatabase = second.database;
+    mockDatabase.insert(syncRuntimeState).values({
+      id: PRIMARY_RUNTIME_STATE_ID, accountUserId: atlas.owner, bootstrapCompletedAt: new Date(1),
+      appliedSeedMigrationAppVersion: CURRENT_APP_VERSION,
+    }).run();
+    mockRecovery.select.mockResolvedValue(atlas);
+    remote = [...saved];
+    await expect(runSyncCycle()).resolves.toBe('converged');
+    expect(writes).toHaveLength(0);
+    remote = saved.slice(0, 1);
+    mockRecovery.select.mockResolvedValue(frankfurt);
+    await expect(runSyncCycle()).resolves.toBe('converged');
+    expect(writes.flat()).toEqual(saved.slice(1));
+    mockDatabase = fixture.database;
+    await expect(runSyncCycle()).resolves.toBe('converged');
+    expect(writes).toHaveLength(1);
+  } finally {
+    mockDatabase = fixture.database;
+    second.close();
+  }
+});
+
+it('requires reconciliation of a pulled Coach-controlled session before replaying its children', async () => {
+  mockRecovery.select.mockResolvedValue(atlas);
+  remote = [...saved];
+  const session = remote[1];
+  remote[1] = { ...session, client_updated_at_ms: 310, fields: {
+    ...session.fields, merge_revision: 2, logging_client_id: 'coach', logging_granted_at: '2026-01-01T00:00:00Z',
+  } };
+  version++;
+  await expect(runSyncCycle()).resolves.toBe('converged');
+  // Higher merge revisions land via the canonical graph, never via LWW.
+  mockDatabase.transaction(tx => applyMergeRows(tx as Transaction, remote.slice(1), true));
+  expect(mockDatabase.select().from(sessions).get()?.loggingClientId).toBe('coach');
+  const reconciled = remote;
+  mockRecovery.select.mockResolvedValue(frankfurt);
+  remote = saved.slice(0, 1);
+  await expect(runSyncCycle()).resolves.not.toBe('converged');
+  expect(writes).toEqual([]);
+  remote = reconciled.slice(0, -1);
+  await expect(runSyncCycle()).resolves.not.toBe('converged');
+  expect(writes).toEqual([]);
+  remote = reconciled;
+  await expect(runSyncCycle()).resolves.toBe('converged');
+  expect(writes).toEqual([]);
+});
+
+it('finishes a large account snapshot beyond fifty pages and refuses a cycling cursor', async () => {
+  let page = 0;
+  function paged(cycle: boolean) {
+    return (name: string, args: Parameters<typeof server>[1]) => {
+      if (name !== 'sync_pull_layers' || page >= 52) return server(name, args);
+      page++;
+      const pages = Object.fromEntries(Object.keys(args.cursors).map(i => [i, i === '5' ? {
+        entities: [{ ...saved[3], id: 'other-' + page }], has_more: true,
+        next_cursor: { owner_user_id: atlas.owner, server_received_at: '2026-01-01', type: 'exercise_sets',
+          id: 'other-' + (cycle ? page % 2 : page) },
+      } : { entities: i === '0' ? remote : [], has_more: false, next_cursor: null }]));
+      return { data: { version: String(version), pages }, error: null };
+    };
+  }
+  mockRpc.mockImplementation(paged(true));
+  await expect(runSyncCycle()).resolves.not.toBe('converged');
+  expect(page).toBe(3);
+  expect(writes).toEqual([]);
+  page = 0;
+  mockRpc.mockImplementation(paged(false));
+  await expect(runSyncCycle()).resolves.toBe('converged');
+  expect(page).toBe(52);
+  expect(writes.flat()).toEqual(saved.slice(1));
+});
+
+it('lets the full replay advance a clean phone behind another device, without pushing a stale revision', async () => {
+  const set = saved[3];
+  remote = [...saved.slice(0, 3), { ...set, client_updated_at_ms: 310, fields: { ...set.fields, reps_value: '9' } }];
+  version++;
+  await expect(runSyncCycle()).resolves.toBe('converged');
+  expect(mockDatabase.select().from(exerciseSets).get()).toMatchObject({ localDirty: false, repsValue: '9', localUpdatedAtMs: 310 });
+  mockRecovery.select.mockResolvedValue(returned);
+  await expect(runSyncCycle()).resolves.toBe('converged');
+  expect(writes).toEqual([]);
 });

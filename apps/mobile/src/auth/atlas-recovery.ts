@@ -47,6 +47,7 @@ export class AtlasRecovery {
   private generation = 0;
   private refreshing: Promise<Route> | null = null;
   private prompted = false;
+  private promptedReturn?: number;
   private signingOut = false;
   private deviceOwner: string;
   private cleanInstall = false;
@@ -245,21 +246,58 @@ export class AtlasRecovery {
     }
   }
 
+  // A new Atlas has no sessions from the lost installation. Never transfer
+  // a Frankfurt token. Verify the enrolled identity before requesting a new
+  // Atlas login, then fetch a fresh decision before using that credential.
+  private async reconnectAtlas(route: Route, generation: number) {
+    requireRoute(this.selected?.writer === 'frankfurt' && route.writer === 'atlas' &&
+      route.epoch > this.selected.epoch && this.promptedReturn !== route.epoch &&
+      generation === this.generation && AppState.currentState !== 'background');
+    const { atlas, frankfurt } = this.clients;
+    const verified = await frankfurt.auth.getUser();
+    const email = verified.data.user?.email;
+    requireRoute(!verified.error && verified.data.user?.id === route.owner && email && generation === this.generation);
+    this.promptedReturn = route.epoch;
+    const password = await promptPassword(email, 'Atlas');
+    requireRoute(password && generation === this.generation && sameRoute(route, await this.refresh()));
+    const login = await atlas.auth.signInWithPassword({ email, password });
+    if (login.error || !this.owner(login.data.session) || login.data.session.user.email !== email ||
+        generation !== this.generation) {
+      await atlas.auth.signOut({ scope: 'local' });
+      if (generation === this.generation) Alert.alert('Could not connect Atlas', 'Reopen BoGa to try again.');
+      throw new Error('Unable to verify the replacement account.');
+    }
+    return login.data.session;
+  }
+
+  private async verifiedSession(route: Route, generation: number) {
+    const next = this.clients[route.writer];
+    const { data, error } = await next.auth.getSession();
+    let session = data.session;
+    if (!session && (!error || error.status === 400 || error.status === 401 || error.status === 403)) {
+      session = await this.reconnectAtlas(route, generation);
+    }
+    requireRoute(this.owner(session));
+    if (this.validatedToken === session.access_token && sameRoute(this.selected, route)) return session;
+    let verified = await next.auth.getUser();
+    if (verified.error && [401, 403].includes(verified.error.status ?? 0)) {
+      session = await this.reconnectAtlas(route, generation);
+      verified = await next.auth.getUser();
+    }
+    requireRoute(!verified.error && verified.data.user?.id === route.owner && verified.data.user.email === session.user.email);
+    return session;
+  }
+
   private async selectVerified(generation: number) {
     const route = await this.refresh();
     const next = this.clients[route.writer];
-    const { data, error } = await next.auth.getSession();
-    requireRoute(!error && this.owner(data.session));
-    if (this.validatedToken !== data.session.access_token || !sameRoute(this.selected, route)) {
-      const verified = await next.auth.getUser();
-      requireRoute(!verified.error && verified.data.user?.id === route.owner && verified.data.user.email === data.session.user.email);
-    }
+    const session = await this.verifiedSession(route, generation);
     requireRoute(generation === this.generation);
-    this.gate.activate(route, data.session.access_token);
+    this.gate.activate(route, session.access_token);
     const changed = this.current !== next;
     this.selected = route;
-    this.validatedToken = data.session.access_token;
-    if (changed) this.onSwitch?.(next, data.session);
+    this.validatedToken = session.access_token;
+    if (changed) this.onSwitch?.(next, session);
     return route;
   }
 
@@ -300,6 +338,7 @@ export class AtlasRecovery {
       this.invalidate();
       this.selected = null;
       this.prompted = false;
+      this.promptedReturn = undefined;
       this.signingOut = false;
     }
   }

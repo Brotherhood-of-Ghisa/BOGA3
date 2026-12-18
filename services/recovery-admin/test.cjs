@@ -195,3 +195,30 @@ test('only an incident-bound, bounded exposure goes into the verified risk email
   assert.match(body,/two-factor/);
   assert(body.includes(risk.checkpoint) && body.includes(incident));
 });
+
+test('a replacement needs independent proof and never claims a final receipt', () => {
+  const nodes = new Map();
+  function element() {
+    return {children: [], append(...more) {this.children.push(...more);}, focus() {}};
+  }
+  function getElementById(id) {
+    if (!nodes.has(id)) nodes.set(id,element());
+    return nodes.get(id);
+  }
+  const context = {location: {hash:'#'+incident}, window:{addEventListener() {}},
+    document:{getElementById, createElement:element}, clearTimeout() {}, setTimeout() {}};
+  runInNewContext(readFileSync(join(__dirname,'app.js'),'utf8'),context);
+  const proof = {mode:'rebuild', destination:'atlas', ack:false, target:'a'.repeat(64),
+    ledger:'b'.repeat(64), activation:'c'.repeat(64)};
+  const show = patch => context.show({evidence:{...proof,...patch}});
+  show({ready:false});
+  assert.equal(getElementById('prepare').disabled,true);
+  assert.throws(() => show({ready:true,certified:false}));
+  assert.throws(() => show({ready:true,certified:true,ledger:''}));
+  assert.throws(() => show({ready:true,certified:true,ack:true}));
+  show({ready:true,certified:true});
+  assert.equal(getElementById('prepare').disabled,false);
+  assert.equal(getElementById('loss').hidden,true);
+  assert.equal(getElementById('title').textContent,'Return to rebuilt Atlas');
+  assert.doesNotMatch(JSON.stringify(getElementById('checks')), /Final acknowledgement/);
+});
