@@ -24,3 +24,8 @@ button { border: 0; background: #00645c; color: white; cursor: pointer; font-wei
 button:disabled { background: #dfe6e5; color: #4a5a59; cursor: default }
 .quiet { border: 1px solid #00645c; color: #00554e; background: transparent }
 :focus-visible { outline: 3px solid #b85d09; outline-offset: 3px }
+
+#loss { background: #fff3e7; color: #793314; padding: .8rem; margin: 1rem 0; border-radius: .65rem }
+#loss label { display: flex; gap: .75rem; margin: 0; align-items: flex-start; cursor: pointer }
+#accept-loss { flex: none; min-height: 0; width: 1.4rem; height: 1.4rem; margin: .1rem 0; accent-color: #923512 }
+#loss:not([hidden]) ~ #approve { background: #923512 }

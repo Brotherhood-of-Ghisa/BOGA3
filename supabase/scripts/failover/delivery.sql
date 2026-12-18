@@ -6,7 +6,7 @@ begin
  if not found or item.leased_until>clock_timestamp() then return null;end if;
  update boga_ops.outbox set claim=gen_random_uuid(),leased_until=clock_timestamp()+interval '3 minutes'
  where id=item.id returning * into item;
- return jsonb_build_object('event',item.event,'id',item.id,'claim',item.claim,'incident',item.incident,'created',item.created);
+ return jsonb_build_object('event',item.event,'id',item.id,'claim',item.claim,'incident',item.incident,'created',item.created,'risk',item.risk);
 end $$;
 create function boga_ops.ack(event_id uuid, token uuid) returns boolean language plpgsql security definer set search_path=pg_catalog,pg_temp as $$
 begin

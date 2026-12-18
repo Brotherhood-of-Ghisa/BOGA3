@@ -288,3 +288,19 @@ it('reconciles two phones with the same receipt without replaying the missing wo
     other.close();
   }
 });
+
+it('replays from the original checkpoint after a delayed emergency and pins the accepted decision in SQLite', async () => {
+  const emergency = { ...frankfurt, version: 3 as const, activated: 86_400_000, lossUs: 60_000_000, acceptance: 'a'.repeat(64) };
+  mockRecovery.select.mockResolvedValue(emergency);
+  await expect(runSyncCycle()).resolves.toBe('converged');
+  expect(writes.flat()).toEqual(saved.slice(1));
+  mockRpc.mockClear();
+  for (const altered of [{ ...emergency, acceptance: 'b'.repeat(64) }, { ...emergency, lossUs: 1 }, frankfurt]) {
+    mockRecovery.select.mockResolvedValue(altered);
+    await expect(runSyncCycle()).resolves.not.toBe('converged');
+    expect(mockRpc).not.toHaveBeenCalled();
+  }
+  mockRecovery.select.mockResolvedValue(emergency);
+  await expect(runSyncCycle()).resolves.toBe('converged');
+  expect(writes).toHaveLength(1);
+});

@@ -108,6 +108,14 @@ begin
  update boga_ops.probe set started=false,online=false,contact=null,last_sample=null;
 end $$;
 
+-- Default to the final-copy protocol. Only the separate checkpoint installation
+-- can replace these hooks, and ordinary approval cannot authorize loss.
+create function boga_ops.review_state(issue uuid) returns jsonb language sql set search_path=pg_catalog,pg_temp as $$
+ select boga_ops.evidence(issue)
+$$;
+create function boga_ops.emergency_promote(evidence jsonb) returns void language plpgsql set search_path=pg_catalog,pg_temp as $$
+begin raise exception 'Emergency activation unavailable';end $$;
+
 create function boga_ops.transition(issue uuid, evidence jsonb, expires timestamptz) returns void
 language plpgsql set search_path=pg_catalog,pg_temp as $$
 declare i boga_ops.incidents; r record;
@@ -117,10 +125,12 @@ begin
  for r in select tab from boga_transfer.policy order by pos loop
    execute format('lock table %s in share mode',r.tab);
  end loop;
- if evidence is distinct from boga_ops.evidence(issue) or (evidence->>'ready') is distinct from 'true'
+ if evidence is distinct from boga_ops.review_state(issue) or (evidence->>'ready') is distinct from 'true'
  then raise exception 'Conditions changed';end if;
- insert into boga_ops.permit values(pg_current_xact_id(),i.id,i.destination,i.epoch,least(expires,i.proof_at+interval '90 seconds'));
- if i.destination='frankfurt' then
+ insert into boga_ops.permit values(pg_current_xact_id(),i.id,i.destination,i.epoch,least(expires,(evidence->>'proofAt')::timestamptz+interval '90 seconds'));
+ if evidence->>'mode'='emergency' then
+   perform boga_ops.emergency_promote(evidence);
+ elsif i.destination='frankfurt' then
    if boga_transfer.promote(i.epoch) is not true then raise exception 'Promotion refused';end if;
  else perform boga_ops.resume_atlas(i);end if;
  if exists(select from boga_ops.permit where tx=pg_current_xact_id()) or boga_transfer.bound() is not true or boga_ops.idle() is not true
@@ -144,7 +154,7 @@ declare a boga_ops.admins; t boga_ops.challenges; e jsonb; ts timestamptz; step 
  result jsonb:='{}'; authorized boolean; review text;
 begin
  if pg_catalog.pg_my_temp_schema()<>0 then raise insufficient_privilege;end if;
- if (operation in ('review','wait','challenge','approve') and length(ref)<=64 and length(code)<=6) is not true
+ if (operation in ('review','wait','challenge','approve','challenge_loss','accept_loss') and length(ref)<=64 and length(code)<=6) is not true
  then return null;end if;
  perform 1 from boga_authority.decision where singleton for update;
  select * into a from boga_ops.admins where actor=who for update;
@@ -153,21 +163,21 @@ begin
  if not exists(select from boga_ops.incidents where id=issue) then return null;end if;
  if (select count(*) from boga_ops.audit where actor=who and audit.outcome='denied'
      and at_time>clock_timestamp()-interval '5 minutes')>=5 then return null;end if;
- if operation='approve' then
+ if operation in ('approve','accept_loss') then
    update boga_ops.challenges set spent=true where actor=who and incident=issue and nonce::text=ref and not spent
      returning * into t;
  end if;
  if authorized is true then
    ts:=clock_timestamp();
    step:=floor(extract(epoch from ts)/30);
-   if operation='approve' then
+   if operation in ('approve','accept_loss') then
      authorized:=t.issued between ts-interval '60 seconds' and ts and step>a.last_step
        and boga_ops.matches(a.totp,step,code);
      if authorized is true then update boga_ops.admins set last_step=step where actor=who;end if;
    end if;
    if authorized is true then
      begin
-       e:=boga_ops.evidence(issue);
+       e:=boga_ops.review_state(issue);
        review:=boga_transfer.fingerprint(e);
        if e is null then outcome:='closed';
        elsif operation='wait' then
@@ -176,13 +186,16 @@ begin
        elsif operation='review' then
          outcome:='reviewed';
          result:=jsonb_build_object('evidence',e,'review',review);
-       elsif operation='challenge' and ref=review and e->>'ready'='true' then
+       elsif operation=(case when e->>'mode'='emergency' then 'challenge_loss' else 'challenge' end)
+         and ref=review and e->>'ready'='true' then
          update boga_ops.challenges set spent=true where incident=issue and actor=who and not spent;
          insert into boga_ops.challenges(incident,actor,evidence) values(issue,who,e) returning * into t;
          result:=jsonb_build_object('nonce',t.nonce,'expires',least(t.issued+interval '60 seconds',(e->>'proofAt')::timestamptz+interval '90 seconds'));
          outcome:='issued';
-       elsif operation='approve' and t.evidence=e and e->>'ready'='true' then
-         perform boga_ops.transition(issue,e,t.issued+interval '60 seconds');
+       elsif operation=(case when e->>'mode'='emergency' then 'accept_loss' else 'approve' end)
+         and t.evidence=e and e->>'ready'='true' then
+         perform boga_ops.transition(issue,e,least(t.issued+interval '60 seconds',to_timestamp((step+1)*30)));
+         if floor(extract(epoch from clock_timestamp())/30)<>step then raise exception 'Code expired';end if;
          outcome:='approved';
        else outcome:='blocked';end if;
      exception when others then

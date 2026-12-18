@@ -152,3 +152,27 @@ it('rejects rewritten activation, backward time and a legacy downgrade', () => {
   expect(() => gate.accept({ ...newer, epoch: 4, activated: t, checkpoint: t - 10_000 }, t)).toThrow();
   expect(() => gate.accept({ ...permit, epoch: 5 }, t)).toThrow();
 });
+
+describe('emergency Frankfurt activation', () => {
+  const emergency = { ...switchover, version: 3, activated: t - 30_000, checkpoint: t - 86_400_000,
+    acceptance: 'a'.repeat(64), lossUs: 60_000_000, until: t + 15_000 };
+
+  it('keeps the original replay cutoff after a day on hold and pins the exact decision', () => {
+    const route = gate.accept(emergency, t);
+    expect(route).toMatchObject({ checkpoint: emergency.checkpoint, acceptance: emergency.acceptance, lossUs: emergency.lossUs });
+    expect(() => gate.accept(emergency, t)).toThrow();
+    const fresh = { ...emergency, now: t + 1 };
+    expect(() => gate.accept({ ...fresh, acceptance: 'b'.repeat(64) }, t)).toThrow();
+    expect(() => gate.accept({ ...fresh, lossUs: 12 }, t)).toThrow();
+    expect(gate.accept(fresh, t)).toEqual(route);
+    expect(() => gate.accept({ ...fresh, epoch: 5, now: t + 2 }, t)).toThrow();
+    expect(() => gate.accept({ ...permit, epoch: 5, now: t + 2 }, t)).toThrow();
+    expect(gate.accept({ ...permit, version: 2, activated: t, now: t + 2, until: t + 12_000, epoch: 6 }, t).writer).toBe('atlas');
+  });
+
+  it.each([{ version: 2 }, { version: 4 }, { writer: 'atlas' }, { acceptance: '' }, { acceptance: 'z'.repeat(64) },
+    { lossUs: 0 }, { lossUs: 60_000_001 }, { lossUs: '30' }, { until: t + 15_001 }, { activated: t + 1 },
+    { checkpoint: t - 149_999 }])('holds on unverified emergency permission %j', bad => {
+    expect(() => gate.accept({ ...emergency, ...bad }, t)).toThrow();
+  });
+});

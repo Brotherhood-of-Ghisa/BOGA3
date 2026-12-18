@@ -179,7 +179,7 @@ export class AtlasRecovery {
     requireRoute(!auth.error && this.owner(auth.data.session));
     const response = await frankfurt.schema('app_public').rpc(ROUTE_RPC, {});
     requireRoute(!response.error && generation === this.generation);
-    if (this.reusesDeviceData) requireRoute(response.data?.version === 2);
+    if (this.reusesDeviceData) requireRoute(response.data?.version === 2 || response.data?.version === 3);
     const route = this.gate.accept(response.data, started);
     const expires = this.gate.confirmedUntil;
     if (expires) this.status.verified(route.writer, expires);
