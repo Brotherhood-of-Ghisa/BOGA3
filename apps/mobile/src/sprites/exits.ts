@@ -4,6 +4,7 @@ import { ARNOLD_PRESS_LIFT } from './clips-arnold-press';
 import { LEG_CURL_LIFT, LEG_EXTENSION_LIFT } from './clips-leg-machines';
 import { DUMBBELL_BENCH_LIFT, SMITH_INCLINE_LIFT } from './clips-press-variants';
 import { DUMBBELL_PREACHER_LIFT, PREACHER_CURL_LIFT } from './clips-preacher-curl';
+import { DIP_GRIP, DIP_STAND, DIP_TOP } from './clips-dips';
 import { PU_HANG, PU_REACH, PU_UNDER } from './clips-pullup';
 import { PD_STAND, PD_TOP } from './clips-pushdown';
 import type { SeatedLift } from './clips-seated-lift';
@@ -92,6 +93,15 @@ const PULLUP: LiftExit = {
   spot: PULLUP_SPOT,
 };
 
+// ---- parallel dips: step down from support and step back from the bars ----
+
+const DIPS_SPOT = { dx: -5, parked: {}, fx: {} };
+const DIPS: LiftExit = {
+  scene: 'dip-bars',
+  path: [{ pose: DIP_TOP }, { pose: DIP_GRIP }, { pose: DIP_STAND, hold: 1 }, { pose: standingAt(DIPS_SPOT) }],
+  spot: DIPS_SPOT,
+};
+
 // ---- pushdown: let the handle go back up to the pulley ----
 
 const HANDLE_REST = PD_STAND.handle!;
@@ -154,6 +164,7 @@ const INCLINE_SPOT = { dx: 4, parked: { plate: SMITH_INCLINE_LIFT.rest.plate }, 
 export const LIFT_EXITS: Readonly<Partial<Record<BoGaAnimation, LiftExit>>> = {
   bench: BENCH,
   pullup: PULLUP,
+  'parallel-dips': DIPS,
   pushdown: CABLE('cable'),
   'triceps-pushdown-v-bar': CABLE('v-bar-cable'),
   'preacher-curl': seatedExit(PREACHER_CURL_LIFT, PREACHER_SPOT, { rest: PREACHER_REST }),

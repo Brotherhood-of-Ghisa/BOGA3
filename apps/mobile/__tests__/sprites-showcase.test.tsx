@@ -61,9 +61,9 @@ afterEach(() => {
 const renderStack = () => renderWithTheme(<><AnimationShowcaseScreen /><ShowcaseLiftPickerScreen /></>);
 
 describe('the showcase model', () => {
-  it('lists the 14 BoGa Sprites lifts and every idle, completion, set reaction and rest state', () => {
+  it('lists the 15 BoGa Sprites lifts and every idle, completion, set reaction and rest state', () => {
     expect(SHOWCASE_LIFTS).toEqual(SPRITE_LIBRARIES[0].animations);
-    expect(SHOWCASE_LIFTS).toHaveLength(14);
+    expect(SHOWCASE_LIFTS).toHaveLength(15);
     expect(optionsOf('idle').map(option => option.state)).toEqual(IDLE_CLIP_IDS.map(clip => ({ kind: 'idle', clip })));
     expect(optionsOf('completion').map(option => option.state)).toEqual(
       Object.keys(COMPLETION_CLIPS).map(clip => ({ kind: 'completion', clip })),

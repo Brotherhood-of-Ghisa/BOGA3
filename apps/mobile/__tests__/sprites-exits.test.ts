@@ -2,7 +2,7 @@ import { SPRITE_LIBRARIES, type BoGaAnimation } from '@/src/sprites/animations';
 import { cardClipId, clipById, type ClipId } from '@/src/sprites/clips';
 import { COMPLETION_CLIPS } from '@/src/sprites/completion-clips';
 import { entryFrames, exitFrames, floorReach, LIFT_EXITS, shiftPose, standingAt, type LiftExit } from '@/src/sprites/exits';
-import { drawPose, PULLUP_BAR } from '@/src/sprites/raster';
+import { DIP_BARS, drawPose, PULLUP_BAR } from '@/src/sprites/raster';
 import {
   ARNOLD_DUMBBELL_REST, CROUCH, FLOOR_DUMBBELL_REST, FLOOR_SIT, MAX_STEP_PX, poseStep, PREACHER_LEDGE, STAND, type Keyframe, type Point, type Pose,
 } from '@/src/sprites/rig';
@@ -37,7 +37,7 @@ const leadIn = (onScreen: Keyframe, lift: BoGaAnimation, to: ClipId) => {
 
 it('gives every BoGa lift that is not standing an exit and an entry, and none to standing lifts', () => {
   expect(Object.keys(LIFT_EXITS).sort()).toEqual([...ON_EQUIPMENT].sort());
-  expect(ON_EQUIPMENT).toHaveLength(11);
+  expect(ON_EQUIPMENT).toHaveLength(12);
 });
 
 describe.each(ON_EQUIPMENT)('%s', (lift) => {
@@ -155,6 +155,17 @@ describe('contact points', () => {
     const out = exitFrames(exitOf('pullup')).map(onBar);
     const back = entryFrames(exitOf('pullup')).map(onBar);
     // On the bar, then off it for good; off it, then on it for good.
+    expect(out.slice(out.indexOf(false)).every(held => !held)).toBe(true);
+    expect(out[0]).toBe(true);
+    expect(back.slice(back.indexOf(true)).every(Boolean)).toBe(true);
+    expect(back.at(-1)).toBe(true);
+  });
+
+  it('parallel-dips: the hands hold the bar until the step-off, and are on it again from the mount', () => {
+    const [from, to, barY] = DIP_BARS;
+    const onBar = (frame: Keyframe) => frame.pose.hand[1] === barY && frame.pose.hand[0] >= from && frame.pose.hand[0] <= to;
+    const out = exitFrames(exitOf('parallel-dips')).map(onBar);
+    const back = entryFrames(exitOf('parallel-dips')).map(onBar);
     expect(out.slice(out.indexOf(false)).every(held => !held)).toBe(true);
     expect(out[0]).toBe(true);
     expect(back.slice(back.indexOf(true)).every(Boolean)).toBe(true);

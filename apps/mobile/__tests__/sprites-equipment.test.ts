@@ -22,7 +22,7 @@ const SCALE = 4;
  */
 const MIN_WIDTH: Readonly<Record<PartName, number>> = {
   'bench-pad': 8, 'bench-leg': 5, 'bench-foot': 4, 'rack-upright': 5, 'rack-hook': 4,
-  'pullup-bar': 5, upright: 5, rail: 4, tube: 5, pad: 10, 'guide-rod': 4, 'machine-arm': 3.5,
+  'pullup-bar': 5, 'dip-bar': 5, upright: 5, rail: 4, tube: 5, pad: 10, 'guide-rod': 4, 'machine-arm': 3.5,
   'stack-plate': 4, pulley: 9, plate: 20, 'dumbbell-grip': 4, 'dumbbell-head': 8,
   cable: 2, handle: 2.5, roller: 11, ball: 11,
 };
@@ -35,8 +35,8 @@ const ALL_CLIPS: readonly ClipId[] = [
 const LOOK = { hairStyle: 'short', accessory: 'none', floor: true } as const;
 
 const partsOf = ({ pose, fx }: Keyframe): Part[] => {
-  const { scene, farHand, held, balls } = equipmentOf(drawnPose(pose, fx), fx);
-  return [scene, ...(farHand ? [farHand] : []), ...held, ...balls].flatMap((equipment) => equipment.parts);
+  const { scene, between, farHand, held, balls } = equipmentOf(drawnPose(pose, fx), fx);
+  return [scene, ...(between ? [between] : []), ...(farHand ? [farHand] : []), ...held, ...balls].flatMap((equipment) => equipment.parts);
 };
 const frames = paintedFrames(ALL_CLIPS).map(({ id, index, frame }) => ({ name: `${id} frame ${index}`, frame }));
 

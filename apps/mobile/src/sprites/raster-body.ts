@@ -160,9 +160,23 @@ export const shadeBody = ({ scale, trunk, arm }: BodyLayers) => trunk.map((row, 
   return outline ? paint(outline, 3, true) : paint(part.m, trunkStep(trunk, x, y, scale, part), true);
 }));
 
-/** Paints the near body over whatever is already on the canvas. */
-export const paintBody = (canvas: Canvas, pose: Pose, look: BodyLook) => {
-  shadeBody(bodyLayers(pose, look, canvas.scale)).forEach((row, y) => row.forEach((painted, x) => {
-    if (painted) canvas.grid[y][x] = painted;
+/** Paints the near body over whatever is already on the canvas, with an optional layer between trunk and arm. */
+export const paintBody = (canvas: Canvas, pose: Pose, look: BodyLook, between?: (canvas: Canvas) => void) => {
+  const layers = bodyLayers(pose, look, canvas.scale);
+  if (!between) {
+    shadeBody(layers).forEach((row, y) => row.forEach((painted, x) => {
+      if (painted) canvas.grid[y][x] = painted;
+    }));
+    return;
+  }
+  const { scale, trunk, arm } = layers;
+  trunk.forEach((row, y) => row.forEach((part, x) => {
+    if (!part) return;
+    const outline = scale > 1 ? armBeside(trunk, arm, x, y) : null;
+    canvas.grid[y][x] = outline ? paint(outline, 3, true) : paint(part.m, trunkStep(trunk, x, y, scale, part), true);
+  }));
+  between(canvas);
+  arm.forEach((row, y) => row.forEach((front, x) => {
+    if (front) canvas.grid[y][x] = paint(front.m, shapeStep(arm, x, y, scale), true);
   }));
 };

@@ -21,7 +21,7 @@ import { farPoint, type Effects, type Pose } from './rig';
  * Everything here is placed in units (`raster-canvas.ts`).
  */
 
-export { PULLUP_BAR } from './raster-scenery';
+export { DIP_BARS, PULLUP_BAR } from './raster-scenery';
 export { SPRITE_GRID, type Cell, type OverlayPixel };
 export type PixelRun = { x: number; y: number; w: number; m: Material; l: RampStep };
 /** `grid` is the pixels across a frame drawn above scale 1; absent, it is `SPRITE_GRID`. */
@@ -174,12 +174,12 @@ export const drawPose = (source: Pose, fx: Effects & { tick: number }, look: Spr
   const equipment = equipmentOf(pose, fx);
   const sinking = fx.sink !== undefined;
   // Sinking, the equipment is all behind the character: it stands beside it.
-  const span = sinking ? drawSunk(canvas, [equipment.scene, equipment.farHand ?? NOTHING, ...equipment.held], fx.sink ?? 0) : null;
+  const span = sinking ? drawSunk(canvas, [equipment.scene, equipment.between ?? NOTHING, equipment.farHand ?? NOTHING, ...equipment.held], fx.sink ?? 0) : null;
   if (!sinking) drawEquipment(canvas, equipment.scene);
   if (!sinking && equipment.farHand && !fx.dumbbellsDown) drawFarPressArm(canvas, pose);
   if (!sinking && equipment.farHand) drawEquipment(canvas, equipment.farHand);
   drawFarLimbs(canvas, pose);
-  paintBody(canvas, pose, look);
+  paintBody(canvas, pose, look, !sinking && equipment.between ? (target) => drawEquipment(target, equipment.between!) : undefined);
   if (!sinking) equipment.held.forEach((held) => drawEquipment(canvas, held));
   const head = headOf(canvas, pose);
   paintHead(canvas, head, fx, look);

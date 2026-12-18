@@ -77,6 +77,54 @@ const pullupBar = (gold: boolean): Equipment => {
   };
 };
 
+// ---- the parallel dip bars ----
+
+// Parallel handles at y 14 (near, drawn between trunk and arm) and y 12 (far,
+// drawn behind the body), spanning x 14..28 on uprights and a floor rail, clear
+// of a character standing back at dx -5.
+export const DIP_BARS: readonly [number, number, number] = [14, 28, 14];
+
+const dipFarBars = (): Equipment => {
+  const [from, to, y] = DIP_BARS;
+  const [farFrom, farTo, farY] = [from + 2, to, y - 2];
+  return {
+    unit: (canvas) => {
+      canvas.limb([farFrom, farY], [farTo, farY], 1, steel);
+      canvas.limb([farFrom, farY + 1], [farFrom, 29], 1, steel);
+      canvas.limb([farTo, farY + 1], [farTo, 29], 1, steel);
+      canvas.limb([from - 1, 29], [to + 1, 29], 1, steel);
+    },
+    parts: [
+      part('upright', STEEL, [tube([farFrom, farY], [farFrom, 29]), tube([farTo, farY], [farTo, 29])],
+        bolts([farFrom, farY + 2], [farTo, farY + 2], [farFrom, 27], [farTo, 27])),
+      part('rail', STEEL, [rail(from - 1, to + 1)]),
+      part('tube', STEEL, [tube([farFrom, farY], [farTo, farY])]),
+    ],
+  };
+};
+
+/** The near parallel bar and its uprights, painted between the trunk and the near arm. */
+export const dipNearBar = (gold: boolean): Equipment => {
+  const [from, to, y] = DIP_BARS;
+  const [leftPost, rightPost] = [from + 1, to - 1];
+  const barTone = gold ? GOLD : CHROME;
+  return {
+    unit: (canvas) => {
+      canvas.limb([leftPost, y + 1], [leftPost, 29], 1, steel);
+      canvas.limb([rightPost, y + 1], [rightPost, 29], 1, steel);
+      canvas.limb([from, y], [to, y], 1, paint(gold ? 'gold' : 'bar', 1, true));
+    },
+    parts: [
+      part('upright', STEEL, [tube([leftPost, y], [leftPost, 29]), tube([rightPost, y], [rightPost, 29])],
+        bolts([leftPost, y + 2], [rightPost, y + 2], [leftPost, 27], [rightPost, 27])),
+      part('dip-bar', barTone, [tube([from, y], [to, y])], {
+        shapes: [disc([from, y], 0.85), disc([to, y], 0.85)],
+        tone: flat(gold ? 'gold' : 'bar', 2),
+      }),
+    ],
+  };
+};
+
 // ---- the cable stack ----
 
 // A frame at x 29 in front of the character, a pulley at the top and a weight
@@ -245,6 +293,7 @@ export const scenery = (pose: Pose, fx: Effects): Equipment => {
     case 'dumbbell-bench': return bench(false);
     case 'smith-incline': return smithIncline;
     case 'pullup': return pullupBar(!!fx.gold);
+    case 'dip-bars': return dipFarBars();
     case 'cable':
     case 'v-bar-cable': return cableStack(pose);
     case 'preacher': return preacherBench(true);
