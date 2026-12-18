@@ -2,6 +2,7 @@ import { niceStep } from '@/components/heatmaps/timeline';
 import type { ObservationUncertainty, RegimeCurve } from '@/src/strength-regimes/assessment';
 import { FIXED_REGIME_UNCERTAINTY } from '@/src/strength-regimes/fit';
 import type { RmCurveModel } from '@/src/rm-curve/model';
+import { predictRmCurveLoad } from '@/src/exercise-calculations/rm-curve';
 import { formatOneRepMax } from '@/src/exercise-calculations/format';
 import { indexCurve } from './navigation';
 
@@ -11,7 +12,7 @@ const RIGHT = 24, TOP = 24, BOTTOM = 24;
 export const axisLabel = (value: number) => Math.abs(value) >= 1_000_000 ? value.toExponential(1) : String(Number(formatOneRepMax(value)));
 
 /** Use only visible observations. Neither a pending fit nor its extrapolated tails should move a target. */
-function axes(model: RmCurveModel, width: number) {
+function axes(model: RmCurveModel, width: number, twoCurves: boolean) {
   let fewest = model.observations[0]?.equivalentReps ?? 1, most = 0;
   let lightest = model.observations[0]?.loadKg ?? 0, heaviest = 0;
   for (const p of model.observations) {
@@ -32,7 +33,8 @@ function axes(model: RmCurveModel, width: number) {
   const minLoad = yTicks[0], maxLoad = yTicks[last - first];
   const left = maxLoad >= 10000 ? 56 : 38;
   const innerWidth = Math.max(1, width - left - RIGHT);
-  const intervals = Math.max(1, Math.floor(innerWidth / (maxReps >= 10000 ? 64 : 26)));
+  const tickWidth = maxReps >= 10000 ? 64 : twoCurves ? 24 : 26;
+  const intervals = Math.max(1, Math.floor(innerWidth / tickWidth));
   const repStep = niceStep((maxReps - minReps) * 4 / intervals, true);
   const start = Math.ceil(Math.max(1, minReps) / repStep) * repStep;
   const ticks = Array.from({ length: Math.floor((maxReps - start) / repStep) + 1 }, (_, i) => start + i * repStep);
@@ -43,10 +45,26 @@ function axes(model: RmCurveModel, width: number) {
   return { minReps, maxReps, minLoad, maxLoad, xTicks, yTicks, x, y, innerWidth };
 }
 
+export type RepComparison = { reps: number; x: number; earlier: number; later: number };
+
+/** Predict at the actual tick, including singles and gaps in the sampled curve.
+ * The existing inversion already returns the load in the chart's units. */
+function compareTicks(curves: RegimeCurve[], scale: ReturnType<typeof axes>, model: RmCurveModel): RepComparison[] {
+  const older = curves.find(c => c.period === 'older');
+  const newer = curves.find(c => c.period === 'newer');
+  if (!older || !newer) return [];
+  const mode = model.definition.loadInputMode;
+  return scale.xTicks.flatMap(reps => {
+    const earlier = predictRmCurveLoad(older.totalRm, reps, mode);
+    const later = predictRmCurveLoad(newer.totalRm, reps, mode);
+    return earlier === null || later === null ? [] : [{ reps, x: scale.x(reps), earlier, later }];
+  });
+}
+
 /** Ratios before multiplication keep finite extreme inputs on the plot. */
 export function curveGeometry(model: RmCurveModel, width: number, curves: RegimeCurve[] = [],
   uncertainty: ObservationUncertainty | null = FIXED_REGIME_UNCERTAINTY, index = indexCurve(model)) {
-  const scale = axes(model, width);
+  const scale = axes(model, width, curves.length === 2);
   const { x, y, minReps, maxReps, minLoad, maxLoad, innerWidth } = scale;
   // The symmetric -1/0/+1 RIR error has variance 1-p; load SD is in total-load units.
   const rirSd = uncertainty?.correctProbability == null ? null : Math.sqrt(1 - uncertainty.correctProbability);
@@ -61,8 +79,16 @@ export function curveGeometry(model: RmCurveModel, width: number, curves: Regime
     } : null,
     recency: Math.min(3, Math.max(0, Math.floor(4 * (p.completedAt.getTime() - model.start.getTime()) / duration))),
   }));
-  const lines = curves.map(curve => ({ ...curve, line: curve.knots.map(p => `${x(p.reps)},${y(p.loadKg)}`).join(' ') }));
-  return { ...scale, lines, points };
+  const comparisons = compareTicks(curves, scale, model);
+  const lines = curves.map(curve => {
+    // Keep the line under the guide even at the padded last tick and on sparsely sampled tails.
+    const extras = comparisons.filter(t => !curve.knots.some(k => k.reps === t.reps))
+      .map(t => ({ reps: t.reps, loadKg: curve.period === 'older' ? t.earlier : t.later }));
+    const knots = extras.length ? [...curve.knots, ...extras].sort((a, b) => a.reps - b.reps) : curve.knots;
+    const line = knots.map(p => `${x(p.reps)},${y(p.loadKg)}`).join(' ');
+    return { ...curve, line };
+  });
+  return { ...scale, lines, points, comparisons };
 }
 
 /** Resolve the nearest centre, keeping chronological order only for exact overlaps and distance ties. */

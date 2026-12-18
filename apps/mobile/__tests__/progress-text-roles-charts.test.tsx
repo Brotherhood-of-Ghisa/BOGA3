@@ -105,7 +105,7 @@ describe('RM curve', () => {
     expect(style(counts)).toMatchObject({ ...BODY, color: roles.ink });
     expect(style(within(counts).getAllByText(/^\d+$/)[0])).toMatchObject(PLEX);
     expect(style(screen.getByText('REPS + RIR'))).toMatchObject({ ...LABEL, color: roles.inkMuted });
-    expect(style(screen.getByTestId('rm-fit-state'))).toMatchObject({ ...BODY, color: roles.inkMuted });
+    expect(screen.queryByTestId('rm-fit-state')).toBeNull();
     const fitting = screen.getByText(/fitting sessions/);
     expect(style(fitting)).toMatchObject(BODY);
     expect(style(within(fitting).getByText(/^\d+$/))).toMatchObject(PLEX);
