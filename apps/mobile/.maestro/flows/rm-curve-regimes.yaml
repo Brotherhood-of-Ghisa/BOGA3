@@ -1,9 +1,9 @@
 appId: com.dinoderek.mobile
 ---
-# Proves: actual chart/overlap selection, native sheets/model controls, History
+# Proves: chart taps, horizontal paging, overlap and date stepping, native sheets, History
 # stack return and intact planned workout values.
 # Why device: SVG/native touch geometry, sheets and navigation need the device;
-# Jest cannot prove real gestures or the native stack/scroll interaction.
+# Jest cannot prove that a horizontal swipe cancels a point tap while vertical drags still scroll.
 # Jest counterpart: strength-regimes-local-data.test.tsx, strength-regimes-ui.test.tsx,
 # rm-curve-navigation.test.tsx own numerics, source races, SQLite scope and controls.
 # Fixture is synthetic UI data, never calibration evidence or a real-user export.
@@ -31,14 +31,15 @@ appId: com.dinoderek.mobile
 - assertVisible: { text: "gym: All gyms" }
 - assertVisible: { text: "range: History look-back .*" }
 - assertVisible: { text: "effort: All known RIR" }
+- takeScreenshot: "03-default-controls"
+# Short screens fit the controls and plot but need a scroll to reach the fit readout.
+- scrollUntilVisible:
+    element: { id: "rm-fit-state" }
+    direction: DOWN
+    centerElement: true
 - extendedWaitUntil:
     visible: { text: "Exploratory fit" }
     timeout: 15000
-- takeScreenshot: "03-default-controls"
-- scrollUntilVisible:
-    element: { id: "rm-curve-plot" }
-    direction: DOWN
-    centerElement: true
 - takeScreenshot: "03-one-curve"
 - scrollUntilVisible:
     element: { text: "gym: All gyms" }
@@ -56,51 +57,86 @@ appId: com.dinoderek.mobile
     timeout: 15000
 - tapOn: { id: "rm-mode-two" }
 - scrollUntilVisible:
-    element: { id: "rm-curve-plot" }
+    element: { text: "From .*" }
     direction: DOWN
-    centerElement: true
-- extendedWaitUntil:
-    visible: { text: "Before .*" }
     timeout: 20000
-- assertVisible: { text: "From .*" }
+- assertVisible: { text: "Before .*" }
 - takeScreenshot: "04-two-curves"
+- scrollUntilVisible:
+    element: { id: "rm-method-joint" }
+    direction: UP
 - tapOn: { id: "rm-method-joint" }
-- extendedWaitUntil:
-    visible: { text: "Before .*" }
+- scrollUntilVisible:
+    element: { text: "From .*" }
+    direction: DOWN
     timeout: 20000
-- assertVisible: { text: "From .*" }
+- assertVisible: { text: "Before .*" }
 - takeScreenshot: "05-rich"
-# Tap a known triplicate near the newest period's rep/load coordinate. Relative
-# coordinates are within the plot element; the 44pt hit area admits overlap.
+# Tap the known triplicate at five equivalent reps and 97.5 load.
 - scrollUntilVisible:
     element: { id: "rm-curve-plot" }
-    direction: DOWN
+    direction: UP
     centerElement: true
 - tapOn:
     id: "rm-curve-plot"
-    point: "31%,22%"
+    point: "44%,35%"
+# Native hit coordinates must stay anchored when the inline details mount.
+- assertVisible: { id: "rm-browse-position", text: "Point 8 of 24" }
+- tapOn:
+    id: "rm-curve-plot"
+    point: "44%,35%"
+- assertVisible: { id: "rm-local-position", text: "Set 2 of 3 here .*" }
+- swipe:
+    from: { id: "rm-curve-plot" }
+    direction: LEFT
+    duration: 450
+- assertVisible: { id: "rm-browse-position", text: "Point 9 of 24" }
+- assertVisible: { text: "Equivalent reps 5 · Load 95.0" }
+- swipe:
+    from: { id: "rm-browse-readout" }
+    direction: RIGHT
+    duration: 450
+- assertVisible: { id: "rm-browse-position", text: "Point 8 of 24" }
+- tapOn: { id: "rm-here-next" }
+- assertVisible: { id: "rm-local-position", text: "Set 2 of 3 here .*" }
+- takeScreenshot: "06-point"
+- tapOn: { id: "rm-order-date" }
+- assertVisible: { id: "rm-browse-position", text: "Set 102 of 103" }
+- tapOn: { id: "rm-browse-next" }
+- assertVisible: { id: "rm-browse-position", text: "Set 103 of 103" }
+- tapOn: { id: "rm-browse-prev" }
+- assertVisible: { id: "rm-local-position", text: "Set 2 of 3 here .*" }
 - scrollUntilVisible:
     element: { id: "rm-curve-details" }
     direction: DOWN
     centerElement: true
 - assertVisible: { id: "rm-selected-period", text: "From .*" }
 - assertVisible: { text: "WEIGHT / 1RM" }
+- assertVisible: { text: "Equivalent reps 5 · Load 97.5" }
 - takeScreenshot: "06-selected-set"
 - scrollUntilVisible:
     element: { id: "rm-method-fixed" }
     direction: UP
     centerElement: true
 - tapOn: { id: "rm-method-fixed" }
+# iOS reports rows covered by the fixed navigation bar as visible on short screens.
+- scrollUntilVisible:
+    element: { text: "range: History look-back .*" }
+    direction: UP
+    centerElement: true
 - tapOn: { text: "range: History look-back .*" }
 - tapOn: { text: "Progress period .*" }
 - scrollUntilVisible:
-    element: { id: "rm-curve-plot" }
+    element: { id: "rm-fit-state" }
     direction: DOWN
     centerElement: true
 - extendedWaitUntil:
     visible: { text: "More sessions needed" }
     timeout: 15000
-- assertVisible: { id: "rm-curve-plot" }
+- scrollUntilVisible:
+    element: { id: "rm-order-date" }
+    direction: UP
+- assertVisible: { id: "rm-order-date" }
 - takeScreenshot: "07-insufficient"
 - tapOn: { id: "rm-curve-back" }
 - extendedWaitUntil:

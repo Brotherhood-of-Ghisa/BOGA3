@@ -1,6 +1,8 @@
 import { useId, useRef, useState } from 'react';
-import { Platform, Pressable, Text, type ViewInstance } from 'react-native';
+import { Platform, Pressable, Text, View, type ViewInstance } from 'react-native';
+import { GestureDetector } from 'react-native-gesture-handler';
 import Svg, { Circle, ClipPath, Defs, Ellipse, G, Line, Polyline, RadialGradient, Rect, Stop, Text as SvgText } from 'react-native-svg';
+import { uiMark } from '@/components/ui/marks';
 import { useUiText, useUiTextTone } from '@/components/ui/text-roles';
 import type { UiRoles } from '@/components/ui/theme';
 import { useUiRoles } from '@/components/ui/theme-context';
@@ -8,12 +10,16 @@ import { uiGeometry, uiSpace } from '@/components/ui/tokens';
 import type { ObservationUncertainty, RegimeCurve } from '@/src/strength-regimes/assessment';
 import { FIXED_REGIME_UNCERTAINTY } from '@/src/strength-regimes/fit';
 import type { RmCurveModel } from '@/src/rm-curve/model';
+import type { CurveIndex, CurveNavigation } from './navigation';
+import { curveSwipe, movedSincePress } from './swipe';
+import { useCurveStyles } from './styles';
 import { axisLabel, curveGeometry, pointsAt, PLOT_HEIGHT } from './geometry';
 
 export const periodColour = (roles: UiRoles, period: RegimeCurve['period']) => period === 'newer' ? roles.regimeNewer : roles.regimeOlder;
 
 /** Exact coordinates; complete-session date partitions share curve and point identity. */
-export function RmCurveChart({ model, selectedId, onPick, curves = [], boundary = null, uncertainty = FIXED_REGIME_UNCERTAINTY }: {
+export function RmCurveChart({ model, selectedId, onPick, index, onMove, curves = [], boundary = null, uncertainty = FIXED_REGIME_UNCERTAINTY }: {
+  index?: CurveIndex; onMove?: CurveNavigation['move'];
   curves?: RegimeCurve[]; boundary?: number | null;
   uncertainty?: ObservationUncertainty | null;
   model: RmCurveModel; selectedId: string | null; onPick: (ids: string[]) => void;
@@ -30,71 +36,96 @@ export function RmCurveChart({ model, selectedId, onPick, curves = [], boundary 
   const [width, setWidth] = useState(300);
   const haloId = useId();
   const host = useRef<ViewInstance | null>(null);
-  const plot = curveGeometry(model, width, curves, uncertainty);
+  const start = useRef<{ pageX: number; pageY: number } | null>(null);
+  const plot = curveGeometry(model, width, curves, uncertainty, index);
   const colours = { neutral: roles.inkMuted, older: periodColour(roles, 'older'), newer: periodColour(roles, 'newer') };
   const marks = plot.points.map((p, index) => {
-    const observation = model.observations[index];
-    const newer = boundary !== null && observation.completedAt.getTime() >= boundary;
-    const tone: keyof typeof colours = boundary === null && !curves.length ? 'neutral' : newer ? 'newer' : 'older';
-    return { ...p, newer, tone };
+    const newer = boundary !== null && model.observations[index].completedAt.getTime() >= boundary;
+    const tone = boundary === null && !curves.length ? 'neutral' : newer ? 'newer' : 'older';
+    const radius = (newer ? 5 : 4) + (p.ids.length > 1 ? 1 : 0);
+    return { ...p, newer, tone, radius, colour: colours[tone] };
   });
+  const selected = marks.find(p => p.id === selectedId);
+  const activate = () => onPick(selected?.ids ?? plot.points[0]?.ids ?? []);
+  // Keep the selected set on top. Otherwise a coincident hollow mark mustn't hide a fit input.
+  const priority = (p: typeof marks[number]) => p === selected ? 2 : Number(p.fitted);
+  marks.sort((a, b) => priority(a) - priority(b));
+  const left = plot.x(plot.minReps), top = plot.y(plot.maxLoad);
   return <>
-    <Pressable ref={host} testID="rm-curve-plot" accessibilityRole="button"
-      accessibilityLabel={`${model.observations.length} observed sets. RIR0-equivalent repetitions versus load. Halo width follows RIR error; height follows load variation. RIR zero has no sideways spread. Halos show modelled spread, not confidence. Select a set for values.`}
-      accessibilityHint="Tap near a point to select; use Previous set and Next set to browse overlapping sets."
-      onLayout={event => { if (event.nativeEvent.layout.width > 0) setWidth(event.nativeEvent.layout.width); }}
-      onAccessibilityTap={() => onPick(plot.points.map(p => p.id))}
-      onPress={event => {
-        const x = event.nativeEvent?.locationX, y = event.nativeEvent?.locationY;
-        const mouse = event.nativeEvent as { clientX?: number; clientY?: number };
-        const clientX = mouse?.clientX ?? NaN, clientY = mouse?.clientY ?? NaN;
-        // Mouse page coordinates drift when the document scrolls; measure in the viewport.
-        if (Platform.OS === 'web' && host.current && Number.isFinite(clientX) && Number.isFinite(clientY)) {
-          host.current.measureInWindow((left, top) => onPick(pointsAt(plot, clientX - left, clientY - top, uiGeometry.tapTarget)));
-          return;
-        }
-        if (Number.isFinite(x) && Number.isFinite(y)) { onPick(pointsAt(plot, x, y, uiGeometry.tapTarget)); return; }
-        onPick(plot.points.map(p => p.id));
-      }}>
-      <Svg width={width} height={PLOT_HEIGHT} accessible={false}>
-        <Defs>
-          <ClipPath id={`${haloId}-clip`}>
-            <Rect x={plot.x(0)} y={plot.y(plot.maxLoad)} width={plot.x(plot.maxReps) - plot.x(0)}
-              height={plot.y(0) - plot.y(plot.maxLoad)} />
-          </ClipPath>
-          {Object.entries(colours).map(([tone, colour]) => <RadialGradient key={tone} id={`${haloId}-${tone}`}>
-            <Stop offset="0" stopColor={colour} stopOpacity={0.3} />
-            <Stop offset="0.5" stopColor={colour} stopOpacity={0.15} />
-            <Stop offset="1" stopColor={colour} stopOpacity={0} />
-          </RadialGradient>)}
-        </Defs>
-        {[0, 1, 2, 3, 4].map(i => <Line key={i} x1={plot.x(0)} x2={plot.x(plot.maxReps)}
-          y1={plot.y(plot.maxLoad * (i / 4))} y2={plot.y(plot.maxLoad * (i / 4))} stroke={roles.ruleSoft} />)}
-        {[0, 1, 2, 3, 4].map(i => <SvgText key={i} x={plot.x(0) - uiSpace.xs}
-          y={plot.y(plot.maxLoad * (i / 4)) + uiSpace.xs} textAnchor="end" {...TICK}>
-          {axisLabel(plot.maxLoad * (i / 4))}
-        </SvgText>)}
-        {[0, 1, 2, 3, 4].map(i => <SvgText key={i} x={plot.x(plot.maxReps * (i / 4))} y={PLOT_HEIGHT - uiSpace.xs}
-          textAnchor={i === 4 ? 'end' : 'middle'} {...TICK}>
-          {axisLabel(plot.maxReps * (i / 4))}
-        </SvgText>)}
-        {plot.lines.map(line => <Polyline key={line.period} testID={`rm-fit-${line.period}`} points={line.line} fill="none"
-          stroke={periodColour(roles, line.period)} strokeWidth={2} strokeDasharray={line.period === 'newer' ? '6 4' : undefined} opacity={line.opacity} />)}
-        {/* One error scale beyond the marker footprint; this is not a probability contour. */}
-        <G clipPath={`url(#${haloId}-clip)`}>
-          {marks.filter(p => p.halo !== null).map(p => <Ellipse key={p.id} testID={`rm-halo-${p.id}`}
-            cx={p.x} cy={p.y} rx={(p.newer ? 5 : 4) + p.halo!.rx} ry={(p.newer ? 5 : 4) + p.halo!.ry}
-            fill={`url(#${haloId}-${p.tone})`} />)}
-        </G>
-        {marks.map(p => p.newer ? <Polyline key={p.id} testID={`rm-point-${p.id}`} points={`${p.x},${p.y - 5} ${p.x + 5},${p.y} ${p.x},${p.y + 5} ${p.x - 5},${p.y} ${p.x},${p.y - 5}`}
-            fill={roles.surface} stroke={colours[p.tone]} strokeWidth={2} />
-            : <Circle key={p.id} testID={`rm-point-${p.id}`} cx={p.x} cy={p.y} r={4}
-              fill={roles.surface} stroke={colours[p.tone]} strokeWidth={2} />)}
-        {plot.points.filter(p => p.id === selectedId).map(p => <Polyline key={p.id} testID="rm-selection-caret"
-          points={`${p.x - 4},${p.y - 12} ${p.x},${p.y - 8} ${p.x + 4},${p.y - 12}`}
-          fill="none" stroke={roles.ink} strokeWidth={2} />)}
-      </Svg>
-    </Pressable>
-    <Text allowFontScaling={false} style={text.label}>REPS + RIR</Text>
+    <GestureDetector gesture={curveSwipe(onMove)} touchAction="pan-y">
+      <Pressable ref={host} testID="rm-curve-plot" accessibilityRole="button"
+        accessibilityLabel={`${model.observations.length} observed sets. RIR0-equivalent repetitions versus load. The selected halo shows modelled spread in RIR and load.`}
+        accessibilityHint="Activate again for another set at this point. Swipe horizontally or use the arrows below to browse by point or date."
+        onLayout={event => { if (event.nativeEvent.layout.width > 0) setWidth(event.nativeEvent.layout.width); }}
+        onAccessibilityTap={activate}
+        onPressIn={({ nativeEvent: { pageX, pageY } }) => { start.current = { pageX, pageY }; }}
+        onPress={event => {
+          // A browser can deliver a click after the pan already advanced the selection.
+          const moved = movedSincePress(start.current, event.nativeEvent);
+          start.current = null;
+          if (moved) return;
+          const x = event.nativeEvent?.locationX, y = event.nativeEvent?.locationY;
+          const mouse = event.nativeEvent as { clientX?: number; clientY?: number };
+          const clientX = mouse?.clientX ?? NaN, clientY = mouse?.clientY ?? NaN;
+          // Mouse page coordinates drift when the document scrolls; measure in the viewport.
+          if (Platform.OS === 'web' && host.current && Number.isFinite(clientX) && Number.isFinite(clientY)) {
+            host.current.measureInWindow((left, top) => onPick(pointsAt(plot, clientX - left, clientY - top, uiGeometry.tapTarget)));
+            return;
+          }
+          if (Number.isFinite(x) && Number.isFinite(y)) { onPick(pointsAt(plot, x, y, uiGeometry.tapTarget)); return; }
+          activate();
+        }}>
+        <Svg pointerEvents="none" width={width} height={PLOT_HEIGHT} accessible={false}>
+          <Defs>
+            <ClipPath id={`${haloId}-clip`}>
+              <Rect x={left} y={top} width={plot.innerWidth} height={plot.y(plot.minLoad) - top} />
+            </ClipPath>
+            {Object.entries(colours).map(([tone, colour]) => <RadialGradient key={tone} id={`${haloId}-${tone}`}>
+              <Stop offset="0" stopColor={colour} stopOpacity={0.5} />
+              <Stop offset="0.5" stopColor={colour} stopOpacity={0.25} />
+              <Stop offset="1" stopColor={colour} stopOpacity={0} />
+            </RadialGradient>)}
+          </Defs>
+          {plot.yTicks.map(load => <Line key={load} x1={left} x2={plot.x(plot.maxReps)}
+            y1={plot.y(load)} y2={plot.y(load)} stroke={roles.ruleSoft} />)}
+          {plot.yTicks.map(load => <SvgText key={load} x={left - uiSpace.xs} y={plot.y(load) + uiSpace.xs}
+            textAnchor="end" {...TICK}>{axisLabel(load)}</SvgText>)}
+          {plot.xTicks.map(reps => <SvgText key={reps} x={plot.x(reps)} y={PLOT_HEIGHT - uiSpace.xs}
+            textAnchor="middle" {...TICK}>{axisLabel(reps)}</SvgText>)}
+          <G clipPath={`url(#${haloId}-clip)`}>
+            {selected && <Polyline points={`${left},${selected.y} ${selected.x},${selected.y} ${selected.x},${plot.y(plot.minLoad)}`}
+              stroke={roles.inkFaint} strokeDasharray="2 4" fill="none" opacity={0.6} />}
+            {plot.lines.map(line => <Polyline key={line.period} testID={`rm-fit-${line.period}`} points={line.line} fill="none"
+              stroke={periodColour(roles, line.period)} strokeWidth={2} strokeDasharray={line.period === 'newer' ? '6 4' : undefined} opacity={line.opacity} />)}
+            {selected?.halo && <Ellipse testID={`rm-halo-${selected.id}`} cx={selected.x} cy={selected.y}
+              rx={selected.radius + selected.halo.rx} ry={selected.radius + selected.halo.ry} fill={`url(#${haloId}-${selected.tone})`} />}
+          </G>
+          {marks.map(({ id, x, y, radius: r, newer, fitted, colour }) => {
+            const props = { testID: `rm-point-${id}`, fill: fitted ? colour : roles.surface, stroke: colour, strokeWidth: fitted ? 0 : 1.5 };
+            return newer ? <Polyline key={id} {...props} points={`${x},${y - r} ${x + r},${y} ${x},${y + r} ${x - r},${y} ${x},${y - r}`} />
+              : <Circle key={id} {...props} cx={x} cy={y} r={r} />;
+          })}
+          {selected && <Polyline testID="rm-selection-caret"
+            points={`${selected.x - 4},${selected.y - 15} ${selected.x},${selected.y - 11} ${selected.x + 4},${selected.y - 15}`}
+            fill="none" stroke={roles.ink} strokeWidth={2} />}
+        </Svg>
+      </Pressable>
+    </GestureDetector>
+    <ChartKey hasFit={curves.length > 0} />
   </>;
+}
+
+function ChartKey({ hasFit }: { hasFit: boolean }) {
+  const styles = useCurveStyles();
+  const text = useUiText();
+  const roles = useUiRoles();
+  return <View style={styles.dates}>
+    <Text allowFontScaling={false} style={text.label}>REPS + RIR</Text>
+    {hasFit && <View style={styles.legend}>
+      <View style={[uiMark.round(9), { backgroundColor: roles.inkMuted }]} />
+      <Text allowFontScaling={false} style={text.label}>In fit</Text>
+      <View style={uiMark.ring(roles.inkMuted, 9, 2)} />
+      <Text allowFontScaling={false} style={text.label}>Other sets</Text>
+    </View>}
+  </View>;
 }

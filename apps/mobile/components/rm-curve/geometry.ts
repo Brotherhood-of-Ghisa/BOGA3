@@ -1,40 +1,80 @@
+import { niceStep } from '@/components/heatmaps/timeline';
 import type { ObservationUncertainty, RegimeCurve } from '@/src/strength-regimes/assessment';
 import { FIXED_REGIME_UNCERTAINTY } from '@/src/strength-regimes/fit';
 import type { RmCurveModel } from '@/src/rm-curve/model';
 import { formatOneRepMax } from '@/src/exercise-calculations/format';
+import { indexCurve } from './navigation';
 
 export const PLOT_HEIGHT = 252;
 const RIGHT = 24, TOP = 24, BOTTOM = 24;
 
-export const axisLabel = (value: number) => Math.abs(value) >= 10000 ? value.toExponential(1) : String(Number(formatOneRepMax(value)));
+export const axisLabel = (value: number) => Math.abs(value) >= 1_000_000 ? value.toExponential(1) : String(Number(formatOneRepMax(value)));
+
+/** Use only visible observations. Neither a pending fit nor its extrapolated tails should move a target. */
+function axes(model: RmCurveModel, width: number) {
+  let fewest = model.observations[0]?.equivalentReps ?? 1, most = 0;
+  let lightest = model.observations[0]?.loadKg ?? 0, heaviest = 0;
+  for (const p of model.observations) {
+    fewest = Math.min(fewest, p.equivalentReps);
+    most = Math.max(most, p.equivalentReps);
+    lightest = Math.min(lightest, p.loadKg);
+    heaviest = Math.max(heaviest, p.loadKg);
+  }
+  const minReps = fewest - 1, maxReps = most + 1;
+  // Leave space around a single load too. Scientific labels need a larger span to stay distinct.
+  const pad = Math.max(2.5, (heaviest - lightest) * 0.05, heaviest >= 10000 ? heaviest * 0.2 : 0);
+  const low = Math.max(0, lightest - pad);
+  const high = Math.min(Number.MAX_VALUE, heaviest + pad);
+  const step = niceStep(high - low, false);
+  const first = Math.floor(low / step);
+  const last = Math.ceil(high / step);
+  const yTicks = Array.from({ length: last - first + 1 }, (_, i) => Math.min(Number.MAX_VALUE, (first + i) * step));
+  const minLoad = yTicks[0], maxLoad = yTicks[last - first];
+  const left = maxLoad >= 10000 ? 56 : 38;
+  const innerWidth = Math.max(1, width - left - RIGHT);
+  const intervals = Math.max(1, Math.floor(innerWidth / (maxReps >= 10000 ? 64 : 26)));
+  const repStep = niceStep((maxReps - minReps) * 4 / intervals, true);
+  const start = Math.ceil(Math.max(1, minReps) / repStep) * repStep;
+  const ticks = Array.from({ length: Math.floor((maxReps - start) / repStep) + 1 }, (_, i) => start + i * repStep);
+  // Adjacent extreme legacy counts can round to the same scientific label.
+  const xTicks = ticks.filter((tick, i) => i === 0 || axisLabel(tick) !== axisLabel(ticks[i - 1]));
+  const x = (reps: number) => left + ((reps - minReps) / (maxReps - minReps)) * innerWidth;
+  const y = (load: number) => TOP + (1 - (load - minLoad) / (maxLoad - minLoad)) * (PLOT_HEIGHT - TOP - BOTTOM);
+  return { minReps, maxReps, minLoad, maxLoad, xTicks, yTicks, x, y, innerWidth };
+}
 
 /** Ratios before multiplication keep finite extreme inputs on the plot. */
-export function curveGeometry(model: RmCurveModel, width: number, curves?: RegimeCurve[],
-  uncertainty: ObservationUncertainty | null = FIXED_REGIME_UNCERTAINTY) {
+export function curveGeometry(model: RmCurveModel, width: number, curves: RegimeCurve[] = [],
+  uncertainty: ObservationUncertainty | null = FIXED_REGIME_UNCERTAINTY, index = indexCurve(model)) {
+  const scale = axes(model, width);
+  const { x, y, minReps, maxReps, minLoad, maxLoad, innerWidth } = scale;
   // The symmetric -1/0/+1 RIR error has variance 1-p; load SD is in total-load units.
   const rirSd = uncertainty?.correctProbability == null ? null : Math.sqrt(1 - uncertainty.correctProbability);
   const loadSd = (uncertainty?.loadSd ?? 0) / (model.definition.loadInputMode === 'per_side_load' ? 2 : 1);
-  const maxReps = model.observations.reduce((max, p) => Math.max(max, p.equivalentReps + (p.rir > 0 ? 1 : 0)), 20);
-  const knots = curves === undefined ? model.curve : curves.flatMap(c => c.knots);
-  const maxLoad = knots.reduce((max, p) => Math.max(max, p.loadKg),
-    model.observations.reduce((max, p) => Math.max(max, p.loadKg + loadSd), 1));
-  const LEFT = maxLoad >= 10000 ? 56 : 38;
-  const x = (reps: number) => LEFT + (reps / maxReps) * Math.max(1, width - LEFT - RIGHT);
-  const y = (load: number) => TOP + (1 - load / maxLoad) * (PLOT_HEIGHT - TOP - BOTTOM);
   const duration = model.end.getTime() - model.start.getTime();
   const points = model.observations.map(p => ({
-    id: p.setId, x: x(p.equivalentReps), y: y(p.loadKg),
+    id: p.setId, ids: index.byId.get(p.setId)!, fitted: curves.length > 0 && index.fitted.has(p.setId),
+    x: x(p.equivalentReps), y: y(p.loadKg),
     halo: uncertainty && (p.rir === 0 || rirSd !== null) ? {
-      rx: (p.rir === 0 ? 0 : rirSd!) * Math.max(1, width - LEFT - RIGHT) / maxReps,
-      ry: (loadSd / maxLoad) * (PLOT_HEIGHT - TOP - BOTTOM),
+      rx: (p.rir === 0 ? 0 : rirSd!) * innerWidth / (maxReps - minReps),
+      ry: (loadSd / (maxLoad - minLoad)) * (PLOT_HEIGHT - TOP - BOTTOM),
     } : null,
     recency: Math.min(3, Math.max(0, Math.floor(4 * (p.completedAt.getTime() - model.start.getTime()) / duration))),
   }));
-  const lines = (curves ?? []).map(curve => ({ ...curve, line: curve.knots.map(p => `${x(p.reps)},${y(p.loadKg)}`).join(' ') }));
-  return { lines, maxReps, maxLoad, x, y, points, line: model.curve.map(p => `${x(p.reps)},${y(p.loadKg)}`).join(' ') };
+  const lines = curves.map(curve => ({ ...curve, line: curve.knots.map(p => `${x(p.reps)},${y(p.loadKg)}`).join(' ') }));
+  return { ...scale, lines, points };
 }
 
-/** Return candidates in the model's chronological order; never jitter a mark. */
+/** Resolve the nearest centre, keeping chronological order only for exact overlaps and distance ties. */
 export function pointsAt(geometry: ReturnType<typeof curveGeometry>, x: number, y: number, target: number) {
-  return geometry.points.filter(p => Math.hypot(p.x - x, p.y - y) <= target / 2).map(p => p.id);
+  let nearest: string[] = [];
+  let distance = target / 2;
+  for (const p of geometry.points) {
+    const d = Math.hypot(p.x - x, p.y - y);
+    if (d < distance || (!nearest.length && d === distance)) {
+      nearest = p.ids;
+      distance = d;
+    }
+  }
+  return nearest;
 }

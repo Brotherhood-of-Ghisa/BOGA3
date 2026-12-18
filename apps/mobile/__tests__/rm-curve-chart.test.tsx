@@ -53,9 +53,17 @@ it('selects overlapping marks inline without a set-list popup and preserves actu
   expect(screen.getByTestId('rm-curve-details')).toBeTruthy();
   expect(screen.getByText(`${p.reps} / ${p.rir}`)).toBeTruthy();
   expect(screen.getByText(`${formatWeight(p.weightKg)} / ${formatOneRepMax(p.existingOneRepMax)}`)).toBeTruthy();
-  expect(screen.getByLabelText('Next set')).toBeDisabled();
-  fireEvent.press(screen.getByLabelText('Previous set'));
-  expect(screen.getByLabelText('Next set')).not.toBeDisabled();
+  expect(screen.getByLabelText('Previous set at this point')).toBeDisabled();
+  expect(screen.getByText(`Set 1 of ${ids.length} here`)).toBeTruthy();
+  fireEvent.press(screen.getByTestId('rm-curve-plot'), { nativeEvent: { locationX: mark.x, locationY: mark.y } });
+  expect(screen.getByTestId(`rm-halo-${ids[1]}`)).toBeTruthy();
+  expect(screen.getByText(`Set 2 of ${ids.length} here`)).toBeTruthy();
+  for (let i = 1; i < ids.length; i++) fireEvent(screen.getByTestId('rm-curve-plot'), 'accessibilityTap');
+  expect(screen.getByTestId(`rm-halo-${ids[0]}`)).toBeTruthy();
+  fireEvent.press(screen.getByRole('tab', { name: 'By date' }));
+  expect(screen.getByLabelText('Newer set')).toBeDisabled();
+  fireEvent.press(screen.getByLabelText('Older set'));
+  expect(screen.getByLabelText('Newer set')).not.toBeDisabled();
 });
 
 it.each([2, 6, 10, 14, 18, 22])('renders the held-load/RIR and load-step readout at frozen week %s', async week => {
@@ -79,9 +87,10 @@ it('opens inline values on coordinate-free chart activation and can browse every
   fireEvent(screen.getByTestId('rm-curve-plot'), 'accessibilityTap');
   expect(screen.getByTestId('rm-curve-details')).toBeTruthy();
   expect(screen.queryByTestId('rm-curve-sheet')).toBeNull();
-  for (let i = 1; i < model.observations.length; i++) fireEvent.press(screen.getByLabelText('Previous set'));
-  expect(screen.getByLabelText('Previous set')).toBeDisabled();
-  expect(screen.getByLabelText('Next set')).not.toBeDisabled();
+  fireEvent.press(screen.getByTestId('rm-order-date'));
+  for (let i = 1; i < model.observations.length; i++) fireEvent.press(screen.getByLabelText('Older set'));
+  expect(screen.getByLabelText('Older set')).toBeDisabled();
+  expect(screen.getByLabelText('Newer set')).not.toBeDisabled();
   const label = setDescription({ ...model.observations[0], loadContext: { ...model.observations[0].loadContext, loadInputMode: 'per_side_load' } }, 'YYYY-MM-DD');
   expect(label.match(/ per side/g)).toHaveLength(3);
   expect(label).not.toMatch(/\bkg\b/);
@@ -92,12 +101,36 @@ it('uses viewport mouse coordinates after document scrolling instead of shifted 
   const model = (await loadRmCurve(query))!, pick = jest.fn();
   const geometry = curveGeometry(model, 300), mark = geometry.points[0];
   render(<RmCurveChart model={model} selectedId={null} onPick={pick} />);
-  jest.spyOn(screen.UNSAFE_getByType(View).instance as ViewInstance, 'measureInWindow')
+  jest.spyOn(screen.UNSAFE_getAllByType(View).find(node => node.props.testID === 'rm-curve-plot')!.instance as ViewInstance, 'measureInWindow')
     .mockImplementation(callback => callback(100, 200, 300, 252));
   fireEvent.press(screen.getByTestId('rm-curve-plot'), { nativeEvent: { clientX: mark.x + 100, clientY: mark.y + 200,
     pageX: mark.x + 100, pageY: mark.y + 400 } });
   expect(pick).toHaveBeenCalledWith(pointsAt(geometry, mark.x, mark.y, 44));
   expect(pick.mock.calls[0][0]).toContain(model.observations[0].setId);
+});
+
+it('uses left and right for points and up and down for coincident sets on web without stealing shortcuts', async () => {
+  jest.replaceProperty(Platform, 'OS', 'web');
+  // These two sessions have a single mark at five reps, then two sets at six.
+  const model = (await loadRmCurve({ ...query, start: new Date(wave.scenarios.plateau.at(-6)!.startedAt) }))!;
+  render(<RmCurveContent {...props} read={read(model)} />);
+  const preventDefault = jest.fn();
+  const key = (key: string, metaKey = false) => fireEvent(screen.getByTestId('rm-browse'), 'keyDown', { nativeEvent: { key, metaKey }, preventDefault });
+  key('Tab');
+  key('ArrowRight', true);
+  expect(preventDefault).not.toHaveBeenCalled();
+  expect(screen.queryByTestId('rm-curve-details')).toBeNull();
+  key('ArrowRight');
+  expect(screen.getByTestId('rm-browse-position')).toHaveTextContent(/^Point 1 of /);
+  key('ArrowRight');
+  expect(screen.getByTestId('rm-browse-position')).toHaveTextContent(/^Point 2 of /);
+  key('ArrowDown');
+  expect(screen.getByTestId('rm-local-position')).toHaveTextContent(/^Set 2 of /);
+  key('ArrowUp');
+  expect(screen.getByTestId('rm-local-position')).toHaveTextContent(/^Set 1 of /);
+  key('ArrowLeft');
+  expect(screen.getByTestId('rm-browse-position')).toHaveTextContent(/^Point 1 of /);
+  expect(preventDefault).toHaveBeenCalledTimes(5);
 });
 
 it('scales halo spread beyond the marker by fixed errors, keeps RIR0 horizontal spread zero and preserves picking', async () => {
@@ -107,24 +140,30 @@ it('scales halo spread beyond the marker by fixed errors, keeps RIR0 horizontal 
   }
   const model = (await loadRmCurve({ ...query, start: new Date(wave.scenarios.plateau.at(-1)!.startedAt) }))!;
   const pick = jest.fn();
-  render(<RmCurveChart model={model} selectedId="week-24:1" onPick={pick} />);
-  // Highest equivalent count is 20; reserve the +1 assumption at the right edge.
-  const unit = (300 - 38 - 24) / 21;
+  const chart = (selectedId: string) => <RmCurveChart model={model} selectedId={selectedId} onPick={pick} />;
+  const { rerender } = render(chart('week-24:1'));
+  // Observed equivalent reps 8–20, one rep of padding on each side.
+  const unit = (300 - 38 - 24) / 14;
   const halo = screen.getByTestId('rm-halo-week-24:1');
-  expect(halo.props.cx).toBeCloseTo(38 + 10 * unit);
+  expect(halo.props.cx).toBeCloseTo(38 + 3 * unit);
   expect(halo.props.rx - 4).toBeCloseTo(Math.SQRT1_2 * unit);
   const plot = curveGeometry(model, 300, []);
-  expect(halo.props.ry - 4).toBeCloseTo(2.5 * 204 / plot.maxLoad);
-  expect(screen.getByTestId('rm-halo-week-24:2').props.rx).toBe(4);
-  expect(screen.getByTestId('rm-halo-week-24:3').props.cx + unit).toBeCloseTo(276);
+  expect(halo.props.ry - 4).toBeCloseTo(2.5 * 204 / (plot.maxLoad - plot.minLoad));
+  expect(screen.getAllByTestId(/^rm-halo-/)).toHaveLength(1);
   const point = screen.getByTestId('rm-point-week-24:1');
   expect(point.props.cx).toBe(halo.props.cx); expect(point.props.cy).toBe(halo.props.cy);
   fireEvent.press(screen.getByTestId('rm-curve-plot'), { nativeEvent: { locationX: point.props.cx, locationY: point.props.cy } });
   expect(pick.mock.calls[0][0]).toContain('week-24:1');
+  rerender(chart('week-24:2'));
+  expect(screen.queryByTestId('rm-halo-week-24:1')).toBeNull();
+  expect(screen.getByTestId('rm-halo-week-24:2').props.rx).toBe(4);
+  rerender(chart('week-24:3'));
+  expect(screen.getByTestId('rm-halo-week-24:3').props.cx + unit).toBeCloseTo(276);
+  rerender(chart('week-24:1'));
   fireEvent(screen.getByTestId('rm-curve-plot'), 'layout', { nativeEvent: { layout: { width: 420 } } });
-  expect(screen.getByTestId('rm-halo-week-24:1').props.rx - 4).toBeCloseTo(Math.SQRT1_2 * (420 - 38 - 24) / 21);
+  expect(screen.getByTestId('rm-halo-week-24:1').props.rx - 4).toBeCloseTo(Math.SQRT1_2 * (420 - 38 - 24) / 14);
   expect(screen.getByTestId('rm-selection-caret')).toBeTruthy();
-  expect(screen.getByLabelText(/Halos show modelled spread, not confidence/)).toBeTruthy();
+  expect(screen.getByLabelText(/selected halo shows modelled spread/)).toBeTruthy();
 });
 
 it.each(['total_load', 'per_side_load'] as const)('maps probability endpoints and load error to axis units for %s', loadInputMode => {
@@ -134,9 +173,9 @@ it.each(['total_load', 'per_side_load'] as const)('maps probability endpoints an
   for (const [correctProbability, loadSd] of [[0, 1.5], [0.75, 3], [1, 2.5]]) {
     const plot = curveGeometry(model, 300, [], { correctProbability, loadSd });
     for (const [i, point] of plot.points.entries()) {
-      expect(point.halo!.rx / ((300 - 38 - 24) / plot.maxReps))
+      expect(point.halo!.rx / ((300 - 38 - 24) / (plot.maxReps - plot.minReps)))
         .toBeCloseTo(model.observations[i].rir === 0 ? 0 : Math.sqrt(1 - correctProbability));
-      expect(point.halo!.ry * plot.maxLoad / 204).toBeCloseTo(loadSd / factor);
+      expect(point.halo!.ry * (plot.maxLoad - plot.minLoad) / 204).toBeCloseTo(loadSd / factor);
     }
   }
   const unidentified = curveGeometry(model, 300, [], { correctProbability: null, loadSd: 2 });
@@ -151,8 +190,9 @@ it('switches from given errors to current Rich estimates without retaining a pen
   jest.useFakeTimers();
   render(<RmCurveContent {...props} read={read(model)} />);
   act(() => { jest.runAllTimers(); });
+  expect(screen.queryAllByTestId(/^rm-halo-/)).toHaveLength(0);
   fireEvent(screen.getByTestId('rm-curve-plot'), 'accessibilityTap');
-  expect(screen.getAllByTestId(/^rm-halo-/)).toHaveLength(model.observations.length);
+  expect(screen.getAllByTestId(/^rm-halo-/)).toHaveLength(1);
   fireEvent.press(screen.getByTestId('rm-method-joint'));
   expect(screen.queryAllByTestId(/^rm-halo-/)).toHaveLength(0);
   expect(screen.getByTestId('rm-curve-details')).toBeTruthy();
@@ -160,21 +200,25 @@ it('switches from given errors to current Rich estimates without retaining a pen
   const rich = assessSingleCurve(model, 'joint');
   expect(rich.uncertainty).not.toBeNull();
   const plot = curveGeometry(model, 300, rich.curves, rich.uncertainty);
-  for (const point of plot.points) {
-    if (point.halo) expect(screen.getByTestId(`rm-halo-${point.id}`).props)
-      .toMatchObject({ rx: 4 + point.halo.rx, ry: 4 + point.halo.ry });
-    else expect(screen.queryByTestId(`rm-halo-${point.id}`)).toBeNull();
-  }
+  const point = plot.points[0];
+  const r = screen.getByTestId(`rm-point-${point.id}`).props.r;
+  expect(screen.getAllByTestId(/^rm-halo-/)).toHaveLength(1);
+  expect(screen.getByTestId(`rm-halo-${point.id}`).props)
+    .toMatchObject({ rx: r + point.halo!.rx, ry: r + point.halo!.ry });
   expect(screen.getByTestId('rm-curve-details')).toBeTruthy();
   fireEvent.press(screen.getByTestId('rm-method-fixed'));
-  expect(screen.getAllByTestId(/^rm-halo-/)).toHaveLength(model.observations.length);
+  expect(screen.getAllByTestId(/^rm-halo-/)).toHaveLength(1);
 });
 
 it('keeps halos matched to the complete-session period without changing circle and diamond identity', async () => {
   const model = (await loadRmCurve(query))!;
-  const boundary = model.observations.at(-1)!.completedAt.getTime();
-  render(<RmCurveChart model={model} selectedId={null} onPick={jest.fn()} boundary={boundary} />);
-  for (const point of model.observations.filter(point => point.rir > 0)) {
+  const boundary = model.observations[0].completedAt.getTime();
+  const chart = (selectedId: string | null) => <RmCurveChart model={model} selectedId={selectedId} onPick={jest.fn()} boundary={boundary} />;
+  const { rerender } = render(chart(null));
+  expect(screen.queryAllByTestId(/^rm-halo-/)).toHaveLength(0);
+  for (const point of [model.observations[0], model.observations.at(-1)!]) {
+    rerender(chart(point.setId));
+    expect(screen.getAllByTestId(/^rm-halo-/)).toHaveLength(1);
     const newer = point.completedAt.getTime() >= boundary;
     expect(screen.getByTestId(`rm-halo-${point.setId}`).props.fill.brushRef).toMatch(newer ? /-newer$/ : /-older$/);
     expect(screen.getByTestId(`rm-point-${point.setId}`).props[newer ? 'd' : 'cx']).toBeDefined();
@@ -194,7 +238,10 @@ it('preserves still-visible selection, clears removed IDs, and never resurrects 
   const model = (await loadRmCurve(query))!;
   const component = render(<RmCurveContent {...props} read={read(model)} />);
   fireEvent(screen.getByTestId('rm-curve-plot'), 'accessibilityTap');
-  component.rerender(<RmCurveContent {...props} read={read(await loadRmCurve({ ...query, rir: model.observations[0].rir }))} />);
+  fireEvent.press(screen.getByTestId('rm-order-date'));
+  const subset = (await loadRmCurve({ ...query, rir: model.observations[0].rir }))!;
+  component.rerender(<RmCurveContent {...props} read={read(subset)} />);
+  expect(screen.getByTestId('rm-browse-position')).toHaveTextContent(`Set ${subset.observations.length} of ${subset.observations.length}`);
   expect(screen.getByTestId('rm-curve-details')).toBeTruthy();
   mockFixture.database.update(exerciseSets).set({ deletedAt: query.end }).where(eq(exerciseSets.id, model.observations[0].setId)).run();
   component.rerender(<RmCurveContent {...props} read={read(await loadRmCurve(query))} />);
@@ -221,6 +268,12 @@ it('renders sparse, insufficient reference, missing/unknown effort, zero and hig
   render(<RmCurveContent {...props} read={read(sparse)} />);
   await screen.findByText('Fit unavailable');
   expect(screen.getByText('1 fitting sessions')).toBeTruthy();
+  fireEvent.press(screen.getByLabelText('Previous point'));
+  expect(screen.getByText('Point 1 of 1')).toBeTruthy();
+  expect(screen.getByText('Set 1 of 1 here')).toBeTruthy();
+  for (const id of ['rm-browse-next', 'rm-browse-prev', 'rm-here-next', 'rm-here-prev']) {
+    expect(screen.getByTestId(id)).toBeDisabled();
+  }
   expect(screen.queryByText(/Reference/)).toBeNull();
   expect(screen.queryByTestId('rm-reference-line')).toBeNull(); expect(screen.getByTestId('rm-point-week-24:3').props.cy).toBe(228);
   expect(screen.getByText(/1 missing effort; 1 unknown effort/)).toBeTruthy();
@@ -239,6 +292,29 @@ it('offers all available canonical efforts and bounded range choices and retains
   fireEvent.press(screen.getByLabelText('range: History look-back (8 weeks)'));
   fireEvent.press(screen.getByRole('radio', { name: 'Progress period (4 weeks)' }));
   expect(screen.getByLabelText('range: Progress period (4 weeks)')).toBeTruthy();
+});
+
+it('keeps single-load axes finite, accepts the edge of a hit target and breaks equal distances by recency', () => {
+  const model = buildRmCurveModel(waveGraph(), query);
+  const base = model.observations[0];
+  const observations = [6, 7].map(n => ({ ...base, equivalentReps: n, loadKg: 80, setId: String(n) }));
+  const plot = curveGeometry({ ...model, observations }, 182);
+  const [a, b] = plot.points;
+  expect(plot.minLoad).toBeLessThan(80);
+  expect(plot.maxLoad).toBeGreaterThan(80);
+  expect(pointsAt(plot, a.x - 22, a.y, 44)).toEqual(['6']);
+  expect(pointsAt(plot, a.x - 23, a.y, 44)).toEqual([]);
+  expect(pointsAt(plot, (a.x + b.x) / 2, a.y, 44)).toEqual(['6']);
+  expect(pointsAt(plot, (a.x + b.x) / 2 + 1, a.y, 44)).toEqual(['7']);
+});
+
+it('keeps five-digit reps readable and collapses repeated scientific tick labels', () => {
+  const model = buildRmCurveModel(waveGraph(), query);
+  const labels = (equivalentReps: number) => curveGeometry({
+    ...model, observations: [{ ...model.observations[0], equivalentReps }],
+  }, 344).xTicks.map(axisLabel);
+  expect(labels(10003)).toEqual(['10002', '10003', '10004']);
+  expect(labels(9999999900)).toEqual(['1.0e+10']);
 });
 
 it('keeps every finite zero/extreme/dense observation on the plot without spread-argument overflow', () => {
