@@ -103,7 +103,7 @@ export function RepGuide({ tick, y }: { tick: RepComparison; y: (load: number) =
   </>;
 }
 
-/** Both changes use the unrounded predictions. Rounded zero is unsigned in each column. */
+/** Both changes use the unrounded predictions. See [[comparison.change-display]]. */
 export function comparisonFigures({ earlier, later }: Pick<RepComparison, 'earlier' | 'later'>) {
   const change = formatOneRepMaxDelta(later, earlier);
   const relative = formatOneRepMaxDelta(100 * ((later - earlier) / earlier), 0);
