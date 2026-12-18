@@ -210,6 +210,25 @@ curl_health() {
     "${url}"
 }
 
+# A reset drops app_public. PostgREST can still be backing off a failed
+# schema reload after Kong and the independent Edge health route are ready.
+wait_for_rest_after_reset() {
+  local deadline=$((SECONDS + 45)) status
+  while (( SECONDS < deadline )); do
+    status="$(curl --silent --show-error --max-time 2 --output /dev/null --write-out '%{http_code}' \
+      -H "apikey: ${ANON_KEY}" -H "Authorization: Bearer ${ANON_KEY}" \
+      "${API_URL}/rest/v1/dev_fixture_principals?select=fixture_key&limit=1")" || return 1
+    case "${status}" in
+      200) return 0 ;;
+      503) ;;
+      *) echo "[supabase] REST readiness probe returned HTTP ${status} after reset" >&2; return 1 ;;
+    esac
+    sleep 1
+  done
+  echo "[supabase] timed out waiting for PostgREST after reset (HTTP 503)" >&2
+  return 1
+}
+
 # Supabase CLI 2.76 may recreate the Edge Runtime container during db reset
 # without refreshing Kong's cached upstream IP. The functions are healthy inside
 # Docker, but the public /functions/v1 route then returns 502 forever. Restart
@@ -239,6 +258,7 @@ refresh_edge_proxy_after_reset() {
     fi
     sleep 1
   done
+  wait_for_rest_after_reset
 }
 
 # Stop this worktree's edge function server: the whole npx process tree plus
