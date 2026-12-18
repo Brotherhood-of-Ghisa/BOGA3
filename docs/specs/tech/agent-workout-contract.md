@@ -132,6 +132,14 @@ workout/block/set IDs. An old receipt reports current control without reapplying
 its transfer; a changed payload under its ID fails. Reauthorization never
 revives control bound to an earlier grant.
 
+On paired writers only, the app requests a writer challenge for its action ID.
+The verified issuer session reserves the exact grant, owner, session, revision,
+action, writer and epoch, then fetches the signed proof in a separate transaction.
+The writer consumes it inside control and rechecks authority and expiry at commit.
+A retry fences the old challenge under the owner lock. An existing receipt and
+human takeover need no live grant. No proof enters local storage. For activation
+requirements load [paired deployments](../../../supabase/functions/agent-api/README.md).
+
 The app converges sync before transferring and again before unlocking. It
 persists an unconfirmed request in account-private control storage, keeps
 editing locked across restart, and retries the same operation. A clean newer

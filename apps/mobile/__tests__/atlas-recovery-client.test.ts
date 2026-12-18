@@ -43,7 +43,11 @@ const transport: typeof fetch = async (input, init) => {
   if (path === '/auth/v1/user') return response(wrongUser ? { ...user, id: 'different' } : user);
   if (path === '/rest/v1/rpc/preview_recovery_route' && dr) {
     expect(headers.get('content-profile')).toBe('app_public');
-    return response({ owner: user.id, writer, epoch, checkpoint, now: Date.now(), until: Date.now() + 30_000 });
+    const now = Date.now();
+    if (mockStore.has(primary + '-coach')) {
+      return response({ owner: user.id, writer, epoch, checkpoint, now, until: now + 15_000, version: 2, activated: checkpoint });
+    }
+    return response({ owner: user.id, writer, epoch, checkpoint, now, until: now + 30_000 });
   }
   if (path === '/rest/v1/rpc/sync_push') return response({ ok: true });
   if (path.startsWith('/auth/v1/logout')) return response({});
@@ -244,4 +248,18 @@ it('cannot resume an outstanding Cloud prompt after sign-out', async () => {
   resume();
   await expect(waiting).rejects.toThrow();
   expect(calls).toEqual([]);
+});
+
+it('allows only the issuer proof RPC and binds the request to the confirmed workout owner and writer', async () => {
+  mockStore.set(primary + '-coach', JSON.stringify(session('coach')));
+  const calls = withIssuer();
+  const route = await client.select();
+  expect(() => client.coachWriter(user.id)).toThrow();
+  client.confirm(route);
+  expect(() => client.coachWriter('someone-else')).toThrow();
+  expect(client.coachWriter(user.id)).toEqual({ p_writer: 'atlas', p_epoch: 1 });
+  const issuer = (await client.coachControls()).schema('app_public');
+  expect((await issuer.rpc('coach_handoff', {})).error).toBeNull();
+  expect((await issuer.rpc('coach_reserve', {})).error).toBeTruthy();
+  expect(calls).toEqual(['/auth/v1/user', '/rest/v1/rpc/coach_handoff']);
 });

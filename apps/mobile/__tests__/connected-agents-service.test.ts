@@ -103,6 +103,9 @@ describe('connected agent service', () => {
     mockWorkoutReturns.mockResolvedValue({ data: [{ client_id: 'client-a', granted_at: '2026-07-24T12:00:00Z',
       workout_logging_enabled: true }], error: null });
     expect((await listConnectedAgents())[0]).toMatchObject({ workoutLoggingEnabled: true, planAccessEnabled: false, planEditEnabled: false });
+    mockWorkoutReturns.mockResolvedValue({ data: [{ client_id: 'client-a', granted_at: '2026-07-24T12:00:00.000001Z',
+      workout_logging_enabled: true }], error: null });
+    expect((await listConnectedAgents())[0].workoutLoggingEnabled).toBe(false);
     mockWorkoutReturns.mockResolvedValue({ data: [{ client_id: 'client-a', granted_at: '2026-07-23T12:00:00Z',
       workout_logging_enabled: true }], error: null });
     expect((await listConnectedAgents())[0].workoutLoggingEnabled).toBe(false);

@@ -1,5 +1,6 @@
 import NetInfo from '@react-native-community/netinfo';
 import { getSignedInUserId } from '@/src/auth/session-user';
+import { getAtlasRecovery } from '@/src/auth/supabase';
 import type { ConnectedAgent } from '@/src/auth/connected-agents';
 import { bootstrapLocalDataLayer } from '@/src/data/bootstrap';
 import { deleteMergeLocal, writeMergeLocal } from '@/src/data/exercise-merge-store';
@@ -27,6 +28,39 @@ async function converge(): Promise<void> {
   }
 }
 
+// Persist only the original action. Each attempt needs a fresh writer challenge.
+// A denied grant still goes to the writer for receipt lookup under the owner lock.
+async function submit(action: WorkoutControlAction, owner: string) {
+  const recovery = action.p_client_id && getAtlasRecovery();
+  if (!recovery) return mergeRpc('workout_set_control', action, owner);
+  const issuer = await recovery.coachControls().catch(() => null);
+  const route = recovery.coachWriter(owner);
+  const challenge = await mergeRpc<string>('coach_challenge', { ...route, p_action: action.p_id }, owner)
+    .catch(() => null);
+  if (!challenge) throw new Error('Missing writer challenge');
+  // A fresh challenge fenced any older attempt. Even if Cloud is unavailable,
+  // the writer can now resolve a lost receipt or definitively refuse assignment.
+  const ticket = await (async () => {
+    if (!issuer) return undefined;
+    const api = issuer.schema('app_public');
+    const { data, error } = await api.rpc('coach_handoff', { ...action, ...route, p_nonce: challenge });
+    if (error || (data !== null && data !== challenge)) return undefined;
+    if (data === null) return null;
+    const proof = await api.rpc('coach_ticket', { p_nonce: challenge });
+    return proof.error ? undefined : proof.data ?? undefined;
+  })().catch(() => undefined);
+  const current = recovery.coachWriter(owner);
+  if (current.p_writer !== route.p_writer || current.p_epoch !== route.p_epoch) throw new Error('Writer changed');
+  try {
+    return await mergeRpc('coach_set_control', { ...action, p_ticket: ticket ?? null }, owner);
+  } catch (error) {
+    if (ticket === undefined && error instanceof MergeRpcError && error.message.includes('WORKOUT_PERMISSION_REQUIRED')) {
+      throw new MergeRpcError('Authorization unavailable', error.code);
+    }
+    throw error;
+  }
+}
+
 /** The durable request keeps editing locked across a timeout, restart or lost acknowledgement. */
 export async function changeWorkoutControl(sessionId: string, agent: ConnectedAgent | null): Promise<void> {
   const owner = await getSignedInUserId();
@@ -49,7 +83,7 @@ export async function changeWorkoutControl(sessionId: string, agent: ConnectedAg
     ownerUserId: owner, id: workoutControlStorageId(sessionId), kind: 'state', payload: action,
   }));
   try {
-    await mergeRpc('workout_set_control', action, owner);
+    await submit(action, owner);
   } catch (error) {
     if (error instanceof MergeRpcError && error.code === 'P0001') {
       // A SQL rejection proves rollback. Refresh before removing the local lock.

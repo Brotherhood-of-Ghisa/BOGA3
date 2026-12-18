@@ -15,7 +15,11 @@ export type Operation = Decision & Grant & {
   requestId: string; method: string; path: string; body: string;
   idempotency: string | null; contentType: string | null;
 };
+type Challenge = Decision & { userId: string };
+type Reservation = { issued: number; version: number; permissions: Permissions };
+export type Reserve = (operation: Operation, nonce: string) => Promise<Reservation>;
 type Frame = {
+  challenge?: Challenge; version?: number;
   audience: Writer; nonce: string; issued: number; operation: Operation | null;
 };
 type Accepted = { frame: Frame; operation: Operation };
@@ -62,10 +66,15 @@ function macKey(secret: string) {
   return crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign','verify']);
 }
 
-async function send(config: Broker, operation: Operation | null, signal: AbortSignal) {
-  const audience = operation?.writer ?? 'frankfurt';
+async function send(config: Broker, operation: Operation | null, signal: AbortSignal,
+  options?: { challenge?: Challenge; nonce?: string; reservation?: Reservation }) {
+  const audience = operation?.writer ?? options?.challenge?.writer ?? 'frankfurt';
   const target = config[audience];
-  const frame: Frame = { audience, nonce: crypto.randomUUID(), issued: Date.now(), operation };
+  const frame: Frame = {
+    audience, nonce: options?.nonce ?? crypto.randomUUID(), issued: options?.reservation?.issued ?? Date.now(),
+    version: options?.reservation?.version, challenge: options?.challenge, operation,
+  };
+  fresh(frame);
   const body = JSON.stringify(frame);
   const signature = await crypto.subtle.sign('HMAC', await macKey(target.key), encoder.encode(body));
   const response = await fetch(target.origin + suffix, {
@@ -86,19 +95,30 @@ async function locate(config: Broker, signal: AbortSignal): Promise<Decision> {
   return route;
 }
 
-export async function forward(config: Broker, request: Request, agent: Grant & { permissions: Permissions }, requestId: string, path: string) {
+export async function forward(config: Broker, request: Request, agent: Grant & { permissions: Permissions }, requestId: string, path: string, reserve: Reserve) {
   const signal = AbortSignal.timeout(lifetime);
   const body = decoder.decode(await readBytes(request, 65536));
   requireValid((request.headers.get('idempotency-key')?.length ?? 0) <= 512);
   requireValid((request.headers.get('content-type')?.length ?? 0) <= 256);
   requireValid(path.startsWith('/v1/agent/') && path.length <= 8192);
   const { writer, epoch } = await locate(config, signal);
-  const response = await send(config, {
+  const challenge = { writer, epoch, userId: agent.userId };
+  const start = await send(config, null, signal, { challenge });
+  requireValid(start.status === 200);
+  const nonce = await start.json();
+  requireValid(typeof nonce === 'string' && /^[0-9a-f-]{36}$/.test(nonce));
+  const operation: Operation = {
     writer, epoch, requestId, path, permissions: agent.permissions, method: request.method, body,
     idempotency: request.headers.get('idempotency-key'), contentType: request.headers.get('content-type'),
     userId: agent.userId, clientId: agent.clientId, grantedAt: agent.grantedAt,
     scopes: agent.scopes, expiresAt: agent.expiresAt,
-  }, signal);
+  };
+  // A successful standalone RPC response is the commit boundary. Never mint
+  // another timestamp or dispatch on a timeout, even with a cached grant.
+  const reservation = await reserve(operation, nonce);
+  requireValid(!signal.aborted && Number.isSafeInteger(reservation.version) && reservation.version > 0 &&
+    (['plan', 'edit', 'workout'] as const).every(k => reservation.permissions[k] === agent.permissions[k]));
+  const response = await send(config, operation, signal, { nonce, reservation });
   const result = decoder.decode(await readBytes(response, 262144));
   const after = await locate(config, signal);
   requireValid(!signal.aborted && agent.expiresAt * 1000 > Date.now() && after.writer === writer && after.epoch === epoch);
@@ -143,6 +163,7 @@ async function verify(config: Receiver, request: Request): Promise<Frame> {
 
 export type Controls = {
   locate(): Promise<Decision>;
+  challenge(target: Challenge): Promise<string>;
   gate(call: Accepted, finish: boolean): Promise<boolean>;
   dispatch(request: Request, agent: Grant, nonce: string): Promise<Response>;
 };
@@ -150,6 +171,7 @@ export type Controls = {
 async function execute(call: Accepted, controls: Controls) {
   const op = call.operation;
   validDecision(op);
+  requireValid(Number.isSafeInteger(call.frame.version) && Number(call.frame.version) > 0);
   requireValid(op.writer === call.frame.audience && op.path.startsWith('/v1/agent/'));
   const headers = new Headers({ 'x-request-id': op.requestId });
   if (op.contentType !== null) headers.set('content-type', op.contentType);
@@ -168,7 +190,11 @@ async function execute(call: Accepted, controls: Controls) {
 export async function receive(config: Receiver, request: Request, controls: Controls) {
   const frame = await verify(config, request);
   let response: Response;
-  if (frame.operation === null) {
+  if (frame.challenge) {
+    validDecision(frame.challenge);
+    requireValid(frame.operation === null && frame.challenge.writer === config.role);
+    response = Response.json(await controls.challenge(frame.challenge), { headers: { 'cache-control': 'no-store' } });
+  } else if (frame.operation === null) {
     requireValid(config.role === 'frankfurt');
     const { writer, epoch } = await controls.locate();
     validDecision({ writer, epoch });

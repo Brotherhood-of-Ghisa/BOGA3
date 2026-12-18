@@ -4227,6 +4227,40 @@ const recordAudit = async (
 
 const unavailable = () => new ApiError(503, 'UPSTREAM_UNAVAILABLE', 'Workout service unavailable.', 5);
 
+// Audit labels may also identify a read endpoint for an invalid method.
+// Only the mutation methods below can reserve a plan grant.
+const planWriteMethods = new Map([
+  ['add_technique_video', 'POST'], ['create_exercise', 'POST'], ['update_exercise', 'POST'],
+  ['delete_exercise', 'POST'], ['restore_exercise', 'POST'], ['set_muscle_targets', 'PUT'],
+  ['add_note', 'POST'], ['remove_note', 'POST'], ['log_injury', 'POST'], ['update_injury_status', 'PATCH'],
+  ['create_session_plan', 'POST'], ['patch_session_plan', 'PATCH'],
+  ['create_training_programme', 'POST'], ['patch_training_programme', 'PATCH'],
+]);
+
+// Avoid delaying revocation for requests that cannot use a write grant.
+// The receiver still enforces each operation and its domain-specific rules.
+function checkRoutedWrite(path: string, method: string, permissions: Permissions) {
+  if (method === 'GET') return;
+  const tool = routeToolName(path, method);
+  if (tool === 'unknown_agent_route') throw new ApiError(404, 'NOT_FOUND', 'Route not found.');
+  if (groupToolNameForPath(path, method)) return;
+  const workout = workoutOperationFor(path);
+  if (method !== (workout ? 'POST' : planWriteMethods.get(tool))) {
+    throw new ApiError(405, 'METHOD_NOT_ALLOWED', 'Unsupported method for this route.');
+  }
+  if (workout) {
+    if (!permissions.workout) throw new ApiError(403, 'WORKOUT_PERMISSION_REQUIRED', 'Workout logging is not enabled for this coach.');
+    return;
+  }
+  if (!permissions.plan) {
+    const injury = tool === 'log_injury' || tool === 'update_injury_status';
+    throw new ApiError(403, injury ? 'INJURY_PERMISSION_REQUIRED' : 'PLAN_PERMISSION_REQUIRED', 'Write access is not enabled for this coach.');
+  }
+  if ((tool === 'patch_session_plan' || tool === 'patch_training_programme') && !permissions.edit) {
+    throw new ApiError(403, 'PLAN_EDIT_PERMISSION_REQUIRED', 'Plan edit access is not enabled for this coach.');
+  }
+}
+
 // Only Cloud validates caller tokens, current OAuth consent and the switches
 // for that particular grant. No bearer, service key or raw headers cross over.
 async function relay(config: Broker, req: Request, agent: Grant, db: SupabaseClient, requestId: string) {
@@ -4239,14 +4273,24 @@ async function relay(config: Broker, req: Request, agent: Grant, db: SupabaseCli
     const args = { p_owner: agent.userId, p_client: agent.clientId, p_granted: agent.grantedAt };
     const { data, error } = await db.schema('app_public').rpc('coach_permissions', args);
     if (error || !data || ['plan', 'edit', 'workout'].some(k => typeof data[k] !== 'boolean')) throw unavailable();
+    checkRoutedWrite(canonicalAgentPath(url), req.method, data);
     const result = await forward(config, req, { ...agent, permissions: data as Permissions }, requestId,
-      canonicalAgentPath(url) + url.search);
+      canonicalAgentPath(url) + url.search, async (op, nonce) => {
+        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(op)));
+        const { data: reservation, error: failed } = await db.schema('app_public').rpc('coach_reserve', {
+          ...args, p_writer: op.writer, p_epoch: op.epoch, p_nonce: nonce, p_expires: op.expiresAt, p_write: op.method !== 'GET',
+          p_digest: Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join(''),
+        });
+        if (failed || !reservation) throw unavailable();
+        return reservation;
+      });
     const current = await db.schema('app_public').rpc('coach_permissions', args);
     if (current.error || !current.data || ['plan', 'edit', 'workout'].some(k => current.data[k] !== data[k])) {
       throw unavailable();
     }
     return result;
-  } catch {
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
     throw unavailable();
   }
 }
@@ -4259,11 +4303,18 @@ async function routedRequest(config: Receiver, request: Request) {
       if (error || !data) throw unavailable();
       return data;
     },
+    async challenge({ writer, epoch, userId }) {
+      const { data, error } = await db.schema('app_public').rpc('coach_challenge', {
+        p_writer: writer, p_epoch: epoch, p_owner: userId,
+      });
+      if (error || !data) throw unavailable();
+      return data;
+    },
     async gate({ frame, operation: op }, finish) {
       const { data, error } = await db.schema('app_public').rpc('coach_authorize', {
         p_writer: op.writer, p_epoch: op.epoch, p_owner: op.userId, p_client: op.clientId,
         p_granted: op.grantedAt, p_permissions: op.permissions, p_nonce: frame.nonce,
-        p_issued_ms: frame.issued, p_expires: op.expiresAt,
+        p_issued_ms: frame.issued, p_expires: op.expiresAt, p_version: frame.version,
         p_tool: routeToolName(new URL('https://internal.invalid' + op.path).pathname, op.method),
         p_finish: finish, p_write: op.method !== 'GET',
       });

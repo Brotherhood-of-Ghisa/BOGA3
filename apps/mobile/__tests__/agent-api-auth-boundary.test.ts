@@ -190,15 +190,18 @@ it('checks the live grant around a routed response and withholds results on revo
     });
     const granted = { data: { plan: true, edit: false, workout: false }, error: null };
     const rpc = jest.fn().mockResolvedValue(granted);
+    const reserve = jest.fn(async () => ({ data: {
+      issued: Date.now(), version: 1, permissions: granted.data,
+    }, error: null }));
     const from = jest.fn(() => ({ insert: mockInsert }));
     mockCreateClient.mockImplementation(() => ({
       auth: { getUser: mockGetUser }, rpc: mockRpc, from,
       schema: () => ({ rpc: (name: string, args: unknown) =>
-        name === 'coach_grant' ? mockRpc(name, args) : rpc(name, args) }),
+        name === 'coach_grant' ? mockRpc(name, args) : name === 'coach_reserve' ? reserve() : rpc(name, args) }),
     }));
     globalThis.fetch = jest.fn(async (_url: string, init: RequestInit) => {
       const frame = JSON.parse(String(init.body));
-      return Response.json(frame.operation ? { result: 'writer-only' } : { writer: 'atlas', epoch: 4 },
+      return Response.json(frame.challenge ? crypto.randomUUID() : frame.operation ? { result: 'writer-only' } : { writer: 'atlas', epoch: 4 },
         { headers: { 'x-boga-reply': frame.nonce } });
     }) as typeof fetch;
     const read = () => handler(new Request('https://api.example/v1/agent/session-plans', {
@@ -217,7 +220,18 @@ it('checks the live grant around a routed response and withholds results on revo
     expect(await revoked.text()).not.toMatch(/writer-only/);
     rpc.mockResolvedValueOnce({ data: null, error: null });
     expect((await read()).status).toBe(503);
-    expect(globalThis.fetch).toHaveBeenCalledTimes(6);
+    expect(globalThis.fetch).toHaveBeenCalledTimes(8);
+    for (const [path, method, status] of [
+      ['workouts/start', 'POST', 403], ['session-plans/p1', 'PATCH', 403], ['unknown', 'POST', 404],
+      ['profile', 'POST', 405], ['workouts/start', 'PUT', 405], ['notes', 'PATCH', 405],
+      ['muscle-targets', 'POST', 405], ['programmes', 'PUT', 405],
+    ] as const) {
+      const denied = await handler(new Request('https://api.example/v1/agent/' + path, {
+        method, headers: { authorization: 'Bearer ' + token(claims) },
+      }));
+      expect(denied.status).toBe(status);
+    }
+    expect(reserve).toHaveBeenCalledTimes(2);
     expect(from.mock.calls.flat().every(t => t === 'agent_access_audit')).toBe(true);
   } finally {
     if (original) Object.defineProperty(globalThis, 'crypto', original);
@@ -237,7 +251,7 @@ it('uses only the signed operation at the database, including when a caller spoo
     const sdk = jest.requireActual('@supabase/supabase-js');
     mockCreateClient.mockImplementation((url, credential, options) => options.global
       ? sdk.createClient(url, credential, options) : { schema: () => ({ rpc }) });
-    const body = JSON.stringify({ nonce, issued: Date.now(), audience: 'atlas', operation: {
+    const body = JSON.stringify({ nonce, version: 2, issued: Date.now(), audience: 'atlas', operation: {
       writer: 'atlas', epoch: 4, permissions: { plan: false, edit: false, workout: false },
       userId: claims.sub, clientId: claims.client_id, expiresAt: claims.exp, grantedAt: '2026-01-01T00:00:00Z',
       requestId: 'test', method: 'GET', path: '/v1/agent/session-plans', body: '', contentType: null, idempotency: null,
