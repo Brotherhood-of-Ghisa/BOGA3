@@ -11,7 +11,7 @@ export type BrowseControls = {
 
 type Group = { reps: number; load: number; ids: string[] };
 
-/** Raw coordinates are shared by hit testing and both steppers. Keep the model’s
+/** Raw coordinates are shared by hit testing and browsing. Keep the model’s
  * newest-first order within each point, even when the axes or fit change. */
 export function indexCurve(model: RmCurveModel) {
   const groups = new Map<string, Group>();
@@ -27,9 +27,10 @@ export function indexCurve(model: RmCurveModel) {
     byId.set(p.setId, group.ids);
   }
   const points = Array.from(groups.values()).sort((a, b) => a.reps - b.reps || b.load - a.load).map(g => g.ids[0]);
+  const pointOrder = points.flatMap(id => byId.get(id)!);
   const dates = model.observations.map(p => p.setId).reverse();
   const fitted = new Set(model.inferenceSessions.map(s => s.selectedSet?.setId));
-  return { byId, points, dates, fitted };
+  return { byId, points, pointOrder, dates, fitted };
 }
 
 export type CurveIndex = ReturnType<typeof indexCurve>;
@@ -39,10 +40,12 @@ export type CurveIndex = ReturnType<typeof indexCurve>;
 export function browseCurve(index: CurveIndex, { order, point, onSelect }: BrowseControls) {
   const here = point ? index.byId.get(point.setId)! : [];
   const local = point ? here.indexOf(point.setId) : -1;
-  const ids = order === 'date' ? index.dates : index.points;
-  const position = point ? ids.indexOf(order === 'date' ? point.setId : here[0]) : -1;
-  const previous = ids[position === -1 ? ids.length - 1 : position - 1];
-  const next = ids[position + 1];
+  const ids = order === 'date' ? index.dates : index.pointOrder;
+  const count = order === 'date' ? ids.length : index.points.length;
+  const cursor = point ? ids.indexOf(point.setId) : -1;
+  const position = order === 'point' && point ? index.points.indexOf(here[0]) : cursor;
+  const previous = ids[cursor === -1 ? ids.length - 1 : cursor - 1];
+  const next = ids[cursor + 1];
   const move = (direction: -1 | 1) => {
     const id = direction === -1 ? previous : next;
     if (id !== undefined) onSelect(id);
@@ -51,7 +54,7 @@ export function browseCurve(index: CurveIndex, { order, point, onSelect }: Brows
     const id = here[local + direction];
     if (id !== undefined) onSelect(id);
   };
-  return { count: ids.length, position, previous, next, move, here, local, moveHere };
+  return { count, position, previous, next, move, here, local, moveHere };
 }
 
 export type CurveNavigation = ReturnType<typeof browseCurve>;

@@ -93,7 +93,7 @@ it('labels dated bodyweight-inclusive per-side Load separately from raw Weight a
   fireEvent(screen.getByTestId('rm-curve-plot'), 'accessibilityTap');
   expect(screen.getByText('WEIGHT / 1RM · PER SIDE')).toBeTruthy();
   act(() => updatePreferences({ dateFormat: 'YYYY-MM-DD' }));
-  await screen.findByText(/2026-06-15 · block 1, set 1/);
+  await screen.findByText(/2026 Jun 15 · block 1, set 1/);
   act(() => { db.update(exerciseSets).set({ deletedAt: now }).where(eq(exerciseSets.id, model.observations[0].setId)).run(); notifyLocalWrite(); });
   await waitForGone(() => screen.queryByTestId('rm-curve-details'));
   await screen.findByTestId('rm-curve-plot');

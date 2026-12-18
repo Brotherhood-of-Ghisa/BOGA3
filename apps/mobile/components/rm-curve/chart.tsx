@@ -18,6 +18,12 @@ import { axisLabel, curveGeometry, pointsAt, PLOT_HEIGHT } from './geometry';
 
 export const periodColour = (roles: UiRoles, period: RegimeCurve['period']) => period === 'newer' ? roles.regimeNewer : roles.regimeOlder;
 
+export function PeriodMark({ period }: { period: RegimeCurve['period'] }) {
+  const roles = useUiRoles();
+  return <View style={[uiMark.ring(periodColour(roles, period), uiSpace.md),
+    period === 'newer' ? { borderRadius: 0, transform: [{ rotate: '45deg' }] } : null]} />;
+}
+
 /** Exact coordinates; complete-session date partitions share curve and point identity. */
 export function RmCurveChart({ model, selectedId, onPick, index, onMove, reps, onCompare, curves = [], boundary = null, uncertainty = FIXED_REGIME_UNCERTAINTY }: {
   reps?: number | null; onCompare?: (reps: number | null) => void;
@@ -39,9 +45,9 @@ export function RmCurveChart({ model, selectedId, onPick, index, onMove, reps, o
   const haloId = useId();
   const host = useRef<ViewInstance | null>(null);
   const start = useRef<{ pageX: number; pageY: number } | null>(null);
-  const plot = curveGeometry(model, width, curves, uncertainty, index);
-  const ticks = onCompare && plot.comparisons.length ? plot.comparisons : null;
-  const comparison = ticks?.find(t => t.reps === reps);
+  const plot = curveGeometry(model, width, curves, uncertainty, { index, active: reps });
+  const compare = curves.length === 2 ? onCompare : undefined;
+  const comparison = plot.comparisons.find(t => t.reps === reps);
   const colours = { neutral: roles.inkMuted, older: periodColour(roles, 'older'), newer: periodColour(roles, 'newer') };
   const marks = plot.points.map((p, index) => {
     const newer = boundary !== null && model.observations[index].completedAt.getTime() >= boundary;
@@ -51,12 +57,15 @@ export function RmCurveChart({ model, selectedId, onPick, index, onMove, reps, o
   });
   const cursor = marks.find(p => p.id === selectedId);
   const selected = comparison ? undefined : cursor;
+  // Keep the scale steady. The readout still carries the exact load beside a nearby grid label.
+  const loads = selected && plot.yTicks.every(load => Math.abs(plot.y(load) - selected.y) >= text.label.lineHeight)
+    ? [...plot.yTicks, selected.load] : plot.yTicks;
   const activate = () => onPick(cursor?.ids ?? plot.points[0]?.ids ?? []);
   // Keep the selected set on top. Otherwise a coincident hollow mark mustn't hide a fit input.
   const priority = (p: typeof marks[number]) => p === selected ? 2 : Number(p.fitted);
   marks.sort((a, b) => priority(a) - priority(b));
-  const left = plot.x(plot.minReps), top = ticks ? uiSpace.sm : plot.y(plot.maxLoad);
-  const bottom = ticks ? PLOT_HEIGHT - uiSpace.md : plot.y(plot.minLoad);
+  const left = plot.x(plot.minReps), top = compare ? uiSpace.sm : plot.y(plot.maxLoad);
+  const bottom = compare ? PLOT_HEIGHT - uiSpace.md : plot.y(plot.minLoad);
   return <>
     <View>
       <GestureDetector gesture={curveSwipe(onMove)} touchAction="pan-y">
@@ -101,10 +110,8 @@ export function RmCurveChart({ model, selectedId, onPick, index, onMove, reps, o
             </Defs>
             {plot.yTicks.map(load => <Line key={load} x1={left} x2={plot.x(plot.maxReps)}
               y1={plot.y(load)} y2={plot.y(load)} stroke={roles.ruleSoft} />)}
-            {plot.yTicks.map(load => <SvgText key={load} x={left - uiSpace.xs} y={plot.y(load) + uiSpace.xs}
-              textAnchor="end" {...TICK}>{axisLabel(load)}</SvgText>)}
-            {!ticks && plot.xTicks.map(reps => <SvgText key={reps} x={plot.x(reps)} y={PLOT_HEIGHT - uiSpace.xs}
-              textAnchor="middle" {...TICK}>{axisLabel(reps)}</SvgText>)}
+            {loads.map(load => <SvgText key={load} x={left - uiSpace.xs} y={plot.y(load) + uiSpace.xs}
+              textAnchor="end" {...TICK} fill={load === selected?.load ? roles.ink : TICK.fill}>{axisLabel(load)}</SvgText>)}
             <G clipPath={`url(#${haloId}-clip)`}>
               {selected && <Polyline points={`${left},${selected.y} ${selected.x},${selected.y} ${selected.x},${plot.y(plot.minLoad)}`}
                 stroke={roles.inkFaint} strokeDasharray="2 4" fill="none" opacity={0.6} />}
@@ -129,7 +136,7 @@ export function RmCurveChart({ model, selectedId, onPick, index, onMove, reps, o
       </GestureDetector>
       {comparison && <ComparisonLegend tick={comparison} width={width} perSide={model.definition.loadInputMode === 'per_side_load'} />}
     </View>
-    {ticks && onCompare && <RepAxis ticks={ticks} active={comparison} onCompare={onCompare} />}
+    <RepAxis plot={plot} selected={selected?.reps} active={comparison} onCompare={compare} />
     <ChartKey hasFit={curves.length > 0} />
   </>;
 }

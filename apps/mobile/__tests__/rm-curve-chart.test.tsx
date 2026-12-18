@@ -4,8 +4,9 @@ import { eq } from 'drizzle-orm';
 import { Platform, View, type ViewInstance } from 'react-native';
 import { RmCurveChart } from '@/components/rm-curve/chart';
 import { RmCurveContent, type CurveScope } from '@/components/rm-curve/content';
+import { browseCurve, indexCurve } from '@/components/rm-curve/navigation';
 import { setDescription } from '@/components/rm-curve/details';
-import { axisLabel, curveGeometry, pointsAt } from '@/components/rm-curve/geometry';
+import { axisLabel, curveGeometry, pointsAt, PLOT_HEIGHT } from '@/components/rm-curve/geometry';
 import { formatOneRepMax, formatWeight } from '@/src/exercise-calculations/format';
 import { assessSingleCurve } from '@/src/strength-regimes/assessment';
 import { buildRmCurveModel } from '@/src/rm-curve/model';
@@ -40,6 +41,23 @@ it.each(['plateau', 'stable', 'gradual'] as const)('renders %s prefix coordinate
   }
 });
 
+it('walks every set exactly once across point boundaries and reverses the same path', () => {
+  const model = buildRmCurveModel(waveGraph(), query);
+  const index = indexCurve(model);
+  const expected = [...model.observations].sort((a, b) => a.equivalentReps - b.equivalentReps || b.loadKg - a.loadKg);
+  expect(expected.length).toBeGreaterThan(index.points.length);
+  const steps = (setId?: string) => browseCurve(index, {
+    order: 'point', point: model.observations.find(p => p.setId === setId), onSelect: jest.fn(), onOrder: jest.fn(),
+  });
+  expect(steps().previous).toBe(expected.at(-1)!.setId);
+  expect(steps().next).toBe(expected[0].setId);
+  expected.forEach((point, i) => {
+    const nav = steps(point.setId);
+    expect(nav.previous).toBe(expected[i - 1]?.setId);
+    expect(nav.next).toBe(expected[i + 1]?.setId);
+  });
+});
+
 it('selects overlapping marks inline without a set-list popup and preserves actual reps, effort, Weight and existing 1RM', async () => {
   const model = (await loadRmCurve(query))!;
   render(<RmCurveContent {...props} read={read(model)} />);
@@ -53,11 +71,11 @@ it('selects overlapping marks inline without a set-list popup and preserves actu
   expect(screen.getByTestId('rm-curve-details')).toBeTruthy();
   expect(screen.getByText(`${p.reps} / ${p.rir}`)).toBeTruthy();
   expect(screen.getByText(`${formatWeight(p.weightKg)} / ${formatOneRepMax(p.existingOneRepMax)}`)).toBeTruthy();
-  expect(screen.getByLabelText('Previous set at this point')).toBeDisabled();
-  expect(screen.getByText(`Set 1 of ${ids.length} here`)).toBeTruthy();
+  expect(screen.queryByLabelText('Previous set at this point')).toBeNull();
+  expect(screen.getByTestId('rm-browse-position')).toHaveTextContent(new RegExp(`Set 1 of ${ids.length}$`));
   fireEvent.press(screen.getByTestId('rm-curve-plot'), { nativeEvent: { locationX: mark.x, locationY: mark.y } });
   expect(screen.getByTestId(`rm-halo-${ids[1]}`)).toBeTruthy();
-  expect(screen.getByText(`Set 2 of ${ids.length} here`)).toBeTruthy();
+  expect(screen.getByTestId('rm-browse-position')).toHaveTextContent(new RegExp(`Set 2 of ${ids.length}$`));
   for (let i = 1; i < ids.length; i++) fireEvent(screen.getByTestId('rm-curve-plot'), 'accessibilityTap');
   expect(screen.getByTestId(`rm-halo-${ids[0]}`)).toBeTruthy();
   fireEvent.press(screen.getByRole('tab', { name: 'By date' }));
@@ -102,7 +120,7 @@ it('uses viewport mouse coordinates after document scrolling instead of shifted 
   const geometry = curveGeometry(model, 300), mark = geometry.points[0];
   render(<RmCurveChart model={model} selectedId={null} onPick={pick} />);
   jest.spyOn(screen.UNSAFE_getAllByType(View).find(node => node.props.testID === 'rm-curve-plot')!.instance as ViewInstance, 'measureInWindow')
-    .mockImplementation(callback => callback(100, 200, 300, 252));
+    .mockImplementation(callback => callback(100, 200, 300, PLOT_HEIGHT));
   fireEvent.press(screen.getByTestId('rm-curve-plot'), { nativeEvent: { clientX: mark.x + 100, clientY: mark.y + 200,
     pageX: mark.x + 100, pageY: mark.y + 400 } });
   expect(pick).toHaveBeenCalledWith(pointsAt(geometry, mark.x, mark.y, 44));
@@ -125,9 +143,9 @@ it('uses left and right for points and up and down for coincident sets on web wi
   key('ArrowRight');
   expect(screen.getByTestId('rm-browse-position')).toHaveTextContent(/^Point 2 of /);
   key('ArrowDown');
-  expect(screen.getByTestId('rm-local-position')).toHaveTextContent(/^Set 2 of /);
+  expect(screen.getByTestId('rm-browse-position')).toHaveTextContent(/Set 2 of /);
   key('ArrowUp');
-  expect(screen.getByTestId('rm-local-position')).toHaveTextContent(/^Set 1 of /);
+  expect(screen.getByTestId('rm-browse-position')).toHaveTextContent(/Set 1 of /);
   key('ArrowLeft');
   expect(screen.getByTestId('rm-browse-position')).toHaveTextContent(/^Point 1 of /);
   expect(preventDefault).toHaveBeenCalledTimes(5);
@@ -148,7 +166,7 @@ it('scales halo spread beyond the marker by fixed errors, keeps RIR0 horizontal 
   expect(halo.props.cx).toBeCloseTo(38 + 3 * unit);
   expect(halo.props.rx - 4).toBeCloseTo(Math.SQRT1_2 * unit);
   const plot = curveGeometry(model, 300, []);
-  expect(halo.props.ry - 4).toBeCloseTo(2.5 * 204 / (plot.maxLoad - plot.minLoad));
+  expect(halo.props.ry - 4).toBeCloseTo(2.5 * (PLOT_HEIGHT - 48) / (plot.maxLoad - plot.minLoad));
   expect(screen.getAllByTestId(/^rm-halo-/)).toHaveLength(1);
   const point = screen.getByTestId('rm-point-week-24:1');
   expect(point.props.cx).toBe(halo.props.cx); expect(point.props.cy).toBe(halo.props.cy);
@@ -175,7 +193,7 @@ it.each(['total_load', 'per_side_load'] as const)('maps probability endpoints an
     for (const [i, point] of plot.points.entries()) {
       expect(point.halo!.rx / ((300 - 38 - 24) / (plot.maxReps - plot.minReps)))
         .toBeCloseTo(model.observations[i].rir === 0 ? 0 : Math.sqrt(1 - correctProbability));
-      expect(point.halo!.ry * (plot.maxLoad - plot.minLoad) / 204).toBeCloseTo(loadSd / factor);
+      expect(point.halo!.ry * (plot.maxLoad - plot.minLoad) / (PLOT_HEIGHT - 48)).toBeCloseTo(loadSd / factor);
     }
   }
   const unidentified = curveGeometry(model, 300, [], { correctProbability: null, loadSd: 2 });
@@ -267,15 +285,15 @@ it('renders sparse, insufficient reference, missing/unknown effort, zero and hig
   const sparse = (await loadRmCurve({ ...query, rir: 12 }))!;
   render(<RmCurveContent {...props} read={read(sparse)} />);
   await screen.findByText('Fit unavailable');
-  expect(screen.getByText('1 fitting sessions')).toBeTruthy();
-  fireEvent.press(screen.getByLabelText('Previous point'));
+  expect(screen.getByText('1 fitting session')).toBeTruthy();
+  fireEvent.press(screen.getByLabelText('Previous set'));
   expect(screen.getByText('Point 1 of 1')).toBeTruthy();
-  expect(screen.getByText('Set 1 of 1 here')).toBeTruthy();
-  for (const id of ['rm-browse-next', 'rm-browse-prev', 'rm-here-next', 'rm-here-prev']) {
+  expect(screen.queryByText(/Set 1 of 1/)).toBeNull();
+  for (const id of ['rm-browse-next', 'rm-browse-prev']) {
     expect(screen.getByTestId(id)).toBeDisabled();
   }
   expect(screen.queryByText(/Reference/)).toBeNull();
-  expect(screen.queryByTestId('rm-reference-line')).toBeNull(); expect(screen.getByTestId('rm-point-week-24:3').props.cy).toBe(228);
+  expect(screen.queryByTestId('rm-reference-line')).toBeNull(); expect(screen.getByTestId('rm-point-week-24:3').props.cy).toBe(PLOT_HEIGHT - 24);
   expect(screen.getByText(/1 missing effort; 1 unknown effort/)).toBeTruthy();
   expect(model.observations.length).toBe(1);
 });

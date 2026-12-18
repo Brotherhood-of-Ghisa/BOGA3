@@ -11,7 +11,7 @@ import { loadRmCurve } from '@/src/rm-curve/repository';
 import { rmCurveWindow } from '@/src/rm-curve/model';
 import { useRmCurve } from '@/src/rm-curve/use-rm-curve';
 import { notifyLocalWrite } from '@/src/sync/write-nudge';
-import { formatShortDate } from '@/src/utils/local-time';
+import { formatCompactDate } from '@/src/utils/local-time';
 import { createInMemoryDatabase, type InMemoryDatabaseFixture } from './helpers/in-memory-db';
 import { seedWaveHistory } from './helpers/rm-curve-history';
 import { waitForGone } from './helpers/wait-for-gone';
@@ -53,7 +53,7 @@ it('hides stale connected-screen values on storage failure and restores the sele
   mockReadFailure = false;
   fireEvent.press(screen.getByText('Retry'));
   await screen.findByTestId('rm-curve-details');
-  expect(screen.getByText(`${formatShortDate(selected.completedAt, 'DD-MM-YYYY')} · block ${selected.blockOrder + 1}, set ${selected.setOrder + 1}`)).toBeTruthy();
+  expect(screen.getByText(`${formatCompactDate(selected.completedAt, 'DD-MM-YYYY')} · block ${selected.blockOrder + 1}, set ${selected.setOrder + 1}`)).toBeTruthy();
   expect(screen.getByText(`${selected.reps} / ${selected.rir}`)).toBeTruthy();
   expect(screen.getByTestId('rm-selection-caret')).toBeTruthy();
   expect(mockFixture.database.select().from(exerciseSets).all()).toEqual(before);
@@ -115,7 +115,7 @@ it('refreshes a selected bodyweight/per-side readout after a dated reading edit 
   const updated = (await loadRmCurve(query))!.observations[0];
   expect(updated.loadKg - initial.loadKg).toBeCloseTo(1.25, 10);
   await screen.findByText(`${formatWeight(initial.weightKg)} / ${formatOneRepMax(updated.existingOneRepMax)}`);
-  expect(screen.getByText(`Equivalent reps ${updated.equivalentReps} · Load ${formatWeight(updated.loadKg)} per side`)).toBeTruthy();
+  expect(screen.getByText(`Reps + RIR ${updated.equivalentReps} · Load ${formatWeight(updated.loadKg)} per side`)).toBeTruthy();
   expect(screen.getByTestId('rm-selection-caret')).toBeTruthy();
   expect(db.select().from(exerciseSets).all()).toEqual(before);
   act(() => { db.update(bodyWeightMeasurements).set({ deletedAt: now }).where(eq(bodyWeightMeasurements.id, 'dated')).run(); invalidateBodyWeightContext(); });
@@ -142,12 +142,12 @@ it.each(['plateau', 'stable', 'gradual'] as const)('connects %s prefix views to 
     expect(screen.queryByText(/Reference/)).toBeNull();
     expect(screen.queryByTestId('rm-point-week-24:1')).toBeNull();
     const first = wave.scenarios[name][(week - 1) * 3];
-    const date = formatShortDate(new Date(first.completedAt), 'YYYY-MM-DD');
+    const date = formatCompactDate(new Date(first.completedAt), 'YYYY-MM-DD');
     fireEvent(screen.getByTestId('rm-curve-plot'), 'accessibilityTap');
     expect(screen.getByText(`${date} · block 1, set 1`)).toBeTruthy();
     expect(screen.getByText(`${first.repsValue} / ${first.rir}`)).toBeTruthy();
     expect(screen.getByText(`${formatWeight(Number(first.weightValue))} / ${formatOneRepMax(first.rm)}`)).toBeTruthy();
-    expect(screen.getByText(`Equivalent reps ${Number(first.repsValue) + first.rir} · Load ${formatWeight(Number(first.weightValue))}`)).toBeTruthy();
+    expect(screen.getByText(`Reps + RIR ${Number(first.repsValue) + first.rir} · Load ${formatWeight(Number(first.weightValue))}`)).toBeTruthy();
     expect(screen.queryByText(/structural break|significant|strength gain/i)).toBeNull();
     component.unmount();
   }

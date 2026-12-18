@@ -74,7 +74,7 @@ it('explains the model on request and preserves chart choices and set selection 
   await waitForGone(() => screen.queryByTestId('rm-curve-help'));
   expect(screen.getByTestId('rm-mode-two')).toHaveProp('accessibilityState', { selected: true });
   expect(screen.getByTestId('rm-method-joint')).toHaveProp('accessibilityState', { selected: true });
-  expect(within(screen.getByTestId('rm-curve-details')).getByText('2026-06-01 · block 1, set 1')).toBeTruthy();
+  expect(within(screen.getByTestId('rm-curve-details')).getByText('2026 Jun 1 · block 1, set 1')).toBeTruthy();
   expect(nativeTitle()).toBe('Synthetic exercise');
   fireEvent.press(screen.getByTestId('rm-curve-info'));
   fireEvent(screen.getByTestId('rm-curve-help'), 'accessibilityEscape');
@@ -103,7 +103,7 @@ it('pushes the selected exercise chart and returns to the same History metric/we
   expect(screen.queryByLabelText(/^exercise:/)).toBeNull();
   expect(screen.getByText('90 sets · 30 sessions')).toBeTruthy();
   fireEvent(screen.getByTestId('rm-curve-plot'), 'accessibilityTap');
-  expect(screen.getByText('2026-06-01 · block 1, set 1')).toBeTruthy();
+  expect(screen.getByText('2026 Jun 1 · block 1, set 1')).toBeTruthy();
   expect(screen.queryByTestId('rm-point-week-24:1')).toBeNull();
   fireEvent.press(screen.getByLabelText('range: History look-back (52 weeks)'));
   fireEvent.press(screen.getByRole('radio', { name: 'Progress period (4 weeks)' }));
@@ -141,7 +141,7 @@ it('encodes the canonical ID and resolves repeated parameters using the existing
   await open('/rm-curve?exerciseDefinitionId=curve&exerciseDefinitionId=missing');
   await screen.findByTestId('rm-curve-plot');
   fireEvent(screen.getByTestId('rm-curve-plot'), 'accessibilityTap');
-  expect(screen.getByText('2026-06-01 · block 1, set 1')).toBeTruthy();
+  expect(screen.getByText('2026 Jun 1 · block 1, set 1')).toBeTruthy();
 });
 
 it('resets the selected chart when a new exercise link reaches the mounted route', async () => {

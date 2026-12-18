@@ -1,72 +1,91 @@
 import { useRef } from 'react';
-import { Pressable, Text, View, type KeyDownEvent, type ViewInstance } from 'react-native';
+import { Pressable, Text, View, type KeyDownEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { Circle, Line, Polygon } from 'react-native-svg';
 import { formatOneRepMaxDelta } from '@/components/stats/comparison-format';
-import { changeToneColourIn, uiGeometry, uiMark, uiSpace, useUiRoles } from '@/components/ui';
+import { changeToneColourIn, uiMark, uiSpace, useUiRoles } from '@/components/ui';
 import { useUiText } from '@/components/ui/text-roles';
 import { formatOneRepMax } from '@/src/exercise-calculations/format';
-import { axisLabel, PLOT_HEIGHT, type RepComparison } from './geometry';
+import { axisLabel, PLOT_HEIGHT, type RepComparison, type curveGeometry } from './geometry';
 import { movedSincePress } from './swipe';
 import { useCurveStyles } from './styles';
 
+type Scale = ReturnType<typeof curveGeometry>;
 type AxisProps = {
-  ticks: RepComparison[];
+  plot: Scale;
   active?: RepComparison;
-  onCompare: (reps: number | null) => void;
+  selected?: number;
+  onCompare?: (reps: number | null) => void;
 };
 
-/** A separate touch strip keeps the numbered axis out of the plot pan and set hit test. */
-export function RepAxis({ ticks, active, onCompare }: AxisProps) {
+/** Always label the cursor. Keep minor marks where there is room even on a sparse ruler. */
+function Ruler({ plot, selected }: Pick<AxisProps, 'plot' | 'selected'>) {
   const styles = useCurveStyles();
   const text = useUiText();
-  const refs = useRef<(ViewInstance | null)[]>([]);
+  const labels = new Set(plot.xTicks);
+  const stems = new Set(plot.stems);
+  if (selected !== undefined) stems.add(selected);
+  const width = plot.tickWidth;
+  const limit = plot.width - width;
+  const left = (n: number) => Math.max(0, Math.min(limit, plot.x(n) - width / 2));
+  return <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+    {Array.from(stems).map(rep => {
+      const current = selected === rep;
+      const near = selected !== undefined && Math.abs(left(rep) - left(selected)) < width;
+      const label = current || (labels.has(rep) && !near);
+      return <View key={rep} style={[styles.tick, { left: left(rep), width }]}>
+        <View style={[styles.tickStem, { left: plot.x(rep) - left(rep) - width / 2 }]} />
+        {label && <Text allowFontScaling={false} numberOfLines={1} testID={current ? 'rm-active-rep' : undefined}
+          style={[text.figureSmall, current && styles.tickSelectedText]}>{axisLabel(rep)}</Text>}
+      </View>;
+    })}
+  </View>;
+}
+
+function axisKey(event: KeyDownEvent, plot: Scale, current: number, compare: NonNullable<AxisProps['onCompare']>) {
+  const { key, ctrlKey, altKey, metaKey } = event.nativeEvent;
+  if (ctrlKey || altKey || metaKey) return;
+  const values = new Map([['ArrowLeft', current - 1], ['ArrowRight', current + 1],
+    ['ArrowDown', current - 1], ['ArrowUp', current + 1], ['Home', plot.firstRep], ['End', plot.lastRep]]);
+  const next = values.get(key);
+  if (next === undefined && key !== 'Escape') return;
+  event.preventDefault();
+  event.stopPropagation();
+  compare(next === undefined ? null : plot.clampRep(next));
+}
+
+/** One continuous target. Dragging, tapping and accessible adjustments use the same integer scale. */
+export function RepAxis({ plot, selected, active, onCompare }: AxisProps) {
+  const styles = useCurveStyles();
   const start = useRef<{ pageX: number; pageY: number } | null>(null);
-  const spacing = ticks.length > 1 ? ticks[1].x - ticks[0].x : uiGeometry.tapTarget;
-  const size = Math.min(spacing, uiGeometry.tapTarget);
-  const selectAt = (x: number) => {
-    const nearest = ticks.reduce((a, b) => Math.abs(a.x - x) <= Math.abs(b.x - x) ? a : b);
-    onCompare(nearest.reps);
-  };
-  const pan = Gesture.Pan().runOnJS(true).maxPointers(1).activeOffsetX([-8, 8]).failOffsetY([-10, 10])
-    .onStart(e => selectAt(e.x))
-    .onUpdate(e => selectAt(e.x));
-  const keyDown = (event: KeyDownEvent, i: number) => {
-    const { key, ctrlKey, altKey, metaKey } = event.nativeEvent;
-    if (ctrlKey || altKey || metaKey) return;
-    const next = new Map([['ArrowLeft', i - 1], ['ArrowRight', i + 1], ['Home', 0], ['End', ticks.length - 1]]).get(key);
-    if (next === undefined && key !== 'Escape') return;
-    event.preventDefault();
-    event.stopPropagation();
-    if (next === undefined) onCompare(null);
-    else if (ticks[next]) {
-      refs.current[next]?.focus();
-      onCompare(ticks[next].reps);
-    }
-  };
+  const current = active?.reps ?? selected ?? plot.firstRep;
+  const ruler = <Ruler plot={plot} selected={active?.reps ?? selected} />;
+  if (!onCompare) return <View style={styles.axis}>{ruler}</View>;
+  const toggle = (rep: number) => onCompare(active?.reps === rep ? null : rep);
+  const pan = Gesture.Pan().runOnJS(true).maxPointers(1).activeOffsetX([-12, 12]).failOffsetY([-10, 10])
+    .onStart(e => onCompare(plot.repAt(e.x)))
+    .onUpdate(e => onCompare(plot.repAt(e.x)));
+  const value = active ? `${active.reps}RM. ${comparisonFigures(active).summary}` : `${current} reps`;
   return <GestureDetector gesture={pan} touchAction="pan-y">
-    <View style={styles.axis} testID="rm-compare-axis">
-      {ticks.map((tick, i) => {
-        const selected = tick === active;
-        const label = axisLabel(tick.reps);
-        return <Pressable ref={ref => { refs.current[i] = ref; }} key={tick.reps} testID={`rm-rep-${tick.reps}`}
-          accessibilityRole="button" accessibilityLabel={`Compare ${tick.reps}RM`} accessibilityState={{ selected }}
-          accessibilityValue={selected ? { text: comparisonFigures(tick).summary } : undefined}
-          style={[styles.tick, { left: tick.x - size / 2, width: size }]} onKeyDown={e => keyDown(e, i)}
-          onPressIn={({ nativeEvent: { pageX, pageY } }) => { start.current = { pageX, pageY }; }}
-          onPress={event => {
-            const moved = movedSincePress(start.current, event?.nativeEvent);
-            start.current = null;
-            if (!moved) onCompare(selected ? null : tick.reps);
-          }}>
-          {selected && <View style={styles.tickStem} />}
-          <View style={[styles.tickFace, { width: Math.min(size - uiSpace.xs, label.length > 2 ? size : uiGeometry.compactControlHeight) },
-            selected && styles.tickActive]}>
-            <Text allowFontScaling={false} numberOfLines={1} adjustsFontSizeToFit style={[text.figureSmall, selected && styles.tickSelectedText]}>{label}</Text>
-          </View>
-        </Pressable>;
-      })}
-    </View>
+    <Pressable style={styles.axis} testID="rm-compare-axis" accessibilityRole="adjustable"
+      accessibilityLabel="Compare fitted loads" accessibilityValue={{ text: value }}
+      accessibilityHint="Adjust by one rep. Activate to compare or return to the selected set."
+      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }, { name: 'activate' }]}
+      onAccessibilityAction={({ nativeEvent: { actionName } }) => {
+        if (actionName === 'activate') toggle(current);
+        if (actionName === 'increment') onCompare(plot.clampRep(current + 1));
+        if (actionName === 'decrement') onCompare(plot.clampRep(current - 1));
+      }}
+      onKeyDown={event => axisKey(event, plot, current, onCompare)}
+      onPressIn={({ nativeEvent: { pageX, pageY } }) => { start.current = { pageX, pageY }; }}
+      onPress={({ nativeEvent }) => {
+        const moved = movedSincePress(start.current, nativeEvent);
+        start.current = null;
+        if (moved) return;
+        toggle(Number.isFinite(nativeEvent.locationX) ? plot.repAt(nativeEvent.locationX) : current);
+      }}>
+      {ruler}
+    </Pressable>
   </GestureDetector>;
 }
 
