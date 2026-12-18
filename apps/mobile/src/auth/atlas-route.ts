@@ -6,7 +6,9 @@ export type Route = {
   epoch: number;
   owner: string;
   checkpoint: number;
-  version?: 2;
+  version?: 2 | 3;
+  acceptance?: string;
+  lossUs?: number;
   activated?: number;
 };
 
@@ -19,16 +21,30 @@ export function requireRoute(ok: unknown): asserts ok {
 type Permission = Route & { expires: number; issued: number };
 
 // The HTTPS authority supplies only a decision. Neither hosts nor keys come from a response.
-function activationProof(body: Record<string, unknown>, checkpoint: number, now: number): Pick<Route, 'version' | 'activated'> {
+// Only an emergency decision from the pinned authority can select an older
+// checkpoint. Keep its original cutoff so replay never skips the lost window.
+function emergencyProof(body: Record<string, unknown>, checkpoint: number, activated: number) {
+  const { writer, acceptance, lossUs } = body;
+  requireRoute(writer === 'frankfurt' && typeof acceptance === 'string' && /^[0-9a-f]{64}$/.test(acceptance));
+  requireRoute(typeof lossUs === 'number' && Number.isSafeInteger(lossUs) && lossUs > 0 && lossUs <= 60_000_000);
+  requireRoute(activated - checkpoint >= 120_000);
+  return { version: 3 as const, activated, acceptance, lossUs };
+}
+
+function activationProof(body: Record<string, unknown>, checkpoint: number, now: number):
+  Pick<Route, 'version' | 'activated' | 'acceptance' | 'lossUs'> {
+  if (body.version !== 3) requireRoute(!('acceptance' in body) && !('lossUs' in body));
   if (!('version' in body) && !('activated' in body)) {
     requireRoute(now - checkpoint <= 20 * 60_000);
     return {};
   }
   const { version, activated } = body;
-  requireRoute(version === 2 && typeof activated === 'number' && Number.isSafeInteger(activated));
+  requireRoute(typeof activated === 'number' && Number.isSafeInteger(activated) && activated <= now);
+  if (version === 3) return emergencyProof(body, checkpoint, activated);
+  requireRoute(version === 2);
   // The snapshot must have been recent when selected. A long-lived writer
   // keeps this original cutoff for replay, even as short permissions renew.
-  requireRoute(checkpoint <= activated && activated <= now && activated - checkpoint <= 12 * 60_000);
+  requireRoute(checkpoint <= activated && activated - checkpoint <= 12 * 60_000);
   return { version, activated };
 }
 
@@ -43,19 +59,21 @@ function permission(payload: unknown, owner: string, started: number): Permissio
   requireRoute(typeof checkpoint === 'number' && Number.isSafeInteger(checkpoint));
   requireRoute(checkpoint > 0 && checkpoint <= now);
   const activation = activationProof(body, checkpoint, now);
-  if (activation.version === 2) requireRoute(until - now <= 15_000);
+  if (activation.version !== undefined) requireRoute(until - now <= 15_000);
   return { writer, epoch, checkpoint, owner, ...activation, issued: now, expires: started + Math.min(15_000, until - now) };
 }
 
 export function sameRoute(a: Route | null, b: Route): boolean {
   return a?.writer === b.writer && a.epoch === b.epoch && a.owner === b.owner && a.checkpoint === b.checkpoint
-    && a.version === b.version && a.activated === b.activated;
+    && a.version === b.version && a.activated === b.activated
+    && a.acceptance === b.acceptance && a.lossUs === b.lossUs;
 }
 
 export function permitsTransition(previous: Route | null, next: Route): boolean {
   if (!previous) return true;
   if (previous.owner !== next.owner) return false;
-  if (previous.version === 2 && (next.version !== 2 || next.activated == null
+  if (previous.version === 3 && next.epoch > previous.epoch && next.writer !== 'atlas') return false;
+  if (previous.version !== undefined && (next.version === undefined || next.activated == null
     || previous.activated == null || next.activated < previous.activated || next.checkpoint < previous.checkpoint)) return false;
   return next.epoch > previous.epoch || sameRoute(previous, next);
 }
@@ -92,14 +110,15 @@ export class AtlasRoute {
       const now = this.clock();
       requireRoute(now >= started && now < p.expires);
       requireRoute(permitsTransition(this.latest, p));
-      if (p.version === 2) {
+      if (p.version !== undefined) {
         // A prior response cannot extend a lease when presented as a new poll.
         requireRoute(p.issued > this.lastIssued);
         this.lastIssued = p.issued;
       }
       if (!sameRoute(this.latest, p)) this.revoke();
-      const { epoch, writer, checkpoint, version, activated } = p;
-      this.latest = { epoch, writer, owner, checkpoint, ...(version === 2 ? { version, activated } : {}) };
+      const { epoch, writer, checkpoint, version, activated, acceptance, lossUs } = p;
+      this.latest = { epoch, writer, owner, checkpoint, ...(version ? { version, activated } : {}),
+        ...(version === 3 ? { acceptance, lossUs } : {}) };
       this.permit = p;
       return this.latest;
     } catch (error) {

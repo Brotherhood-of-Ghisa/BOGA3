@@ -21,8 +21,8 @@ function review(db, {actor, salt}) {
     if (![incident, action, password, ref, code].every(x => typeof x === 'string') ||
         !uuid.test(incident) || password.length < 12 || password.length > 256 ||
         !((['review', 'wait'].includes(action) && !ref && !code) ||
-          (action === 'challenge' && hex.test(ref) && !code) ||
-          (action === 'approve' && uuid.test(ref) && /^\d{6}$/.test(code)))) return null;
+          (['challenge', 'challenge_loss'].includes(action) && hex.test(ref) && !code) ||
+          (['approve', 'accept_loss'].includes(action) && uuid.test(ref) && /^\d{6}$/.test(code)))) return null;
     const key = await derive(password, salt);
     const params = [actor, incident, action, ref, code];
     const signature = createHmac('sha256', key).update(params.join('|')).digest('hex');

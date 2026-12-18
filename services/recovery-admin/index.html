@@ -28,6 +28,9 @@
       <form id="confirm" hidden>
         <h2 id="direction"></h2>
         <p id="deadline"></p>
+        <div id="loss" hidden>
+          <label><input type="checkbox" id="accept-loss"> <span id="risk-text"></span></label>
+        </div>
         <label for="code">Authenticator code</label>
         <input id="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required>
         <button id="approve"></button>

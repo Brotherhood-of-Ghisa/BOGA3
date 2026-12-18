@@ -47,26 +47,44 @@ function row(group, title, value, style = '') {
 function show(data) {
   report = data;
   const e = data.evidence;
+  const emergency = e.mode === 'emergency';
   const forward = e.destination === 'frankfurt';
   const action = forward ? 'promote Frankfurt' : 'return to Atlas';
   el('login').hidden = true;
   el('actions').hidden = el('report').hidden = false;
-  message(forward ? 'Frankfurt promotion' : 'Return to Atlas', e.ready
+  if (emergency) {
+    const seconds = e.risk.lossUs / 1e6;
+    if (!forward || !(seconds > 0 && seconds <= 60)) throw Error();
+    message('Emergency activation', 'Atlas has no final receipt. Up to ' + seconds +
+      ' seconds of committed changes may be missing, including workouts, Coach edits or delivery records. ' +
+      (e.ready ? 'Review the exact copy before accepting this risk.' : 'Activation is blocked. Keep both sites on hold.'));
+    row('times', 'Earliest verified cutoff', date(Number(e.risk.earliestUs) / 1000));
+    row('times', 'Latest possible commit', date(Number(e.risk.latestUs) / 1000));
+    el('risk-text').textContent = 'I accept possible loss of up to ' + seconds +
+      ' seconds of changes for this incident and checkpoint ' + e.checkpoint.slice(0, 12) + '…';
+  } else message(forward ? 'Frankfurt promotion' : 'Return to Atlas', e.ready
     ? 'Both sites are held. The final copy matches. Unsynced phone edits may still be missing.'
     : 'Approval blocked. Treat unverified permission as active. Changes since the last copy may be missing. The gap is unknown.');
   row('times', 'Atlas contact before hold', date(e.lastContact));
   row('times', 'Atlas lease expiry', date(e.leaseEnd));
   row('times', 'Atlas snapshot', date(e.sourceAt));
   row('times', 'Frankfurt copy verified', date(e.verifiedAt));
-  row('times', 'Fenced copies compared', date(e.proofAt));
+  row('times', emergency ? 'Independent isolation check' : 'Fenced copies compared', date(e.proofAt));
+  if (emergency) {
+    row('checks', 'Atlas isolated across restore', e.isolation ? 'Passed' : 'Unverified', e.isolation ? 'ok' : 'fail');
+    row('checks', 'Risk notice', e.notified ? 'Sent' : 'Pending', e.notified ? 'ok' : 'fail');
+  }
   for (const [key, name] of Object.entries({
     online: 'Fresh Atlas contact', fenced: 'Lease and hold limits', accounts: 'Five accounts and guards',
     workers: 'Workers idle', integrity: 'Matching data and counters', ack: 'Final acknowledgement',
-  })) row('checks', name, e[key] ? 'Passed' : 'Unverified', e[key] ? 'ok' : 'fail');
+  })) if (!emergency || !['ack', 'online'].includes(key)) row('checks', name, e[key] ? 'Passed' : 'Unverified', e[key] ? 'ok' : 'fail');
   for (const key of ['id', 'epoch', 'checkpoint', 'snapshot', 'receipt']) row('identity', key, e[key]);
-  el('prepare').textContent = 'Review decision';
+  el('loss').hidden = !emergency;
+  el('accept-loss').required = emergency;
+  el('accept-loss').checked = false;
+  el('prepare').textContent = emergency ? 'Review possible data loss' : 'Review decision';
   el('prepare').disabled = !e.ready;
-  el('approve').textContent = 'Approve and ' + action;
+  el('approve').textContent = emergency ? 'Accept loss risk and activate Frankfurt' : 'Approve and ' + action;
   el('direction').textContent = 'Confirm decision for epoch ' + e.epoch;
   expireAfter(60000);
 }
@@ -113,10 +131,12 @@ el('login').onsubmit = event => {
   submit('review');
 };
 el('wait').onclick = () => submit('wait');
-el('prepare').onclick = () => submit('challenge', report.review);
+el('prepare').onclick = () => submit(report.evidence.mode === 'emergency' ? 'challenge_loss' : 'challenge', report.review);
 el('confirm').onsubmit = event => {
   event.preventDefault();
-  submit('approve', ticket, el('code').value);
+  const emergency = report.evidence.mode === 'emergency';
+  if (emergency && !el('accept-loss').checked) return;
+  submit(emergency ? 'accept_loss' : 'approve', ticket, el('code').value);
   el('confirm').reset();
 };
 window.addEventListener('hashchange', () => location.reload());

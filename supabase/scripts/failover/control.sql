@@ -47,9 +47,10 @@ create table boga_ops.permit (
 );
 create table boga_ops.outbox (
  id uuid primary key default gen_random_uuid(), incident uuid not null references boga_ops.incidents,
- event text not null check(event in ('hold','contact','resolved')),
+ event text not null check(event in ('hold','contact','resolved','risk')),
  created timestamptz not null default clock_timestamp(), delivered timestamptz,
- claim uuid, leased_until timestamptz, unique(incident,event)
+ claim uuid, leased_until timestamptz, risk jsonb, unique(incident,event),
+ check ((event='risk')=(risk is not null))
 );
 
 -- Catch legacy and direct transitions as well as administrative ones.
@@ -115,6 +116,9 @@ begin
  if d.phase='hold' then
    update boga_auto.policy set last_tick=ts where singleton;
    if reachable and not h.online then
+     update boga_ops.incidents set revision=revision+1 where epoch=expected and closed is null;
+     update boga_ops.challenges set spent=true where not spent
+       and incident=(select id from boga_ops.incidents where epoch=expected and closed is null);
      insert into boga_ops.outbox(incident,event)
        select id,'contact' from boga_ops.incidents where epoch=expected and closed is null on conflict do nothing;
    end if;

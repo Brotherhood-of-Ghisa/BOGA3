@@ -154,3 +154,44 @@ test('a missing controller reply discards the connection and never retries the o
   assert.equal(await observe(db,origin),'inactive');
   assert.deepEqual(releases,[true,false]);
 });
+
+test('emergency challenge and acceptance carry separate password proofs and require six digits', async () => {
+  const calls = [];
+  const actor = randomUUID();
+  const request = review({query(sql,args) {
+    calls.push(args);
+    return {rows:[{result:{outcome:'blocked'}}]};
+  }}, {actor,salt:token});
+  const base = {password:randomUUID(), incident};
+  const submission = {...base, action:'accept_loss', ref:randomUUID()};
+  assert.equal(await request(submission),null);
+  assert.equal(await request({...submission, code:'12'}),null);
+  assert.equal(await request({...submission, code:'123456', ref:token}),null);
+  await request({...base, action:'challenge_loss', ref:token});
+  await request({...submission, code:'012345'});
+  assert.deepEqual(calls.map(a => a[2]), ['challenge_loss','accept_loss']);
+  const key = await derive(base.password,token);
+  for (const args of calls) assert.equal(args[5],createHmac('sha256',key).update(args.slice(0,5).join('|')).digest('hex'));
+});
+
+test('only an incident-bound, bounded exposure goes into the verified risk email', () => {
+  const m = mailbox();
+  m.quota = 1;
+  m.item.event = 'risk';
+  const risk = {incident,checkpoint:'a'.repeat(64),lossUs:60_000_000,earliestUs:'1800000000000000',latestUs:'1800000060000000'};
+  for (const bad of [{incident:randomUUID()},{lossUs:60_000_001},{latestUs:'1'},{checkpoint:'no'}]) {
+    m.item.risk = {...risk,...bad};
+    assert.throws(m.send,/Invalid risk/);
+  }
+  assert.equal(m.messages.length,0);
+  m.item.risk = risk;
+  m.send();
+  m.send();
+  assert.equal(m.messages.length,1);
+  const [recipient,subject,body] = m.messages[0];
+  assert.equal(recipient,'admin@example.invalid');
+  assert.match(subject,/Possible data loss/);
+  assert.match(body,/60 seconds/);
+  assert.match(body,/two-factor/);
+  assert(body.includes(risk.checkpoint) && body.includes(incident));
+});
