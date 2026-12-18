@@ -221,6 +221,14 @@ it('checks the live grant around a routed response and withholds results on revo
     rpc.mockResolvedValueOnce({ data: null, error: null });
     expect((await read()).status).toBe(503);
     expect(globalThis.fetch).toHaveBeenCalledTimes(8);
+    for (const [path, method, status] of [
+      ['workouts/start', 'POST', 403], ['session-plans/p1', 'PATCH', 403], ['unknown', 'POST', 404],
+    ] as const) {
+      const denied = await handler(new Request('https://api.example/v1/agent/' + path, {
+        method, headers: { authorization: 'Bearer ' + token(claims) },
+      }));
+      expect(denied.status).toBe(status);
+    }
     expect(reserve).toHaveBeenCalledTimes(2);
     expect(from.mock.calls.flat().every(t => t === 'agent_access_audit')).toBe(true);
   } finally {

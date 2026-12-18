@@ -56,6 +56,13 @@ declare
   ts timestamptz;
 begin
   if not coach_proof.enrolled(u) or boga_coach.permit(writer,generation) is not true then return null; end if;
+  -- The update below holds its relation lock through commit. Check after
+  -- acquiring it so concurrent trigger maintenance cannot bypass expiry.
+  lock table coach_proof.challenges in row exclusive mode;
+  if not exists (select from pg_trigger where tgrelid = 'coach_proof.challenges'::regclass
+    and tgname = 'coach_deadline' and tgfoid = 'coach_proof.commit_check()'::regprocedure
+    and tgenabled in ('O','A') and tgtype = 17 and tgdeferrable and tginitdeferred and tgqual is null)
+    then return null; end if;
   select * into challenge from coach_proof.challenges where nonce = n and not consumed
     and owner_id = u and site = writer and epoch = generation and mobile = phone for update;
   if not found then return null; end if;

@@ -40,18 +40,25 @@ async function submit(action: WorkoutControlAction, owner: string) {
   if (!challenge) throw new Error('Missing writer challenge');
   // A fresh challenge fenced any older attempt. Even if Cloud is unavailable,
   // the writer can now resolve a lost receipt or definitively refuse assignment.
-  if (!issuer) return mergeRpc('coach_set_control', { ...action, p_ticket: null }, owner);
-  const { data, error } = await issuer.schema('app_public').rpc('coach_handoff', {
-    ...action, ...route, p_nonce: challenge,
-  });
-  if (error) throw new Error('Unconfirmed authorization');
-  if (data !== null && data !== challenge) throw new Error('Unexpected challenge');
-  const proof = data === null ? { data: null, error: null }
-    : await issuer.schema('app_public').rpc('coach_ticket', { p_nonce: challenge });
-  if (proof.error) throw new Error('Unconfirmed ticket');
+  const ticket = await (async () => {
+    if (!issuer) return undefined;
+    const api = issuer.schema('app_public');
+    const { data, error } = await api.rpc('coach_handoff', { ...action, ...route, p_nonce: challenge });
+    if (error || (data !== null && data !== challenge)) return undefined;
+    if (data === null) return null;
+    const proof = await api.rpc('coach_ticket', { p_nonce: challenge });
+    return proof.error ? undefined : proof.data ?? undefined;
+  })().catch(() => undefined);
   const current = recovery.coachWriter(owner);
   if (current.p_writer !== route.p_writer || current.p_epoch !== route.p_epoch) throw new Error('Writer changed');
-  return mergeRpc('coach_set_control', { ...action, p_ticket: proof.data }, owner);
+  try {
+    return await mergeRpc('coach_set_control', { ...action, p_ticket: ticket ?? null }, owner);
+  } catch (error) {
+    if (ticket === undefined && error instanceof MergeRpcError && error.message.includes('WORKOUT_PERMISSION_REQUIRED')) {
+      throw new MergeRpcError('Authorization unavailable', error.code);
+    }
+    throw error;
+  }
 }
 
 /** The durable request keeps editing locked across a timeout, restart or lost acknowledgement. */

@@ -4227,6 +4227,26 @@ const recordAudit = async (
 
 const unavailable = () => new ApiError(503, 'UPSTREAM_UNAVAILABLE', 'Workout service unavailable.', 5);
 
+// Avoid delaying revocation for requests that cannot use a write grant.
+// The receiver still enforces each operation and its domain-specific rules.
+function checkRoutedWrite(path: string, method: string, permissions: Permissions) {
+  if (method === 'GET') return;
+  const tool = routeToolName(path, method);
+  if (tool === 'unknown_agent_route') throw new ApiError(404, 'NOT_FOUND', 'Route not found.');
+  if (groupToolNameForPath(path, method)) return;
+  if (workoutOperationFor(path)) {
+    if (!permissions.workout) throw new ApiError(403, 'WORKOUT_PERMISSION_REQUIRED', 'Workout logging is not enabled for this coach.');
+    return;
+  }
+  if (!permissions.plan) {
+    const injury = tool === 'log_injury' || tool === 'update_injury_status';
+    throw new ApiError(403, injury ? 'INJURY_PERMISSION_REQUIRED' : 'PLAN_PERMISSION_REQUIRED', 'Write access is not enabled for this coach.');
+  }
+  if ((tool === 'patch_session_plan' || tool === 'patch_training_programme') && !permissions.edit) {
+    throw new ApiError(403, 'PLAN_EDIT_PERMISSION_REQUIRED', 'Plan edit access is not enabled for this coach.');
+  }
+}
+
 // Only Cloud validates caller tokens, current OAuth consent and the switches
 // for that particular grant. No bearer, service key or raw headers cross over.
 async function relay(config: Broker, req: Request, agent: Grant, db: SupabaseClient, requestId: string) {
@@ -4239,6 +4259,7 @@ async function relay(config: Broker, req: Request, agent: Grant, db: SupabaseCli
     const args = { p_owner: agent.userId, p_client: agent.clientId, p_granted: agent.grantedAt };
     const { data, error } = await db.schema('app_public').rpc('coach_permissions', args);
     if (error || !data || ['plan', 'edit', 'workout'].some(k => typeof data[k] !== 'boolean')) throw unavailable();
+    checkRoutedWrite(canonicalAgentPath(url), req.method, data);
     const result = await forward(config, req, { ...agent, permissions: data as Permissions }, requestId,
       canonicalAgentPath(url) + url.search, async (op, nonce) => {
         const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(op)));
@@ -4254,7 +4275,8 @@ async function relay(config: Broker, req: Request, agent: Grant, db: SupabaseCli
       throw unavailable();
     }
     return result;
-  } catch {
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
     throw unavailable();
   }
 }

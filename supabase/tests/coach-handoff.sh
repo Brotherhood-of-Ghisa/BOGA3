@@ -37,6 +37,9 @@ select 1/((app_public.coach_handoff('control:one',:'workout',0,:'client',:'stamp
 select 1/((app_public.coach_ticket(:'nonce') is null)::int);
 select 1/((app_public.coach_handoff('control:two',:'workout',0,:'client',:'stamp'::timestamptz
   + interval '1 microsecond','atlas',1,gen_random_uuid()) is null)::int);
+select jsonb_set(:'claims'::jsonb,'{exp}',to_jsonb(floor(extract(epoch from clock_timestamp()))::bigint+3))::text as short_claims \gset
+set local request.jwt.claims=:'short_claims';
+select 1/((app_public.coach_handoff('control:short',:'workout',0,:'client',:'stamp','atlas',1,gen_random_uuid()) is null)::int);
 rollback to issuer;
 create schema boga_auto;
 create table boga_auto.developer_owners as select id user_id,encode(sha256(convert_to(id::text||'|'||lower(email),'UTF8')),'hex') binding
@@ -56,6 +59,11 @@ select jsonb_build_object('site','atlas','epoch',1,'expires',:expiry,'nonce',:'c
   'issued',floor(extract(epoch from clock_timestamp())*1000)::bigint,
   'digest',encode(sha256(convert_to(coach_proof.binding(:'owner','control:one',:'workout',:revision,:'client',:'stamp')::text,'UTF8')),'hex')) as payload \gset
 select jsonb_build_object('payload',:'payload'::jsonb,'mac',coach_proof.mac('atlas',:'payload')) as ticket \gset
+savepoint disabled;
+alter table coach_proof.challenges disable trigger coach_deadline;
+select 1/((coach_proof.consume(:'challenge',:'owner','atlas',1,true,
+  floor(extract(epoch from clock_timestamp())*1000)::bigint,:expiry) is null)::int);
+rollback to disabled;
 set local test.workout=:'workout';
 set local test.revision=:'revision';
 set local test.client=:'client';

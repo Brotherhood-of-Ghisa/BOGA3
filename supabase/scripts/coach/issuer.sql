@@ -86,7 +86,10 @@ begin
   select workout_logging_enabled into log_ok from public.agent_workout_permissions
     where owner_user_id = u and client_id = client and granted_at = stamp for share;
   issued_at := clock_timestamp();
-  if mutation is null or (handoff and log_ok is not true) or expires is null or expires <= extract(epoch from issued_at)
+  -- A lagging receiver must not extend a near-expiry token. The four-second
+  -- writer challenge already started, so require that window plus one second.
+  if mutation is null or (handoff and log_ok is not true) or expires is null
+    or expires <= extract(epoch from issued_at) + (case when mutation then 5 else 0 end)
     then return null; end if;
   delete from coach_proof.pending where hold_until < issued_at - interval '1 minute';
   insert into coach_proof.pending(nonce, owner_id, client, granted, site, epoch, digest, mobile_session, expires, issued_ms, hold_until)

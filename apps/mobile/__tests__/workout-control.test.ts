@@ -138,11 +138,11 @@ it('renews a paired challenge on retry and sends only the durable action plus pr
   const rpc = jest.fn().mockResolvedValueOnce({ error: {} }).mockResolvedValueOnce({ data: 'second' }).mockResolvedValueOnce({ data: 'signed' });
   const route = { p_writer: 'atlas', p_epoch: 17 };
   mockRecovery.mockReturnValue({ coachWriter: () => route, coachControls: async () => ({ schema: () => ({ rpc }) }) });
-  mockRpc.mockResolvedValueOnce('first').mockResolvedValueOnce('second');
+  mockRpc.mockResolvedValueOnce('first').mockRejectedValueOnce(new Error('lost receipt')).mockResolvedValueOnce('second');
   await expect(changeWorkoutControl('workout', agent)).rejects.toThrow(/confirm/);
   const pending = pendingWorkoutControl(mockDatabase, 'workout');
   expect(pending).not.toHaveProperty('p_ticket');
-  expect(mockRpc).toHaveBeenCalledTimes(1);
+  expect(mockRpc).toHaveBeenCalledTimes(2);
   await changeWorkoutControl('workout', null);
   expect(rpc).toHaveBeenLastCalledWith('coach_ticket', { p_nonce: 'second' });
   expect(rpc).toHaveBeenCalledWith('coach_handoff', { ...pending, ...route, p_nonce: 'second' });
@@ -174,5 +174,27 @@ it('can resolve an existing receipt without a reachable issuer after fencing the
   expect(mockRpc).toHaveBeenLastCalledWith('coach_set_control', expect.objectContaining({
     p_id: action, p_ticket: null,
   }), 'owner');
+  expect(pendingWorkoutControl(mockDatabase, 'workout')).toBeNull();
+});
+
+it.each(['coach_handoff', 'coach_ticket'])('resolves a lost receipt through the writer if %s fails', async endpoint => {
+  const rpc = jest.fn(async (name: string) => {
+    if (name !== endpoint) return { data: 'fresh' };
+    if (name === 'coach_ticket') throw new Error('timeout');
+    return { error: new Error('unavailable') };
+  });
+  mockRecovery.mockReturnValue({
+    coachWriter: () => ({ p_writer: 'atlas', p_epoch: 3 }),
+    coachControls: async () => ({ schema: () => ({ rpc }) }),
+  });
+  mockRpc.mockResolvedValueOnce('fresh').mockRejectedValueOnce(new Error('lost response'));
+  await expect(changeWorkoutControl('workout', agent)).rejects.toThrow(/confirm/);
+  const pending = pendingWorkoutControl(mockDatabase, 'workout');
+  mockRpc.mockResolvedValueOnce('fresh').mockResolvedValueOnce({ idempotent_replay: true });
+  await changeWorkoutControl('workout', null);
+  expect(mockRpc).toHaveBeenLastCalledWith('coach_set_control', { ...pending, p_ticket: null }, 'owner');
+  expect(pendingWorkoutControl(mockDatabase, 'workout')).toBeNull();
+  mockRpc.mockResolvedValueOnce('fresh').mockRejectedValueOnce(new MergeRpcError('WORKOUT_PERMISSION_REQUIRED', 'P0001'));
+  await expect(changeWorkoutControl('workout', agent)).rejects.toThrow(/unavailable/);
   expect(pendingWorkoutControl(mockDatabase, 'workout')).toBeNull();
 });
