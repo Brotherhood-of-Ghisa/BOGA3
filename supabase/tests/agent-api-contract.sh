@@ -454,7 +454,7 @@ DB_CONTAINER="$(resolve_db_container)"
 # Service-role grant lookup ACLs and live consent transitions (transactional).
 docker exec -i "${DB_CONTAINER}" psql -U postgres -v ON_ERROR_STOP=1 -q < "${SUPABASE_DIR}/tests/agent-active-oauth-grant.sql"
 # shellcheck source=coach-handoff.sh
-source "$SCRIPT_DIR/coach-handoff.sh"
+source "${SUPABASE_DIR}/tests/coach-handoff.sh"
 AGENT_API_BASE="${API_URL}/functions/v1/agent-api/v1/agent"
 OAUTH_REDIRECT_URI="http://127.0.0.1:43123/callback"
 RUN_TAG="${AGENT_API_RUN_TAG:-$(date +%s)-$$-$RANDOM}"
