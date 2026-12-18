@@ -223,6 +223,8 @@ it('checks the live grant around a routed response and withholds results on revo
     expect(globalThis.fetch).toHaveBeenCalledTimes(8);
     for (const [path, method, status] of [
       ['workouts/start', 'POST', 403], ['session-plans/p1', 'PATCH', 403], ['unknown', 'POST', 404],
+      ['profile', 'POST', 405], ['workouts/start', 'PUT', 405], ['notes', 'PATCH', 405],
+      ['muscle-targets', 'POST', 405], ['programmes', 'PUT', 405],
     ] as const) {
       const denied = await handler(new Request('https://api.example/v1/agent/' + path, {
         method, headers: { authorization: 'Bearer ' + token(claims) },

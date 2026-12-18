@@ -4227,6 +4227,16 @@ const recordAudit = async (
 
 const unavailable = () => new ApiError(503, 'UPSTREAM_UNAVAILABLE', 'Workout service unavailable.', 5);
 
+// Audit labels may also identify a read endpoint for an invalid method.
+// Only the mutation methods below can reserve a plan grant.
+const planWriteMethods = new Map([
+  ['add_technique_video', 'POST'], ['create_exercise', 'POST'], ['update_exercise', 'POST'],
+  ['delete_exercise', 'POST'], ['restore_exercise', 'POST'], ['set_muscle_targets', 'PUT'],
+  ['add_note', 'POST'], ['remove_note', 'POST'], ['log_injury', 'POST'], ['update_injury_status', 'PATCH'],
+  ['create_session_plan', 'POST'], ['patch_session_plan', 'PATCH'],
+  ['create_training_programme', 'POST'], ['patch_training_programme', 'PATCH'],
+]);
+
 // Avoid delaying revocation for requests that cannot use a write grant.
 // The receiver still enforces each operation and its domain-specific rules.
 function checkRoutedWrite(path: string, method: string, permissions: Permissions) {
@@ -4234,7 +4244,11 @@ function checkRoutedWrite(path: string, method: string, permissions: Permissions
   const tool = routeToolName(path, method);
   if (tool === 'unknown_agent_route') throw new ApiError(404, 'NOT_FOUND', 'Route not found.');
   if (groupToolNameForPath(path, method)) return;
-  if (workoutOperationFor(path)) {
+  const workout = workoutOperationFor(path);
+  if (method !== (workout ? 'POST' : planWriteMethods.get(tool))) {
+    throw new ApiError(405, 'METHOD_NOT_ALLOWED', 'Unsupported method for this route.');
+  }
+  if (workout) {
     if (!permissions.workout) throw new ApiError(403, 'WORKOUT_PERMISSION_REQUIRED', 'Workout logging is not enabled for this coach.');
     return;
   }
