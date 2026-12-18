@@ -6,8 +6,8 @@ import { formatOneRepMax, formatWeight } from '@/src/exercise-calculations/forma
 import type { ExerciseDateFormat } from '@/src/preferences/model';
 import type { RmCurveObservation } from '@/src/rm-curve/model';
 import { NO_GYM_LABEL } from '@/src/utils/gym-scope-route';
-import { formatShortDate } from '@/src/utils/local-time';
-import { periodColour } from './chart';
+import { formatCompactDate, formatShortDate } from '@/src/utils/local-time';
+import { PeriodMark, periodColour } from './chart';
 import type { BrowseControls, CurveNavigation } from './navigation';
 import { curveSwipe } from './swipe';
 import { useCurveStyles } from './styles';
@@ -21,7 +21,7 @@ export function setDescription(point: RmCurveObservation, dateFormat: ExerciseDa
 
 type DetailProps = {
   controls: BrowseControls; nav: CurveNavigation; dateFormat: ExerciseDateFormat; perSide: boolean;
-  period?: 'all' | 'older' | 'newer'; periodLabel?: string; fitted?: boolean;
+  period?: 'all' | 'older' | 'newer'; periodLabel?: { visible: string; spoken: string }; fitted?: boolean;
 };
 
 function PointStepper({ controls: { order, point }, nav, perSide }: DetailProps) {
@@ -30,39 +30,24 @@ function PointStepper({ controls: { order, point }, nav, perSide }: DetailProps)
   const tone = useUiTextTone();
   const byPoint = order === 'point';
   const name = byPoint ? 'Point' : 'Set';
-  const position = point ? `${name} ${nav.position + 1} of ${nav.count}`
+  const overlap = byPoint && nav.here.length > 1 ? ` · Set ${nav.local + 1} of ${nav.here.length}` : '';
+  const position = point ? `${name} ${nav.position + 1} of ${nav.count}${overlap}`
     : `${nav.count} ${name.toLowerCase()}${nav.count === 1 ? '' : 's'}`;
   return <View style={styles.stepper}>
-    <IconButton framed name="chevron-left" accessibilityLabel={byPoint ? 'Previous point' : 'Older set'}
+    <IconButton framed name="chevron-left" accessibilityLabel={byPoint ? 'Previous set' : 'Older set'}
       testID="rm-browse-prev" disabled={nav.previous === undefined} onPress={() => nav.move(-1)} />
     <GestureDetector gesture={curveSwipe(nav.move)} touchAction="pan-y">
       <View testID="rm-browse-readout" style={styles.readout}>
-        <Text testID="rm-browse-position" accessibilityLiveRegion="polite" allowFontScaling={false} style={text.label}>{position}</Text>
+        <Text testID="rm-browse-position" accessibilityLiveRegion="polite" allowFontScaling={false} style={[text.bodyStrong, styles.center]}>
+          <FigureText strong>{position}</FigureText>
+        </Text>
         {point && <Text allowFontScaling={false} style={[text.body, tone.muted, styles.center]}>
-          <FigureText>{`Equivalent reps ${point.equivalentReps} · Load ${formatWeight(point.loadKg)}${perSide ? ' per side' : ''}`}</FigureText>
+          <FigureText>{`Reps + RIR ${point.equivalentReps} · Load ${formatWeight(point.loadKg)}${perSide ? ' per side' : ''}`}</FigureText>
         </Text>}
       </View>
     </GestureDetector>
-    <IconButton framed name="chevron-right" accessibilityLabel={byPoint ? 'Next point' : 'Newer set'}
+    <IconButton framed name="chevron-right" accessibilityLabel={byPoint ? 'Next set' : 'Newer set'}
       testID="rm-browse-next" disabled={nav.next === undefined} onPress={() => nav.move(1)} />
-  </View>;
-}
-
-function LocalStepper({ nav, fitted }: DetailProps) {
-  const styles = useCurveStyles();
-  const text = useUiText();
-  const previous = nav.here[nav.local - 1], next = nav.here[nav.local + 1];
-  const usage = fitted === undefined ? '' : fitted ? ' · In fit' : ' · Other';
-  return <View style={styles.stepper}>
-    <Text allowFontScaling={false} testID="rm-local-position" style={[text.label, styles.shrink]} accessibilityLiveRegion="polite">
-      {`Set ${nav.local + 1} of ${nav.here.length} here${usage}`}
-    </Text>
-    <View style={styles.localArrows}>
-      <IconButton name="chevron-left" size="sm" accessibilityLabel="Previous set at this point" testID="rm-here-prev"
-        disabled={previous === undefined} onPress={() => nav.moveHere(-1)} />
-      <IconButton name="chevron-right" size="sm" accessibilityLabel="Next set at this point" testID="rm-here-next"
-        disabled={next === undefined} onPress={() => nav.moveHere(1)} />
-    </View>
   </View>;
 }
 
@@ -79,20 +64,25 @@ export function RmCurveDetails(props: DetailProps) {
         options={[{ value: 'point', label: 'By point' }, { value: 'date', label: 'By date' }]} />
     </View>
     <PointStepper {...props} />
-    {point && <>
-      <LocalStepper {...props} />
+    {point && <View style={styles.setDetail}>
       <View style={styles.dates}>
-        <Text allowFontScaling={false} style={[text.body, styles.shrink]}><FigureText>{`${formatShortDate(point.completedAt, dateFormat)} · block ${point.blockOrder + 1}, set ${point.setOrder + 1}`}</FigureText></Text>
+        <Text allowFontScaling={false} style={[text.body, styles.shrink]}
+          accessibilityLabel={`${formatShortDate(point.completedAt, dateFormat)} · block ${point.blockOrder + 1}, set ${point.setOrder + 1}`}>
+          <FigureText>{`${formatCompactDate(point.completedAt, dateFormat)} · block ${point.blockOrder + 1}, set ${point.setOrder + 1}`}</FigureText></Text>
         <Text allowFontScaling={false} style={[text.body, tone.muted, styles.shrink]}>{point.gymName ?? NO_GYM_LABEL}</Text>
       </View>
-      {period && periodLabel && <Text testID="rm-selected-period" allowFontScaling={false} style={[text.body, { color: periodColour(roles, period) }]}>
-        <FigureText>{periodLabel}</FigureText>
-      </Text>}
+      {period && periodLabel && <View style={styles.legend}>
+        <PeriodMark period={period} />
+        <Text testID="rm-selected-period" allowFontScaling={false} style={[text.body, styles.shrink, { color: periodColour(roles, period) }]}
+          accessibilityLabel={`${periodLabel.spoken} · ${props.fitted ? 'In fit' : 'Other'}`}>
+          <FigureText>{`${periodLabel.visible} · ${props.fitted ? 'In fit' : 'Other'}`}</FigureText>
+        </Text>
+      </View>}
       <View style={styles.metrics}>
         <View style={styles.metric}><Text allowFontScaling={false} style={text.label}>REPS / RIR</Text><Text allowFontScaling={false} style={text.figure}>{point.reps} / {point.rir}</Text></View>
         <View style={styles.metric}><Text allowFontScaling={false} style={text.label}>{perSide ? 'WEIGHT / 1RM · PER SIDE' : 'WEIGHT / 1RM'}</Text>
           <Text allowFontScaling={false} style={text.figure}>{formatWeight(point.weightKg)} / {formatOneRepMax(point.existingOneRepMax)}</Text></View>
       </View>
-    </>}
+    </View>}
   </View>;
 }

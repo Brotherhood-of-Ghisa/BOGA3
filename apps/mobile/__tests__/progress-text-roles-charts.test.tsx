@@ -107,12 +107,15 @@ describe('RM curve', () => {
     expect(style(screen.getByText('REPS + RIR'))).toMatchObject({ ...LABEL, color: roles.inkMuted });
     expect(screen.queryByTestId('rm-fit-state')).toBeNull();
     const fitting = screen.getByText(/fitting sessions/);
-    expect(style(fitting)).toMatchObject(BODY);
+    expect(style(fitting)).toMatchObject({ ...BODY_STRONG, color: roles.inkMuted });
     expect(style(within(fitting).getByText(/^\d+$/))).toMatchObject(PLEX);
-    const legend = screen.getByText(/All dates · 1RM/);
+    const legend = screen.getByText('All dates');
+    const value = screen.getByText(/^1RM /);
+    expect(style(value)).toMatchObject({ ...BODY_STRONG, color: periodColour(roles, 'all'), textAlign: 'right' });
+    expect(style(within(value).getByText(/^[\d.]+$/))).toMatchObject(PLEX);
     expect(style(legend)).toMatchObject({ ...BODY, color: periodColour(roles, 'all'), flexShrink: 1 });
     // `1RM` is a word; only the value after it is a figure.
-    expect(within(legend).queryByText('1')).toBeNull();
+    expect(within(value).queryByText('1')).toBeNull();
     fireEvent.press(screen.getByLabelText('gym: All gyms'));
     expect(style(within(screen.getByTestId('rm-curve-sheet')).getAllByText('All gyms')[0])).toMatchObject({ ...BODY, color: roles.ink });
     jest.useRealTimers();
@@ -133,15 +136,16 @@ describe('RM curve', () => {
     act(() => { jest.runAllTimers(); });
     fireEvent(screen.getByTestId('rm-curve-plot'), 'accessibilityTap');
     const details = within(screen.getByTestId('rm-curve-details'));
-    expect(style(details.getByTestId('rm-browse-position'))).toMatchObject(LABEL);
-    expect(style(details.getByTestId('rm-local-position'))).toMatchObject(LABEL);
+    expect(style(details.getByTestId('rm-browse-position'))).toMatchObject(BODY_STRONG);
+    expect(details.queryByTestId('rm-local-position')).toBeNull();
+    expect(style(hidden('rm-active-rep'))).toMatchObject({ ...PLEX, color: roles.ink, fontWeight: '700' });
     const period = screen.getByTestId('rm-selected-period');
     expect(style(period)).toMatchObject({ ...BODY, color: periodColour(roles, 'all') });
     const set = details.getByText(/block \d+, set \d+/);
     expect(style(set)).toMatchObject({ ...BODY, color: roles.ink });
     expect(style(within(set).getAllByText(/^\d+$/)[0])).toMatchObject(PLEX);
     expect(style(details.getByText(/^\d+ \/ \d+$/))).toMatchObject(FIGURE);
-    const load = details.getByText(/^Equivalent reps/);
+    const load = details.getByText(/^Reps \+ RIR/);
     expect(style(load)).toMatchObject({ ...BODY, color: roles.inkMuted });
     expect(style(within(load).getAllByText(/^[\d.]+$/)[0])).toMatchObject(PLEX);
     jest.useRealTimers();

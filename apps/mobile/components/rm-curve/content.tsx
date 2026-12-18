@@ -7,13 +7,11 @@ import type { CurveMode, UncertaintyMethod } from '@/src/strength-regimes/assess
 import type { RmCurveModel, RmCurveRange } from '@/src/rm-curve/model';
 import type { RmCurveGym } from '@/src/rm-curve/repository';
 import { ALL_GYMS_LABEL, gymOptionLabel, gymScopeLabel } from '@/src/utils/gym-scope-route';
-import { formatShortDate } from '@/src/utils/local-time';
 import { useRegimeAssessment } from '@/src/strength-regimes/use-assessment';
 import { RmRegimes } from './regimes';
 import type { BrowseControls, BrowseOrder } from './navigation';
 import { setDescription } from './details';
 import { useCurveStyles } from './styles';
-import { RmCurveHelp } from './help';
 
 export type CurveScope = { range: RmCurveRange; gym: RmCurveGym; rir: number | null };
 export type RmCurveContentProps = {
@@ -37,7 +35,7 @@ const rangeLabel = (range: RmCurveRange, historyWeeks: number, progressWeeks: nu
 
 /** Page body: the host fixes the exercise; filters are controlled, selection is local.
  * Error/loading hides retained read data; only a resolved scope can prune selection.
- * A single selected ID follows chart taps, swipes and both arrow controls.
+ * A single selected ID follows chart taps, swipes and the single pair of arrows.
  */
 export function RmCurveContent({ read, scope, onScope, dateFormat, historyWeeks, progressWeeks }: RmCurveContentProps) {
   const styles = useCurveStyles();
@@ -132,16 +130,11 @@ function CurveResult({ mode, method, model, dateFormat, controls, onFilters }: {
     return <StatePanel fill={false} title={model.rir !== null ? 'No sets match these filters' : noEffort ? 'No sets with known RIR' : excludedMessage(model) ? 'No qualifying observations' : 'No completed sets'}
       body={excludedMessage(model) || 'Choose another effort, gym or time range.'} action={{ label: 'Change filters', onPress: onFilters }} />;
   }
-  const factor = model.definition.loadInputMode === 'per_side_load' ? 2 : 1;
   const sessionsCount = new Set(points.map(p => p.sessionId)).size;
   return <>
     <Text allowFontScaling={false} style={[text.body, tone.ink]}><FigureText>{`${points.length} ${points.length === 1 ? 'set' : 'sets'} · ${sessionsCount} ${sessionsCount === 1 ? 'session' : 'sessions'}`}</FigureText></Text>
     <Card style={styles.card}>
-      <RmCurveHelp />
-      <Text allowFontScaling={false} style={text.label}>LOAD{points.some(p => p.loadKg !== p.weightKg) ? ' (WITH DATED BODYWEIGHT)' : ''}{factor === 2 ? ' · PER SIDE' : ''}</Text>
-      <RmRegimes result={result} method={method} dateFormat={dateFormat} model={model} controls={controls} />
-      <View style={styles.dates}><Text allowFontScaling={false} style={[text.figure, styles.shrink]}>{formatShortDate(points.at(-1)!.completedAt, dateFormat)}</Text>
-        <Text allowFontScaling={false} style={[text.figure, styles.shrink]}>{formatShortDate(points[0].completedAt, dateFormat)}</Text></View>
+      <RmRegimes result={result} mode={mode} method={method} dateFormat={dateFormat} model={model} controls={controls} />
     </Card>
     {excludedMessage(model) ? <Text allowFontScaling={false} style={[text.body, tone.muted]}>{excludedMessage(model)}</Text> : null}
   </>;

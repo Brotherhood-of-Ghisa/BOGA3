@@ -193,8 +193,8 @@ it('updates selected-set temporal identity on a changed boundary and removes inv
   expect(selectedPeriod(new Date(a.boundary!), { ...a, boundary: a.boundary! + 1 })).toBe('older');
   expect(selectedPeriod(new Date(), null)).toBeUndefined();
   expect(selectedPeriod(new Date(), { ...a, curves: [] })).toBeUndefined();
-  expect(periodLabel('all', null, 'YYYY-MM-DD')).toBe('All dates');
-  expect(periodLabel('newer', new Date(2026, 9, 15).getTime(), 'YYYY-MM-DD')).toBe('From 2026-10-15');
+  expect(periodLabel('all', null, 'YYYY-MM-DD')).toEqual({ visible: 'All dates', spoken: 'All dates' });
+  expect(periodLabel('newer', new Date(2026, 9, 15).getTime(), 'YYYY-MM-DD')).toEqual({ visible: 'From 2026 Oct 15', spoken: 'From 2026-10-15' });
 });
 
 it('yields within a long trajectory, caps work before the next evaluation, and closes cancelled work', () => {
@@ -262,7 +262,7 @@ it('shares the work budget across completed competitors instead of resetting it 
 it('compares on the plotted load scale, including single reps, per-side loads and the final padded tick', () => {
   const base = model();
   const side = { ...base, definition: { ...base.definition, loadInputMode: 'per_side_load' as const } };
-  const sample = { ...side, observations: [2, 40].map(equivalentReps => ({ ...side.observations[0], equivalentReps })) };
+  const sample = { ...side, observations: [2, 40].map((equivalentReps, i) => ({ ...side.observations[i], equivalentReps })) };
   const curves = [regimeCurve(sample, 180, 'newer'), regimeCurve(sample, 200, 'older')];
   expect(curveGeometry(sample, 360, curves.slice(1)).comparisons).toHaveLength(0);
   const plot = curveGeometry(sample, 360, curves);
@@ -275,6 +275,10 @@ it('compares on the plotted load scale, including single reps, per-side loads an
   const fine = curveGeometry(narrow, 600, [regimeCurve(narrow, 200, 'older'), regimeCurve(narrow, 180, 'newer')]);
   expect(fine.comparisons[0]).toMatchObject({ reps: 1, earlier: 100, later: 90 });
   expect(fine.comparisons.at(-1)?.reps).toBe(21);
+  render(<RmCurveChart model={sample} curves={curves} selectedId={null} onPick={jest.fn()} onCompare={jest.fn()} reps={9} />);
+  const spoken = screen.getByTestId('rm-compare-axis').props.accessibilityValue.text;
+  expect(spoken).toMatch(/^9RM per side\. Earlier/);
+  expect(spoken).toBe(screen.getByTestId('rm-comparison').props.accessibilityLabel);
   expect(fine.lines[0].line).toContain(`${fine.x(21)},${fine.y(fine.comparisons.at(-1)!.earlier)}`);
 });
 
@@ -306,4 +310,43 @@ it('uses unrounded curve values for signed load and percentage changes with neut
   expect(comparisonFigures({ earlier: 100, later: 99.99 })).toMatchObject({
     change: { text: '0', tone: 'neutral' }, percent: '0%',
   });
+});
+
+it('labels every rep when it fits and compares unlabelled 11RM on a narrow plot without moving observations', () => {
+  const base = model();
+  const sample = { ...base, observations: [5, 17].map((equivalentReps, i) => ({ ...base.observations[i], equivalentReps })) };
+  const curves = [regimeCurve(sample, 100, 'older'), regimeCurve(sample, 110, 'newer')];
+  const wide = curveGeometry(sample, 332, curves);
+  expect(wide.xTicks).toEqual(Array.from({ length: 15 }, (_, i) => 4 + i));
+  const narrow = curveGeometry(sample, 262, curves);
+  expect(narrow.xTicks).not.toContain(11);
+  expect(narrow.stems).toContain(11);
+  const compare = jest.fn();
+  const chart = (reps: number | null) => <RmCurveChart model={sample} selectedId={null} onPick={jest.fn()}
+    curves={curves} reps={reps} onCompare={compare} />;
+  const { rerender } = render(chart(null));
+  fireEvent(screen.getByTestId('rm-curve-plot'), 'layout', { nativeEvent: { layout: { width: 262 } } });
+  for (const n of [10, 11, 12]) {
+    fireEvent.press(screen.getByTestId('rm-compare-axis'), { nativeEvent: { locationX: narrow.x(n) + 1 } });
+    expect(compare).toHaveBeenLastCalledWith(n);
+    rerender(chart(n));
+    expect(screen.getByTestId('rm-active-rep', { includeHiddenElements: true })).toHaveTextContent(String(n));
+    expect(screen.getByTestId('rm-compare-guide').props.x1).toBeCloseTo(narrow.x(n));
+    expect(screen.getByTestId('rm-comparison').props.accessibilityLabel).toContain('+10.0%');
+    expect(screen.getByTestId(`rm-point-${sample.observations[0].setId}`).props.cx).toBe(narrow.points[0].x);
+  }
+});
+
+it('bounds ruler work and inserts the exact selected knot into both sparsely sampled tails', () => {
+  const base = model();
+  const sample = { ...base, observations: [1, Number.MAX_SAFE_INTEGER].map((equivalentReps, i) => ({ ...base.observations[i], equivalentReps })) };
+  const curves = [regimeCurve(sample, 100, 'older'), regimeCurve(sample, 120, 'newer')];
+  const active = 333;
+  const plot = curveGeometry(sample, 320, curves, null, { active });
+  expect(plot.stems.length).toBeLessThan(20);
+  expect(plot.repAt(-20)).toBe(1);
+  expect(plot.repAt(400)).toBe(Number.MAX_SAFE_INTEGER);
+  const tick = plot.comparisons.find(t => t.reps === active)!;
+  expect(plot.lines[0].line).toContain(`${tick.x},${plot.y(tick.earlier)}`);
+  expect(plot.lines[1].line).toContain(`${tick.x},${plot.y(tick.later)}`);
 });
