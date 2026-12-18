@@ -455,6 +455,23 @@ assert_cow_projection_boundaries() {
       from live,final; rollback;")" == t ]] || fail 'decimal Volume ties changed at publication'
 }
 
+# A pg_net kick can claim the upload before our explicit drain. Its HTTP
+# response says nothing about another worker's pending publication. Wait for
+# this challenge's work only, then check the exact result once.
+wait_for_cow_publication() {
+  local id="$1" deadline=$((SECONDS + 25)) pending
+  while (( SECONDS < deadline )); do
+    pending="$(run_psql "select app_public.group_cow_scores_pending(c)
+      from app_public.group_cows c where c.id='${id}';")" || fail 'CoW publication check failed'
+    case "${pending}" in
+      f) return 0 ;;
+      t) sleep 0.1 ;;
+      *) fail 'missing CoW publication state' ;;
+    esac
+  done
+  fail 'CoW score publication still pending after worker drain'
+}
+
 assert_cow_published_overflow() {
   local group="$1" id="$2" secret="$3" large args
   large="$(printf '1%0307d' 0)"
@@ -462,6 +479,7 @@ assert_cow_published_overflow() {
   push "${OWNER_TOKEN}" 'large working set whose 1RM overflows' \
     "$(e_set "cow-pub-o1-${RUN_TAG}" "cow-pub-owblock-${RUN_TAG}" 0 "${large}" 2 '' "${CUAM}" null)"
   eval_drain "${secret}"; expect_ok 'worker publishes the arithmetic exception'
+  wait_for_cow_publication "${id}"
   args="$(jq -nc --arg g "${group}" --arg c "${id}" '{p_group_id:$g,p_cow_id:$c,p_metric:"e1rm"}')"
   rpc "${OWNER_TOKEN}" group_cow_results "${args}"
   check 'only the affected lifter has unavailable 1RM' 'any(.rankings[0].entries[];.member.user_id==$u and .state=="unavailable")' --arg u "${OWNER_UID}"
@@ -489,6 +507,7 @@ assert_cow_published_overflow() {
   push "${OWNER_TOKEN}" 'return the corrected set to ordinary range' \
     "$(e_set "cow-pub-o1-${RUN_TAG}" "cow-pub-owblock-${RUN_TAG}" 0 40 1 '' "${CUAM}" null)"
   eval_drain "${secret}"; expect_ok 'ordinary publication clears the arithmetic exception'
+  wait_for_cow_publication "${id}"
   rpc "${OWNER_TOKEN}" group_cow_results "${args}"
   check 'the corrected set restores available 1RM' \
     'any(.rankings[0].entries[];.member.user_id==$u and .value==150)' --arg u "${OWNER_UID}"
