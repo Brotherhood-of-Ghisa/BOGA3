@@ -189,11 +189,15 @@ select 'session',w.member_user_id,w.session_id,array['set'] from app_public.noti
 where w.member_user_id in(select member from idle_members) and w.enqueued_generation=0
   and w.completion_at+interval '24 hours'>now()
 on conflict (member_user_id,session_id) where kind='session' do update set available_at=now();
-analyze app_public.notification_workouts,app_public.group_eval_queue;
+-- Refresh the same planner statistics before warming each sample. A fixture
+-- populated in one transaction cannot rely on autovacuum to see its history.
+analyze app_public.notification_workouts,app_public.group_eval_queue,
+  app_public.sessions,app_public.group_session_shares;
 select app_public.notification_sweep();
 select pg_temp.measure('backstop_sweep','select app_public.notification_sweep()');
 select pg_temp.add_sessions('history-c',120,(select stamp from idle_fixture)-86400000::bigint*398,86400000::bigint*3,5,true);
-analyze app_public.notification_workouts,app_public.sessions,app_public.group_session_shares;
+analyze app_public.notification_workouts,app_public.group_eval_queue,
+  app_public.sessions,app_public.group_session_shares;
 select app_public.notification_sweep();
 select pg_temp.measure('backstop_sweep','select app_public.notification_sweep()');
 select jsonb_agg(to_jsonb(s) order by s.ctid) as idle_benchmark from idle_samples s;

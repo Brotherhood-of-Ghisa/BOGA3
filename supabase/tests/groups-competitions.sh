@@ -889,6 +889,8 @@ pass "an archived comparison unarchives and catches up"
 
 # Publication rejects stale claim, generation, source token and protocol before
 # replacing any entries. Expired metric leases remain reclaimable.
+# The same member and metric can occur in multiple frozen revisions. Both
+# publication tests compare the full board in primary-key order within GX.
 expect_sql 'protocol-4 publication fences and lease reclaim' "begin;
   do \$\$ declare q app_public.group_metric_eval_queue; graph jsonb; evaluation jsonb; before_rows jsonb; result jsonb; variant text;
   begin
@@ -898,7 +900,7 @@ expect_sql 'protocol-4 publication fences and lease reclaim' "begin;
     graph:=app_public.group_metric_eval_source_graph('${GID}','${GX}');
     evaluation:=jsonb_build_object('contract_version',4,'group_id','${GID}','group_exercise_id','${GX}',
       'rules_revision',graph->'rules'->'rules_revision','source_token',graph->'source_token','scores','[]'::jsonb);
-    select jsonb_agg(to_jsonb(e) order by member_user_id,metric,certified) into before_rows
+    select jsonb_agg(to_jsonb(e) order by rules_revision,member_user_id,metric,certified) into before_rows
       from app_public.group_metric_board_entries e where group_exercise_id='${GX}';
     foreach variant in array array['claim','generation','source','protocol'] loop
       update app_public.group_metric_eval_queue set claim_id=q.claim_id,claimed_until=now()+interval '1 minute' where id=q.id;
@@ -907,7 +909,7 @@ expect_sql 'protocol-4 publication fences and lease reclaim' "begin;
         evaluation||case variant when 'source' then '{\"source_token\":\"stale\"}'::jsonb
           when 'protocol' then '{\"contract_version\":3}'::jsonb else '{}'::jsonb end);
       if (result->>'completed')::boolean or before_rows is distinct from
-        (select jsonb_agg(to_jsonb(e) order by member_user_id,metric,certified) from app_public.group_metric_board_entries e where group_exercise_id='${GX}') then
+        (select jsonb_agg(to_jsonb(e) order by rules_revision,member_user_id,metric,certified) from app_public.group_metric_board_entries e where group_exercise_id='${GX}') then
         raise exception 'stale % publication changed entries',variant;
       end if;
     end loop;
@@ -935,7 +937,7 @@ expect_sql 'delta publication fences: claim, generation, token, protocol and a s
       raise exception 'unexpected delta %',graph->'delta'; end if;
     evaluation:=jsonb_build_object('contract_version',4,'group_id','${GID}','group_exercise_id','${GX}',
       'rules_revision',graph->'rules'->'rules_revision','source_token',graph->'source_token','scores','[]'::jsonb);
-    select jsonb_agg(to_jsonb(e) order by member_user_id,metric,certified) into before_rows
+    select jsonb_agg(to_jsonb(e) order by rules_revision,member_user_id,metric,certified) into before_rows
       from app_public.group_metric_board_entries e where group_exercise_id='${GX}';
     foreach variant in array array['claim','generation','source','protocol','stale set'] loop
       update app_public.group_metric_eval_queue set claim_id=q.claim_id,claimed_until=now()+interval '1 minute' where id=q.id;
@@ -949,7 +951,7 @@ expect_sql 'delta publication fences: claim, generation, token, protocol and a s
         evaluation||case variant when 'source' then '{\"source_token\":\"stale\"}'::jsonb
           when 'protocol' then '{\"contract_version\":3}'::jsonb else '{}'::jsonb end);
       if (result->>'completed')::boolean or before_rows is distinct from
-        (select jsonb_agg(to_jsonb(e) order by member_user_id,metric,certified) from app_public.group_metric_board_entries e where group_exercise_id='${GX}') then
+        (select jsonb_agg(to_jsonb(e) order by rules_revision,member_user_id,metric,certified) from app_public.group_metric_board_entries e where group_exercise_id='${GX}') then
         raise exception 'stale % delta publication changed entries',variant;
       end if;
       if variant in ('source','stale set') and exists(select 1 from app_public.group_metric_eval_queue
