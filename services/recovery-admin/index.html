@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BoGa · Writer recovery</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <header><strong>BoGa</strong> Operations</header>
+  <main>
+    <p class="eyebrow">Database recovery</p>
+    <h1 id="title" tabindex="-1">Review incident</h1>
+    <p id="notice" role="status">Opening this page changes nothing. Sign in to see the current evidence.</p>
+    <form id="login">
+      <label for="password">Administrator password</label>
+      <input type="password" id="password" autocomplete="current-password" minlength="12" maxlength="256" required>
+      <button>Review incident</button>
+    </form>
+    <section id="report" hidden>
+      <h2>Last known state</h2>
+      <dl id="times"></dl>
+      <h2>Safety checks</h2>
+      <dl id="checks"></dl>
+      <details><summary>Snapshot and receipt</summary><dl id="identity"></dl></details>
+      <div id="actions"><button id="prepare"></button></div>
+      <form id="confirm" hidden>
+        <h2 id="direction"></h2>
+        <p id="deadline"></p>
+        <label for="code">Authenticator code</label>
+        <input id="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required>
+        <button id="approve"></button>
+      </form>
+      <button class="quiet" id="wait">Wait · keep the hold</button>
+    </section>
+  </main>
+</body>
+</html>

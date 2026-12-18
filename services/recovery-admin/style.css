@@ -1,0 +1,26 @@
+* { box-sizing: border-box }
+body { color: #172c31; background: #f3f6f5; font: 1rem/1.5 system-ui,sans-serif; margin: 0 }
+header { background: #12373a; color: #d6e6e3; padding: 1rem max(1.2rem, calc((100% - 32rem)/2)) }
+strong { font-size: 1.3rem; letter-spacing: -.04em; color: white; margin-right: .65rem }
+main { max-width: 34rem; margin: 1.5rem auto; padding: 0 1rem 2rem }
+.eyebrow { color: #04655f; font-size: .77rem; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; margin: 0 }
+h1 { font-size: 1.8rem; line-height: 1.15; margin: .3rem 0 1rem; letter-spacing: -.04em }
+h2, label, summary { font-size: 1rem; font-weight: 650; margin: 1.25rem 0 .5rem }
+form, dl { padding: .5rem 1rem; margin: 0; background: white; border: 1px solid #d8dfdf; border-radius: 1rem }
+form { padding: 1rem }
+form h2 { margin-top: 0 }
+dl div { display: flex; justify-content: space-between; gap: .8rem; align-items: baseline; padding: .6rem 0; font-size: .94rem }
+dl div + div { border-top: 1px solid #e1e9e7 }
+dd { text-align: right; font-variant-numeric: tabular-nums; margin: 0; font-weight: 600; max-width: 60%; overflow-wrap: anywhere }
+.ok { color: #006859 }
+.fail { color: #934015 }
+details { margin: 1rem 0 }
+summary { cursor: pointer; padding: .5rem 0 }
+#identity div { display: block }
+#identity dd { max-width: 100%; font: .84rem/1.4 monospace; text-align: left; margin-top: .25rem }
+input,button { min-height: 3.15rem; width: 100%; padding: .7rem; border-radius: .8rem; margin-top: .7rem; font: inherit }
+input { border: 1px solid #819794 }
+button { border: 0; background: #00645c; color: white; cursor: pointer; font-weight: 650 }
+button:disabled { background: #dfe6e5; color: #4a5a59; cursor: default }
+.quiet { border: 1px solid #00645c; color: #00554e; background: transparent }
+:focus-visible { outline: 3px solid #b85d09; outline-offset: 3px }
