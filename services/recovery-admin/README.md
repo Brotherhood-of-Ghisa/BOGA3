@@ -1,0 +1,32 @@
+# Administrator recovery
+
+This service applies only to a commissioned two-site deployment. Its database is the private Frankfurt controller. Production, scheduled builds and future releases remain on Supabase Cloud until the operator explicitly decides to switch. Deploying this code cannot authorize that switch. Nothing here runs in the app migration or release workflow.
+
+## Prepare an isolated installation
+
+1. Use the sealed, empty controller with the guarded transfer protocol, disabled pilot roles and unarmed policy. Provision three distinct, unprivileged database logins named `boga_incident_web`, `boga_incident_observer` and `boga_incident_mail`. No memberships, privileged settings, shared pool, data access or ownership. Accept connections only from their respective services. As postgres load `control.sql`, `approval.sql` and `delivery.sql` from `supabase/scripts/failover/` in that order in one transaction with stop-on-error. Verify grants and the always-enabled decision trigger. Keep legacy promotion and observation jobs disabled.
+2. Enrol a dedicated administrator offline. Use a random UUID and 32-byte random hex salt. Store the 32-byte output of `derive(password, salt)` from `server.cjs` as the verifier and a separate random 32-byte authenticator seed as the TOTP secret in the protected administrators table. Provision SHA-256, six digits and 30-second steps. Enable after testing. Use bound parameters, never shell arguments. Disable the row to revoke access. Rotate credentials by enrolling a new UUID. Never expose seeds, request bodies or SQL parameters in logs.
+3. Use Node 24 and `npm ci`. Run three separate processes outside Atlas and its network. Each receives only its own `CONTROLLER_PASSWORD`, `CONTROLLER_HOST` and trusted PEM `CONTROLLER_CA`. Use direct verified TLS. Terminate HTTPS at a trusted proxy with body limits, rate limits, short timeouts and no request logging. Reject unknown hosts.
+   - Run `npm start` with `PROCESS_ROLE=web`, `REVIEW_ORIGIN` (HTTPS origin), `ADMIN_ID` and `ADMIN_SALT`. Require an independent access perimeter. The database checks password proofs and consumes second factors and challenges. Five denials in five minutes suspend requests.
+   - Run `npm start` separately with `PROCESS_ROLE=mail` and random 32-byte hex `MAIL_TOKEN`. Run `notifyAdministrator` from `notify.gs` every minute as the verified Google account. Set script properties `MAIL_TOKEN`, `ADMIN_EMAIL`, `REVIEW_ORIGIN` and `DELIVERY_ENDPOINT` (mail origin plus /delivery). Monitor failures and queue age separately. If a send is ambiguous, verify its event ID in Sent and with the recipient. Set its script property to accepted only for confirmed mail or remove the property after proving non-delivery. Never infer receipt from API acceptance.
+   - Run `node observer.cjs` with `ATLAS_HEALTH` pointing at the fixed external gateway health endpoint. Keep the independent Google uptime monitor. Neither probe, email nor network access grants write permission.
+
+## Operate under hold
+
+Require bounded, synchronized clocks, isolated worker controls and guarded authority on every boot. A missed sample suspends renewal. Three consecutive misses or observing an expired issued lease creates a hold. With no observer, grants expire locally. Wait for surrender, expiry plus 30 seconds and the 120-second hold. Connection recovery alone changes no writer. A human Wait cancels pending challenges.
+
+Use the protected sender to surrender the old generation. Confirm the Atlas fence, stop workers and outbound deliveries, verify the prior receipt, record the drain, send the final frame and confirm its terminal receipt. The trusted maintenance runner calls `reconcile` from `supabase/scripts/failover/reconcile.py` with pinned, independent controller and Atlas psql callbacks, the existing guarded sender channel, held epoch and destination. This is a separate trust boundary from the web service. Reconcile only within a verified maintenance window with credential, schema, worker, grant and scheduler changes frozen. Keep the controller and both databases reachable through independent management paths.
+
+Review the evidence, request confirmation and submit a fresh authenticator code. The challenge lasts at most 60 seconds. A changed proof requires fresh review. A timeout leaves the outcome unknown. Read the decision and audit before retrying. An expired terminal window requires a newly verified drain procedure. Never edit clocks, decisions or receipts to extend eligibility.
+
+For return, stop Frankfurt workers and use `hold_return` with the live epoch. Run reconciliation toward Atlas. It refuses a divergent baseline, applies changed tables under exclusive locks, preserves local permission and audit tables, checks sequence floors and verifies all five identities and both copies. Review and authorize separately. Use `restart_sender` with the verified frames under exclusive sender maintenance before the first fresh observation and renewal. Confirm routing, Coach, queued workouts and delivery deduplication before restarting workers.
+
+## Loss and rollback
+
+There is no agreed emergency loss allowance. Normal recovery requires zero missing committed changes and a final acknowledgement. An unreachable source stays held indefinitely. Before any future emergency exception, agree and rehearse a numeric maximum gap, independent power and credential fencing across restart and restore, and proof that boot denies old grants. Compare the last verified receipt and sequence floors with durable write, Coach, phone and delivery records. Record the affected owners, missing or uncertain edits and explicit loss acceptance against that exact snapshot. Unknown gaps remain blocked. There is no emergency endpoint.
+
+Keep the Cloud rollback copy and issuer history protected. After paired writes, freeze both sites and reconcile back to Cloud before any separately authorized reopening. Preserve active consent, audit, original workout IDs and tombstones. Never redirect to a stale backup.
+
+## Verification
+
+Run `npm test` locally. Before activation, rehearse on isolated databases with five synthetic accounts. Test loss, late edits, restart, identity drift, stale approvals, delayed email and both directions. On a synthetic held controller with a fresh witness, run `supabase/scripts/failover/verify-held.sql` as postgres with stop-on-error for the rollback-only authorization checks. Verify actual mailbox receipt independently and check the audit against the selected snapshots.

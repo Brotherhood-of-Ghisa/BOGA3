@@ -32,6 +32,7 @@ Define the canonical repository structure, path ownership, and placement convent
       scripts/                   # Mobile/maestro helper scripts
       artifacts/maestro/         # Maestro output artifacts, runtime state, and logs
   services/
+    recovery-admin/              # Independent review, reachability and alert services
     boga-mcp/                    # Public MCP protocol/API adapter
   supabase/                      # Supabase backend root (local runtime + backend assets)
     config.toml.template         # Checked-in Supabase local config template
@@ -58,6 +59,8 @@ Define the canonical repository structure, path ownership, and placement convent
   - owns the static Supabase OAuth consent and sign-in surface. It may contain
     only public Supabase browser configuration; protocol/token issuance stays
     in Supabase Auth.
+- `services/recovery-admin/` owns operator review, monitoring and email.
+  The private controller and reverse transfer live in `supabase/scripts/failover/`.
 - `services/boga-mcp/`
   - owns the public MCP Streamable HTTP adapter, OAuth protected-resource
     metadata, static tool contracts, and dedicated BoGa agent-API client.

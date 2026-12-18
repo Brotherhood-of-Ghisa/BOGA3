@@ -53,12 +53,29 @@ beforeEach(async () => {
   jest.mocked(getSignedInUserId).mockResolvedValue(atlas.owner);
   fixture = createInMemoryDatabase();
   mockDatabase = fixture.database;
+  seedDevice();
+  remote = [entityToWire(mockDatabase.select().from(exerciseDefinitions).get()!, 'exercise_definitions')];
+  writes = [];
+  version = 10;
+  mockRecovery.select.mockResolvedValue(atlas);
+  mockRpc.mockImplementation(server);
+  await expect(runSyncCycle()).resolves.toBe('converged');
+  expect(writes.flat().map(r => r.id)).toEqual(['workout', 'block', 'set']);
+  expect(mockDatabase.select().from(exerciseSets).get()?.localDirty).toBe(false);
+  saved = [...remote];
+  remote = saved.slice(0, 1);
+  mockRecovery.select.mockResolvedValue(frankfurt);
+  writes = [];
+  mockRpc.mockClear();
+  mockRecovery.confirm.mockClear();
+});
+
+function seedDevice() {
   mockDatabase.insert(syncRuntimeState).values({
     id: PRIMARY_RUNTIME_STATE_ID, accountUserId: atlas.owner, bootstrapCompletedAt: new Date(1),
     appliedSeedMigrationAppVersion: CURRENT_APP_VERSION,
   }).run();
   mockDatabase.insert(exerciseDefinitions).values({ id: 'known', name: 'Press', localUpdatedAtMs: 50 }).run();
-  const def = entityToWire(mockDatabase.select().from(exerciseDefinitions).get()!, 'exercise_definitions');
   mockDatabase.insert(sessions).values({
     id: 'workout', startedAt: new Date(150), completedAt: new Date(200), status: 'completed', localUpdatedAtMs: 201, localDirty: true,
   }).run();
@@ -68,21 +85,8 @@ beforeEach(async () => {
   mockDatabase.insert(exerciseSets).values({
     id: 'set', sessionExerciseId: 'block', weightValue: '20', repsValue: '7', orderIndex: 0, localUpdatedAtMs: 203, localDirty: true,
   }).run();
-  remote = [def];
-  writes = [];
-  version = 10;
-  mockRecovery.select.mockResolvedValue(atlas);
-  mockRpc.mockImplementation(server);
-  await expect(runSyncCycle()).resolves.toBe('converged');
-  expect(writes.flat().map(r => r.id)).toEqual(['workout', 'block', 'set']);
-  expect(mockDatabase.select().from(exerciseSets).get()?.localDirty).toBe(false);
-  saved = [...remote];
-  remote = [def];
-  mockRecovery.select.mockResolvedValue(frankfurt);
-  writes = [];
-  mockRpc.mockClear();
-  mockRecovery.confirm.mockClear();
-});
+}
+
 afterEach(() => {
   setLoggingUserId(null);
   fixture.close();
@@ -255,4 +259,32 @@ it('continues to acknowledge workout rows past the old 500 receipt boundary', as
   const state = mockDatabase.select().from(syncRuntimeState).get()!.pullCursor;
   const journal = typeof state === 'string' ? JSON.parse(state) : state;
   expect(journal.atlas_recovery.receipts).toHaveLength(503);
+});
+
+it('reconciles two phones with the same receipt without replaying the missing workout twice', async () => {
+  const other = createInMemoryDatabase();
+  try {
+    mockDatabase = other.database;
+    seedDevice();
+    mockRecovery.select.mockResolvedValue(atlas);
+    await expect(runSyncCycle()).resolves.toBe('converged');
+    expect(remote).toEqual(saved);
+    remote = saved.slice(0, 1);
+    writes = [];
+    mockRecovery.select.mockResolvedValue(frankfurt);
+    mockDatabase = fixture.database;
+    await expect(runSyncCycle()).resolves.toBe('converged');
+    mockDatabase = other.database;
+    await expect(runSyncCycle()).resolves.toBe('converged');
+    expect(writes.flat()).toEqual(saved.slice(1));
+    expect(remote).toEqual(saved);
+    mockRecovery.select.mockResolvedValue(returned);
+    await expect(runSyncCycle()).resolves.toBe('converged');
+    mockDatabase = fixture.database;
+    await expect(runSyncCycle()).resolves.toBe('converged');
+    expect(writes).toHaveLength(1);
+  } finally {
+    mockDatabase = fixture.database;
+    other.close();
+  }
 });
