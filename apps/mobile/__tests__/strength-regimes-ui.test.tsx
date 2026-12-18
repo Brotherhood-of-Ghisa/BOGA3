@@ -262,7 +262,7 @@ it('shares the work budget across completed competitors instead of resetting it 
 it('compares on the plotted load scale, including single reps, per-side loads and the final padded tick', () => {
   const base = model();
   const side = { ...base, definition: { ...base.definition, loadInputMode: 'per_side_load' as const } };
-  const sample = { ...side, observations: [2, 40].map(equivalentReps => ({ ...side.observations[0], equivalentReps })) };
+  const sample = { ...side, observations: [2, 40].map((equivalentReps, i) => ({ ...side.observations[i], equivalentReps })) };
   const curves = [regimeCurve(sample, 180, 'newer'), regimeCurve(sample, 200, 'older')];
   expect(curveGeometry(sample, 360, curves.slice(1)).comparisons).toHaveLength(0);
   const plot = curveGeometry(sample, 360, curves);
@@ -275,6 +275,10 @@ it('compares on the plotted load scale, including single reps, per-side loads an
   const fine = curveGeometry(narrow, 600, [regimeCurve(narrow, 200, 'older'), regimeCurve(narrow, 180, 'newer')]);
   expect(fine.comparisons[0]).toMatchObject({ reps: 1, earlier: 100, later: 90 });
   expect(fine.comparisons.at(-1)?.reps).toBe(21);
+  render(<RmCurveChart model={sample} curves={curves} selectedId={null} onPick={jest.fn()} onCompare={jest.fn()} reps={9} />);
+  const spoken = screen.getByTestId('rm-compare-axis').props.accessibilityValue.text;
+  expect(spoken).toMatch(/^9RM per side\. Earlier/);
+  expect(spoken).toBe(screen.getByTestId('rm-comparison').props.accessibilityLabel);
   expect(fine.lines[0].line).toContain(`${fine.x(21)},${fine.y(fine.comparisons.at(-1)!.earlier)}`);
 });
 

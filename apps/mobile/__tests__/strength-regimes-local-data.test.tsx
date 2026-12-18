@@ -254,6 +254,14 @@ it('keeps axis dragging and web arrow keys local to the fitted comparison', asyn
   expectRep(11);
   key('Escape');
   expect(screen.queryByTestId('rm-comparison')).toBeNull();
+  fireEvent.press(axis(), { nativeEvent: { offsetX: 235 } });
+  expectRep(8);
+  fireEvent.press(axis(), { key: 'Enter' });
+  expect(screen.queryByTestId('rm-comparison')).toBeNull();
+  fireEvent(axis(), 'accessibilityTap');
+  expectRep(1);
+  fireEvent(axis(), 'accessibilityTap');
+  expect(screen.queryByTestId('rm-comparison')).toBeNull();
   const adjust = (actionName: string) => fireEvent(axis(), 'accessibilityAction', { nativeEvent: { actionName } });
   adjust('activate');
   expectRep(1);

@@ -13,6 +13,7 @@ import { useCurveStyles } from './styles';
 type Scale = ReturnType<typeof curveGeometry>;
 type AxisProps = {
   plot: Scale;
+  perSide: boolean;
   active?: RepComparison;
   selected?: number;
   onCompare?: (reps: number | null) => void;
@@ -54,8 +55,12 @@ function axisKey(event: KeyDownEvent, plot: Scale, current: number, compare: Non
   compare(next === undefined ? null : plot.clampRep(next));
 }
 
+function comparisonTitle(reps: number, perSide: boolean) {
+  return `${reps}RM${perSide ? ' per side' : ''}`;
+}
+
 /** One continuous target. Dragging, tapping and accessible adjustments use the same integer scale. */
-export function RepAxis({ plot, selected, active, onCompare }: AxisProps) {
+export function RepAxis({ plot, perSide, selected, active, onCompare }: AxisProps) {
   const styles = useCurveStyles();
   const start = useRef<{ pageX: number; pageY: number } | null>(null);
   const current = active?.reps ?? selected ?? plot.firstRep;
@@ -65,10 +70,12 @@ export function RepAxis({ plot, selected, active, onCompare }: AxisProps) {
   const pan = Gesture.Pan().runOnJS(true).maxPointers(1).activeOffsetX([-12, 12]).failOffsetY([-10, 10])
     .onStart(e => onCompare(plot.repAt(e.x)))
     .onUpdate(e => onCompare(plot.repAt(e.x)));
-  const value = active ? `${active.reps}RM. ${comparisonFigures(active).summary}` : `${current} reps`;
+  const value = active ? `${comparisonTitle(active.reps, perSide)}. ${comparisonFigures(active).summary}` : `${current} reps`;
   return <GestureDetector gesture={pan} touchAction="pan-y">
     <Pressable style={styles.axis} testID="rm-compare-axis" accessibilityRole="adjustable"
       accessibilityLabel="Compare fitted loads" accessibilityValue={{ text: value }}
+      aria-valuemin={plot.firstRep} aria-valuemax={plot.lastRep} aria-valuenow={current} aria-valuetext={value}
+      onAccessibilityTap={() => toggle(current)}
       accessibilityHint="Adjust by one rep. Activate to compare or return to the selected set."
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }, { name: 'activate' }]}
       onAccessibilityAction={({ nativeEvent: { actionName } }) => {
@@ -77,12 +84,15 @@ export function RepAxis({ plot, selected, active, onCompare }: AxisProps) {
         if (actionName === 'decrement') onCompare(plot.clampRep(current - 1));
       }}
       onKeyDown={event => axisKey(event, plot, current, onCompare)}
-      onPressIn={({ nativeEvent: { pageX, pageY } }) => { start.current = { pageX, pageY }; }}
+      onPressIn={({ nativeEvent }) => { start.current = nativeEvent ? { pageX: nativeEvent.pageX, pageY: nativeEvent.pageY } : null; }}
       onPress={({ nativeEvent }) => {
         const moved = movedSincePress(start.current, nativeEvent);
         start.current = null;
         if (moved) return;
-        toggle(Number.isFinite(nativeEvent.locationX) ? plot.repAt(nativeEvent.locationX) : current);
+        // Web clicks have a target-relative offset. The ruler children ignore pointer events.
+        // Keyboard activation can arrive without a native event or coordinates.
+        const x = nativeEvent?.locationX ?? (nativeEvent as { offsetX?: number } | undefined)?.offsetX;
+        toggle(x !== undefined && Number.isFinite(x) ? plot.repAt(x) : current);
       }}>
       {ruler}
     </Pressable>
@@ -140,7 +150,7 @@ export function ComparisonLegend({ tick, width, perSide }: { tick: RepComparison
   const legendWidth = Math.min(136, width / 2 - uiSpace.md);
   const corner = tick.x <= width / 2 ? { right: 0, top: 0 }
     : { left: Math.min(38, tick.x - legendWidth - uiSpace.md), bottom: uiSpace.md };
-  const title = `${tick.reps}RM${perSide ? ' per side' : ''}`;
+  const title = comparisonTitle(tick.reps, perSide);
   const label = `${title}. ${summary}`;
   const row = (name: string, value: string, color: string, diamond: boolean) =>
     <View style={styles.compareRow}>

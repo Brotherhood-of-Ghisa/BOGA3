@@ -46,6 +46,7 @@ export function RmCurveChart({ model, selectedId, onPick, index, onMove, reps, o
   const host = useRef<ViewInstance | null>(null);
   const start = useRef<{ pageX: number; pageY: number } | null>(null);
   const plot = curveGeometry(model, width, curves, uncertainty, { index, active: reps });
+  const perSide = model.definition.loadInputMode === 'per_side_load';
   const compare = curves.length === 2 ? onCompare : undefined;
   const comparison = plot.comparisons.find(t => t.reps === reps);
   const colours = { neutral: roles.inkMuted, older: periodColour(roles, 'older'), newer: periodColour(roles, 'newer') };
@@ -134,9 +135,9 @@ export function RmCurveChart({ model, selectedId, onPick, index, onMove, reps, o
           </Svg>
         </Pressable>
       </GestureDetector>
-      {comparison && <ComparisonLegend tick={comparison} width={width} perSide={model.definition.loadInputMode === 'per_side_load'} />}
+      {comparison && <ComparisonLegend tick={comparison} width={width} perSide={perSide} />}
     </View>
-    <RepAxis plot={plot} selected={selected?.reps} active={comparison} onCompare={compare} />
+    <RepAxis plot={plot} perSide={perSide} selected={selected?.reps} active={comparison} onCompare={compare} />
     <ChartKey hasFit={curves.length > 0} />
   </>;
 }
