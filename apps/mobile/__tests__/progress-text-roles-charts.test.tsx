@@ -133,7 +133,8 @@ describe('RM curve', () => {
     act(() => { jest.runAllTimers(); });
     fireEvent(screen.getByTestId('rm-curve-plot'), 'accessibilityTap');
     const details = within(screen.getByTestId('rm-curve-details'));
-    expect(style(details.getByText('SELECTED SET'))).toMatchObject(LABEL);
+    expect(style(details.getByTestId('rm-browse-position'))).toMatchObject(LABEL);
+    expect(style(details.getByTestId('rm-local-position'))).toMatchObject(LABEL);
     const period = screen.getByTestId('rm-selected-period');
     expect(style(period)).toMatchObject({ ...BODY, color: periodColour(roles, 'all') });
     const set = details.getByText(/block \d+, set \d+/);
