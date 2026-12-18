@@ -7,6 +7,7 @@ import { idleLoop } from './idle';
 import { LOOPING_STANDING_CLIPS, STANDING_CLIPS, type StandingClipId } from './idle-clips';
 import { CURL_CLIPS } from './clips-curl';
 import { DEADLIFT_CLIPS } from './clips-deadlift';
+import { DIPS_CLIPS } from './clips-dips';
 import { LEG_CURL_CLIPS, LEG_EXTENSION_CLIPS } from './clips-leg-machines';
 import { PULLUP_CLIPS } from './clips-pullup';
 import { DUMBBELL_PREACHER_CLIPS, PREACHER_CURL_CLIPS } from './clips-preacher-curl';
@@ -39,7 +40,7 @@ export type Clip = { id: ClipId; keyframes: Keyframe[]; loop: boolean; tail: Key
 
 const LIFTS: Readonly<Record<BoGaAnimation, LiftClips>> = {
   squat: SQUAT_CLIPS, deadlift: DEADLIFT_CLIPS, bench: BENCH_CLIPS,
-  pullup: PULLUP_CLIPS, curl: CURL_CLIPS, pushdown: PUSHDOWN_CLIPS,
+  pullup: PULLUP_CLIPS, 'parallel-dips': DIPS_CLIPS, curl: CURL_CLIPS, pushdown: PUSHDOWN_CLIPS,
   'preacher-curl': PREACHER_CURL_CLIPS,
   'dumbbell-bench-press': DUMBBELL_BENCH_CLIPS,
   'dumbbell-preacher-curl': DUMBBELL_PREACHER_CLIPS,

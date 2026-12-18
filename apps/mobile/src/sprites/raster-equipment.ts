@@ -10,7 +10,7 @@ import { capsule, flat, paintLayer, type Layer, type Shape, type Tone } from './
 
 export type PartName =
   | 'bench-pad' | 'bench-leg' | 'bench-foot' | 'rack-upright' | 'rack-hook'
-  | 'pullup-bar' | 'upright' | 'rail' | 'tube' | 'pad' | 'guide-rod' | 'machine-arm' | 'stack-plate' | 'pulley'
+  | 'pullup-bar' | 'dip-bar' | 'upright' | 'rail' | 'tube' | 'pad' | 'guide-rod' | 'machine-arm' | 'stack-plate' | 'pulley'
   | 'plate' | 'dumbbell-grip' | 'dumbbell-head' | 'cable' | 'handle' | 'roller' | 'ball';
 
 /** One part above 1×. `shapes` is its body, which carries its thickness. */

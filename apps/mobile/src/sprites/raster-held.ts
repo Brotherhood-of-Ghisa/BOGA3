@@ -2,7 +2,7 @@ import type { Material, RampStep } from './palette';
 import { paint, type Canvas } from './raster-canvas';
 import { along, shifted } from './raster-body';
 import { CHROME, GOLD, NOTHING, PAD, PAD_WIDTH, part, type Equipment, type Part } from './raster-equipment';
-import { CABLE_PULLEY, legRoller, machineLeg, scenery } from './raster-scenery';
+import { CABLE_PULLEY, dipNearBar, legRoller, machineLeg, scenery } from './raster-scenery';
 import { capsule, disc, flat, paintLine, polygon, units, type Layer, type Shape } from './raster-shapes';
 import {
   ARNOLD_DUMBBELL_REST, FLOOR_DUMBBELL_REST, PREACHER_LEDGE,
@@ -212,6 +212,7 @@ const ballsAt = (pose: Pose, balls: readonly Ball[], tick: number): Equipment[] 
 /** A frame's equipment by the layer it is painted in, for a pose as drawn (`drawnPose`). */
 export const equipmentOf = (pose: Pose, fx: Effects & { tick: number }) => ({
   scene: scenery(pose, fx),
+  between: fx.scene === 'dip-bars' ? dipNearBar(!!fx.gold) : null,
   farHand: fx.scene === 'arnold-press' || fx.scene === 'dumbbell-bench' ? farDumbbell(pose, fx) : null,
   held: heldEquipment(pose, fx),
   balls: fx.balls ? ballsAt(pose, fx.balls, fx.tick) : [],

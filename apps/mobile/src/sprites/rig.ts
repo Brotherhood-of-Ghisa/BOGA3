@@ -75,7 +75,7 @@ export type Ball = readonly [dx: number, y: number, kind: 'football' | 'accent' 
 
 export type LegMachineScene = 'leg-curl' | 'leg-extension';
 export type SeatedScene = 'preacher' | LegMachineScene | 'arnold-press' | 'dumbbell-preacher' | 'dumbbell-bench' | 'smith-incline';
-export type Scene = 'bench' | 'pullup' | 'cable' | 'v-bar-cable' | SeatedScene;
+export type Scene = 'bench' | 'pullup' | 'dip-bars' | 'cable' | 'v-bar-cable' | SeatedScene;
 
 export const FLOOR_DUMBBELL_REST: Point = [25, 28];
 export const ARNOLD_DUMBBELL_REST: Point = [23, 27];

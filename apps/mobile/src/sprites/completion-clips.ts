@@ -12,8 +12,8 @@ const slumped: Pose = { ...REST_STAND, neck: [15, 10.5], head: [19, 11.5], elb: 
 export const COMPLETION_CLIPS = {
   'fist-pump': () => standing()
     .to(REST_STAND, 4, { mouth: 'grit' })
-    .to({ ...REST_STAND, elb: [23, 11], hand: [25, 6] }, 4, { mouth: 'smirk' })
-    .hold({ ...REST_STAND, elb: [23, 11], hand: [25, 6] }, 10, { mouth: 'smirk' }).frames,
+    .to({ ...REST_STAND, elb: [19, 12], hand: [21, 7.5] }, 4, { mouth: 'smirk' })
+    .hold({ ...REST_STAND, elb: [19, 12], hand: [21, 7.5] }, 10, { mouth: 'smirk' }).frames,
   slump: () => standing()
     .to(slumped, 6, { eyes: 'closed' })
     .hold(slumped, 10, { eyes: 'closed' }).frames,
