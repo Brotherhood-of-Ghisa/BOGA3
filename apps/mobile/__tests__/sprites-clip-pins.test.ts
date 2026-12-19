@@ -49,7 +49,7 @@ const PINNED = {
   'parallel-dips/waiting': '7e05925c899c1ae6',
   'platform cartwheel': 'fea9da00fe5ec761',
   'platform jumps': 'f022ac57c9e3f6ed',
-  'platform rep frames': '7ae08a4a958e9110',
+  'platform rep frames': '911d966557eb9ddc',
   'platform round': 'a23b592db22c183b',
   'preacher-curl/rep': '2c60d57194b510ea',
   'preacher-curl/waiting': '3d2fa896cdbe066e',
@@ -67,4 +67,6 @@ const PINNED = {
   'squat/waiting': 'd40baafbbb61c449',
   'triceps-pushdown-v-bar/rep': '6651254680f2647c',
   'triceps-pushdown-v-bar/waiting': '63ca42931e9e97ec',
+  'weighted-pullup/rep': 'c940d180fecb43ad',
+  'weighted-pullup/waiting': 'ef4665d9bb620e0e',
 };
