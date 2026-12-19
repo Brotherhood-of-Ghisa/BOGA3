@@ -354,3 +354,42 @@ it.each(['return', 'throw'])('clears the published account and preserves pending
     global.fetch = originalFetch;
   }
 });
+
+it('restores the bound owner when a background cycle has already selected Frankfurt', async () => {
+  mockIdentity = PROD_BUNDLE_ID;
+  Object.assign(process.env, { EXPO_PUBLIC_BOGA_ATLAS: 'upgrade', EXPO_PUBLIC_BOGA_RECOVERY: '1',
+    EXPO_PUBLIC_BOGA_RECOVERY_OWNER: '', EXPO_PUBLIC_BOGA_RECOVERY_KEY: 'sb_publishable_secondary',
+    EXPO_PUBLIC_SUPABASE_URL: 'https://migrated.invalid', EXPO_PUBLIC_SUPABASE_ANON_KEY: 'sb_publishable_primary' });
+  const fixture = createInMemoryDatabase();
+  mockDb = fixture.database;
+  const auth: typeof import('@/src/auth/service') = jest.requireActual('@/src/auth/service');
+  auth.__resetAuthForTests();
+  try {
+    mockDb.insert(syncRuntimeState).values({
+      id: PRIMARY_RUNTIME_STATE_ID, accountUserId: user.id, bootstrapCompletedAt: new Date(checkpoint),
+      appliedSeedMigrationAppVersion: CURRENT_APP_VERSION,
+    }).run();
+    recordWorkout('pending-offline', 3);
+    const key = getAuthStorageKey();
+    mockSessions.set(key, session('atlas'));
+    mockSessions.set(key + '-frankfurt', session('frankfurt'));
+    const api = server();
+    global.fetch = api.send;
+    const client = getAtlasRecovery()!;
+    client.bindDevice(user.id, false);
+    api.route('frankfurt');
+    expect((await client.select()).writer).toBe('frankfurt');
+    expect(() => client.atlasPasswordClient()).toThrow();
+    expect((await auth.bootstrapAuthState()).user?.id).toBe(user.id);
+    expect(pending()).toEqual(['pending-offline']);
+    expect(api.writes).toEqual([]);
+  } finally {
+    auth.__resetAuthForTests();
+    fixture.close();
+    mockSessions.clear();
+    mockReads.clear();
+    for (const name of Object.keys(process.env)) if (!(name in originalEnv)) delete process.env[name];
+    Object.assign(process.env, originalEnv);
+    global.fetch = originalFetch;
+  }
+});

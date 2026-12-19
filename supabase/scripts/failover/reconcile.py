@@ -21,7 +21,11 @@ def require(value, reason):
 
 
 def read_frame(controller, epoch, destination):
-    lines = controller((ROOT / 'witness-query.sql').read_bytes()).splitlines()
+    return decode_frame(controller((ROOT / 'witness-query.sql').read_bytes()), epoch, destination)
+
+
+def decode_frame(raw_frame, epoch, destination):
+    lines = raw_frame.splitlines()
     require(len(lines) >= 2 and lines[0] == b'1', 'Missing hold')
     data = json.loads(lines[1])
     require(type(epoch) is int and epoch == data['epoch'] and destination in ('atlas', 'frankfurt')

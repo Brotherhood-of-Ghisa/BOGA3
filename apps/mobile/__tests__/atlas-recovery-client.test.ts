@@ -263,3 +263,46 @@ it('allows only the issuer proof RPC and binds the request to the confirmed work
   expect((await issuer.rpc('coach_reserve', {})).error).toBeTruthy();
   expect(calls).toEqual(['/auth/v1/user', '/rest/v1/rpc/coach_handoff']);
 });
+
+it.each(['approve', 'cancel', 'changed route', 'wrong account'])(
+  'requires an owner-bound login when the replacement has no previous session (%s)', async mode => {
+    mockStore.delete(primary);
+    writer = 'frankfurt';
+    const prompt = jest.spyOn(Alert, 'prompt').mockImplementation((_title, _message, buttons) => {
+      if (mode === 'changed route') writer = 'hold';
+      if (Array.isArray(buttons)) buttons[mode === 'cancel' ? 0 : 1].onPress?.('test-password');
+    });
+    jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    const login = jest.fn();
+    global.fetch = async (input, init) => {
+      if (String(input) === ATLAS_ORIGIN + '/auth/v1/token?grant_type=password') {
+        login(JSON.parse(String(init?.body)));
+        const identity = mode === 'wrong account' ? { ...user, id: 'other' } : user;
+        return response({ ...session('primary'), user: identity });
+      }
+      return transport(input, init);
+    };
+    start();
+    client.confirm(await client.select());
+    const standby = client.current;
+    epoch++;
+    writer = 'atlas';
+    if (mode === 'approve') {
+      const selected = await client.select();
+      expect(selected.writer).toBe('atlas');
+      expect(login).toHaveBeenCalledWith(expect.objectContaining({ email: user.email, password: 'test-password' }));
+      expect(client.current).not.toBe(standby);
+      expect(client.status.getSnapshot().active).toBeNull();
+      client.confirm(selected);
+      expect(client.status.getSnapshot().active).toBe('atlas');
+    } else {
+      await expect(client.select()).rejects.toThrow();
+      expect(client.current).toBe(standby);
+      expect(mockStore.has(primary)).toBe(false);
+      if (mode !== 'wrong account') expect(login).not.toHaveBeenCalled();
+    }
+    expect(prompt).toHaveBeenCalledTimes(1);
+    expect(mockStore.get(secondary)).toContain('test-secondary');
+    expect([...mockStore.values()].join('')).not.toContain('test-password');
+  },
+);
