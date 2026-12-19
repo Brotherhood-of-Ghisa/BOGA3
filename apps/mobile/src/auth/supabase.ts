@@ -31,7 +31,10 @@ const resolveMissingEnvNames = () => {
 };
 
 const createRuntimeConfig = (): MobileAuthRuntimeConfig => {
-  backendProfile();
+  const profile = backendProfile();
+  if (profile.mode === 'recovery' && profile.preview) {
+    return { url: profile.origins.atlas, anonKey: profile.preview.key, isConfigured: true, disabledReason: null };
+  }
   const missingEnvNames = resolveMissingEnvNames();
 
   if (missingEnvNames.length > 0) {

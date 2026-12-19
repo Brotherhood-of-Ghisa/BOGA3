@@ -1,3 +1,6 @@
+import Constants from 'expo-constants';
+import { previewBuild } from './preview';
+import { standalonePreview } from '@/src/utils/isDevMode';
 import * as Application from 'expo-application';
 
 import { ATLAS_DEPLOYMENT as deployment, ATLAS_UPGRADE } from './atlas-deployment';
@@ -9,6 +12,7 @@ export type RecoveryProfile = {
   origins: { atlas: string; frankfurt: string };
   drKey: string;
   reuseLocalData?: true;
+  preview?: { batch: string; key: string };
   issuer?: { url: string; key: string };
 };
 
@@ -19,7 +23,7 @@ const ownerId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const approved = () => process.env.EXPO_PUBLIC_BOGA_ATLAS === '1'
   && deployment.applications.includes(Application.applicationId ?? '');
 
-export const isAtlasTest = () => deployment.synthetic && approved();
+export const isAtlasTest = () => previewBuild() || (deployment.synthetic && approved());
 export const ATLAS_ORIGIN = deployment.fixed;
 export const FRANKFURT_ORIGIN = deployment.standby;
 
@@ -53,12 +57,27 @@ function resolveUpgrade(url: string, key: string, drKey: string): RecoveryProfil
     issuer: { url: target.issuer, key: target.issuerKey }, origins: { atlas: url, frankfurt: target.standby } };
 }
 
+function previewProfile(url: string, key: string): RecoveryProfile | null {
+  const pair = Constants.expoConfig?.extra?.preview;
+  if (!standalonePreview() || process.env.EXPO_PUBLIC_BOGA_ATLAS !== 'preview' || ATLAS_UPGRADE ||
+      url !== 'https://preview.invalid' || key !== 'injected-by-preview-config' ||
+      !pair || !/^[a-f0-9]{32}$/.test(pair.batch) ||
+      !publishable.test(pair.primaryKey) || !publishable.test(pair.standbyKey) || pair.primaryKey === pair.standbyKey ||
+      !pair.primary?.startsWith('https://') || !pair.standby?.startsWith('https://') || pair.primary === pair.standby) return null;
+  return { mode: 'recovery', owner: '', email: '', drKey: pair.standbyKey,
+    preview: { batch: pair.batch, key: pair.primaryKey }, origins: { atlas: pair.primary, frankfurt: pair.standby } };
+}
+
 // All consumers, including the store openers, resolve the same profile. A
 // partial recovery configuration must never fall through to a direct client.
 function resolveProfile(url: string, key: string): BackendProfile | null {
   const recovery = process.env.EXPO_PUBLIC_BOGA_RECOVERY;
   const drKey = process.env.EXPO_PUBLIC_BOGA_RECOVERY_KEY ?? '';
   const owner = process.env.EXPO_PUBLIC_BOGA_RECOVERY_OWNER ?? '';
+  if (previewBuild() || Constants.expoConfig?.extra?.preview || process.env.EXPO_PUBLIC_BOGA_ATLAS === 'preview'
+    || url === 'https://preview.invalid' || key === 'injected-by-preview-config') {
+    return recovery || drKey || owner ? null : previewProfile(url, key);
+  }
   if (!process.env.EXPO_PUBLIC_BOGA_ATLAS && !recovery && !drKey && !owner) {
     return !ATLAS_UPGRADE && ordinaryDestination(url) ? { mode: 'direct' } : null;
   }
@@ -90,6 +109,10 @@ export const recoveryEnabled = () => backendProfile().mode === 'recovery';
 export function backendStorage() {
   const profile = backendProfile();
   if (profile.mode === 'direct' || (profile.mode === 'recovery' && profile.reuseLocalData)) return null;
+  if (profile.mode === 'recovery' && profile.preview) {
+    const namespace = 'preview-' + profile.preview.batch;
+    return { database: namespace + '.db', preferences: namespace + '-kv.db', backups: namespace + '-backups', namespace };
+  }
   return deployment.synthetic
     ? { database: 'boga-atlas.db', preferences: 'boga-atlas-kv.db', backups: 'atlas-backups', namespace: 'atlas' }
     : { database: 'boga-recovery.db', preferences: 'boga-recovery-kv.db', backups: 'recovery-backups', namespace: 'recovery' };
@@ -99,6 +122,7 @@ export const mobileDatabaseName = () => backendStorage()?.database ?? 'scaffoldi
 
 export const requireAtlasAccount = (email: string): void => {
   const profile = backendProfile();
+  if (profile.mode === 'recovery' && profile.preview) return;
   const address = email.trim().toLowerCase();
   if (profile.mode === 'recovery' && !profile.reuseLocalData && address !== profile.email) throw new Error('Use the configured recovery account.');
   if (isAtlasTest() && !/^atlas-(owner|observer)@example\.com$/.test(address)) {

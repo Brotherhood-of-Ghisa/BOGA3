@@ -37,6 +37,7 @@ const mockDeleteItemAsync = jest.fn(async (key: string): Promise<void> => {
 });
 
 jest.mock('expo-secure-store', () => ({
+  WHEN_UNLOCKED_THIS_DEVICE_ONLY: 6,
   getItemAsync: (...args: [string]) => mockGetItemAsync(...args),
   setItemAsync: (...args: [string, string]) => mockSetItemAsync(...args),
   deleteItemAsync: (...args: [string]) => mockDeleteItemAsync(...args),
@@ -81,6 +82,11 @@ beforeEach(() => {
 });
 
 describe('auth storage adapter', () => {
+  it('keeps all Preview token chunks on the unlocked test device only', async () => {
+    await adapter.setItem('boga3-auth-atlas-preview-test', buildSessionLikeValue());
+    expect(mockSetItemAsync.mock.calls.length).toBeGreaterThan(1);
+    for (const call of mockSetItemAsync.mock.calls) expect(call[call.length - 1]).toEqual({ keychainAccessible: 6 });
+  });
   it('round-trips a small value through a single keychain entry unchanged', async () => {
     await adapter.setItem('sb-auth-token', 'short-value');
 

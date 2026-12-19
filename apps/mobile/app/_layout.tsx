@@ -1,10 +1,12 @@
+import { previewBuild } from '@/src/config/preview';
+import { Notice } from '@/components/ui/notice';
 import { ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, type ReactNode } from 'react';
 import 'react-native-reanimated';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { StyleSheet } from 'react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { useThemeAppIcon } from '@/components/appearance/theme-app-icon';
 import { ConnectionStatus } from '@/components/connectivity/connection-status';
@@ -97,8 +99,8 @@ export default function RootLayout() {
                 <TechniqueVideoHost>
                   <AppFrame />
                   <WorkoutMiniHost />
-                  <NotificationTapBridge />
-                  <HealthImportBridge />
+                  {previewBuild() ? null : <NotificationTapBridge />}
+                  {previewBuild() ? null : <HealthImportBridge />}
                 </TechniqueVideoHost>
               </AuthRouteGuard>
             </ThemedChrome>
@@ -116,6 +118,11 @@ function AppFrame() {
   return (
     <ConnectionStatus diagnostics={diagnostics} enabled={access === 'app'}>
       <RootStack />
+      {previewBuild() && access === 'app'
+        ? <SafeAreaView edges={['bottom']}>
+            <Notice centered testID="preview-warning" message="Preview · Test edits stay here and may be erased." />
+          </SafeAreaView>
+        : null}
     </ConnectionStatus>
   );
 }

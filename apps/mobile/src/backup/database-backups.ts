@@ -1,3 +1,4 @@
+import { previewBuild } from '@/src/config/preview';
 import { backendStorage } from '@/src/config/atlas';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
@@ -97,9 +98,10 @@ export const createDatabaseBackups = (
 
   /** Snapshot now, whatever the newest's age. */
   const snapshotNow = (reason: Exclude<SnapshotReason, 'scheduled'>): Promise<Snapshot> =>
-    record(reason, () => takeSnapshot(deps));
+    previewBuild() ? Promise.reject(new Error('Backups disabled in Preview.')) : record(reason, () => takeSnapshot(deps));
 
-  const snapshotIfDue = (): Promise<Snapshot | null> => record('scheduled', () => takeSnapshotIfDue(deps));
+  const snapshotIfDue = (): Promise<Snapshot | null> =>
+    previewBuild() ? Promise.resolve(null) : record('scheduled', () => takeSnapshotIfDue(deps));
 
   const purgeExpiredExports = () => {
     deps.store.ensure();
@@ -111,6 +113,7 @@ export const createDatabaseBackups = (
 
   /** Snapshots on start and whenever the app comes back to the foreground. */
   const start = (): (() => void) => {
+    if (previewBuild()) return () => undefined;
     purgeExpiredExports();
     const runDue = () => {
       snapshotIfDue().catch(() => {
@@ -126,6 +129,7 @@ export const createDatabaseBackups = (
 
   /** Keep the emergency snapshot intact; share a private, disposable copy. */
   const exportDatabase = async (): Promise<void> => {
+    if (previewBuild()) throw new Error('Sharing is disabled in Boga3 Preview.');
     if (!(await share.isAvailableAsync())) {
       throw new Error('Sharing is unavailable on this device.');
     }
@@ -154,6 +158,7 @@ export const createDatabaseBackups = (
   };
 
   const list = (): Snapshot[] => {
+    if (previewBuild()) return [];
     deps.store.ensure();
     return listSnapshots(deps.store);
   };
@@ -179,6 +184,7 @@ export const getDatabaseBackups = (): DatabaseBackups => {
  * not fail the completion that asked for it.
  */
 export const snapshotAfterSessionCompleted = (): void => {
+  if (previewBuild()) return;
   getDatabaseBackups()
     .snapshotNow('session-completed')
     .catch(() => {

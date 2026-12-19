@@ -1,3 +1,7 @@
+import { useDateFormat } from '@/src/preferences/hooks';
+import { formatLocalDateTime } from '@/src/utils/local-time';
+import { comparePreview } from '@/src/auth/preview-comparison';
+import { previewBuild } from '@/src/config/preview';
 import { isAtlasTest, recoveryEnabled } from '@/src/config/atlas';
 import { Stack } from 'expo-router';
 import { useState } from 'react';
@@ -33,17 +37,21 @@ export default function SignInScreen() {
   const { clearAuthError, disabledReason, isConfigured, lastError, signInWithPassword, status } = useAuth();
 
   const atlas = isAtlasTest();
-  const [email, setEmail] = useState(atlas ? 'atlas-owner@example.com' : '');
+  const preview = previewBuild();
+  const passwordLabel = preview ? 'Atlas Preview password' : 'Password';
+  const [email, setEmail] = useState(atlas && !preview ? 'atlas-owner@example.com' : '');
   const [password, setPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
+  const [summary, setSummary] = useState<Comparison | null>(null);
   const isAuthRestoring = status === 'restoring';
   const isBusy = isSubmitting || isAuthRestoring;
   const inlineError = formError ?? lastError ?? null;
   const authDisabledMessage = !isConfigured ? disabledReason ?? 'Supabase mobile auth is not configured.' : null;
 
   const resetInlineError = () => {
+    setSummary(null);
     setFormError(null);
     clearAuthError();
   };
@@ -58,7 +66,7 @@ export default function SignInScreen() {
     resetInlineError();
   };
 
-  const handleSignIn = async () => {
+  const handleSignIn = async (compare = false) => {
     if (isBusy) {
       return;
     }
@@ -79,13 +87,20 @@ export default function SignInScreen() {
     setIsSubmitting(true);
 
     try {
+      if (compare && preview) {
+        const result = await comparePreview(trimmedEmail, password);
+        setPassword('');
+        setSummary(result);
+        return;
+      }
       await signInWithPassword({ email: trimmedEmail, password });
       // A live session now exists; lower any stale "no signed-in user" flag a
       // prior cycle raised so the root stack leaves sign-in immediately.
       clearAuthRequired();
       setEmail(trimmedEmail);
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : 'Unable to sign in right now.');
+      setFormError(compare ? 'Comparison unavailable. Check your Preview credentials and try again.'
+        : error instanceof Error ? error.message : 'Unable to sign in right now.');
     } finally {
       setIsSubmitting(false);
     }
@@ -101,15 +116,7 @@ export default function SignInScreen() {
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
           style={styles.flex}>
-          <PageHeader title={atlas ? 'Atlas test' : 'Sign in'} />
-          {atlas ? (
-            <Notice
-              message={recoveryEnabled()
-                ? 'Atlas and Frankfurt use HTTPS. Enter only the Atlas test password here.'
-                : 'Use only the Atlas test password. This private HTTP connection is unencrypted.'}
-              testID="atlas-sign-in-notice"
-            />
-          ) : null}
+          <SignInHeading preview={preview} atlas={atlas} />
 
           {authDisabledMessage ? (
             <Notice
@@ -122,6 +129,7 @@ export default function SignInScreen() {
             <Card style={styles.card} testID="sign-in-card">
               <FormField
                 accessibilityLabel="Email"
+                editable={!isBusy}
                 autoCapitalize="none"
                 autoCorrect={false}
                 face="text"
@@ -130,42 +138,94 @@ export default function SignInScreen() {
                 onChangeText={handleEmailChange}
                 placeholder="you@example.com"
                 testID="sign-in-email-input"
-                textContentType="emailAddress"
+                textContentType={preview ? 'none' : 'emailAddress'}
                 value={email}
               />
 
               <FormField
-                accessibilityLabel="Password"
+                accessibilityLabel={passwordLabel}
+                editable={!isBusy}
                 autoCapitalize="none"
                 autoCorrect={false}
                 face="text"
-                label="Password"
+                label={passwordLabel}
                 onChangeText={handlePasswordChange}
-                placeholder="Enter password"
+                placeholder={preview ? "Separate test password" : "Enter password"}
                 secureTextEntry
                 testID="sign-in-password-input"
+                autoComplete={preview ? 'off' : undefined}
                 textContentType={atlas ? 'none' : 'password'}
                 value={password}
               />
 
               {inlineError ? <Notice live message={inlineError} testID="sign-in-inline-error" tone="danger" /> : null}
 
-              <ActionButton
-                accessibilityLabel="Sign in"
-                disabled={!isConfigured || isBusy}
-                label={isSubmitting ? 'Signing in…' : 'Sign in'}
-                onPress={() => {
-                  void handleSignIn();
-                }}
-                testID="sign-in-submit-button"
-                variant="primary"
-              />
+              <SignInActions busy={!isConfigured || isBusy} preview={preview} summary={summary}
+                submitting={isSubmitting} submit={handleSignIn} />
             </Card>
           )}
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
+}
+
+
+type Comparison = Awaited<ReturnType<typeof comparePreview>>;
+
+function PreviewSummary({ result }: { result: Comparison }) {
+  const dateFormat = useDateFormat();
+  const message = 'Snapshot ' + formatLocalDateTime(result.snapshot.getTime(), dateFormat)
+    + '\nCopied session rows · ' + result.completed
+    + (result.latest ? '\nLatest record · ' + formatLocalDateTime(result.latest.getTime(), dateFormat) : '');
+  return <Notice live title="Read-only comparison" message={message} testID="preview-summary" />;
+}
+
+function SignInHeading({ preview, atlas }: { preview: boolean; atlas: boolean }) {
+  if (preview) return <>
+    <PageHeader title="Boga3 Preview" />
+    <Notice
+      message="Preview · Test workouts may be erased."
+      testID="preview-sign-in-notice"
+    />
+  </>;
+  if (!atlas) return <PageHeader title="Sign in" />;
+  return <>
+    <PageHeader title="Atlas test" />
+    <Notice
+      message={recoveryEnabled()
+        ? 'Atlas and Frankfurt use HTTPS. Enter only the Atlas test password here.'
+        : 'Use only the Atlas test password. This private HTTP connection is unencrypted.'}
+      testID="atlas-sign-in-notice"
+    />
+  </>;
+}
+
+function SignInActions({ busy, preview, summary, submitting, submit }: {
+  busy: boolean; preview: boolean; summary: Comparison | null; submitting: boolean; submit: (compare?: boolean) => Promise<void>;
+}) {
+  return <>
+    {summary ? <PreviewSummary result={summary} /> : null}
+    {preview ? (
+      <ActionButton
+        label="Compare history"
+        variant="outline"
+        disabled={busy}
+        testID="preview-compare"
+        onPress={() => { void submit(true); }}
+      />
+    ) : null}
+    <ActionButton
+      accessibilityLabel={preview ? 'Sign in to test workouts' : 'Sign in'}
+      disabled={busy}
+      label={preview ? 'Sign in to test workouts' : submitting ? 'Signing in…' : 'Sign in'}
+      onPress={() => {
+        void submit();
+      }}
+      testID="sign-in-submit-button"
+      variant="primary"
+    />
+  </>;
 }
 
 const useStyles = makeStyles((roles) => ({

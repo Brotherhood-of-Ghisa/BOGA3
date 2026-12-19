@@ -1,3 +1,4 @@
+import { previewBuild } from '@/src/config/preview';
 import { isWorkoutAudience, isWorkoutShareState, isWorkoutWatch, matchesWorkoutWatch, type WorkoutCheer, type WorkoutWatchScope } from './workout-watch-wire';
 import { isGroupExerciseVotesWire, isGroupExerciseVoteWriteWire, type GroupExerciseVote } from './exercise-vote-wire';
 import { isMeetLeaderboardWire, isMeetResultsWire, isMeetTrophiesWire } from './meet-results-wire';
@@ -169,6 +170,9 @@ type RpcResponse = { data: unknown; error: RpcErrorLike | null; status?: number 
 // Every group RPC requires the contract-4 header. Headers belong to the
 // request, never mutable client-wide auth/config.
 const callGroupRpc = async (name: GroupRpcName, args: Record<string, unknown>): Promise<unknown> => {
+  if (previewBuild() && (name.startsWith('group_invite_') || name === 'group_join')) {
+    throw new GroupApiError('FORBIDDEN', 'Invites are disabled in Boga3 Preview.');
+  }
   let client: ReturnType<typeof getRequiredSupabaseMobileClient>;
   try {
     client = getRequiredSupabaseMobileClient();

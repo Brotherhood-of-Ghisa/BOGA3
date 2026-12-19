@@ -21,6 +21,9 @@
 
 import { useSyncExternalStore } from 'react';
 
+import { AppState } from 'react-native';
+import { previewBuild } from '@/src/config/preview';
+import { getAtlasRecovery } from '@/src/auth/supabase';
 import { useAuth } from '@/src/auth';
 import { getAuthRequiredSignal, subscribeToAuthRequiredSignal } from '@/src/sync/auth-required-signal';
 import {
@@ -57,6 +60,23 @@ export const selectRootRouteAccess = (
   return 'sync-setup';
 };
 
+const noSubscription = () => () => undefined;
+
+// A cached session can retry enrollment, but never opens Preview history.
+// Recheck on foreground even if iOS suspended the permission expiry timer.
+function usePreviewAccess(owner: string | null) {
+  const preview = previewBuild();
+  const recovery = preview ? getAtlasRecovery() : null;
+  const subscribe = (notify: () => void) => {
+    if (!recovery) return noSubscription();
+    const unwatch = recovery.status.subscribe(notify);
+    const app = AppState.addEventListener('change', notify);
+    return () => { app.remove(); unwatch(); };
+  };
+  const read = () => !preview || !!recovery?.previewAccess(owner);
+  return useSyncExternalStore(preview ? subscribe : noSubscription, read, read);
+}
+
 export const useRootRouteAccess = (): RootRouteAccess => {
   const { isConfigured, session } = useAuth();
   const sessionUserId = readSessionUserId(session);
@@ -71,5 +91,7 @@ export const useRootRouteAccess = (): RootRouteAccess => {
   const getFirstSyncDrained = (): boolean =>
     selectFirstSyncDrained(getSyncGateStateSnapshot(), sessionUserId);
   const firstSyncDrained = useSyncExternalStore(subscribeToSyncGateState, getFirstSyncDrained, getFirstSyncDrained);
-  return selectRootRouteAccess({ isConfigured, session }, authRequiredSignal, firstSyncDrained);
+  const admitted = usePreviewAccess(sessionUserId);
+  if (!admitted && !session) return 'sign-in';
+  return selectRootRouteAccess({ isConfigured, session }, authRequiredSignal, firstSyncDrained && admitted);
 };

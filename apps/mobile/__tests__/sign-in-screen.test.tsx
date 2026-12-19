@@ -1,5 +1,10 @@
 /* eslint-disable import/first */
 
+const mockPreview = jest.fn(() => false);
+const mockCompare = jest.fn();
+jest.mock('@/src/preferences/hooks', () => ({ useDateFormat: () => 'YYYY-MM-DD' }));
+jest.mock('@/src/auth/preview-comparison', () => ({ comparePreview: (...args: unknown[]) => mockCompare(...args) }));
+jest.mock('@/src/config/preview', () => ({ previewBuild: () => mockPreview() }));
 const mockIsAtlas = jest.fn(() => false);
 const mockRecovery = jest.fn(() => false);
 jest.mock('@/src/config/atlas', () => ({ isAtlasTest: () => mockIsAtlas(), recoveryEnabled: () => mockRecovery() }));
@@ -50,8 +55,30 @@ const createAuthValue = (overrides: Partial<AuthValue> = {}): AuthValue => ({
 
 describe('SignInScreen', () => {
   beforeEach(() => {
+    mockPreview.mockReturnValue(false);
     mockUseAuth.mockReset();
     __resetAuthRequiredSignalForTests();
+  });
+
+  it('compares without signing in to sync or retaining the password', async () => {
+    const auth = createAuthValue();
+    mockUseAuth.mockReturnValue(auth);
+    mockPreview.mockReturnValue(true);
+    mockCompare.mockResolvedValue({ snapshot: new Date(2026, 10, 3, 10), latest: new Date(2026, 10, 2, 9), completed: 4 });
+    render(<SignInScreen />);
+    expect(screen.getByTestId('sign-in-email-input').props.value).toBe('');
+    expect(screen.getByTestId('preview-sign-in-notice')).toHaveTextContent(/Test workouts may be erased/);
+    expect(screen.getByTestId('sign-in-password-input').props.accessibilityLabel).toBe('Atlas Preview password');
+    fireEvent.changeText(screen.getByTestId('sign-in-email-input'), ' user@example.test ');
+    fireEvent.changeText(screen.getByTestId('sign-in-password-input'), 'test-only');
+    fireEvent.press(screen.getByTestId('preview-compare'));
+    expect(await screen.findByText(/Copied session rows · 4/)).toBeTruthy();
+    expect(screen.getByText(/2026-11-02 09:00/)).toBeTruthy();
+    expect(mockCompare).toHaveBeenCalledWith('user@example.test', 'test-only');
+    expect(auth.signInWithPassword).not.toHaveBeenCalled();
+    expect(screen.getByTestId('sign-in-password-input').props.value).toBe('');
+    fireEvent.changeText(screen.getByTestId('sign-in-email-input'), 'next@example.test');
+    expect(screen.queryByTestId('preview-summary')).toBeNull();
   });
 
   it('labels the HTTPS recovery pilot separately from LAN sign-in', () => {

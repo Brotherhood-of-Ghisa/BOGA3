@@ -80,7 +80,11 @@ const rawGetItem = (key: string): Promise<string | null> =>
 const rawSetItem = (key: string, value: string): Promise<void> =>
   withSecureStoreFallback(
     async () => {
-      await SecureStore.setItemAsync(key, value);
+      if (key.startsWith('boga3-auth-atlas-preview-')) {
+        await SecureStore.setItemAsync(key, value, { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY });
+      } else {
+        await SecureStore.setItemAsync(key, value);
+      }
     },
     () => {
       inMemoryAuthStorage.set(key, value);

@@ -1,4 +1,5 @@
 import * as Application from 'expo-application';
+import { previewBuild } from '@/src/config/preview';
 import Constants from 'expo-constants';
 
 /**
@@ -7,6 +8,8 @@ import Constants from 'expo-constants';
  * surface a CI failure if they drift apart.
  */
 export const DEV_BUNDLE_ID = 'com.phano.boga3.dev';
+
+export const standalonePreview = () => previewBuild() && !__DEV__ && Application.applicationId === DEV_BUNDLE_ID;
 
 /**
  * True when the current build is a developer build.
@@ -29,6 +32,7 @@ export const DEV_BUNDLE_ID = 'com.phano.boga3.dev';
  * `no-restricted-syntax` ESLint rule enforces this convention.
  */
 export const isDevMode = (): boolean => {
+  if (previewBuild()) return false;
   if (__DEV__) {
     return true;
   }

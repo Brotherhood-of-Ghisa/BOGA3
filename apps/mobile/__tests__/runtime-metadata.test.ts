@@ -1,6 +1,10 @@
 import { resolveAppRuntimeMetadata } from '@/src/utils/runtime-metadata';
 
 describe('app runtime metadata', () => {
+  it('labels the standalone build independently of the active writer', () => {
+    expect(resolveAppRuntimeMetadata({ appFlavor: 'atlas', expoConfig: { extra: { env: 'atlas-preview' } },
+      nativeApplicationVersion: null, nativeBuildVersion: null }).displayFlavor).toBe('preview');
+  });
   it('prefers installed native version and build metadata', () => {
     const metadata = resolveAppRuntimeMetadata({
       appFlavor: 'production',

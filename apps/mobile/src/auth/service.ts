@@ -226,7 +226,7 @@ export const bootstrapAuthState = async () => {
     });
 
     const restoring = recovery ? withLocalDataLock(async () => {
-      if (recovery.reusesDeviceData) {
+      if (recovery.bindsLocalOwner) {
         const db = await bootstrapLocalDataLayer();
         const owner = readLocalDataOwner(db);
         recovery.bindDevice(owner, !owner && !hasSyncHistory(db) && countDirtyRows(db) === 0);
@@ -271,7 +271,7 @@ export const bootstrapAuthState = async () => {
         return authSnapshot;
       })
       .catch((error: unknown) => {
-        if (!recovery?.reusesDeviceData) throw error;
+        if (!recovery?.bindsLocalOwner) throw error;
         setLoggingUserId(null);
         setAuthSnapshot({
           status: 'ready', session: null, user: null,
@@ -319,7 +319,7 @@ export const signInWithPassword = async ({ email, password }: SignInWithPassword
       await client.auth.signOut({ scope: 'local' });
       throw new Error('Use the account that owns the workouts on this device.');
     }
-    if (getAtlasRecovery()?.reusesDeviceData && authSnapshot.user?.id !== data.session.user.id) {
+    if (getAtlasRecovery()?.bindsLocalOwner && authSnapshot.user?.id !== data.session.user.id) {
       handleAuthStateChange('SIGNED_IN', data.session);
     }
   }

@@ -1,3 +1,5 @@
+import { Paths } from 'expo-file-system';
+import { previewBuild } from '@/src/config/preview';
 import { mobileDatabaseName } from '@/src/config/atlas';
 import { drizzle } from 'drizzle-orm/expo-sqlite';
 import { migrate } from 'drizzle-orm/expo-sqlite/migrator';
@@ -29,7 +31,10 @@ export const getSqliteDatabase = () => {
     return sqliteDatabase;
   }
 
-  sqliteDatabase = openDatabaseSync(mobileDatabaseName());
+  // iOS may evict this disposable test copy. Never include it in device backups.
+  sqliteDatabase = previewBuild()
+    ? openDatabaseSync(mobileDatabaseName(), {}, Paths.cache.uri)
+    : openDatabaseSync(mobileDatabaseName());
   configureForeignKeyEnforcement(sqliteDatabase);
   return sqliteDatabase;
 };
@@ -228,7 +233,8 @@ export const resetLocalAppData = (): Promise<LocalDatabase> =>
     runtimeMigrationPromise = null;
 
     await databaseToClose?.closeAsync();
-    await deleteDatabaseAsync(mobileDatabaseName());
+    if (previewBuild()) await deleteDatabaseAsync(mobileDatabaseName(), Paths.cache.uri);
+    else await deleteDatabaseAsync(mobileDatabaseName());
 
     // Re-bootstrap inline while still holding the lock. Calling the exported
     // `bootstrapLocalDataLayer()` here would deadlock — it would queue behind

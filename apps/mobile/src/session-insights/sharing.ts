@@ -1,3 +1,4 @@
+import { requireSharingAllowed } from '@/src/config/preview';
 import * as Sharing from 'expo-sharing';
 import type { ViewInstance } from 'react-native';
 import { captureRef, releaseCapture } from 'react-native-view-shot';
@@ -49,6 +50,7 @@ export const shareSessionImage = async (
   fileUri: string,
   client: SessionShareImageClient = Sharing
 ): Promise<void> => {
+  requireSharingAllowed();
   if (!(await client.isAvailableAsync())) {
     throw new Error('Image sharing is unavailable on this device.');
   }

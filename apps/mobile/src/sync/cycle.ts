@@ -2428,7 +2428,7 @@ const resolveSyncOwner = async (database: LocalDatabase, transfer: SyncTransferC
   const recovery = getAtlasRecovery();
   if (!recovery) throw new Error('Recovery client unavailable.');
   // The native background task can start before the foreground auth service.
-  const stored = recovery.reusesDeviceData && readLocalDataOwner(database);
+  const stored = recovery.bindsLocalOwner && readLocalDataOwner(database);
   if (stored) recovery.bindDevice(stored, false);
   const owner = await prepareRecovery(database, recovery, {
     pull: callVersionedPull, serialize: entityToWire, reset: startVersionedReplay, bootstrap: runBootstrapper,

@@ -45,7 +45,7 @@ export const resolveAppRuntimeMetadata = ({
     (appFlavor === 'production' ? null : trimmedOptionalString(expoConfig?.version)),
   buildNumber: trimmedOptionalString(nativeBuildVersion),
   releaseCodename: trimmedOptionalString(expoConfig?.extra?.releaseCodename),
-  displayFlavor: appFlavor === 'production' ? null : appFlavor,
+  displayFlavor: appFlavor === 'production' ? null : expoConfig?.extra?.env === 'atlas-preview' ? 'preview' : appFlavor,
 });
 
 export const readAppRuntimeMetadata = (): AppRuntimeMetadata =>
