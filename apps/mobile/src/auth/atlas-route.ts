@@ -105,6 +105,12 @@ export class AtlasRoute {
     this.token = null;
   }
 
+  resetOwner() {
+    this.revoke();
+    this.latest = null;
+    this.lastIssued = 0;
+  }
+
   accept(payload: unknown, started: number): Route {
     try {
       const owner = typeof this.owner === 'string' ? this.owner : this.owner();
@@ -154,13 +160,19 @@ export class AtlasRoute {
     this.ready = route;
   }
 
-  transport(writer: Writer, send: typeof fetch = fetch): typeof fetch {
+  transport(writer: Writer, send: typeof fetch = fetch, preview = false): typeof fetch {
     const base = this.origins[writer];
     return createFetchWithTimeout(async (input, init) => {
       const url = typeof input === 'string' ? input : 'url' in input ? input.url : String(input);
       requireRoute(url.startsWith(base + '/'));
       const path = url.slice(base.length);
-      const control = writer === 'frankfurt' && path === '/rest/v1/rpc/' + ROUTE_RPC;
+      const control = writer === (preview ? 'atlas' : 'frankfurt') && path === '/rest/v1/rpc/' + ROUTE_RPC;
+      if (preview) {
+        requireRoute(writer === 'atlas');
+        if (path.startsWith('/auth/v1/')) requireRoute([
+          '/auth/v1/user', '/auth/v1/logout?scope=local', '/auth/v1/token?grant_type=refresh_token',
+        ].includes(path));
+      }
       const opts: RequestInit = { ...init, credentials: 'omit', redirect: 'error' };
       if (control || path.startsWith('/auth/v1/')) return send(input, opts);
       const active = this.active;

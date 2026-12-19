@@ -109,9 +109,10 @@ export const __resetAccountWipeForTests = (): void => {
  * would otherwise land a dirty `user_settings` row in the emptied store for the
  * next account to push.
  */
-const wipeStore = async (database: LocalDatabase, accountUserId: string | null): Promise<void> => {
+const wipeStore = async (database: LocalDatabase, accountUserId: string | null, preview = false): Promise<void> => {
   await resetBodyweightCalculationPreferenceForAccountSwitch();
   await drainAccountLocalSyncedWrites();
+  if (preview) requireCleanPreview(database);
   wipeLocalDatabaseRows(database, { accountUserId });
   invalidateExerciseCatalogCache();
   forgetGroupCacheMemory();
@@ -139,6 +140,18 @@ export const wipeLocalForAccountSwitch = (): Promise<void> =>
   withLocalDataLock(async () => {
     await wipeStore(await bootstrapLocalDataLayer(), null);
   });
+
+function requireCleanPreview(database: LocalDatabase) {
+  if (countDirtyRows(database)) throw new Error('Sync your Preview changes before signing out.');
+}
+
+// Called under the same data lock before and after revoking the Atlas session.
+export async function preparePreviewSignOut() {
+  const database = await bootstrapLocalDataLayer();
+  await drainAccountLocalSyncedWrites();
+  requireCleanPreview(database);
+  return () => wipeStore(database, null, true);
+}
 
 /** What the ownership guard did. */
 export type LocalDataOwnership = 'owned' | 'adopted' | 'healed' | 'wiped';

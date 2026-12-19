@@ -1,5 +1,5 @@
-// Standalone comparison gateway. No production password, bearer, database key,
-// client-selected endpoint or reusable session enters the comparison protocol.
+// Standalone Preview gateway. No production password, bearer, database key,
+// client-selected endpoint or Cloud session enters the Atlas protocol.
 'use strict';
 const { createServer } = require('node:http');
 const { createPublicKey, randomBytes, verify } = require('node:crypto');
@@ -35,7 +35,8 @@ function verifier(config) {
       expires > Date.now() && expires <= Date.now() + 25_000);
     const match = owners.find(o => o.id === owner);
     check(match && typeof signature === 'string' && /^[a-f0-9]{128}$/.test(signature));
-    const message = ['boga-preview-compare-v1', batch, challenge, owner, match.binding, expires].join('|');
+    const domain = config.mode === 'exercise' ? 'boga-preview-exercise-v1' : 'boga-preview-compare-v1';
+    const message = [domain, batch, challenge, owner, match.binding, expires].join('|');
     check(verify(null, Buffer.from(message), key, Buffer.from(signature, 'hex')));
     return match;
   }
@@ -72,13 +73,117 @@ async function compare(config, account, expires, transport) {
   }
 }
 
-async function readBody(req) {
+const operations = new Set([
+  'preview_recovery_route', 'sync_pull', 'sync_pull_layers', 'sync_push', 'sync_push_incognito',
+  'exercise_merge_review', 'exercise_merge_save_conflict', 'exercise_merge_save_incognito_conflict',
+  'exercise_merge_snapshot', 'exercise_merge_status', 'workout_set_control',
+  'group_list_mine', 'group_get', 'group_workout_share_state',
+]);
+
+function owner(config, user) {
+  const match = config.owners.find(o => o.id === user?.id && o.alias === user.email);
+  check(match && user.email_confirmed_at && user.role === 'authenticated' && !user.is_anonymous &&
+    user.app_metadata?.preview_batch === config.batch && user.app_metadata.preview_mode === 'exercise');
+  return match;
+}
+
+async function request(config, transport, path, token, data, headers = {}) {
+  const auth = { apikey: config.key, 'x-supabase-api-version': '2024-01-01' };
+  if (token) auth.authorization = token;
+  if (data) auth['content-type'] = 'application/json';
+  return transport(upstream + path, {
+    method: data ? 'POST' : 'GET', headers: { ...auth, ...headers },
+    body: data ? JSON.stringify(data) : undefined, signal: AbortSignal.timeout(6500), redirect: 'error',
+  });
+}
+
+function rest(config, h) {
+  const headers = { 'accept-profile': 'app_public', 'content-profile': 'app_public', 'x-boga-preview': config.batch };
+  for (const [key, value] of Object.entries(h)) {
+    if (/^x-boga-(sync-protocol|incognito-sync|group-(contract|set-metrics|seconds|added-load|shared-places|incognito|incognito-names))$/.test(key)
+        && /^[0-9]{1,3}$/.test(value)) headers[key] = value;
+  }
+  return headers;
+}
+
+async function issueSession(config, transport, account, expires) {
+  const login = await request(config, transport, '/auth/v1/token?grant_type=password', null,
+    { email: account.alias, password: account.password });
+  check(login.status === 200);
+  const { access_token, refresh_token, user } = await login.json();
+  check(typeof access_token === 'string' && access_token);
+  const token = 'Bearer ' + access_token;
+  try {
+    check(owner(config, user) === account && typeof refresh_token === 'string' && refresh_token);
+    const route = await request(config, transport, '/rest/v1/rpc/preview_recovery_route', token, {}, rest(config, {}));
+    check(route.status === 200);
+    const decision = await route.json();
+    check(decision?.writer === 'atlas' && decision.version === 2 && decision.owner === account.id &&
+      decision.preview_batch === config.batch && decision.until > decision.now && Date.now() < Math.min(config.until, expires));
+    return { owner: account.id, batch: config.batch, access_token, refresh_token };
+  } catch (error) {
+    await request(config, transport, '/auth/v1/logout?scope=local', token, {});
+    throw error;
+  }
+}
+
+async function exercise(config, transport, req, send) {
+  const h = req.headers;
+  const token = h.authorization;
+  const path = req.url;
+  const verb = req.method;
+  if (verb === 'POST' && path === '/auth/v1/token?grant_type=refresh_token') {
+    check(!token || token === 'Bearer ' + config.key);
+    const { refresh_token } = await readBody(req, 4096);
+    check(typeof refresh_token === 'string' && refresh_token.length > 0 && refresh_token.length < 2048);
+    const response = await request(config, transport, path, null, { refresh_token });
+    if (response.status !== 200) return send(response.status >= 500 ? 503 : 400, { error: 'invalid_grant' });
+    const session = await response.json();
+    owner(config, session.user);
+    check(session.access_token && session.refresh_token && Date.now() < config.until);
+    return send(200, session);
+  }
+  const rpc = verb === 'POST' && /^\/rest\/v1\/rpc\/([a-z_]+)$/.exec(path);
+  const profile = verb === 'GET' && /^\/rest\/v1\/user_(profiles|settings)\?([^#]+)$/.exec(path);
+  const logout = verb === 'POST' && path === '/auth/v1/logout?scope=local';
+  const identity = verb === 'GET' && path === '/auth/v1/user';
+  if (!(rpc && operations.has(rpc[1])) && !profile && !logout && !identity) return send(404);
+  if (!/^Bearer [\w-]+\.[\w-]+\.[\w-]+$/.test(token) || token.length > 6000) return send(401);
+  const auth = await request(config, transport, '/auth/v1/user', token);
+  if (auth.status !== 200) return send(auth.status >= 500 ? 503 : 401);
+  const user = await auth.json();
+  owner(config, user);
+  if (identity) return send(200, user);
+  if (logout) {
+    const result = await request(config, transport, path, token, {});
+    check(result.status === 204);
+    return send(204);
+  }
+  if (profile) {
+    const params = new URLSearchParams(profile[2]);
+    // Settings use one fixed row ID per owner. RLS scopes that row to the bearer.
+    const id = profile[1] === 'settings' ? 'settings' : user.id;
+    check(params.get('id') === 'eq.' + id && /^[a-z_*,]+$/.test(params.get('select') ?? '') &&
+      [...params.keys()].length === 2);
+  }
+  const data = rpc ? await readBody(req, rpc[1].startsWith('sync_push') ? 8388608 : 524288) : null;
+  check(Date.now() < config.until);
+  const result = await request(config, transport, path, token, data, rest(config, h));
+  if (result.status >= 500) return send(503);
+  check(result.status >= 200 && (result.status < 300 || result.status >= 400));
+  const body = result.status === 204 ? undefined : await result.json();
+  check(Date.now() < config.until);
+  return send(result.status, body);
+}
+
+
+async function readBody(req, limit = 1024) {
   check(/^application\/json\b/i.test(req.headers['content-type']) && !req.headers['content-encoding']);
   let size = 0;
   const parts = [];
   for await (const chunk of req) {
     size += chunk.length;
-    check(size <= 1024);
+    check(size <= limit);
     parts.push(chunk);
   }
   const input = JSON.parse(Buffer.concat(parts).toString('utf8'));
@@ -89,7 +194,7 @@ async function readBody(req) {
 function create(config, transport = fetch) {
   const { host, batch, key, until, mode, snapshot } = config;
   check(/^[a-z0-9.-]+\.ts\.net:10000$/.test(host) && /^sb_publishable_[\w-]{16,}$/.test(key));
-  check(mode === 'compare' && !config.coach && Number.isSafeInteger(until) && Number.isSafeInteger(snapshot) && snapshot > 0);
+  check(['compare', 'exercise'].includes(mode) && !config.coach && Number.isSafeInteger(until) && Number.isSafeInteger(snapshot) && snapshot > 0);
   const guard = verifier(config);
   let active = 0;
   const server = createServer({ maxHeaderSize: 8192, requestTimeout: 12_000, headersTimeout: 8000 }, async (req, res) => {
@@ -107,18 +212,22 @@ function create(config, transport = fetch) {
         await health.body?.cancel();
         return send(health.status === 200 ? 200 : 503);
       }
-      if (req.method !== 'POST' || !['/preview/challenge', '/preview/compare'].includes(req.url)) return send(404);
-      if (h.authorization || h.cookie || h.apikey !== key || h['x-boga-preview'] !== batch || Date.now() >= until) return send(403);
+      const login = mode === 'exercise' ? '/preview/session' : '/preview/compare';
+      const proof = req.method === 'POST' && [login, '/preview/challenge'].includes(req.url);
+      if (!proof && mode !== 'exercise') return send(404);
+      if ((proof && h.authorization) || h.cookie || h.apikey !== key || h['x-boga-preview'] !== batch || Date.now() >= until) return send(403);
       if (active >= 12) return send(429);
       active++;
       try {
+        if (!proof) return await exercise(config, transport, req, send);
         const input = await readBody(req);
         if (req.url === '/preview/challenge') {
-          check(Object.keys(input).length === 0);
+          check(mode === 'exercise' ? input.mode === mode && Object.keys(input).length === 1 : Object.keys(input).length === 0);
           return send(200, guard.issue());
         }
         check(Object.keys(input).sort().join() === 'challenge,expires,owner,signature' && Date.now() < until);
         const account = guard.consume(input);
+        if (mode === 'exercise') return send(200, await issueSession(config, transport, account, input.expires));
         const data = await compare(config, account, input.expires, transport);
         check(Date.now() < Math.min(input.expires, until));
         return send(200, data);

@@ -1,9 +1,6 @@
 /* eslint-disable import/first */
 
 const mockPreview = jest.fn(() => false);
-const mockCompare = jest.fn();
-jest.mock('@/src/preferences/hooks', () => ({ useDateFormat: () => 'YYYY-MM-DD' }));
-jest.mock('@/src/auth/preview-comparison', () => ({ comparePreview: (...args: unknown[]) => mockCompare(...args) }));
 jest.mock('@/src/config/preview', () => ({ previewBuild: () => mockPreview() }));
 const mockIsAtlas = jest.fn(() => false);
 const mockRecovery = jest.fn(() => false);
@@ -60,40 +57,35 @@ describe('SignInScreen', () => {
     __resetAuthRequiredSignalForTests();
   });
 
-  it('compares without signing in to sync or retaining the password', async () => {
+  it('opens isolated Preview workouts and clears the password', async () => {
     const auth = createAuthValue();
     mockUseAuth.mockReturnValue(auth);
     mockPreview.mockReturnValue(true);
-    mockCompare.mockResolvedValue({ snapshot: new Date(2026, 10, 3, 10), latest: new Date(2026, 10, 2, 9), completed: 4 });
     render(<SignInScreen />);
     expect(screen.getByTestId('sign-in-email-input').props.value).toBe('');
-    expect(screen.getByTestId('preview-sign-in-notice')).toHaveTextContent(/Cloud sign-in · Read-only copy/);
+    expect(screen.getByTestId('preview-sign-in-notice')).toHaveTextContent(/Cloud sign-in · Preview-only workouts/);
     expect(screen.getByTestId('sign-in-password-input').props.accessibilityLabel).toBe('Boga3 password');
     fireEvent.changeText(screen.getByTestId('sign-in-email-input'), ' user@example.test ');
     fireEvent.changeText(screen.getByTestId('sign-in-password-input'), 'test-only');
     expect(screen.queryByTestId('sign-in-submit-button')).toBeNull();
-    fireEvent.press(screen.getByLabelText('Sign in and compare history'));
-    expect(await screen.findByText(/Copied session rows · 4/)).toBeTruthy();
-    expect(screen.getByText(/2026-11-02 09:00/)).toBeTruthy();
-    expect(mockCompare).toHaveBeenCalledWith('user@example.test', 'test-only');
-    expect(auth.signInWithPassword).not.toHaveBeenCalled();
-    expect(screen.getByTestId('sign-in-password-input').props.value).toBe('');
-    fireEvent.changeText(screen.getByTestId('sign-in-email-input'), 'next@example.test');
-    expect(screen.queryByTestId('preview-summary')).toBeNull();
+    fireEvent.press(screen.getByLabelText('Sign in to Preview'));
+    await waitFor(() => expect(screen.getByTestId('sign-in-password-input').props.value).toBe(''));
+    expect(auth.signInWithPassword).toHaveBeenCalledWith({ email: 'user@example.test', password: 'test-only' });
   });
 
   it('clears the Cloud password on failure and never falls through to local auth', async () => {
     const auth = createAuthValue();
     mockUseAuth.mockReturnValue(auth);
     mockPreview.mockReturnValue(true);
-    mockCompare.mockRejectedValueOnce(new Error('sensitive upstream detail'));
+    auth.signInWithPassword.mockRejectedValueOnce(new Error('sensitive upstream detail'));
     render(<SignInScreen />);
     fireEvent.changeText(screen.getByTestId('sign-in-email-input'), 'user@example.test');
     fireEvent.changeText(screen.getByTestId('sign-in-password-input'), 'test-only');
-    fireEvent.press(screen.getByTestId('preview-compare'));
+    fireEvent.press(screen.getByTestId('preview-sign-in'));
     expect(await screen.findByText(/Check your Boga3 login/)).toBeTruthy();
     expect(screen.getByTestId('sign-in-password-input').props.value).toBe('');
-    expect(auth.signInWithPassword).not.toHaveBeenCalled();
+    expect(auth.signInWithPassword).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/sensitive upstream/)).toBeNull();
   });
 
   it('labels the HTTPS recovery pilot separately from LAN sign-in', () => {

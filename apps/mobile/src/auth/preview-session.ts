@@ -17,7 +17,7 @@ async function post(url: string, headers: Record<string, string>, body: object) 
 }
 
 // Use a fresh password session. No SDK persistence, refresh, sync, device registration
-// or global sign-out. Only a signed, challenge-specific comparison crosses to Atlas.
+// or global sign-out. Only a signed, challenge-specific workout proof crosses to Atlas.
 async function prove(preview: Preview, challenge: string, email: string, password: string) {
   const { authOrigin, authKey, batch } = preview;
   const headers = { apikey: authKey, 'X-Supabase-Api-Version': '2024-01-01' };
@@ -27,7 +27,7 @@ async function prove(preview: Preview, challenge: string, email: string, passwor
   const authenticated = { ...headers, Authorization: 'Bearer ' + token };
   try {
     requireRoute(ownerId.test(user?.id) && user.email?.toLowerCase() === email.toLowerCase());
-    const res = await post(authOrigin + '/functions/v1/preview-auth', authenticated, { batch, challenge });
+    const res = await post(authOrigin + '/functions/v1/preview-auth', authenticated, { batch, challenge, mode: 'exercise' });
     const { signature, expires } = await res.json();
     requireRoute(typeof signature === 'string' && /^[a-f0-9]{128}$/.test(signature) && Number.isSafeInteger(expires));
     return { owner: user.id, signature, challenge, expires };
@@ -36,25 +36,21 @@ async function prove(preview: Preview, challenge: string, email: string, passwor
   }
 }
 
-export async function comparePreview(email: string, password: string) {
+export async function previewSession(email: string, password: string, owner: string) {
   const config = backendProfile();
   requireRoute(config.mode === 'recovery' && config.preview);
   const { batch, key } = config.preview;
   const origin = config.origins.atlas;
   const headers = { apikey: key, 'x-boga-preview': batch };
-  const start = await post(origin + '/preview/challenge', headers, {});
+  const start = await post(origin + '/preview/challenge', headers, { mode: 'exercise' });
   const { challenge } = await start.json();
   requireRoute(typeof challenge === 'string' && /^[a-f0-9]{64}$/.test(challenge));
   const proof = await prove(config.preview, challenge, email, password);
-  const response = await post(origin + '/preview/compare', headers, proof);
+  requireRoute(!owner || owner === proof.owner);
+  const response = await post(origin + '/preview/session', headers, proof);
   const data = await response.json();
   requireRoute(data?.batch === batch && data.owner === proof.owner);
-  const { snapshot, completed, latest } = data;
-  requireRoute(validDate(snapshot) && Number.isSafeInteger(completed) && completed >= 0);
-  requireRoute(completed === 0 ? latest === null : validDate(latest));
-  return { snapshot: new Date(snapshot), completed, latest: latest ? new Date(latest) : null };
-}
-
-function validDate(value: number) {
-  return Number.isSafeInteger(value) && value > 0 && Number.isFinite(new Date(value).getTime());
+  const { access_token, refresh_token } = data;
+  requireRoute(typeof access_token === 'string' && access_token && typeof refresh_token === 'string' && refresh_token);
+  return { access_token, refresh_token };
 }

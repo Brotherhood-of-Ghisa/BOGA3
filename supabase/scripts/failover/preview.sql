@@ -78,7 +78,7 @@ create trigger check_transition before update on boga_preview.trial for each row
 
 -- Private RPC authority. A public build ID is only a stale-client check.
 -- Authentication also requires current membership and an active local login.
-create function boga_preview.authorize() returns void language plpgsql security definer
+create or replace function boga_preview.authorize() returns void language plpgsql security definer
 set search_path=pg_catalog,pg_temp as $$
 declare t boga_preview.trial; claims jsonb:=auth.jwt(); path text:=current_setting('request.path',true);
 begin
@@ -104,7 +104,8 @@ begin
       and d.binding=encode(sha256(convert_to(u.id::text||'|'||lower(u.email),'UTF8')),'hex'))
    and ((t.phase='compare' and t.site='atlas' and path='/rpc/preview_compare')
      or (t.phase='exercise' and (
-       (path='/rpc/preview_recovery_route' and t.site='frankfurt')
+       (path='/rpc/preview_recovery_route' and (t.site='frankfurt' or
+         (t.site='atlas' and to_regclass('boga_preview.activation') is not null)))
        or (path in ('/user_profiles','/user_settings') and current_setting('request.method',true)='GET')
        or path in (
         '/rpc/sync_pull','/rpc/sync_pull_layers','/rpc/sync_push','/rpc/sync_push_incognito',
@@ -112,6 +113,10 @@ begin
         '/rpc/exercise_merge_snapshot','/rpc/exercise_merge_status','/rpc/workout_set_control',
         '/rpc/group_list_mine','/rpc/group_get','/rpc/group_workout_share_state')) ))) is not true
  then raise insufficient_privilege;end if;
+ if t.site='atlas' and t.phase='exercise' and path<>'/rpc/preview_recovery_route' then
+   if not exists(select from boga_authority.status where protected and writable and last_grant)
+   then raise insufficient_privilege;end if;
+ end if;
 end $$;
 
 create function boga_preview.compare() returns jsonb language plpgsql security definer

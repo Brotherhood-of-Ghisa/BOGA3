@@ -3,6 +3,7 @@ import { Alert, AppState, Platform } from 'react-native';
 
 import type { RecoveryProfile } from '@/src/config/atlas';
 import { AtlasRoute, requireRoute, ROUTE_RPC, sameRoute, type Route, type Writer } from './atlas-route';
+import { previewSession } from './preview-session';
 import { BackendStatus } from '@/src/connectivity/backend-status';
 import { createFetchWithTimeout } from './fetch-with-timeout';
 import { getAuthStorageAdapter } from './storage';
@@ -41,7 +42,7 @@ export class AtlasRecovery {
   private controls?: SupabaseClient;
   private connecting?: Promise<SupabaseClient>;
   private readonly gate: AtlasRoute;
-  private readonly clients: Record<Writer, SupabaseClient>;
+  private readonly clients: { atlas: SupabaseClient; frankfurt?: SupabaseClient };
   private selected: Route | null = null;
   private timer: ReturnType<typeof setInterval> | undefined;
   private generation = 0;
@@ -58,14 +59,22 @@ export class AtlasRecovery {
     this.deviceOwner = config.owner;
     this.status = new BackendStatus(() => this.deviceOwner);
     this.gate = new AtlasRoute(() => this.deviceOwner, config.origins);
+    const atlas = client(config.origins.atlas, key, storageKey, this.gate.transport('atlas', fetch, !!config.preview), config.preview?.batch);
     this.clients = {
-      atlas: client(config.origins.atlas, key, storageKey, this.gate.transport('atlas'), config.preview?.batch),
-      frankfurt: client(config.origins.frankfurt, config.drKey, storageKey + '-frankfurt', this.gate.transport('frankfurt'), config.preview?.batch),
+      atlas,
+      // Preview has one application endpoint. Never initialize a standby session.
+      ...(!config.preview && { frankfurt: client(config.origins.frankfurt, config.drKey, storageKey + '-frankfurt', this.gate.transport('frankfurt')) }),
     };
   }
 
+  private endpoint(writer: Writer) {
+    const selected = this.clients[writer];
+    requireRoute(selected);
+    return selected;
+  }
+
   get current() {
-    return this.clients[this.selected?.writer ?? 'atlas'];
+    return this.endpoint(this.selected?.writer ?? 'atlas');
   }
 
   // Instantiate only when the user opens Connected Agents or uses handoff.
@@ -119,6 +128,14 @@ export class AtlasRecovery {
     return controls;
   }
 
+  async signInPreview(email: string, password: string) {
+    const generation = this.generation;
+    requireRoute(this.config.preview && !this.signingOut && (this.deviceOwner || this.cleanInstall));
+    const tokens = await previewSession(email, password, this.deviceOwner);
+    requireRoute(generation === this.generation && !this.signingOut);
+    return this.clients.atlas.auth.setSession(tokens);
+  }
+
   atlasPasswordClient() {
     if (this.current !== this.clients.atlas) throw new Error('Reopen BoGa to sign in to Atlas.');
     return this.clients.atlas;
@@ -165,9 +182,10 @@ export class AtlasRecovery {
   }
 
   async enrol() {
-    if (this.prompted || AppState.currentState === 'background') return;
+    if (this.config.preview || this.prompted || AppState.currentState === 'background') return;
     const generation = this.generation;
-    const { atlas, frankfurt } = this.clients;
+    const { atlas } = this.clients;
+    const frankfurt = this.endpoint('frankfurt');
     const secondary = await frankfurt.auth.getSession();
     if (secondary.error || secondary.data.session) return;
     const primary = await atlas.auth.getSession();
@@ -191,12 +209,15 @@ export class AtlasRecovery {
   private async poll(generation: number) {
     requireRoute(!this.signingOut);
     const started = Date.now();
-    const { frankfurt } = this.clients;
-    const auth = await frankfurt.auth.getSession();
+    const controller = this.endpoint(this.config.preview ? 'atlas' : 'frankfurt');
+    const auth = await controller.auth.getSession();
     requireRoute(!auth.error && this.owner(auth.data.session));
-    const response = await frankfurt.schema('app_public').rpc(ROUTE_RPC, {});
+    const response = await controller.schema('app_public').rpc(ROUTE_RPC, {});
     requireRoute(!response.error && generation === this.generation);
-    if (this.config.preview) requireRoute(response.data?.preview_batch === this.config.preview.batch);
+    if (this.config.preview) {
+      requireRoute(response.data?.preview_batch === this.config.preview.batch
+        && response.data.writer === 'atlas' && response.data.version === 2);
+    }
     if (this.bindsLocalOwner) requireRoute(response.data?.version === 2 || response.data?.version === 3);
     const route = this.gate.accept(response.data, started);
     const expires = this.gate.confirmedUntil;
@@ -270,7 +291,8 @@ export class AtlasRecovery {
     requireRoute(this.selected?.writer === 'frankfurt' && route.writer === 'atlas' &&
       route.epoch > this.selected.epoch && this.promptedReturn !== route.epoch &&
       generation === this.generation && AppState.currentState !== 'background');
-    const { atlas, frankfurt } = this.clients;
+    const { atlas } = this.clients;
+    const frankfurt = this.endpoint('frankfurt');
     const verified = await frankfurt.auth.getUser();
     const email = verified.data.user?.email;
     requireRoute(!verified.error && verified.data.user?.id === route.owner && this.admits(verified.data.user) && email && generation === this.generation);
@@ -288,7 +310,7 @@ export class AtlasRecovery {
   }
 
   private async verifiedSession(route: Route, generation: number) {
-    const next = this.clients[route.writer];
+    const next = this.endpoint(route.writer);
     const { data, error } = await next.auth.getSession();
     let session = data.session;
     if (!session && (!error || error.status === 400 || error.status === 401 || error.status === 403)) {
@@ -307,7 +329,7 @@ export class AtlasRecovery {
 
   private async selectVerified(generation: number) {
     const route = await this.refresh();
-    const next = this.clients[route.writer];
+    const next = this.endpoint(route.writer);
     const session = await this.verifiedSession(route, generation);
     requireRoute(generation === this.generation);
     this.gate.activate(route, session.access_token);
@@ -335,7 +357,7 @@ export class AtlasRecovery {
     for (const result of removed) if (result.status === 'rejected') throw result.reason;
   }
 
-  async signOutBoth() {
+  async signOutBoth(wipePreview?: () => Promise<void>) {
     this.signingOut = true;
     this.invalidate();
     try {
@@ -349,6 +371,13 @@ export class AtlasRecovery {
       for (const result of results) {
         if (result.status === 'rejected') throw result.reason;
         if (result.value.error) return result.value;
+      }
+      if (this.config.preview && wipePreview) {
+        // Stay locked until both the session and this owner's local rows are gone.
+        await wipePreview();
+        this.gate.resetOwner();
+        this.deviceOwner = '';
+        this.cleanInstall = true;
       }
       return { error: null };
     } finally {

@@ -77,3 +77,88 @@ print(json.dumps(events))
     cwd: directory, encoding: 'utf8',
   }))).toEqual(['pending', 'sent']);
 });
+
+test('Preview sends precise deltas, reconciles the local journal and refuses wrong inventory or a hold', () => {
+  const code = `
+from pathlib import Path
+import json, tempfile
+import checkpoint_channel as c, preview_sender as p
+table='app_public.sessions'
+first=b'{"app_public.sessions": [{"kg": 2.300, "id": "private"}]}'
+second=first.replace(b'2.300',b'2.450')
+inventory=c.inventory(first,[table])
+assert b'private' not in json.dumps(inventory).encode()
+unchanged=c.changes(inventory,c.digest(first),first,[table])
+assert json.loads(unchanged)['patch']=={}
+delta=c.changes(inventory,c.digest(first),second,[table])
+assert b'2.450' in delta and b'2.300' not in delta
+assert json.loads(delta)['patch'][table]['remove']==inventory['tables'][table]
+head=dict(epoch=4,n=12,receipt='a'*64,checkpoint='b'*64,manifest={table:c.digest(second)},
+          floors={'app_public.counter':1},phase='atlas',drained=False,final=False)
+policy=dict(epoch=4,tables=[table],sequences=['app_public.counter'])
+p.pinned(head,policy)
+for bad in [dict(phase='hold'),dict(epoch=5),dict(final=True),dict(drained=True),dict(floors={}),dict(manifest={})]:
+    try: p.pinned(dict(head,**bad),policy)
+    except ValueError: continue
+    raise AssertionError('untrusted position')
+with tempfile.TemporaryDirectory() as d:
+    folder=Path(d).resolve()
+    c.store(folder,'pending',c.state(head,{table:second}))
+    assert c.restore(folder,head)['n']==12 and (folder/'current').exists()
+    try: c.restore(folder,dict(head,n=13))
+    except RuntimeError: pass
+    else: raise AssertionError('advanced without receipt')
+print('ok')
+`;
+  expect(execFileSync('python3', ['-B', '-c', code], { cwd: directory, encoding: 'utf8' }).trim()).toBe('ok');
+});
+
+test('a failed exchange retries from the controller on the next tick and respects a stop', () => {
+  const code = `
+from unittest.mock import patch
+import preview_sender as p
+waits=[]
+with patch.object(p,'cycle',side_effect=[dict(epoch=3,n=2),ConnectionError('private'),dict(epoch=3,n=4)]) as attempt:
+    p.run(None,None,None,None,lambda:len(waits)==3,waits.append)
+    assert [a.args[-1] for a in attempt.call_args_list]==[None,dict(epoch=3,n=2),None]
+    assert all(1<=v<=10 for v in waits)
+`;
+  expect(execFileSync('python3', ['-B', '-c', code], {
+    cwd: directory, encoding: 'utf8', stdio: 'pipe',
+  }).trim()).toBe('checkpoint 3 2\ncheckpoint 3 4');
+});
+
+test('both PostgreSQL callbacks check parameter logging before binding and refuse a failed guard', () => {
+  const code = `
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+from subprocess import CompletedProcess
+import preview_sender as p
+with TemporaryDirectory() as d:
+    folder = Path(d).resolve()
+    for name in ('standby.pass','standby.crt'):
+        (folder/name).touch(mode=0o600)
+    for remote in [False, True]:
+        user='boga_developer_sender' if remote else 'postgres'
+        host='db.'+'a'*20+'.supabase.co' if remote else '/var/run/postgresql'
+        call=p.connection(host,user,folder,remote)
+        with patch.object(p.subprocess,'run') as run:
+            run.return_value=CompletedProcess([],0,b'1'+bytes([10])+b'value')
+            assert call(b'PAYLOAD')==b'value'
+            args=run.call_args
+            assert 'ON_ERROR_STOP=1' in args.args[0]
+            sql=args.kwargs['input']
+            assert sql.endswith(b'PAYLOAD') and user.encode() in sql
+            for name in ('log_min_duration_sample','log_transaction_sample_rate','log_parameter_max_length',
+                         'log_parameter_max_length_on_error','pgaudit.log_parameter'):
+                assert name.encode() in sql
+            for status,reply in [(1,b'1'),(0,b'0')]:
+                run.return_value=CompletedProcess([],status,reply)
+                try: call(b'PAYLOAD')
+                except ValueError: continue
+                raise AssertionError('accepted without logging check')
+print('ok')
+`;
+  expect(execFileSync('python3', ['-B', '-c', code], { cwd: directory, encoding: 'utf8' }).trim()).toBe('ok');
+});

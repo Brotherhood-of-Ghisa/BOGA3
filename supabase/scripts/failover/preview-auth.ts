@@ -9,7 +9,7 @@ function check(ok: unknown): asserts ok {
   if (!ok) throw new Error('Unavailable');
 }
 
-type Config = { batch: string; origin: string; pins: string[]; signingKey: string };
+type Config = { batch: string; origin: string; pins: string[]; signingKey: string; workouts?: boolean };
 function checkPasswordSession(payload: string, origin: string) {
   // Called only after Auth verified the exact bearer via GET /user.
   const claims = JSON.parse(atob(payload.replaceAll('-', '+').replaceAll('_', '/')));
@@ -74,13 +74,16 @@ Deno.serve(async (req: Request) => {
     check(cfg.pins.length === 5 && new Set(cfg.pins).size === 5 && cfg.pins.every(x => /^[a-f0-9]{64}$/.test(x)));
     const input = await readInput(req);
     const { batch, challenge } = input;
-    check(Object.keys(input).length === 2 && typeof batch === 'string' && batch === cfg.batch &&
+    const exercise = input.mode === 'exercise';
+    check(!exercise || cfg.workouts === true);
+    check(Object.keys(input).length === (exercise ? 3 : 2) && typeof batch === 'string' && batch === cfg.batch &&
       /^[a-f0-9]{32}$/.test(batch) && typeof challenge === 'string' && /^[a-f0-9]{64}$/.test(challenge));
     const { id, binding } = await identify(bearer, cfg, apikey);
     const key = await crypto.subtle.importKey('pkcs8', Uint8Array.from(atob(cfg.signingKey), c => c.charCodeAt(0)),
       'Ed25519', false, ['sign']);
     const expires = Date.now() + 20_000;
-    const message = ['boga-preview-compare-v1', batch, challenge, id, binding, expires].join('|');
+    const domain = exercise ? 'boga-preview-exercise-v1' : 'boga-preview-compare-v1';
+    const message = [domain, batch, challenge, id, binding, expires].join('|');
     const signature = hex(await crypto.subtle.sign('Ed25519', key, encoder.encode(message)));
     return reply(200, { signature, expires });
   } catch {
