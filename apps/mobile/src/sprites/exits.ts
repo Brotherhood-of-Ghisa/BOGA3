@@ -6,6 +6,7 @@ import { DUMBBELL_BENCH_LIFT, SMITH_INCLINE_LIFT } from './clips-press-variants'
 import { DUMBBELL_PREACHER_LIFT, PREACHER_CURL_LIFT } from './clips-preacher-curl';
 import { DIP_GRIP, DIP_STAND, DIP_TOP } from './clips-dips';
 import { PU_HANG, PU_REACH, PU_UNDER } from './clips-pullup';
+import { WP_HANG, WP_PLATE_FLOOR, WP_REACH, WP_UNDER } from './clips-weighted-pullup';
 import { PD_STAND, PD_TOP } from './clips-pushdown';
 import type { SeatedLift } from './clips-seated-lift';
 import { ARNOLD_DUMBBELL_REST, FLOOR_DUMBBELL_REST, REST_STAND, Timeline, withoutPlate, tweenFrames, type Effects, type Keyframe, type Point, type Pose, type Scene } from './rig';
@@ -93,6 +94,15 @@ const PULLUP: LiftExit = {
   spot: PULLUP_SPOT,
 };
 
+// ---- weighted pull-up: drop from the bar, leave the plate on the floor, step back ----
+
+const WEIGHTED_PULLUP_SPOT = { dx: -5, parked: { plate: WP_PLATE_FLOOR }, fx: {} };
+const WEIGHTED_PULLUP: LiftExit = {
+  scene: 'weighted-pullup',
+  path: [{ pose: WP_HANG }, { pose: WP_REACH }, { pose: WP_UNDER, hold: 1 }, { pose: standingAt(WEIGHTED_PULLUP_SPOT) }],
+  spot: WEIGHTED_PULLUP_SPOT,
+};
+
 // ---- parallel dips: step down from support and step back from the bars ----
 
 const DIPS_SPOT = { dx: -5, parked: {}, fx: {} };
@@ -164,6 +174,7 @@ const INCLINE_SPOT = { dx: 4, parked: { plate: SMITH_INCLINE_LIFT.rest.plate }, 
 export const LIFT_EXITS: Readonly<Partial<Record<BoGaAnimation, LiftExit>>> = {
   bench: BENCH,
   pullup: PULLUP,
+  'weighted-pullup': WEIGHTED_PULLUP,
   'parallel-dips': DIPS,
   pushdown: CABLE('cable'),
   'triceps-pushdown-v-bar': CABLE('v-bar-cable'),

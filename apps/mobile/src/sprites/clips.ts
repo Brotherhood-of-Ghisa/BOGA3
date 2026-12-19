@@ -10,6 +10,7 @@ import { DEADLIFT_CLIPS } from './clips-deadlift';
 import { DIPS_CLIPS } from './clips-dips';
 import { LEG_CURL_CLIPS, LEG_EXTENSION_CLIPS } from './clips-leg-machines';
 import { PULLUP_CLIPS } from './clips-pullup';
+import { WEIGHTED_PULLUP_CLIPS } from './clips-weighted-pullup';
 import { DUMBBELL_PREACHER_CLIPS, PREACHER_CURL_CLIPS } from './clips-preacher-curl';
 import { PUSHDOWN_CLIPS, V_BAR_PUSHDOWN_CLIPS } from './clips-pushdown';
 import { SQUAT_CLIPS } from './clips-squat';
@@ -40,7 +41,7 @@ export type Clip = { id: ClipId; keyframes: Keyframe[]; loop: boolean; tail: Key
 
 const LIFTS: Readonly<Record<BoGaAnimation, LiftClips>> = {
   squat: SQUAT_CLIPS, deadlift: DEADLIFT_CLIPS, bench: BENCH_CLIPS,
-  pullup: PULLUP_CLIPS, 'parallel-dips': DIPS_CLIPS, curl: CURL_CLIPS, pushdown: PUSHDOWN_CLIPS,
+  pullup: PULLUP_CLIPS, 'weighted-pullup': WEIGHTED_PULLUP_CLIPS, 'parallel-dips': DIPS_CLIPS, curl: CURL_CLIPS, pushdown: PUSHDOWN_CLIPS,
   'preacher-curl': PREACHER_CURL_CLIPS,
   'dumbbell-bench-press': DUMBBELL_BENCH_CLIPS,
   'dumbbell-preacher-curl': DUMBBELL_PREACHER_CLIPS,

@@ -292,7 +292,8 @@ export const scenery = (pose: Pose, fx: Effects): Equipment => {
     case 'bench': return bench(true);
     case 'dumbbell-bench': return bench(false);
     case 'smith-incline': return smithIncline;
-    case 'pullup': return pullupBar(!!fx.gold);
+    case 'pullup':
+    case 'weighted-pullup': return pullupBar(!!fx.gold);
     case 'dip-bars': return dipFarBars();
     case 'cable':
     case 'v-bar-cable': return cableStack(pose);

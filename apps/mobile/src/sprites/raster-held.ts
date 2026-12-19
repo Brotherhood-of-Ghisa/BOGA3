@@ -48,6 +48,28 @@ const plate = (at: NonNullable<Pose['plate']>, material: 'plate' | 'gold'): Equi
   };
 };
 
+/** A dip-belt plate hanging between the legs, with a short chain to the hip when worn. */
+const hangingPlate = (pose: Pose, fx: Effects): Equipment => {
+  if (!pose.plate) return NOTHING;
+  const material = fx.gold ? 'gold' : 'plate';
+  const discPart = plate(pose.plate, material);
+  const [px, py] = pose.plate;
+  const worn = Math.abs(px - pose.hip[0]) <= 4 && py > pose.hip[1] + 2;
+  if (!worn) return discPart;
+  const top: Point = [pose.hip[0] + 0.5, pose.hip[1]];
+  const bottom: Point = [px, py];
+  return {
+    unit: (canvas) => {
+      canvas.limb(top, bottom, 1, paint(fx.gold ? 'gold' : 'bar', 0, true));
+      discPart.unit(canvas);
+    },
+    parts: [
+      part('handle', fx.gold ? GOLD : CHROME, [capsule(top, bottom, 1)]),
+      ...discPart.parts,
+    ],
+  };
+};
+
 // ---- dumbbells ----
 
 const dumbbellLines = ([x, y]: Point, material: Material, vertical: boolean) => (canvas: Canvas) => {
@@ -169,7 +191,7 @@ const heldEquipment = (pose: Pose, fx: Effects): Equipment[] => [
   fx.scene === 'dumbbell-preacher' ? preacherDumbbell(pose, fx) : NOTHING,
   fx.scene === 'arnold-press' || fx.scene === 'dumbbell-bench' ? pressDumbbell(pose, fx) : NOTHING,
   fx.scene === 'leg-curl' || fx.scene === 'leg-extension' ? legPads(pose, fx, fx.scene) : NOTHING,
-  pose.plate ? plate(pose.plate, fx.gold ? 'gold' : 'plate') : NOTHING,
+  pose.plate && fx.scene !== 'weighted-pullup' ? plate(pose.plate, fx.gold ? 'gold' : 'plate') : NOTHING,
   cableHandle(pose, fx),
 ];
 
@@ -212,6 +234,7 @@ const ballsAt = (pose: Pose, balls: readonly Ball[], tick: number): Equipment[] 
 /** A frame's equipment by the layer it is painted in, for a pose as drawn (`drawnPose`). */
 export const equipmentOf = (pose: Pose, fx: Effects & { tick: number }) => ({
   scene: scenery(pose, fx),
+  betweenLegs: fx.scene === 'weighted-pullup' && pose.plate ? hangingPlate(pose, fx) : null,
   between: fx.scene === 'dip-bars' ? dipNearBar(!!fx.gold) : null,
   farHand: fx.scene === 'arnold-press' || fx.scene === 'dumbbell-bench' ? farDumbbell(pose, fx) : null,
   held: heldEquipment(pose, fx),
