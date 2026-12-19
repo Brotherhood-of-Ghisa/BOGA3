@@ -6,15 +6,18 @@ import { PRIMARY_RUNTIME_STATE_ID, type Transaction } from '@/src/data/clock';
 import { CURRENT_APP_VERSION } from '@/src/data/exercise-catalog-seeds';
 import { exerciseDefinitions, exerciseSets, sessionExercises, sessions, syncRuntimeState } from '@/src/data/schema';
 import { applyMergeRows, entityToWire, runSyncCycle, type WireEntity } from '@/src/sync/cycle';
+import { clearAuthRequired, getAuthRequiredSignal } from '@/src/sync/auth-required-signal';
+import { getCycleErrorCode, getCycleErrorDetail } from '@/src/sync/cycle-error-signal';
 import { TOPO_LAYERS } from '@/src/sync/topo-order';
 import { createInMemoryDatabase, type InMemoryDatabaseFixture, type InMemoryTestDatabase } from './helpers/in-memory-db';
 
 let mockDatabase: InMemoryTestDatabase;
 let fixture: InMemoryDatabaseFixture;
 const mockRpc = jest.fn();
+let mockPreview = false;
 jest.mock('@/src/config/atlas', () => ({
   ...jest.requireActual('@/src/config/atlas'),
-  backendProfile: () => ({ mode: 'recovery' }),
+  backendProfile: () => ({ mode: 'recovery', preview: mockPreview ? { batch: 'trial' } : undefined }),
 }));
 const mockRecovery = { select: jest.fn(), confirm: jest.fn(), assertCurrent: jest.fn() };
 jest.mock('@/src/data/bootstrap', () => ({ bootstrapLocalDataLayer: async () => mockDatabase }));
@@ -90,6 +93,7 @@ function seedDevice() {
 }
 
 afterEach(() => {
+  mockPreview = false;
   setLoggingUserId(null);
   fixture.close();
   jest.clearAllMocks();
@@ -162,13 +166,49 @@ it('retains acknowledged changes through a primary permit renewal and a later ou
   expect(writes.flat()).toEqual(saved.slice(1));
 });
 
-it('initializes an empty store only with Atlas as the verified writer', async () => {
+function emptyStore() {
   fixture.close();
   fixture = createInMemoryDatabase();
   mockDatabase = fixture.database;
   mockDatabase.insert(syncRuntimeState).values({
     id: PRIMARY_RUNTIME_STATE_ID, appliedSeedMigrationAppVersion: CURRENT_APP_VERSION,
   }).run();
+}
+
+it('routes a signed-out Preview launch to sign-in without a stale writer error during the first pull', async () => {
+  emptyStore();
+  mockPreview = true;
+  jest.mocked(getSignedInUserId).mockResolvedValue(null);
+  mockRecovery.select.mockClear().mockRejectedValue(new Error('Recovery is waiting for a verified writer.'));
+  await expect(runSyncCycle()).resolves.toBe('auth-required');
+  expect(getAuthRequiredSignal()).toBe(true);
+  expect(mockRecovery.select).not.toHaveBeenCalled();
+  expect(mockRpc).not.toHaveBeenCalled();
+  expect(mockDatabase.select().from(syncRuntimeState).get()?.accountUserId).toBeNull();
+
+  jest.mocked(getSignedInUserId).mockResolvedValue(atlas.owner);
+  mockRecovery.select.mockResolvedValue(atlas);
+  clearAuthRequired();
+  expect(getCycleErrorCode()).toBeNull();
+  expect(getCycleErrorDetail()).toBeNull();
+  await expect(runSyncCycle()).resolves.toBe('converged');
+  expect(mockRecovery.confirm).toHaveBeenCalledWith(atlas, undefined);
+});
+
+it('keeps a real writer failure visible after Preview sign-in and blocks data requests', async () => {
+  emptyStore();
+  mockPreview = true;
+  mockRecovery.select.mockRejectedValueOnce(new Error('No verified writer'));
+  await expect(runSyncCycle()).resolves.toBe('internal');
+  expect(getAuthRequiredSignal()).toBe(false);
+  expect(getCycleErrorCode()).toBe('INTERNAL');
+  expect(getCycleErrorDetail()).toContain('No verified writer');
+  expect(mockRpc).not.toHaveBeenCalled();
+  expect(mockRecovery.confirm).not.toHaveBeenCalled();
+});
+
+it('initializes an empty store only with Atlas as the verified writer', async () => {
+  emptyStore();
   await expect(runSyncCycle()).resolves.not.toBe('converged');
   expect(mockRpc).not.toHaveBeenCalled();
   mockRecovery.select.mockResolvedValue(returned);

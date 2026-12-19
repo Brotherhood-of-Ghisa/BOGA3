@@ -2427,6 +2427,11 @@ const resolveSyncOwner = async (database: LocalDatabase, transfer: SyncTransferC
   }
   const recovery = getAtlasRecovery();
   if (!recovery) throw new Error('Recovery client unavailable.');
+  // Preview has only an Atlas session. A pre-login cycle must raise the signal
+  // that sign-in clears, or a stale writer error obscures the entire first pull.
+  if (profile.preview && !(await getSignedInUserId())) {
+    throw new SyncCycleError('AUTH_REQUIRED', 'Sign in to Preview before syncing.');
+  }
   // The native background task can start before the foreground auth service.
   const stored = recovery.bindsLocalOwner && readLocalDataOwner(database);
   if (stored) recovery.bindDevice(stored, false);
