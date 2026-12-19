@@ -6,7 +6,7 @@ export const LYING_FACE_PULL_ANIMATION = 'lying-face-pull';
 export const SPRITE_LIBRARIES = [
   {
     id: 'boga', label: 'BoGa Sprites', animations: [
-      'squat', 'deadlift', 'bench', 'pullup', 'parallel-dips', 'curl', 'pushdown', 'preacher-curl',
+      'squat', 'deadlift', 'bench', 'pullup', 'weighted-pullup', 'parallel-dips', 'curl', 'pushdown', 'preacher-curl',
       'dumbbell-bench-press', 'dumbbell-preacher-curl', 'smith-incline-bench-press-60', 'triceps-pushdown-v-bar',
       'seated-leg-curl-machine', 'seated-leg-extension-machine', 'dumbbell-arnold-press',
     ],
@@ -64,7 +64,7 @@ export const SPRITE_ANIMATION_LABELS: Readonly<Record<SpriteAnimation, string>> 
   plank: 'Plank',
   'side-plank': 'Side Plank',
   'landmine-press': 'Landmine Press',
-  pullup: 'Pull-up', 'parallel-dips': 'Parallel Dips', curl: 'Bicep curl', pushdown: 'Tricep pushdown',
+  pullup: 'Pull-up', 'weighted-pullup': 'Weighted Pull-up', 'parallel-dips': 'Parallel Dips', curl: 'Bicep curl', pushdown: 'Tricep pushdown',
 };
 
 /** True for an animation this app lists; a stored value it does not know (a newer app's) plays nothing. */

@@ -35,8 +35,9 @@ const ALL_CLIPS: readonly ClipId[] = [
 const LOOK = { hairStyle: 'short', accessory: 'none', floor: true } as const;
 
 const partsOf = ({ pose, fx }: Keyframe): Part[] => {
-  const { scene, between, farHand, held, balls } = equipmentOf(drawnPose(pose, fx), fx);
-  return [scene, ...(between ? [between] : []), ...(farHand ? [farHand] : []), ...held, ...balls].flatMap((equipment) => equipment.parts);
+  const { scene, betweenLegs, between, farHand, held, balls } = equipmentOf(drawnPose(pose, fx), fx);
+  return [scene, ...(betweenLegs ? [betweenLegs] : []), ...(between ? [between] : []), ...(farHand ? [farHand] : []), ...held, ...balls]
+    .flatMap((equipment) => equipment.parts);
 };
 const frames = paintedFrames(ALL_CLIPS).map(({ id, index, frame }) => ({ name: `${id} frame ${index}`, frame }));
 

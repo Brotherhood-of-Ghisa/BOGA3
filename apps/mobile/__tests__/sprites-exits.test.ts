@@ -37,7 +37,7 @@ const leadIn = (onScreen: Keyframe, lift: BoGaAnimation, to: ClipId) => {
 
 it('gives every BoGa lift that is not standing an exit and an entry, and none to standing lifts', () => {
   expect(Object.keys(LIFT_EXITS).sort()).toEqual([...ON_EQUIPMENT].sort());
-  expect(ON_EQUIPMENT).toHaveLength(12);
+  expect(ON_EQUIPMENT).toHaveLength(13);
 });
 
 describe.each(ON_EQUIPMENT)('%s', (lift) => {
@@ -149,11 +149,11 @@ describe('contact points', () => {
     }
   });
 
-  it('pull-up: the hands hold the bar until the drop, and are on it again from the jump', () => {
+  it.each(['pullup', 'weighted-pullup'] as const)('%s: the hands hold the bar until the drop, and are on it again from the jump', (lift) => {
     const [from, to, barY] = PULLUP_BAR;
     const onBar = (frame: Keyframe) => frame.pose.hand[1] === barY && frame.pose.hand[0] >= from && frame.pose.hand[0] <= to;
-    const out = exitFrames(exitOf('pullup')).map(onBar);
-    const back = entryFrames(exitOf('pullup')).map(onBar);
+    const out = exitFrames(exitOf(lift)).map(onBar);
+    const back = entryFrames(exitOf(lift)).map(onBar);
     // On the bar, then off it for good; off it, then on it for good.
     expect(out.slice(out.indexOf(false)).every(held => !held)).toBe(true);
     expect(out[0]).toBe(true);
