@@ -1,7 +1,7 @@
 /* eslint-disable import/first */
 
 const mockPreview = jest.fn(() => false);
-jest.mock('@/src/config/preview', () => ({ previewBuild: () => mockPreview() }));
+jest.mock('@/src/config/preview', () => ({ previewBuild: () => mockPreview(), previewDev: () => false }));
 jest.mock('expo-file-system', () => ({ Paths: { cache: { uri: 'file:///test/Library/Caches/' } } }));
 const mockOpenDatabaseSync = jest.fn();
 const mockDeleteDatabaseAsync = jest.fn();

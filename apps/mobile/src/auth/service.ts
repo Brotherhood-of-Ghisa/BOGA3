@@ -1,6 +1,6 @@
 import { bootstrapLocalDataLayer } from '@/src/data/bootstrap';
 import { countDirtyRows, hasSyncHistory, readLocalDataOwner } from '@/src/data/local-wipe';
-import { previewBuild } from '@/src/config/preview';
+import { previewBuild, previewDev } from '@/src/config/preview';
 import { reportAtlasTiming } from '@/src/utils/atlas-timing';
 import { isAtlasTest, recoveryEnabled, requireAtlasAccount } from '@/src/config/atlas';
 import type { AuthChangeEvent, Session, SupabaseClient, User } from '@supabase/supabase-js';
@@ -299,7 +299,7 @@ export const clearAuthError = () => {
 };
 
 export const signInWithPassword = async ({ email, password }: SignInWithPasswordCredentials) => {
-  const preview = previewBuild();
+  const preview = previewBuild() && !previewDev();
   if (!preview) requireAtlasAccount(email);
   const recovery = recoveryEnabled() ? getAtlasRecovery() : null;
   const client = recoveryEnabled() ? recovery?.atlasPasswordClient() : getRequiredSupabaseMobileClient();

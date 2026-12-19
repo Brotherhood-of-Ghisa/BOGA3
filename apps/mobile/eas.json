@@ -59,6 +59,20 @@
         "EXPO_PUBLIC_SUPABASE_URL": "https://preview.invalid",
         "EXPO_PUBLIC_SUPABASE_ANON_KEY": "injected-by-preview-config"
       }
+    },
+    "preview-metro": {
+      "extends": "preview-atlas",
+      "developmentClient": true,
+      "autoIncrement": false,
+      "distribution": "internal",
+      "ios": {
+        "distribution": "internal",
+        "buildConfiguration": "Debug"
+      },
+      "env": {
+        "BOGA_METRO_HYBRID": "1",
+        "EXPO_NO_DOTENV": "1"
+      }
     }
   },
   "submit": {

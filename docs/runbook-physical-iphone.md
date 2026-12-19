@@ -11,6 +11,73 @@ ad hoc install via `xcrun devicectl`, device registration) is
 `apps/mobile/README-LOCAL-DEV-BUILD.md`. This doc is the day-to-day run loop
 once that build is on the phone.
 
+## Preview with selectable Metro servers
+
+Use the **preview-metro** iOS profile for a direct install on your registered
+phone. It replaces any Dev or Preview install. Sync pending edits first.
+The production app and standalone TestFlight profile stay separate.
+
+On cold start, select **Bundled**, **Mac Metro** or **Atlas Metro**, check the
+backend and revision, then tap **Launch**. The launcher remembers your choice.
+Close and reopen Preview to change it. An unavailable server offers Retry.
+Bundled always uses Atlas and needs no Metro. Access to Atlas history still
+requires a valid server grant. The phone never switches backend automatically.
+
+From a leased checkout, choose the backend when starting the server.
+
+```sh
+./boga metro local --backend dev
+./boga metro local --backend atlas
+./boga metro deploy --backend atlas
+./boga metro deploy --backend dev --ref my-branch
+./boga metro status
+./boga metro rollback
+```
+
+- **dev** starts the main checkout's dedicated BOGA-dev stack and serves its API
+  over the Mac's private HTTPS port 9444. Use development accounts such as
+  `a@dev.local`. Keep the Mac awake even if Metro runs on Atlas.
+- **atlas** uses the installed trial configuration, Cloud proof and Atlas
+  workouts. Frankfurt receives checkpoints. Changing Metro servers keeps the
+  same account and queued edits for that backend. Dev sessions and data stay
+  separate. Preview data is disposable.
+- **local** uses the current working files and Fast Refresh. Stop it with Ctrl+C.
+  **deploy** builds a Docker image from the latest fetched origin/main or the
+  local commit resolved by `--ref`. Only deploy trusted revisions. A matching
+  native build is required after native inputs change. Check the revision on
+  the launcher and reopen the app after deployment. Rollback restores the
+  previous container and its backend. Database changes are never rolled back.
+
+### One-time setup and builds
+
+The Mac and Atlas need Tailscale with MagicDNS and HTTPS, and the phone needs
+the same owner login. Restrict the dev API to your devices in tailnet policy.
+Keep the Mac's 9445 and Atlas's 9443 Serve mappings private. The proxies check
+the Serve login for HTTP and WebSockets. Keep unrelated services off the
+dedicated loopback ports 48971–48973. Atlas uses the existing `atlas-root` SSH
+alias, Docker with BuildKit, Python 3 and flock. Deployment leaves other
+containers and the public gateway alone.
+
+For the local EAS build, load the approved public `BOGA_PREVIEW_PAIR` and
+`BOGA_PREVIEW_BATCH` as in [the standalone release](procedures/ios-release.md).
+Use a clean checkout and scope these settings to the build shell. Set
+`BOGA_METRO_DEV_KEY` to the BOGA-dev public anon key. Never supply a service key.
+After [device registration](../apps/mobile/README-LOCAL-DEV-BUILD.md), run from
+the repository root.
+
+```sh
+export BOGA_METRO_REVISION="$(git rev-parse HEAD)"
+export BOGA_METRO_MAC_HOST="$(tailscale status --json | jq -er '.Self.DNSName | rtrimstr(".")')"
+export BOGA_METRO_ATLAS_HOST="$(/usr/bin/ssh -o BatchMode=yes atlas-root tailscale status --json | jq -er '.Self.DNSName | rtrimstr(".")')"
+cd apps/mobile
+eas build --platform ios --profile preview-metro --local
+```
+
+Install the resulting ad hoc IPA using the local device guide. Never submit
+this profile to TestFlight. The server receives no release inventory, database
+credentials or Cloud login. Only connect to trusted Metro servers, since their
+JavaScript runs inside the app and can access its data.
+
 ## On the same Wi-Fi: dev-lan.sh
 
 ```bash

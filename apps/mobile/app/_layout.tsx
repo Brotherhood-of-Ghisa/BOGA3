@@ -1,4 +1,4 @@
-import { previewBuild } from '@/src/config/preview';
+import { previewBuild, previewLabel } from '@/src/config/preview';
 import { Notice } from '@/components/ui/notice';
 import { ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -114,13 +114,14 @@ export default function RootLayout() {
 function AppFrame() {
   const userId = useAuth().user?.id ?? null;
   const access = useRootRouteAccess();
+  const label = previewBuild() ? previewLabel() : null;
   const diagnostics = useMemo(() => createConnectionDiagnostics(userId), [userId]);
   return (
     <ConnectionStatus diagnostics={diagnostics} enabled={access === 'app'}>
       <RootStack />
       {previewBuild() && access === 'app'
         ? <SafeAreaView edges={['bottom']}>
-            <Notice centered testID="preview-warning" message="Preview · Test edits stay here and may be erased." />
+            <Notice centered testID="preview-warning" message={label ? `Preview · ${label} · Test edits may be erased.` : 'Preview · Test edits stay here and may be erased.'} />
           </SafeAreaView>
         : null}
     </ConnectionStatus>
