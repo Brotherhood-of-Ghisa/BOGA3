@@ -14,7 +14,7 @@
 
 ## Recovery routing
 
-Ordinary Cloud deployments retain their authentication, SQLite database and preference keys. A paired deployment pins its two origins in source. Only an explicitly approved migration of the same dataset can reuse local workouts, pending edits, preferences and backups. It requires independent authentication on both servers and the same account UUID as the local data owner. Synthetic and standalone Preview builds isolate test storage. A new Preview run requires fresh credentials and a new storage namespace.
+Cloud deployments retain authentication, SQLite and preferences. Paired deployments pin both origins. Reusing local workouts, queues, preferences and backups requires an approved same-dataset migration, independent authentication on both servers and the same account UUID as the local owner. Synthetic and Preview builds isolate storage per run. Preview comparison sends credentials only to Cloud Auth. Atlas receives a one-use proof for the current owner and run.
 
 The Frankfurt controller chooses a single writer. Clients enforce time-limited permissions, persist the most recent routing decision and hold local changes when authority is uncertain. A switch first checks previously acknowledged workout revisions against a consistent snapshot. Unresolved conflicts stop recovery. Database write guards and reconciliation before handback are necessary even when all clients cooperate. When changing these checks, inspect `apps/mobile/src/auth/atlas-route.ts` and `apps/mobile/src/sync/atlas-recovery.ts`.
 

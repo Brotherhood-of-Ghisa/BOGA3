@@ -12,7 +12,7 @@ export type RecoveryProfile = {
   origins: { atlas: string; frankfurt: string };
   drKey: string;
   reuseLocalData?: true;
-  preview?: { batch: string; key: string };
+  preview?: { batch: string; key: string; authOrigin: string; authKey: string };
   issuer?: { url: string; key: string };
 };
 
@@ -61,11 +61,15 @@ function previewProfile(url: string, key: string): RecoveryProfile | null {
   const pair = Constants.expoConfig?.extra?.preview;
   if (!standalonePreview() || process.env.EXPO_PUBLIC_BOGA_ATLAS !== 'preview' || ATLAS_UPGRADE ||
       url !== 'https://preview.invalid' || key !== 'injected-by-preview-config' ||
-      !pair || !/^[a-f0-9]{32}$/.test(pair.batch) ||
+      !pair || !/^https:\/\/[a-z0-9]{20}\.supabase\.co$/.test(pair.authOrigin) ||
+      !publishable.test(pair.authKey) || [pair.primary, pair.standby].includes(pair.authOrigin) ||
+      [pair.primaryKey, pair.standbyKey].includes(pair.authKey) ||
+      !/^[a-f0-9]{32}$/.test(pair.batch) ||
       !publishable.test(pair.primaryKey) || !publishable.test(pair.standbyKey) || pair.primaryKey === pair.standbyKey ||
       !pair.primary?.startsWith('https://') || !pair.standby?.startsWith('https://') || pair.primary === pair.standby) return null;
   return { mode: 'recovery', owner: '', email: '', drKey: pair.standbyKey,
-    preview: { batch: pair.batch, key: pair.primaryKey }, origins: { atlas: pair.primary, frankfurt: pair.standby } };
+    preview: { batch: pair.batch, key: pair.primaryKey, authOrigin: pair.authOrigin, authKey: pair.authKey },
+    origins: { atlas: pair.primary, frankfurt: pair.standby } };
 }
 
 // All consumers, including the store openers, resolve the same profile. A
@@ -122,7 +126,7 @@ export const mobileDatabaseName = () => backendStorage()?.database ?? 'scaffoldi
 
 export const requireAtlasAccount = (email: string): void => {
   const profile = backendProfile();
-  if (profile.mode === 'recovery' && profile.preview) return;
+  if (profile.mode === 'recovery' && profile.preview) throw new Error('Preview requires a Cloud comparison.');
   const address = email.trim().toLowerCase();
   if (profile.mode === 'recovery' && !profile.reuseLocalData && address !== profile.email) throw new Error('Use the configured recovery account.');
   if (isAtlasTest() && !/^atlas-(owner|observer)@example\.com$/.test(address)) {

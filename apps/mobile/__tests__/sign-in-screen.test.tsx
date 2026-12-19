@@ -67,11 +67,12 @@ describe('SignInScreen', () => {
     mockCompare.mockResolvedValue({ snapshot: new Date(2026, 10, 3, 10), latest: new Date(2026, 10, 2, 9), completed: 4 });
     render(<SignInScreen />);
     expect(screen.getByTestId('sign-in-email-input').props.value).toBe('');
-    expect(screen.getByTestId('preview-sign-in-notice')).toHaveTextContent(/Test workouts may be erased/);
-    expect(screen.getByTestId('sign-in-password-input').props.accessibilityLabel).toBe('Atlas Preview password');
+    expect(screen.getByTestId('preview-sign-in-notice')).toHaveTextContent(/Cloud sign-in · Read-only copy/);
+    expect(screen.getByTestId('sign-in-password-input').props.accessibilityLabel).toBe('Boga3 password');
     fireEvent.changeText(screen.getByTestId('sign-in-email-input'), ' user@example.test ');
     fireEvent.changeText(screen.getByTestId('sign-in-password-input'), 'test-only');
-    fireEvent.press(screen.getByTestId('preview-compare'));
+    expect(screen.queryByTestId('sign-in-submit-button')).toBeNull();
+    fireEvent.press(screen.getByLabelText('Sign in and compare history'));
     expect(await screen.findByText(/Copied session rows · 4/)).toBeTruthy();
     expect(screen.getByText(/2026-11-02 09:00/)).toBeTruthy();
     expect(mockCompare).toHaveBeenCalledWith('user@example.test', 'test-only');
@@ -79,6 +80,20 @@ describe('SignInScreen', () => {
     expect(screen.getByTestId('sign-in-password-input').props.value).toBe('');
     fireEvent.changeText(screen.getByTestId('sign-in-email-input'), 'next@example.test');
     expect(screen.queryByTestId('preview-summary')).toBeNull();
+  });
+
+  it('clears the Cloud password on failure and never falls through to local auth', async () => {
+    const auth = createAuthValue();
+    mockUseAuth.mockReturnValue(auth);
+    mockPreview.mockReturnValue(true);
+    mockCompare.mockRejectedValueOnce(new Error('sensitive upstream detail'));
+    render(<SignInScreen />);
+    fireEvent.changeText(screen.getByTestId('sign-in-email-input'), 'user@example.test');
+    fireEvent.changeText(screen.getByTestId('sign-in-password-input'), 'test-only');
+    fireEvent.press(screen.getByTestId('preview-compare'));
+    expect(await screen.findByText(/Check your Boga3 login/)).toBeTruthy();
+    expect(screen.getByTestId('sign-in-password-input').props.value).toBe('');
+    expect(auth.signInWithPassword).not.toHaveBeenCalled();
   });
 
   it('labels the HTTPS recovery pilot separately from LAN sign-in', () => {

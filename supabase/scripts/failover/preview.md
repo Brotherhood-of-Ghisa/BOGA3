@@ -1,6 +1,6 @@
 # Standalone Preview trial
 
-Use only on the dedicated pair. These scripts are absent from ordinary migrations. They cannot authorize a writer. Use the manual release procedure for the separate archive. Never alter the Cloud release, issuer, scheduler or OAuth grants.
+Use only on the dedicated pair. These scripts are absent from ordinary migrations. They cannot authorize a writer. Use the manual release procedure for the separate archive. Keep Cloud release routing, scheduler and OAuth grants unchanged.
 
 ## Before enrollment
 
@@ -10,9 +10,17 @@ Use only on the dedicated pair. These scripts are absent from ordinary migration
 
 ## Test access
 
-Keep all five owner bindings even when an account has no history. Supply a blank default profile on the trial copy only for a verified account without a source profile or workouts. Require all five profiles before exercise. Admission starts empty. Add only the administrator to the private admission table for the current phase. A phase change requires fresh admission. Revoke on both sites and close sessions on withdrawal.
+Keep all five owner bindings. Supply a blank default profile only for a verified account with no source profile or workouts. Comparison admits the five approved owners on Atlas only. Revoke admission on withdrawal. Exercise needs separate authorization, five profiles and fresh admission.
 
-In comparison mode allow only sign-in, local logout and the owner-scoped comparison call at the Atlas gateway. Verify the authenticated subject, source time and counts against the original snapshot for each enrolled user. Keep the controller closed. Never import old credentials or change a live account.
+### Cloud sign-in for comparison
+
+The standalone comparison build sends the regular password only to the pinned Cloud Auth token endpoint. It keeps the new session in memory, presents the access token only to the Cloud proof function and closes only this session before contacting Atlas again. No production data API, sync, registration or Coach calls. Require independent Cloud sessions. A user with a verified MFA factor needs a separate MFA flow and is denied here.
+
+Deploy `supabase/scripts/failover/preview-auth.ts` manually as the Cloud Edge Function `preview-auth` outside the scheduled function directory. Use a separate empty CLI workspace and verify project identity. Set `--no-verify-jwt` only for this function. It validates the bearer through Cloud Auth instead of the legacy JWT gateway. Confirm unauthenticated calls fail. Supply `BOGA_PREVIEW_AUTH` privately with the pinned origin, batch, five SHA-256 bindings of UUID, vertical bar and lowercase email, and a dedicated base64 PKCS8 Ed25519 signingKey. No database grants or user hooks. Keep the key away from both test sites and clients.
+
+Install `supabase/scripts/failover/preview-gateway.cjs` at the private Atlas gateway. Pin the matching public key, batch, snapshot timestamp, host, public gateway key, comparison mode, deadline and five owner records. Each record has the original UUID, binding and unique disposable Atlas alias and random password. Only the local gateway can read those credentials. Never copy Cloud passwords, sessions or email addresses. Keep the database admission guard and owner check active.
+
+A fresh Atlas challenge expires after one minute or first use. Cloud signs only the challenge, batch, owner, binding and a 20-second comparison deadline under a dedicated domain. Atlas opens and closes an internal session for exactly one comparison. Reject replay, expired proofs, other users, failed logout, old password clients and every other data route. The standby stays closed. Test all five owners in isolation, then verify one real sign-in on a phone. Restore the previous guarded gateway and admissions under a hold if verification fails.
 
 The comparison reports transferred session rows and their latest timestamp. These are copy checks, independent of the workout eligibility rules. Preview holds preferences in memory and its disposable SQLite data in the iOS cache. The OS may evict queued edits. An expired or refused controller permission locks the local history until verification succeeds.
 
