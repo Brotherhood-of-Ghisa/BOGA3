@@ -48,12 +48,44 @@ From a leased checkout, choose the backend when starting the server.
   the launcher and reopen the app after deployment. Rollback restores the
   previous container and its backend. Database changes are never rolled back.
 
+### Brotherhood of Ghisa access
+
+In the Tailscale admin console, use **Access controls** to manage an existing
+group of trusted testers or create `group:brotherhood-of-ghisa` with their
+individual Tailscale logins. Only include people authorized to read the
+development JavaScript. Add this object to the existing `grants` array.
+Use the actual group, both Atlas Tailscale IPs and the full Atlas MagicDNS name
+without its trailing dot. Keep Atlas owner-managed and retain the owner's
+existing access. Check for broader grants before adding users.
+
+```json
+{
+  "src": ["group:brotherhood-of-ghisa"],
+  "dst": ["<Atlas Tailscale IPv4>", "<Atlas Tailscale IPv6>"],
+  "ip": ["tcp:9443"],
+  "app": { "<Atlas MagicDNS name>/cap/atlas-metro": [{ "read": true }] }
+}
+```
+
+Deploy with `--backend atlas`. Tailscale Serve forwards the permission to Metro
+on each request. Members use their own Tailscale login on an untagged device.
+They can download launch metadata, the current Preview iOS bundle and media.
+They sign in separately for Atlas data. Supabase admission alone cannot authorize
+a download before sign-in. Mac Metro, the Dev backend, WebSockets and developer
+commands remain owner-only. Deployment and rollback require the existing
+`atlas-root` SSH access. Never grant SSH or NAS administration to enable Preview.
+
+Test with a member and a nonmember at `https://<Atlas MagicDNS name>:9443/boga-preview`.
+Expect the current Atlas revision for the member and a denial for the nonmember.
+Remove a member in Tailscale to stop future downloads. Previously downloaded code
+remains on the device. Revoke Atlas workout admission separately when needed.
+
 ### One-time setup and builds
 
-The Mac and Atlas need Tailscale with MagicDNS and HTTPS, and the phone needs
-the same owner login. Restrict the dev API to your devices in tailnet policy.
-Keep the Mac's 9445 and Atlas's 9443 Serve mappings private. The proxies check
-the Serve login for HTTP and WebSockets. Keep unrelated services off the
+Use Tailscale with MagicDNS and HTTPS. Use the owner's login on the phone for
+Mac Metro, Dev sessions and developer tools. Restrict the dev API to your
+devices in tailnet policy. Keep the Mac's 9445 and Atlas's 9443 Serve mappings
+private. Keep unrelated services off the
 dedicated loopback ports 48971–48973. Atlas uses the existing `atlas-root` SSH
 alias, Docker with BuildKit, Python 3 and flock. Deployment leaves other
 containers and the public gateway alone.
