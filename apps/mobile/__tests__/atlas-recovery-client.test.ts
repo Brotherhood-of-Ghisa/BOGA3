@@ -330,7 +330,7 @@ it('binds a fresh Preview store to a verified exercise owner and refuses an olde
   client = new AtlasRecovery({
     mode: 'recovery', owner: '', email: '', drKey: 'sb_publishable_secondary',
     origins: { atlas: ATLAS_ORIGIN, frankfurt: FRANKFURT_ORIGIN },
-    preview: { batch, key: 'sb_publishable_primary' },
+    preview: { batch, key: 'sb_publishable_primary', authOrigin: 'https://cloud.invalid', authKey: 'sb_publishable_auth' },
   }, 'sb_publishable_primary', primary);
   expect(() => client.bindDevice(null, false)).toThrow();
   client.bindDevice(null, true);

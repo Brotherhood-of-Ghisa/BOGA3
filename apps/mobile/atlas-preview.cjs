@@ -1,7 +1,7 @@
-// Local EAS builds receive these four public fields from the private release
+// Local EAS builds receive these six public fields from the private release
 // inventory. Never accept a routing response or a QR code as configuration.
 const { createHash } = require('node:crypto');
-const approved = 'f8f61ea850b412ba5578d527b074a8203d12014eca0131e1b5df83bb68bc4ace';
+const approved = '8c68c7344088c8a9002fb835e0d153c9d9e0b1a7a302a63e306ce8729c942629';
 
 module.exports = function preview(env) {
   const fields = JSON.parse(env.BOGA_PREVIEW_PAIR || 'null');
@@ -13,11 +13,11 @@ module.exports = function preview(env) {
       env.EXPO_PUBLIC_SUPABASE_URL !== 'https://preview.invalid' ||
       env.EXPO_PUBLIC_SUPABASE_ANON_KEY !== 'injected-by-preview-config' ||
       env.EXPO_PUBLIC_BOGA_RECOVERY || env.EXPO_PUBLIC_BOGA_RECOVERY_KEY || env.EXPO_PUBLIC_BOGA_RECOVERY_OWNER ||
-      env.BOGA_COACH_ISSUER || env.BOGA_COACH_PUBLISHABLE_KEY || env.EXPO_PUBLIC_BOGA_AGENT_CONNECT_URL ||
+      env.EXPO_PUBLIC_USE_RN_FETCH || env.BOGA_COACH_ISSUER || env.BOGA_COACH_PUBLISHABLE_KEY || env.EXPO_PUBLIC_BOGA_AGENT_CONNECT_URL ||
       typeof batch !== 'string' || !/^[a-f0-9]{32}$/.test(batch) ||
       createHash('sha256').update(JSON.stringify(fields)).digest('hex') !== approved) {
     throw Error('Unapproved Boga3 Preview release configuration.');
   }
-  const [primary, standby, primaryKey, standbyKey] = fields;
-  return { primary, standby, primaryKey, standbyKey, batch };
+  const [primary, standby, primaryKey, standbyKey, authOrigin, authKey] = fields;
+  return { primary, standby, primaryKey, standbyKey, authOrigin, authKey, batch };
 };

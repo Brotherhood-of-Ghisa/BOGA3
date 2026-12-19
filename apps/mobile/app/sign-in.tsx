@@ -38,7 +38,7 @@ export default function SignInScreen() {
 
   const atlas = isAtlasTest();
   const preview = previewBuild();
-  const passwordLabel = preview ? 'Atlas Preview password' : 'Password';
+  const passwordLabel = preview ? 'Boga3 password' : 'Password';
   const [email, setEmail] = useState(atlas && !preview ? 'atlas-owner@example.com' : '');
   const [password, setPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -66,7 +66,7 @@ export default function SignInScreen() {
     resetInlineError();
   };
 
-  const handleSignIn = async (compare = false) => {
+  const handleSignIn = async () => {
     if (isBusy) {
       return;
     }
@@ -87,9 +87,8 @@ export default function SignInScreen() {
     setIsSubmitting(true);
 
     try {
-      if (compare && preview) {
+      if (preview) {
         const result = await comparePreview(trimmedEmail, password);
-        setPassword('');
         setSummary(result);
         return;
       }
@@ -99,9 +98,10 @@ export default function SignInScreen() {
       clearAuthRequired();
       setEmail(trimmedEmail);
     } catch (error) {
-      setFormError(compare ? 'Comparison unavailable. Check your Preview credentials and try again.'
+      setFormError(preview ? 'Comparison unavailable. Check your Boga3 login and try again.'
         : error instanceof Error ? error.message : 'Unable to sign in right now.');
     } finally {
+      if (preview) setPassword('');
       setIsSubmitting(false);
     }
   };
@@ -134,7 +134,7 @@ export default function SignInScreen() {
                 autoCorrect={false}
                 face="text"
                 keyboardType="email-address"
-                label="Email"
+                label={preview ? "Boga3 email" : "Email"}
                 onChangeText={handleEmailChange}
                 placeholder="you@example.com"
                 testID="sign-in-email-input"
@@ -150,7 +150,7 @@ export default function SignInScreen() {
                 face="text"
                 label={passwordLabel}
                 onChangeText={handlePasswordChange}
-                placeholder={preview ? "Separate test password" : "Enter password"}
+                placeholder="Enter password"
                 secureTextEntry
                 testID="sign-in-password-input"
                 autoComplete={preview ? 'off' : undefined}
@@ -185,7 +185,7 @@ function SignInHeading({ preview, atlas }: { preview: boolean; atlas: boolean })
   if (preview) return <>
     <PageHeader title="Boga3 Preview" />
     <Notice
-      message="Preview · Test workouts may be erased."
+      message="Boga3 Cloud sign-in · Read-only copy"
       testID="preview-sign-in-notice"
     />
   </>;
@@ -202,27 +202,18 @@ function SignInHeading({ preview, atlas }: { preview: boolean; atlas: boolean })
 }
 
 function SignInActions({ busy, preview, summary, submitting, submit }: {
-  busy: boolean; preview: boolean; summary: Comparison | null; submitting: boolean; submit: (compare?: boolean) => Promise<void>;
+  busy: boolean; preview: boolean; summary: Comparison | null; submitting: boolean; submit: () => Promise<void>;
 }) {
   return <>
     {summary ? <PreviewSummary result={summary} /> : null}
-    {preview ? (
-      <ActionButton
-        label="Compare history"
-        variant="outline"
-        disabled={busy}
-        testID="preview-compare"
-        onPress={() => { void submit(true); }}
-      />
-    ) : null}
     <ActionButton
-      accessibilityLabel={preview ? 'Sign in to test workouts' : 'Sign in'}
+      accessibilityLabel={preview ? 'Sign in and compare history' : 'Sign in'}
       disabled={busy}
-      label={preview ? 'Sign in to test workouts' : submitting ? 'Signing in…' : 'Sign in'}
+      label={submitting ? 'Signing in…' : preview ? 'Sign in and compare history' : 'Sign in'}
       onPress={() => {
         void submit();
       }}
-      testID="sign-in-submit-button"
+      testID={preview ? 'preview-compare' : 'sign-in-submit-button'}
       variant="primary"
     />
   </>;
