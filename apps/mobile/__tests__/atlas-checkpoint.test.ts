@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 
@@ -161,4 +163,22 @@ with TemporaryDirectory() as d:
 print('ok')
 `;
   expect(execFileSync('python3', ['-B', '-c', code], { cwd: directory, encoding: 'utf8' }).trim()).toBe('ok');
+});
+
+it('pins Preview specialization to the strict exchange and records no emergency loss bound', () => {
+  const strict = readFileSync(path.join(directory, 'checkpoint.sql'), 'utf8');
+  const installer = readFileSync(path.join(directory, 'preview-atlas-only.sql'), 'utf8');
+  expect(strict).not.toContain('boga_preview');
+  for (const name of ['authorized_sample', 'exchange', 'checkpoint_proof']) {
+    const body = strict.split('create function boga_ops.' + name + '(')[1].split('$$')[1];
+    expect(installer).toContain(createHash('sha256').update(body).digest('hex'));
+  }
+  expect(strict).toContain('exists(select from boga_ops.timing where epoch=g');
+  expect(installer).toContain('preview_unbounded check(latest_commit_us is null)');
+  expect(installer).toContain('preview_no_attestation check(false)');
+  expect(installer).toContain("phase in ('atlas','hold') and not automatic");
+  expect(installer).toContain('preview_no_promotion check(false)');
+  expect(installer).toContain('preview_no_admission check(false)');
+  expect(installer).toContain("site='frankfurt' and phase in ('closed','retired')");
+  expect(installer).toContain("batch=current_setting('boga.preview_batch',true)");
 });
