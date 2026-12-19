@@ -320,7 +320,7 @@ it('binds a fresh Preview store to a verified exercise owner and refuses an olde
     const url = String(input);
     paths.push(url);
     if (url === ATLAS_ORIGIN + '/auth/v1/user') return response(active);
-    if (url === FRANKFURT_ORIGIN + '/rest/v1/rpc/preview_recovery_route') {
+    if (url === ATLAS_ORIGIN + '/rest/v1/rpc/preview_recovery_route') {
       const now = Date.now();
       return response({ owner: active.id, writer, epoch, checkpoint, now, until: now + 15_000,
         version: 2, activated: checkpoint, preview_batch: decision });
@@ -350,9 +350,15 @@ it('binds a fresh Preview store to a verified exercise owner and refuses an olde
   expect(client.previewAccess(user.id)).toBe(false);
   clock.mockRestore();
   expect(client.status.getSnapshot().active).toBe('atlas');
+  await client.enrol();
+  expect(paths.every(p => p.startsWith(ATLAS_ORIGIN))).toBe(true);
+  writer = 'frankfurt';
+  await expect(client.select()).rejects.toThrow();
+  expect(client.previewAccess(user.id)).toBe(false);
+  writer = 'atlas';
   decision = 'b'.repeat(32);
   await expect(client.select()).rejects.toThrow();
   expect(client.status.getSnapshot().active).toBeNull();
   expect(client.previewAccess(user.id)).toBe(false);
-  expect(paths.filter(path => path.includes('preview_recovery_route'))).toHaveLength(2);
+  expect(paths.filter(path => path.includes('preview_recovery_route'))).toHaveLength(3);
 });

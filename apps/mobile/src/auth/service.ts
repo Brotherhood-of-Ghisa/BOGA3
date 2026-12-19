@@ -1,5 +1,6 @@
 import { bootstrapLocalDataLayer } from '@/src/data/bootstrap';
 import { countDirtyRows, hasSyncHistory, readLocalDataOwner } from '@/src/data/local-wipe';
+import { previewBuild } from '@/src/config/preview';
 import { reportAtlasTiming } from '@/src/utils/atlas-timing';
 import { isAtlasTest, recoveryEnabled, requireAtlasAccount } from '@/src/config/atlas';
 import type { AuthChangeEvent, Session, SupabaseClient, User } from '@supabase/supabase-js';
@@ -12,7 +13,7 @@ import {
 } from './supabase';
 import { __resetAuthStorageAdapterForTests } from './storage';
 import { flushLogs, logEvent, setLoggingUserId } from '@/src/logging';
-import { withLocalDataLock, wipeLocalForAccountSwitch } from '@/src/sync/account-wipe';
+import { preparePreviewSignOut, withLocalDataLock, wipeLocalForAccountSwitch } from '@/src/sync/account-wipe';
 import { clearAuthRequired } from '@/src/sync/auth-required-signal';
 import { requestSync } from '@/src/sync/scheduler';
 import { __resetNotificationAccountForTests, notificationSessionIdentity, setNotificationAccount } from '@/src/notifications/auth-boundary';
@@ -298,10 +299,11 @@ export const clearAuthError = () => {
 };
 
 export const signInWithPassword = async ({ email, password }: SignInWithPasswordCredentials) => {
-  requireAtlasAccount(email);
-  const client = recoveryEnabled()
-    ? getAtlasRecovery()?.atlasPasswordClient() : getRequiredSupabaseMobileClient();
-  if (!client) throw new Error('Atlas sign-in unavailable.');
+  const preview = previewBuild();
+  if (!preview) requireAtlasAccount(email);
+  const recovery = recoveryEnabled() ? getAtlasRecovery() : null;
+  const client = recoveryEnabled() ? recovery?.atlasPasswordClient() : getRequiredSupabaseMobileClient();
+  if (!client || (preview && !recovery)) throw new Error('Atlas sign-in unavailable.');
   setNotificationAccount(null);
 
   setAuthSnapshot({
@@ -309,10 +311,9 @@ export const signInWithPassword = async ({ email, password }: SignInWithPassword
   });
 
   const startedAt = performance.now();
-  const { data, error } = await client.auth.signInWithPassword({
-    email,
-    password,
-  });
+  const { data, error } = preview && recovery
+    ? await recovery.signInPreview(email, password)
+    : await client.auth.signInWithPassword({ email, password });
   if (!error && data.session && recoveryEnabled()) {
     getAtlasRecovery()?.acceptPrimary(data.session);
     if (!authorizedSession(data.session)) {
@@ -359,7 +360,9 @@ export const signInWithPassword = async ({ email, password }: SignInWithPassword
 
 export const signOut = async () => {
   const client = getRequiredSupabaseMobileClient();
-  setNotificationAccount(null);
+  const recovery = recoveryEnabled() ? getAtlasRecovery() : null;
+  const preview = recovery && previewBuild();
+  if (!preview) setNotificationAccount(null);
 
   setAuthSnapshot({
     lastError: null,
@@ -378,13 +381,17 @@ export const signOut = async () => {
   // account is still on screen; clearing the mirror now means a warn/error in
   // that window buffers as a pre-auth (null user) record instead of kicking a
   // flush the server will reject every interval until the snapshot lands.
-  setLoggingUserId(null);
+  if (!preview) setLoggingUserId(null);
 
-  const recovery = recoveryEnabled() ? getAtlasRecovery() : null;
   const { error } = recovery
     ? await withLocalDataLock(async () => {
+      const wipePreview = preview ? await preparePreviewSignOut() : undefined;
+      if (preview) {
+        setNotificationAccount(null);
+        setLoggingUserId(null);
+      }
       try {
-        return await recovery.signOutBoth();
+        return await recovery.signOutBoth(wipePreview);
       } finally {
         // A failed refresh can bypass the SDK's SIGNED_OUT callback.
         // Always withdraw the account, but only wipe after complete success.
@@ -407,7 +414,7 @@ export const signOut = async () => {
   // the previous account's data cannot leak into — or suppress the bootstrap
   // of — the next account that signs in on this device. Local only: the
   // server keeps the data for a later sign-in to restore.
-  await wipeLocalForAccountSwitch();
+  if (!preview) await wipeLocalForAccountSwitch();
 
   authSnapshot = createReadySnapshotFromSession(null);
   emitAuthSnapshot();

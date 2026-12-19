@@ -59,9 +59,9 @@ beforeEach(async () => {
 });
 afterEach(() => new Promise<void>(resolve => gateway.close(() => resolve())));
 
-function send(path: string, body: object, headers: Record<string, string> = {}) {
+function send(path: string, body: object | undefined, headers: Record<string, string> = {}) {
   return new Promise<{ status: number; data: Record<string, string> }>((resolve, reject) => {
-    const req = request({ method: 'POST', host: '127.0.0.1', port: (gateway.address() as AddressInfo).port, path,
+    const req = request({ method: body ? 'POST' : 'GET', host: '127.0.0.1', port: (gateway.address() as AddressInfo).port, path,
       headers: { host: config.host, apikey: config.key, 'x-boga-preview': batch, 'content-type': 'application/json', ...headers } },
     res => {
       let text = '';
@@ -72,7 +72,7 @@ function send(path: string, body: object, headers: Record<string, string> = {}) 
     req.end(JSON.stringify(body));
   });
 }
-async function sign(challenge: string, patch = {}, user = {}) {
+async function sign(challenge: string, patch = {}, user = {}, exercise = false) {
   const claims = { iss: origin + '/auth/v1', role: 'authenticated', aud: 'authenticated', sub: who.id, email: who.email,
     session_id: randomUUID(), iat: now, exp: now + 300, amr: [{ method: 'password', timestamp: now }], ...patch };
   const bearer = 'Bearer header.' + Buffer.from(JSON.stringify(claims)).toString('base64url') + '.cloud';
@@ -80,8 +80,12 @@ async function sign(challenge: string, patch = {}, user = {}) {
     aud: 'authenticated', email_confirmed_at: 'date', ...user }));
   const result = await issue(new Request(origin + '/functions/v1/preview-auth', {
     method: 'POST', headers: { authorization: bearer, 'content-type': 'application/json' },
-    body: JSON.stringify({ challenge, batch }),
+    body: JSON.stringify({ challenge, batch, ...(exercise ? { mode: 'exercise' } : {}) }),
   }));
+  if (exercise && !JSON.parse(env.BOGA_PREVIEW_AUTH).workouts) {
+    expect(global.fetch).not.toHaveBeenCalled();
+    return result;
+  }
   expect(global.fetch).toHaveBeenCalledWith(origin + '/auth/v1/user', expect.objectContaining({
     headers: { apikey: 'anon', authorization: bearer }, redirect: 'error',
   }));
@@ -147,4 +151,94 @@ test.each(['malformed', 'oversized', 'compressed', 'missing bearer'])('rejects %
   }));
   expect(result.status).toBe(403);
   expect(global.fetch).not.toHaveBeenCalled();
+});
+
+describe('workout gateway', () => {
+  const token = 'atlas.test.session';
+  const auth = { authorization: 'Bearer ' + token };
+  let writer = 'atlas';
+  beforeEach(async () => {
+    await new Promise<void>(resolve => gateway.close(() => resolve()));
+    writer = 'atlas';
+    env.BOGA_PREVIEW_AUTH = JSON.stringify({ ...issuer, workouts: true });
+    upstream = jest.fn(async (url: string, init: RequestInit) => {
+      const body = init.body ? JSON.parse(String(init.body)) : {};
+      const headers = new Headers(init.headers);
+      const user = { id: who.id, email: who.alias, role: 'authenticated', email_confirmed_at: 'date',
+        app_metadata: { preview_mode: 'exercise', preview_batch: batch } };
+      const session = { user, access_token: token, refresh_token: 'local-refresh' };
+      if (url.endsWith('grant_type=password')) {
+        if (body.email !== who.alias || body.password !== who.password) throw new Error();
+        return response(session);
+      }
+      if (url.endsWith('grant_type=refresh_token') && body.refresh_token === 'local-refresh') return response(session);
+      if (headers.get('authorization') !== auth.authorization) return new Response(null, { status: 401 });
+      if (url.endsWith('scope=local')) return new Response(null, { status: 204 });
+      if (url.endsWith('/auth/v1/user')) return response(user);
+      if (headers.get('x-boga-preview') !== batch || headers.get('content-profile') !== 'app_public') throw new Error();
+      if (url.endsWith('/preview_recovery_route')) return response({ now, until: now + 10, writer,
+        owner: who.id, version: 2, preview_batch: batch });
+      if (init.method === 'GET' && url.includes('/rest/v1/user_')) return response({ id: who.id });
+      if (url.endsWith('/sync_push') && headers.get('x-boga-sync-protocol') === '8') return response(body);
+      throw new Error();
+    });
+    gateway = jest.requireActual('../../../supabase/scripts/failover/preview-gateway.cjs')
+      .create({ ...config, mode: 'exercise' }, upstream);
+    await new Promise<void>(resolve => gateway.listen(0, '127.0.0.1', resolve));
+  });
+  afterEach(() => { env.BOGA_PREVIEW_AUTH = JSON.stringify(issuer); });
+
+  async function ticket(workout = true) {
+    const { data: { challenge } } = await send('/preview/challenge', { mode: 'exercise' });
+    const result = await sign(challenge, {}, {}, workout);
+    expect(result.status).toBe(200);
+    return { challenge, owner: who.id, ...await result.json() };
+  }
+
+  test.each([0, 1, 2, 3, 4])('owner %i gets only Atlas tokens and can sync', async i => {
+    who = owners[i];
+    const proof = await ticket();
+    expect(await send('/preview/session', proof)).toEqual({ status: 200,
+      data: { owner: who.id, batch, access_token: token, refresh_token: 'local-refresh' } });
+    expect((await send('/preview/session', proof)).status).toBe(403);
+    expect((await send('/rest/v1/rpc/sync_push', { owner: who.id },
+      { ...auth, 'x-boga-sync-protocol': '8', 'content-profile': 'public' })).data).toEqual({ owner: who.id });
+    expect((await send('/auth/v1/token?grant_type=refresh_token', { refresh_token: 'local-refresh' })).status).toBe(200);
+    expect(await new Promise<number>(resolve => {
+      request({ host: '127.0.0.1', port: (gateway.address() as AddressInfo).port,
+        path: '/auth/v1/logout?scope=local', method: 'POST',
+        headers: { ...auth, host: config.host, apikey: config.key, 'x-boga-preview': batch } },
+      res => { res.resume(); resolve(res.statusCode!); }).end();
+    })).toBe(204);
+    expect(upstream.mock.calls.every(([url]) => url.startsWith('http://127.0.0.1:48950/'))).toBe(true);
+    expect(JSON.stringify(upstream.mock.calls)).not.toContain(who.email);
+  });
+
+  it('limits profile reads to the signed-in UUID and target reads to its RLS-scoped settings row', async () => {
+    const profile = '/rest/v1/user_profiles?select=id%2Cusername&id=eq.';
+    const settings = '/rest/v1/user_settings?select=weekly_working_set_target&id=eq.';
+    for (const path of [profile + who.id, settings + 'settings']) {
+      expect((await send(path, undefined, auth)).status).toBe(200);
+    }
+    for (const path of [profile + owners[1].id, profile + 'settings', settings + owners[1].id,
+      settings + who.id, settings + 'settings&id=eq.other', settings + 'settings&limit=1']) {
+      expect((await send(path, undefined, auth)).status).toBe(403);
+    }
+  });
+
+  it('refuses comparison tickets, old clients, unauthenticated sync, Coach and held routes', async () => {
+    expect((await send('/preview/challenge', {})).status).toBe(403);
+    expect((await send('/preview/session', await ticket(false))).status).toBe(403);
+    for (const path of ['/preview/compare', '/auth/v1/token?grant_type=password', '/rest/v1/rpc/coach_set_control',
+      '/rest/v1/rpc/group_join', '/rest/v1/rpc/notification_register']) {
+      expect((await send(path, {}, auth)).status).toBe(404);
+    }
+    expect((await send('/rest/v1/rpc/sync_push', {})).status).toBe(401);
+    expect(upstream).not.toHaveBeenCalled();
+    writer = 'frankfurt';
+    expect((await send('/preview/session', await ticket())).status).toBe(403);
+    expect(upstream.mock.calls.at(-1)?.[0]).toContain('/logout?scope=local');
+    env.BOGA_PREVIEW_AUTH = JSON.stringify(issuer);
+    expect((await sign('a'.repeat(64), {}, {}, true)).status).toBe(403);
+  });
 });

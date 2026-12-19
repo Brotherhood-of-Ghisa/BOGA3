@@ -126,7 +126,7 @@ export const mobileDatabaseName = () => backendStorage()?.database ?? 'scaffoldi
 
 export const requireAtlasAccount = (email: string): void => {
   const profile = backendProfile();
-  if (profile.mode === 'recovery' && profile.preview) throw new Error('Preview requires a Cloud comparison.');
+  if (profile.mode === 'recovery' && profile.preview) throw new Error('Preview requires a Cloud proof.');
   const address = email.trim().toLowerCase();
   if (profile.mode === 'recovery' && !profile.reuseLocalData && address !== profile.email) throw new Error('Use the configured recovery account.');
   if (isAtlasTest() && !/^atlas-(owner|observer)@example\.com$/.test(address)) {

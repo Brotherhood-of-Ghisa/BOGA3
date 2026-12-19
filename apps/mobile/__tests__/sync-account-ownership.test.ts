@@ -25,6 +25,7 @@ import { sessionExercises, sessions, syncRuntimeState } from '@/src/data/schema'
 import {
   __resetAccountWipeForTests,
   subscribeToLocalDataReset,
+  preparePreviewSignOut,
   wipeLocalForAccountSwitch,
 } from '@/src/sync/account-wipe';
 import { __resetAuthRequiredSignalForTests } from '@/src/sync/auth-required-signal';
@@ -276,6 +277,21 @@ describe('sync cycle account-ownership guard', () => {
     await expect(runSyncCycle()).resolves.toBe('auth-required');
 
     expect(readLocalDataOwner(local())).toBe(USER_A);
+  });
+
+  it('preserves pending Preview edits even if they arrive while revoking the session', async () => {
+    serveAs(USER_A);
+    await runSyncCycle();
+    const finish = await preparePreviewSignOut();
+    database.update(sessions).set({ localDirty: true }).run();
+    await expect(finish()).rejects.toThrow('Sync your Preview changes');
+    await expect(preparePreviewSignOut()).rejects.toThrow('Sync your Preview changes');
+    expect(readLocalDataOwner(local())).toBe(USER_A);
+    expect(ids(sessions)).toEqual(['a-session']);
+    database.update(sessions).set({ localDirty: false }).run();
+    await (await preparePreviewSignOut())();
+    expect(ids(sessions)).toEqual([]);
+    expect(readLocalDataOwner(local())).toBeNull();
   });
 
   it('a sign-out wipe waits for the in-flight cycle, so no pulled page lands in the emptied store', async () => {

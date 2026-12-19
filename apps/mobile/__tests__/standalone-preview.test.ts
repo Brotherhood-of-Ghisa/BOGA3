@@ -1,6 +1,14 @@
 /* eslint-disable import/first */
 jest.unmock('@supabase/supabase-js');
 jest.unmock('@/src/config/device-storage');
+jest.mock('expo-secure-store', () => {
+  const values = new Map<string, string>();
+  return {
+    getItemAsync: async (key: string) => values.get(key) ?? null,
+    setItemAsync: async (key: string, value: string) => { values.set(key, value); },
+    deleteItemAsync: async (key: string) => { values.delete(key); },
+  };
+});
 import { resolveDeviceStorage } from '@/src/config/device-storage';
 import { SQLiteStorage } from 'expo-sqlite/kv-store';
 const mockApp = { id: 'com.phano.boga3.dev' };
@@ -9,8 +17,8 @@ jest.mock('expo-constants', () => ({ expoConfig: { extra: {} } }));
 import Constants from 'expo-constants';
 import { backendProfile, backendStorage, requireAtlasAccount, isAtlasTest, mobileDatabaseName } from '@/src/config/atlas';
 import { requireSharingAllowed } from '@/src/config/preview';
-import { comparePreview } from '@/src/auth/preview-comparison';
-import { getMobileAuthRuntimeConfig, __resetSupabaseMobileClientForTests } from '@/src/auth/supabase';
+import { previewSession } from '@/src/auth/preview-session';
+import { getAtlasRecovery, getMobileAuthRuntimeConfig, __resetSupabaseMobileClientForTests } from '@/src/auth/supabase';
 import { getAuthStorageKey } from '@/src/utils/app-flavor';
 import { isDevMode } from '@/src/utils/isDevMode';
 import { getGroupInviteCode, joinGroup } from '@/src/groups/api';
@@ -60,7 +68,7 @@ test('only the dedicated Release profile can supply the isolated pair', () => {
 
 test('sessions, preferences, backups and queues stay with one trial', () => {
   expect(isDevMode()).toBe(false);
-  expect(() => requireAtlasAccount('any@example.test')).toThrow('Cloud comparison');
+  expect(() => requireAtlasAccount('any@example.test')).toThrow('Cloud proof');
   expect(isAtlasTest()).toBe(true);
   expect(getMobileAuthRuntimeConfig()).toMatchObject({ url: pair.primary, anonKey: pair.primaryKey });
   expect(backendProfile()).toMatchObject({ mode: 'recovery', origins: { atlas: pair.primary, frankfurt: pair.standby } });
@@ -105,8 +113,8 @@ test('invites and joins cannot send requests', async () => {
   expect(global.fetch).not.toHaveBeenCalled();
 });
 
-test.each(['valid', 'empty', 'foreign', 'retired', 'bad count', 'wrong email', 'short proof',
-  'challenge denied', 'password denied', 'proof denied', 'logout denied', 'unexpected logout', 'compare denied'])('Cloud comparison %s', async mode => {
+test.each(['valid', 'wrong device', 'foreign', 'retired', 'missing refresh', 'wrong email', 'short proof',
+  'challenge denied', 'password denied', 'proof denied', 'logout denied', 'unexpected logout', 'session denied'])('Preview workout session %s', async mode => {
   const calls: string[] = [];
   const now = Date.now();
   const user = { id: '12345678-1234-1234-1234-123456789abc', email: 'test@example.invalid' };
@@ -132,13 +140,11 @@ test.each(['valid', 'empty', 'foreign', 'retired', 'bad count', 'wrong email', '
       status: mode === 'logout denied' ? 403 : mode === 'unexpected logout' ? 202 : 204,
     });
     return response({ batch: mode === 'retired' ? 'old' : pair.batch, owner: mode === 'foreign' ? 'other' : user.id,
-      snapshot: now, completed: mode === 'empty' ? 0 : mode === 'bad count' ? -1 : 4,
-      latest: mode === 'empty' ? null : now - 10000 }, mode === 'compare denied');
+      access_token: 'atlas-token', refresh_token: mode === 'missing refresh' ? null : 'atlas-refresh' }, mode === 'session denied');
   };
-  const result = comparePreview(user.email, password);
-  if (mode === 'valid' || mode === 'empty') {
-    await expect(result).resolves.toEqual({ snapshot: new Date(now), completed: mode === 'empty' ? 0 : 4,
-      latest: mode === 'empty' ? null : new Date(now - 10000) });
+  const result = previewSession(user.email, password, mode === 'wrong device' ? 'another-owner' : '');
+  if (mode === 'valid') {
+    await expect(result).resolves.toEqual({ access_token: 'atlas-token', refresh_token: 'atlas-refresh' });
   } else await expect(result).rejects.toThrow();
   const expected = [pair.primary + '/preview/challenge'];
   if (mode !== 'challenge denied') expected.push(pair.authOrigin + '/auth/v1/token?grant_type=password');
@@ -146,8 +152,8 @@ test.each(['valid', 'empty', 'foreign', 'retired', 'bad count', 'wrong email', '
     if (mode !== 'wrong email') expected.push(pair.authOrigin + '/functions/v1/preview-auth');
     expected.push(pair.authOrigin + '/auth/v1/logout?scope=local');
   }
-  if (['valid', 'empty', 'foreign', 'retired', 'bad count', 'compare denied'].includes(mode)) {
-    expected.push(pair.primary + '/preview/compare');
+  if (['valid', 'foreign', 'retired', 'missing refresh', 'session denied'].includes(mode)) {
+    expected.push(pair.primary + '/preview/session');
   }
   expect(calls).toEqual(expected);
   requests.forEach((request, index) => {
@@ -158,13 +164,76 @@ test.each(['valid', 'empty', 'foreign', 'retired', 'bad count', 'wrong email', '
       expect(headers.get('authorization')).toBeNull();
       expect(headers.get('apikey')).toBe(pair.primaryKey);
       expect(headers.get('x-boga-preview')).toBe(pair.batch);
-      expect(body).toEqual(index ? { owner: user.id, challenge, signature, expires } : {});
+      expect(body).toEqual(index ? { owner: user.id, challenge, signature, expires } : { mode: 'exercise' });
     } else {
       expect(headers.get('apikey')).toBe(pair.authKey);
       expect(headers.get('authorization')).toBe(index === 1 ? null : 'Bearer cloud-access');
       expect(body).toEqual(index === 1 ? { email: user.email, password }
-        : calls[index].endsWith('scope=local') ? {} : { batch: pair.batch, challenge });
+        : calls[index].endsWith('scope=local') ? {} : { batch: pair.batch, challenge, mode: 'exercise' });
     }
     expect(JSON.stringify(request)).not.toContain('cloud-refresh');
   });
+});
+
+test('the real SDK opens one Atlas session and sends workout changes only after a confirmed route', async () => {
+  let id = '12345678-1234-1234-1234-123456789abc';
+  const email = 'user@example.test';
+  const alias = () => ({ id, email: 'trial@example.invalid', role: 'authenticated',
+    app_metadata: { preview_mode: 'exercise', preview_batch: pair.batch } });
+  const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const exp = Math.floor(Date.now() / 1000) + 3600;
+  const token = () => [encode({ alg: 'HS256' }), encode({ sub: id, exp }), 'dGVzdA'].join('.');
+  const seen: string[] = [];
+  const reply = (data: unknown) => new Response(JSON.stringify(data), { headers: { 'content-type': 'application/json' } });
+  global.fetch = async (input, init) => {
+    const url = String(input);
+    const h = new Headers(init?.headers);
+    seen.push(url);
+    if (url === pair.authOrigin + '/auth/v1/token?grant_type=password') return reply({ user: { id, email }, access_token: 'cloud' });
+    if (url === pair.authOrigin + '/functions/v1/preview-auth') return reply({ signature: 'a'.repeat(128), expires: Date.now() + 20000 });
+    if (url === pair.authOrigin + '/auth/v1/logout?scope=local') return new Response(null, { status: 204 });
+    expect(url.startsWith(pair.primary + '/')).toBe(true);
+    expect(h.get('x-boga-preview')).toBe(pair.batch);
+    expect(h.get('apikey')).toBe(pair.primaryKey);
+    expect(JSON.stringify(init?.body ?? '')).not.toContain('password');
+    if (url.endsWith('/preview/challenge')) return reply({ challenge: 'a'.repeat(64) });
+    if (url.endsWith('/preview/session')) return reply({ batch: pair.batch, owner: id, access_token: token(), refresh_token: 'refresh' });
+    expect(h.get('authorization')).toBe('Bearer ' + token());
+    if (url.endsWith('/auth/v1/user')) return reply(alias());
+    const now = Date.now();
+    if (url.endsWith('/preview_recovery_route')) return reply({ version: 2, owner: id, writer: 'atlas', epoch: 7,
+      checkpoint: now - 1000, activated: now - 500, now, until: now + 15000, preview_batch: pair.batch });
+    if (url.endsWith('/sync_push')) return reply({ ok: true });
+    if (url.endsWith('/auth/v1/logout?scope=local')) return new Response(null, { status: 204 });
+    throw new Error('Unexpected endpoint');
+  };
+  const recovery = getAtlasRecovery()!;
+  recovery.bindDevice(null, true);
+  const result = await recovery.signInPreview(email, 'password');
+  expect(result.error).toBeNull();
+  recovery.acceptPrimary(result.data.session);
+  const route = await recovery.select();
+  expect(recovery.previewAccess(id)).toBe(false);
+  recovery.confirm(route);
+  expect(recovery.previewAccess(id)).toBe(true);
+  const push = await recovery.current.schema('app_public').rpc('sync_push', { entities: [] });
+  expect(push.data).toEqual({ ok: true });
+  await expect(recovery.signOutBoth(async () => { throw new Error('wipe failed'); })).rejects.toThrow('wipe failed');
+  const oldId = id;
+  id = '12345678-1234-1234-1234-123456789def';
+  await expect(recovery.signInPreview(email, 'password')).rejects.toThrow();
+  id = oldId;
+  recovery.acceptPrimary((await recovery.signInPreview(email, 'password')).data.session);
+  await recovery.signOutBoth(async () => undefined);
+  expect(recovery.owner(result.data.session)).toBe(false);
+  id = '12345678-1234-1234-1234-123456789def';
+  const other = await recovery.signInPreview(email, 'password');
+  recovery.acceptPrimary(other.data.session);
+  recovery.confirm(await recovery.select());
+  expect(recovery.previewAccess(oldId)).toBe(false);
+  expect(recovery.previewAccess(id)).toBe(true);
+  await recovery.signOutBoth();
+  expect(recovery.previewAccess(id)).toBe(false);
+  expect(seen.filter(u => u.includes('/sync_push'))).toEqual([pair.primary + '/rest/v1/rpc/sync_push']);
+  expect(seen.filter(u => u.startsWith(pair.standby))).toEqual([]);
 });

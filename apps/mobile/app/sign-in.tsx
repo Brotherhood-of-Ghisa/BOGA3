@@ -1,6 +1,3 @@
-import { useDateFormat } from '@/src/preferences/hooks';
-import { formatLocalDateTime } from '@/src/utils/local-time';
-import { comparePreview } from '@/src/auth/preview-comparison';
 import { previewBuild } from '@/src/config/preview';
 import { isAtlasTest, recoveryEnabled } from '@/src/config/atlas';
 import { Stack } from 'expo-router';
@@ -44,14 +41,12 @@ export default function SignInScreen() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  const [summary, setSummary] = useState<Comparison | null>(null);
   const isAuthRestoring = status === 'restoring';
   const isBusy = isSubmitting || isAuthRestoring;
   const inlineError = formError ?? lastError ?? null;
   const authDisabledMessage = !isConfigured ? disabledReason ?? 'Supabase mobile auth is not configured.' : null;
 
   const resetInlineError = () => {
-    setSummary(null);
     setFormError(null);
     clearAuthError();
   };
@@ -87,18 +82,13 @@ export default function SignInScreen() {
     setIsSubmitting(true);
 
     try {
-      if (preview) {
-        const result = await comparePreview(trimmedEmail, password);
-        setSummary(result);
-        return;
-      }
       await signInWithPassword({ email: trimmedEmail, password });
       // A live session now exists; lower any stale "no signed-in user" flag a
       // prior cycle raised so the root stack leaves sign-in immediately.
       clearAuthRequired();
       setEmail(trimmedEmail);
     } catch (error) {
-      setFormError(preview ? 'Comparison unavailable. Check your Boga3 login and try again.'
+      setFormError(preview ? 'Unable to open Preview. Check your Boga3 login and try again.'
         : error instanceof Error ? error.message : 'Unable to sign in right now.');
     } finally {
       if (preview) setPassword('');
@@ -160,7 +150,7 @@ export default function SignInScreen() {
 
               {inlineError ? <Notice live message={inlineError} testID="sign-in-inline-error" tone="danger" /> : null}
 
-              <SignInActions busy={!isConfigured || isBusy} preview={preview} summary={summary}
+              <SignInActions busy={!isConfigured || isBusy} preview={preview}
                 submitting={isSubmitting} submit={handleSignIn} />
             </Card>
           )}
@@ -170,22 +160,11 @@ export default function SignInScreen() {
   );
 }
 
-
-type Comparison = Awaited<ReturnType<typeof comparePreview>>;
-
-function PreviewSummary({ result }: { result: Comparison }) {
-  const dateFormat = useDateFormat();
-  const message = 'Snapshot ' + formatLocalDateTime(result.snapshot.getTime(), dateFormat)
-    + '\nCopied session rows · ' + result.completed
-    + (result.latest ? '\nLatest record · ' + formatLocalDateTime(result.latest.getTime(), dateFormat) : '');
-  return <Notice live title="Read-only comparison" message={message} testID="preview-summary" />;
-}
-
 function SignInHeading({ preview, atlas }: { preview: boolean; atlas: boolean }) {
   if (preview) return <>
     <PageHeader title="Boga3 Preview" />
     <Notice
-      message="Boga3 Cloud sign-in · Read-only copy"
+      message="Boga3 Cloud sign-in · Preview-only workouts"
       testID="preview-sign-in-notice"
     />
   </>;
@@ -201,19 +180,18 @@ function SignInHeading({ preview, atlas }: { preview: boolean; atlas: boolean })
   </>;
 }
 
-function SignInActions({ busy, preview, summary, submitting, submit }: {
-  busy: boolean; preview: boolean; summary: Comparison | null; submitting: boolean; submit: () => Promise<void>;
+function SignInActions({ busy, preview, submitting, submit }: {
+  busy: boolean; preview: boolean; submitting: boolean; submit: () => Promise<void>;
 }) {
   return <>
-    {summary ? <PreviewSummary result={summary} /> : null}
     <ActionButton
-      accessibilityLabel={preview ? 'Sign in and compare history' : 'Sign in'}
+      accessibilityLabel={preview ? 'Sign in to Preview' : 'Sign in'}
       disabled={busy}
-      label={submitting ? 'Signing in…' : preview ? 'Sign in and compare history' : 'Sign in'}
+      label={submitting ? 'Signing in…' : preview ? 'Sign in to Preview' : 'Sign in'}
       onPress={() => {
         void submit();
       }}
-      testID={preview ? 'preview-compare' : 'sign-in-submit-button'}
+      testID={preview ? 'preview-sign-in' : 'sign-in-submit-button'}
       variant="primary"
     />
   </>;
