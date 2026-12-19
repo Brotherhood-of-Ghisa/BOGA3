@@ -132,6 +132,14 @@ at the release commit rather than assuming this table has never changed:
 | Client | Store-signed development client; needs Metro | Standalone production app |
 | Optional tag prefix | `preview-ios` | `prod-ios` |
 
+### Standalone Boga3 Preview
+
+Use the manual local `preview-atlas` build and submit profiles for the isolated iOS trial. Keep 2.2.0, the Preview app ID and no tag. The existing Preview or Dev app on that device will be replaced. Preserve unsynced work first. Never use this profile in scheduled jobs.
+
+Use a clean pinned checkout, the full release sweep and separate verification of both test sites. The local build process supplies `BOGA_PREVIEW_PAIR` as a compact JSON array of the approved primary and standby origins followed by their publishable keys in the same order. Supply `BOGA_PREVIEW_BATCH` as a new random 32-character lowercase hexadecimal run ID. Never set these globally. The profile's placeholder values prevent inheriting another backend. Check the embedded Preview configuration, bundled JavaScript, dedicated scheme and absence of the production URL, notification extensions and Dev launch link before internal distribution. Verify cold launch without Metro.
+
+Keep a single immutable snapshot for each writable run. Retire sessions and fence both sites before replacement. Always issue a new run ID and a new archive for a new dataset. Verify the old client cannot submit queued edits. For installation and comparison rules, read [the Preview procedure](../../supabase/scripts/failover/preview.md).
+
 EAS manages the build number remotely and increments it for both profiles.
 Read the actual number from the resulting IPA; the app-config fallback is not
 the EAS build number. Version behavior is described in

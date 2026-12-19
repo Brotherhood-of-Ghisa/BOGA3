@@ -1,5 +1,8 @@
 /* eslint-disable import/first */
 
+const mockPreview = jest.fn(() => false);
+jest.mock('@/src/config/preview', () => ({ previewBuild: () => mockPreview() }));
+jest.mock('expo-file-system', () => ({ Paths: { cache: { uri: 'file:///test/Library/Caches/' } } }));
 const mockOpenDatabaseSync = jest.fn();
 const mockDeleteDatabaseAsync = jest.fn();
 const mockDrizzle = jest.fn();
@@ -96,6 +99,24 @@ describe('bootstrapLocalDataLayer', () => {
     // own tests below.
     mockGetMobileAuthRuntimeConfig.mockReset();
     mockGetMobileAuthRuntimeConfig.mockReturnValue({ isConfigured: true });
+  });
+
+  it('keeps the Preview workout database out of backed up Documents', async () => {
+    const config = jest.spyOn(jest.requireActual<typeof import('@/src/config/atlas')>('@/src/config/atlas'), 'mobileDatabaseName');
+    config.mockReturnValue('preview-test.db');
+    mockPreview.mockReturnValue(true);
+    mockOpenDatabaseSync.mockReturnValue(createSqliteClient('trial'));
+    mockDrizzle.mockReturnValue({ name: 'trial' });
+    mockMigrate.mockResolvedValue(undefined);
+    try {
+      await bootstrapLocalDataLayer();
+      expect(mockOpenDatabaseSync).toHaveBeenCalledWith('preview-test.db', {}, 'file:///test/Library/Caches/');
+      await resetLocalAppData();
+      expect(mockDeleteDatabaseAsync).toHaveBeenCalledWith('preview-test.db', 'file:///test/Library/Caches/');
+    } finally {
+      config.mockRestore();
+      mockPreview.mockReturnValue(false);
+    }
   });
 
   it('creates the local database, enables FK enforcement, applies runtime migrations, and runs the integrity check', async () => {

@@ -200,6 +200,7 @@ Define the canonical repository structure, path ownership, and placement convent
 - `apps/mobile/src/utils/isDevMode.ts`
   - canonical dev-mode guard for the mobile app.
   - returns `true` for Metro dev bundles (`__DEV__`) **and** for the `com.phano.boga3.dev` EAS build (TestFlight dev), so developer-only UI / escape hatches (e.g. the local-data reset on the Settings screen, the Maestro harness route) stay available on internal builds.
+  - The standalone `preview-atlas` profile shares the Dev bundle ID. It disables developer tools, exports, invites, external agents and delivery. Its source-pinned pair, named test run and separate local storage are mandatory. For release steps, see [iOS release](../procedures/ios-release.md).
   - **Never use `__DEV__` directly** outside this file — production-bundled TestFlight builds set it to `false`, and a `no-restricted-syntax` ESLint rule will reject it. Import `isDevMode` from `@/src/utils/isDevMode` instead.
 - `apps/mobile/src/utils/local-time.ts`
   - canonical local calendar and clock labels implementing [[copy.calendar-dates]], plus internal canonical form text and its parser.

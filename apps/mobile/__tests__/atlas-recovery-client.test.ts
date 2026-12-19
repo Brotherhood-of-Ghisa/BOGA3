@@ -306,3 +306,53 @@ it.each(['approve', 'cancel', 'changed route', 'wrong account'])(
     expect([...mockStore.values()].join('')).not.toContain('test-password');
   },
 );
+
+it('binds a fresh Preview store to a verified exercise owner and refuses an older controller batch', async () => {
+  const batch = 'a'.repeat(32);
+  const active = { ...user, app_metadata: { preview_mode: 'exercise', preview_batch: batch } };
+  let decision = batch;
+  for (const name of ['primary', 'secondary']) {
+    mockStore.set(name === 'primary' ? primary : secondary, JSON.stringify({ ...session(name), user: active }));
+  }
+  const paths: string[] = [];
+  global.fetch = async (input, init) => {
+    expect(new Headers(init?.headers).get('x-boga-preview')).toBe(batch);
+    const url = String(input);
+    paths.push(url);
+    if (url === ATLAS_ORIGIN + '/auth/v1/user') return response(active);
+    if (url === FRANKFURT_ORIGIN + '/rest/v1/rpc/preview_recovery_route') {
+      const now = Date.now();
+      return response({ owner: active.id, writer, epoch, checkpoint, now, until: now + 15_000,
+        version: 2, activated: checkpoint, preview_batch: decision });
+    }
+    throw new Error('Unexpected destination');
+  };
+  client = new AtlasRecovery({
+    mode: 'recovery', owner: '', email: '', drKey: 'sb_publishable_secondary',
+    origins: { atlas: ATLAS_ORIGIN, frankfurt: FRANKFURT_ORIGIN },
+    preview: { batch, key: 'sb_publishable_primary' },
+  }, 'sb_publishable_primary', primary);
+  expect(() => client.bindDevice(null, false)).toThrow();
+  client.bindDevice(null, true);
+  const login = (await client.current.auth.getSession()).data.session!;
+  const comparison = { ...login, user: { ...login.user, app_metadata: { preview_mode: 'compare', preview_batch: batch } } };
+  client.acceptPrimary(comparison);
+  expect(client.owner(comparison)).toBe(false);
+  client.acceptPrimary(login);
+  expect(client.owner(login)).toBe(true);
+  expect(() => client.bindDevice('different', false)).toThrow();
+  const route = await client.select();
+  expect(client.previewAccess(user.id)).toBe(false);
+  client.confirm(route);
+  expect(client.previewAccess(user.id)).toBe(true);
+  expect(client.previewAccess('different')).toBe(false);
+  const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 16_000);
+  expect(client.previewAccess(user.id)).toBe(false);
+  clock.mockRestore();
+  expect(client.status.getSnapshot().active).toBe('atlas');
+  decision = 'b'.repeat(32);
+  await expect(client.select()).rejects.toThrow();
+  expect(client.status.getSnapshot().active).toBeNull();
+  expect(client.previewAccess(user.id)).toBe(false);
+  expect(paths.filter(path => path.includes('preview_recovery_route'))).toHaveLength(2);
+});

@@ -1,3 +1,4 @@
+import * as preview from '@/src/config/preview';
 import * as atlas from '@/src/config/atlas';
 import Database from 'better-sqlite3';
 import fs from 'node:fs';
@@ -160,6 +161,20 @@ afterEach(() => {
   jest.restoreAllMocks();
   mockDatabase.close();
   fs.rmSync(mockDocuments, { recursive: true, force: true });
+});
+
+test('Preview never starts backups, captures workouts or exports to Documents', async () => {
+  const backups = createDatabaseBackups(deviceDeps());
+  jest.spyOn(preview, 'previewBuild').mockReturnValue(true);
+  const stop = backups.start();
+  snapshotAfterSessionCompleted();
+  await expect(backups.snapshotIfDue()).resolves.toBeNull();
+  await expect(backups.snapshotNow('session-completed')).rejects.toThrow('disabled');
+  await expect(backups.exportDatabase()).rejects.toThrow('disabled');
+  expect(backups.list()).toEqual([]);
+  stop();
+  await flush();
+  expect(fs.readdirSync(mockDocuments)).toEqual([]);
 });
 
 test('Atlas snapshots cannot list or prune existing Dev snapshots', () => {

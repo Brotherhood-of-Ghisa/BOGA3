@@ -59,6 +59,17 @@ it('permits a read before the SQLite check, blocks foreign tokens, then closes o
   expect(send).toHaveBeenCalledTimes(2);
 });
 
+it('restores merge history and conflict reads before confirmation without allowing resolution writes', async () => {
+  const send = jest.fn(async () => ok);
+  const transport = gate.transport('atlas', send);
+  gate.activate(gate.accept(permit, t), 'primary');
+  const base = ATLAS_ORIGIN + '/rest/v1/rpc/exercise_merge_';
+  for (const call of ['snapshot', 'review']) await transport(base + call, auth('primary'));
+  await expect(transport(base + 'review', auth('secondary'))).rejects.toThrow();
+  await expect(transport(base + 'save_conflict', auth('primary'))).rejects.toThrow();
+  expect(send).toHaveBeenCalledTimes(2);
+});
+
 it('discards a late Atlas success after a switch', async () => {
   const route = gate.accept(permit, t);
   gate.activate(route, 'primary');

@@ -13,6 +13,9 @@ export type Route = {
 };
 
 export const ROUTE_RPC = 'preview_recovery_route';
+const bootstrapReads = new Set([
+  '/rest/v1/rpc/sync_pull_layers', '/rest/v1/rpc/exercise_merge_snapshot', '/rest/v1/rpc/exercise_merge_review',
+]);
 const WAIT = 'Recovery is waiting for a verified writer.';
 export function requireRoute(ok: unknown): asserts ok {
   if (!ok) throw new Error(WAIT);
@@ -165,7 +168,7 @@ export class AtlasRoute {
       this.check(active);
       const headers = new Headers(init?.headers);
       requireRoute(headers.get('authorization') === 'Bearer ' + this.token);
-      requireRoute(sameRoute(this.ready, active) || path === '/rest/v1/rpc/sync_pull_layers');
+      requireRoute(sameRoute(this.ready, active) || bootstrapReads.has(path));
       const generation = this.generation;
       const response = await send(input, opts);
       requireRoute(generation === this.generation);

@@ -17,13 +17,13 @@ function promptPassword(email: string, destination = 'Frankfurt'): Promise<strin
   });
 }
 
-function client(origin: string, key: string, storageKey: string, transport: typeof fetch) {
+function client(origin: string, key: string, storageKey: string, transport: typeof fetch, batch?: string) {
   return createClient(origin, key, {
     auth: {
       storageKey, storage: getAuthStorageAdapter(), persistSession: true,
       autoRefreshToken: false, detectSessionInUrl: false,
     },
-    global: { fetch: transport, headers: { 'x-boga-sync-protocol': '8', 'x-boga-incognito-sync': '1' } },
+    global: { fetch: transport, headers: { ...(batch ? { 'x-boga-preview': batch } : {}), 'x-boga-sync-protocol': '8', 'x-boga-incognito-sync': '1' } },
   });
 }
 
@@ -59,8 +59,8 @@ export class AtlasRecovery {
     this.status = new BackendStatus(() => this.deviceOwner);
     this.gate = new AtlasRoute(() => this.deviceOwner, config.origins);
     this.clients = {
-      atlas: client(config.origins.atlas, key, storageKey, this.gate.transport('atlas')),
-      frankfurt: client(config.origins.frankfurt, config.drKey, storageKey + '-frankfurt', this.gate.transport('frankfurt')),
+      atlas: client(config.origins.atlas, key, storageKey, this.gate.transport('atlas'), config.preview?.batch),
+      frankfurt: client(config.origins.frankfurt, config.drKey, storageKey + '-frankfurt', this.gate.transport('frankfurt'), config.preview?.batch),
     };
   }
 
@@ -124,28 +124,44 @@ export class AtlasRecovery {
     return this.clients.atlas;
   }
 
+  get bindsLocalOwner() {
+    return this.reusesDeviceData || !!this.config.preview;
+  }
+
   get reusesDeviceData() {
     return !!this.config.reuseLocalData;
   }
 
   // Called under the local sync lock, before publishing an authenticated account.
   bindDevice(owner: string | null, empty: boolean) {
-    requireRoute(this.reusesDeviceData && (owner || empty));
+    requireRoute(this.bindsLocalOwner && (owner || empty));
     requireRoute(!this.deviceOwner || owner === this.deviceOwner);
     this.deviceOwner = owner ?? '';
     this.cleanInstall = !owner && empty;
   }
 
   acceptPrimary(s: Session | null) {
-    if (this.cleanInstall && !this.deviceOwner && s?.user.id && s.user.email) {
+    if (this.cleanInstall && !this.deviceOwner && s?.user.id && s.user.email && this.admits(s.user)) {
       this.deviceOwner = s.user.id;
       this.cleanInstall = false;
     }
   }
 
+  private admits(user: Session['user']) {
+    if (!this.config.preview) return true;
+    return user.app_metadata?.preview_batch === this.config.preview.batch
+      && user.app_metadata.preview_mode === 'exercise';
+  }
+
   owner(s: Session | null): s is Session {
     return !!this.deviceOwner && s?.user?.id === this.deviceOwner && !!s.user.email
-      && (this.reusesDeviceData || s.user.email === this.config.email);
+      && this.admits(s.user) && (this.bindsLocalOwner || s.user.email === this.config.email);
+  }
+
+  previewAccess(owner: string | null) {
+    const remaining = (this.gate.confirmedUntil ?? 0) - Date.now();
+    return !!this.config.preview && !!owner && owner === this.deviceOwner && !!this.validatedToken
+      && remaining > 0 && remaining <= 15_000;
   }
 
   async enrol() {
@@ -158,7 +174,7 @@ export class AtlasRecovery {
     if (!this.owner(primary.data.session)) return;
     const verified = await atlas.auth.getUser();
     const email = primary.data.session.user.email;
-    if (!email || verified.error || verified.data.user?.id !== this.deviceOwner || verified.data.user.email !== email) return;
+    if (!email || verified.error || verified.data.user?.id !== this.deviceOwner || verified.data.user.email !== email || !this.admits(verified.data.user)) return;
     if (this.prompted || generation !== this.generation) return;
     this.prompted = true;
     const password = await promptPassword(email);
@@ -180,7 +196,8 @@ export class AtlasRecovery {
     requireRoute(!auth.error && this.owner(auth.data.session));
     const response = await frankfurt.schema('app_public').rpc(ROUTE_RPC, {});
     requireRoute(!response.error && generation === this.generation);
-    if (this.reusesDeviceData) requireRoute(response.data?.version === 2 || response.data?.version === 3);
+    if (this.config.preview) requireRoute(response.data?.preview_batch === this.config.preview.batch);
+    if (this.bindsLocalOwner) requireRoute(response.data?.version === 2 || response.data?.version === 3);
     const route = this.gate.accept(response.data, started);
     const expires = this.gate.confirmedUntil;
     if (expires) this.status.verified(route.writer, expires);
@@ -256,7 +273,7 @@ export class AtlasRecovery {
     const { atlas, frankfurt } = this.clients;
     const verified = await frankfurt.auth.getUser();
     const email = verified.data.user?.email;
-    requireRoute(!verified.error && verified.data.user?.id === route.owner && email && generation === this.generation);
+    requireRoute(!verified.error && verified.data.user?.id === route.owner && this.admits(verified.data.user) && email && generation === this.generation);
     this.promptedReturn = route.epoch;
     const password = await promptPassword(email, 'Atlas');
     requireRoute(password && generation === this.generation && sameRoute(route, await this.refresh()));
@@ -284,7 +301,7 @@ export class AtlasRecovery {
       session = await this.reconnectAtlas(route, generation);
       verified = await next.auth.getUser();
     }
-    requireRoute(!verified.error && verified.data.user?.id === route.owner && verified.data.user.email === session.user.email);
+    requireRoute(!verified.error && verified.data.user?.id === route.owner && verified.data.user.email === session.user.email && this.admits(verified.data.user));
     return session;
   }
 

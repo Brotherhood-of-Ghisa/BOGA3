@@ -41,6 +41,24 @@
         "IOS_BUNDLE_ID": "com.phano.boga3",
         "ANDROID_PACKAGE": "com.phano.boga3"
       }
+    },
+    "preview-atlas": {
+      "developmentClient": false,
+      "autoIncrement": true,
+      "environment": "preview",
+      "ios": {
+        "distribution": "store",
+        "buildConfiguration": "Release"
+      },
+      "env": {
+        "APP_ENV": "atlas-preview",
+        "APP_NAME": "Boga3 Preview",
+        "IOS_BUNDLE_ID": "com.phano.boga3.dev",
+        "ANDROID_PACKAGE": "com.phano.boga3.dev",
+        "EXPO_PUBLIC_BOGA_ATLAS": "preview",
+        "EXPO_PUBLIC_SUPABASE_URL": "https://preview.invalid",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "injected-by-preview-config"
+      }
     }
   },
   "submit": {
@@ -54,6 +72,12 @@
       "ios": {
         "ascAppId": "6766332909",
         "bundleIdentifier": "com.phano.boga3"
+      }
+    },
+    "preview-atlas": {
+      "ios": {
+        "ascAppId": "6766332857",
+        "bundleIdentifier": "com.phano.boga3.dev"
       }
     }
   }

@@ -1,3 +1,4 @@
+import { previewBuild } from '@/src/config/preview';
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Share, StyleSheet, Text, View } from 'react-native';
@@ -45,6 +46,7 @@ const MEMBERS_CANNOT_INVITE = 'Only the owner and admins can see and share the i
 export default function GroupInviteRoute() {
   const { isConfigured, user } = useAuth();
   const groupId = firstParam(useLocalSearchParams<{ groupId?: string | string[] }>().groupId);
+  if (previewBuild()) return <GroupStateView testID="preview-invites-disabled" title="Invites are disabled in Boga3 Preview" />;
   if (!isConfigured || !user) {
     return <GroupsSignInRequired isConfigured={isConfigured} />;
   }

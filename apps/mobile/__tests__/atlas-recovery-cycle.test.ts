@@ -71,19 +71,21 @@ beforeEach(async () => {
 });
 
 function seedDevice() {
+  // Both phones start from the same saved rows, even across a SQLite clock tick.
+  const timestamps = { createdAt: new Date(100), updatedAt: new Date(200) };
   mockDatabase.insert(syncRuntimeState).values({
     id: PRIMARY_RUNTIME_STATE_ID, accountUserId: atlas.owner, bootstrapCompletedAt: new Date(1),
     appliedSeedMigrationAppVersion: CURRENT_APP_VERSION,
   }).run();
   mockDatabase.insert(exerciseDefinitions).values({ id: 'known', name: 'Press', localUpdatedAtMs: 50 }).run();
   mockDatabase.insert(sessions).values({
-    id: 'workout', startedAt: new Date(150), completedAt: new Date(200), status: 'completed', localUpdatedAtMs: 201, localDirty: true,
+    ...timestamps, id: 'workout', startedAt: new Date(150), completedAt: new Date(200), status: 'completed', localUpdatedAtMs: 201, localDirty: true,
   }).run();
   mockDatabase.insert(sessionExercises).values({
-    id: 'block', sessionId: 'workout', name: 'Press', exerciseDefinitionId: 'known', orderIndex: 0, localUpdatedAtMs: 202, localDirty: true,
+    ...timestamps, id: 'block', sessionId: 'workout', name: 'Press', exerciseDefinitionId: 'known', orderIndex: 0, localUpdatedAtMs: 202, localDirty: true,
   }).run();
   mockDatabase.insert(exerciseSets).values({
-    id: 'set', sessionExerciseId: 'block', weightValue: '20', repsValue: '7', orderIndex: 0, localUpdatedAtMs: 203, localDirty: true,
+    ...timestamps, id: 'set', sessionExerciseId: 'block', weightValue: '20', repsValue: '7', orderIndex: 0, localUpdatedAtMs: 203, localDirty: true,
   }).run();
 }
 
