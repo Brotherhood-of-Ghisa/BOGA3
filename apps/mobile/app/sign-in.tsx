@@ -1,4 +1,4 @@
-import { previewBuild } from '@/src/config/preview';
+import { previewBuild, previewDev } from '@/src/config/preview';
 import { isAtlasTest, recoveryEnabled } from '@/src/config/atlas';
 import { Stack } from 'expo-router';
 import { useState } from 'react';
@@ -33,8 +33,8 @@ export default function SignInScreen() {
   const styles = useStyles();
   const { clearAuthError, disabledReason, isConfigured, lastError, signInWithPassword, status } = useAuth();
 
-  const atlas = isAtlasTest();
-  const preview = previewBuild();
+  const atlas = isAtlasTest() && !previewDev();
+  const preview = previewBuild() && !previewDev();
   const passwordLabel = preview ? 'Boga3 password' : 'Password';
   const [email, setEmail] = useState(atlas && !preview ? 'atlas-owner@example.com' : '');
   const [password, setPassword] = useState('');
@@ -161,6 +161,7 @@ export default function SignInScreen() {
 }
 
 function SignInHeading({ preview, atlas }: { preview: boolean; atlas: boolean }) {
+  if (previewDev()) return <PageHeader title="Mac · Dev" />;
   if (preview) return <>
     <PageHeader title="Boga3 Preview" />
     <Notice

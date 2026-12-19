@@ -1,5 +1,7 @@
 import { ATLAS_ORIGIN, isAtlasTest, recoveryEnabled } from '@/src/config/atlas';
 
+import { previewBuild } from '@/src/config/preview';
+
 type Operation = 'login' | 'initial' | 'incremental' | 'workout';
 
 let transport = 'unknown';
@@ -10,7 +12,7 @@ export const setAtlasTransport = (type: string) => {
 // Measure on the phone. No tokens, account identifiers or workout contents.
 // Send after the measured operation and never wait for the diagnostic request.
 export const reportAtlasTiming = (operation: Operation, startedAt: number): void => {
-  if (!isAtlasTest() || recoveryEnabled()) return;
+  if (previewBuild() || !isAtlasTest() || recoveryEnabled()) return;
   const elapsed = Math.round(performance.now() - startedAt);
   if (!Number.isSafeInteger(elapsed) || elapsed < 0) return;
   void sendSample(operation, elapsed).catch(() => undefined);

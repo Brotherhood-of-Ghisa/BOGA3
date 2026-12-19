@@ -9,6 +9,9 @@ import Constants from 'expo-constants';
  */
 export const DEV_BUNDLE_ID = 'com.phano.boga3.dev';
 
+export const metroPreview = () => previewBuild() && __DEV__ && Application.applicationId === DEV_BUNDLE_ID
+  && !!Constants.expoConfig?.extra?.metro;
+
 export const standalonePreview = () => previewBuild() && !__DEV__ && Application.applicationId === DEV_BUNDLE_ID;
 
 /**

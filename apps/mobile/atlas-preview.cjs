@@ -8,7 +8,7 @@ module.exports = function preview(env) {
   const batch = env.BOGA_PREVIEW_BATCH;
   if (env.APP_ENV !== 'atlas-preview' || env.IOS_BUNDLE_ID !== 'com.phano.boga3.dev' ||
       env.APP_NAME !== 'Boga3 Preview' || env.EXPO_PUBLIC_BOGA_ATLAS !== 'preview' ||
-      (env.EAS_BUILD_PROFILE && env.EAS_BUILD_PROFILE !== 'preview-atlas') ||
+      (env.EAS_BUILD_PROFILE && env.EAS_BUILD_PROFILE !== (env.BOGA_METRO_HYBRID === '1' ? 'preview-metro' : 'preview-atlas')) ||
       (env.EAS_BUILD_PLATFORM && env.EAS_BUILD_PLATFORM !== 'ios') ||
       env.EXPO_PUBLIC_SUPABASE_URL !== 'https://preview.invalid' ||
       env.EXPO_PUBLIC_SUPABASE_ANON_KEY !== 'injected-by-preview-config' ||

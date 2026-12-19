@@ -28,6 +28,7 @@
 #   boga db dev|dev-up|dev-down|dev-reset       # dedicated dev stack (BOGA-dev), isolated from gates
 #   boga ios build-client|start
 #   boga ios release [--at <UTC time|now>] [--every <hours>h] --profile preview|prod --project-ref <ref> [--dry-run]
+#   boga metro local|deploy --backend dev|atlas [--ref <ref>] | status | rollback
 #   boga env dev|lan|hosted|tailscale
 #
 # `test` (except --list / for), `db`, `ios`, and `env` fail hard without this
@@ -386,6 +387,7 @@ case "${cmd}" in
       *) fail "usage: boga docs gen|check|budgets|facts [<ref>]" ;;
     esac
     ;;
+  metro)    dispatch_script "${REPO_ROOT}/scripts/dev/metro.sh" "$@" ;;
   timings)  dispatch_script "${REPO_ROOT}/scripts/test-timings.sh" "$@" ;;
   sweep)    dispatch_script "${REPO_ROOT}/scripts/full-sweep.sh" "$@" ;;
   worktree)

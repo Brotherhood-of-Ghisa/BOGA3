@@ -237,3 +237,65 @@ test('the real SDK opens one Atlas session and sends workout changes only after 
   expect(seen.filter(u => u.includes('/sync_push'))).toEqual([pair.primary + '/rest/v1/rpc/sync_push']);
   expect(seen.filter(u => u.startsWith(pair.standby))).toEqual([]);
 });
+
+describe('direct-install Preview launcher', () => {
+  const runtime = 'c'.repeat(64);
+  const revision = 'd'.repeat(40);
+  const metro = { devUrl: 'https://mac.example.ts.net:9444', mac: 'https://mac.example.ts.net:9445',
+    devKey: 'sb_publishable_local', runtime, revision };
+
+  function connect(backend: string) {
+    globalThis.__DEV__ = true;
+    process.env.EXPO_PUBLIC_BOGA_METRO_BACKEND = backend;
+    process.env.EXPO_PUBLIC_BOGA_METRO_RUNTIME = runtime;
+    process.env.EXPO_PUBLIC_BOGA_METRO_REVISION = revision;
+  }
+
+  beforeEach(() => { extra.metro = { ...metro }; });
+  afterEach(() => { delete extra.metro; });
+
+  test('same bundle ID, direct distribution and no store submission', () => {
+    const profile = eas.build['preview-metro'];
+    expect(profile.extends).toBe('preview-atlas');
+    expect(profile.ios).toEqual({ distribution: 'internal', buildConfiguration: 'Debug' });
+    expect(eas.submit).not.toHaveProperty('preview-metro');
+  });
+
+  test('embedded and Metro Atlas share the batch, Dev keeps separate sessions and queued edits', () => {
+    const atlas = backendStorage();
+    const auth = getAuthStorageKey();
+    connect('atlas');
+    expect(backendStorage()).toEqual(atlas);
+    expect(getAuthStorageKey()).toBe(auth);
+    expect(isDevMode()).toBe(false);
+    expect(backendProfile()).toMatchObject({ mode: 'recovery', preview: { batch: pair.batch } });
+    connect('dev');
+    const devStore = backendStorage();
+    expect(devStore?.database).not.toBe(atlas?.database);
+    expect(devStore?.preferences).not.toBe(atlas?.preferences);
+    expect(getAuthStorageKey()).not.toBe(auth);
+    expect(getMobileAuthRuntimeConfig()).toMatchObject({ url: metro.devUrl, anonKey: metro.devKey });
+    expect(() => requireAtlasAccount('a@dev.local')).not.toThrow();
+    expect(() => requireAtlasAccount('live@example.com')).toThrow('development account');
+    expect(() => requireSharingAllowed()).toThrow('disabled');
+    expect(isDevMode()).toBe(false);
+    connect('atlas');
+    expect(backendStorage()).toEqual(atlas);
+  });
+
+  test.each(['missing host', 'bad host', 'changed runtime', 'other ID', 'unknown', 'no revision',
+    'standalone', 'missing backend', 'wrong key', 'regular dev client'])('rejects %s before storage', problem => {
+    connect('dev');
+    if (problem === 'missing host') delete extra.metro.devUrl;
+    if (problem === 'bad host') extra.metro.devUrl = pair.authOrigin;
+    if (problem === 'changed runtime') extra.metro.runtime = 'other';
+    if (problem === 'other ID') mockApp.id = eas.build.prod.env.IOS_BUNDLE_ID;
+    if (problem === 'unknown') connect('cloud');
+    if (problem === 'no revision') delete process.env.EXPO_PUBLIC_BOGA_METRO_REVISION;
+    if (problem === 'standalone') globalThis.__DEV__ = false;
+    if (problem === 'missing backend') delete process.env.EXPO_PUBLIC_BOGA_METRO_BACKEND;
+    if (problem === 'wrong key') extra.metro.devKey = pair.primaryKey;
+    if (problem === 'regular dev client') delete extra.metro;
+    expect(mobileDatabaseName).toThrow('Invalid Atlas');
+  });
+});

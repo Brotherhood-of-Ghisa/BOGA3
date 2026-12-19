@@ -14,7 +14,7 @@
 
 ## Recovery routing
 
-Cloud deployments retain authentication, SQLite and preferences. Paired deployments pin both origins. Reusing local workouts, queues, preferences and backups requires an approved same-dataset migration, independent authentication on both servers and the same account UUID as the local owner. Synthetic and Preview builds isolate storage per run. Preview uses Cloud Auth. Atlas exchanges one-use owner proofs for isolated workout sessions. Only Frankfurt-confirmed checkpoints authorize Atlas writes. Phones cannot select Frankfurt.
+Cloud retains authentication, SQLite and preferences. Paired builds pin both origins. Reusing local workouts, queues, preferences and backups requires an approved same-dataset migration, independent authentication on both servers and the same account UUID as the local owner. Synthetic and Atlas Preview runs isolate storage. Atlas Preview uses Cloud Auth. Dev Preview isolates local accounts and storage by Mac. Atlas exchanges one-use owner proofs for isolated workout sessions. Only Frankfurt-confirmed checkpoints authorize Atlas writes. Phones cannot select Frankfurt.
 
 The Frankfurt controller chooses a single writer. Clients enforce time-limited permissions, persist the most recent routing decision and hold local changes when authority is uncertain. A switch first checks previously acknowledged workout revisions against a consistent snapshot. Unresolved conflicts stop recovery. Database write guards and reconciliation before handback are necessary even when all clients cooperate. When changing these checks, inspect `apps/mobile/src/auth/atlas-route.ts` and `apps/mobile/src/sync/atlas-recovery.ts`.
 

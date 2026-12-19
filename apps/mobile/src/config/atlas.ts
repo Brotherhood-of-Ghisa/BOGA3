@@ -1,6 +1,6 @@
 import Constants from 'expo-constants';
 import { previewBuild } from './preview';
-import { standalonePreview } from '@/src/utils/isDevMode';
+import { metroPreview, standalonePreview } from '@/src/utils/isDevMode';
 import * as Application from 'expo-application';
 
 import { ATLAS_DEPLOYMENT as deployment, ATLAS_UPGRADE } from './atlas-deployment';
@@ -16,7 +16,7 @@ export type RecoveryProfile = {
   issuer?: { url: string; key: string };
 };
 
-type BackendProfile = { mode: 'direct' } | { mode: 'fixed' } | RecoveryProfile;
+type BackendProfile = { mode: 'preview-dev'; url: string; key: string } | { mode: 'direct' } | { mode: 'fixed' } | RecoveryProfile;
 
 const publishable = /^sb_publishable_[A-Za-z0-9_-]+$/;
 const ownerId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
@@ -57,9 +57,20 @@ function resolveUpgrade(url: string, key: string, drKey: string): RecoveryProfil
     issuer: { url: target.issuer, key: target.issuerKey }, origins: { atlas: url, frankfurt: target.standby } };
 }
 
-function previewProfile(url: string, key: string): RecoveryProfile | null {
+function metroBackend() {
+  const backend = process.env.EXPO_PUBLIC_BOGA_METRO_BACKEND;
+  const runtime = process.env.EXPO_PUBLIC_BOGA_METRO_RUNTIME;
+  const revision = process.env.EXPO_PUBLIC_BOGA_METRO_REVISION;
+  if (!backend && !runtime && !revision) return standalonePreview() ? 'atlas' : null;
+  if (!metroPreview() || !runtime || runtime !== Constants.expoConfig?.extra?.metro.runtime ||
+      !/^[a-f0-9]{40}(-dirty)?$/.test(revision ?? '')) return null;
+  return backend === 'atlas' || backend === 'dev' ? backend : null;
+}
+
+function previewProfile(url: string, key: string): BackendProfile | null {
   const pair = Constants.expoConfig?.extra?.preview;
-  if (!standalonePreview() || process.env.EXPO_PUBLIC_BOGA_ATLAS !== 'preview' || ATLAS_UPGRADE ||
+  const backend = metroBackend();
+  if (!backend || process.env.EXPO_PUBLIC_BOGA_ATLAS !== 'preview' || ATLAS_UPGRADE ||
       url !== 'https://preview.invalid' || key !== 'injected-by-preview-config' ||
       !pair || !/^https:\/\/[a-z0-9]{20}\.supabase\.co$/.test(pair.authOrigin) ||
       !publishable.test(pair.authKey) || [pair.primary, pair.standby].includes(pair.authOrigin) ||
@@ -67,6 +78,12 @@ function previewProfile(url: string, key: string): RecoveryProfile | null {
       !/^[a-f0-9]{32}$/.test(pair.batch) ||
       !publishable.test(pair.primaryKey) || !publishable.test(pair.standbyKey) || pair.primaryKey === pair.standbyKey ||
       !pair.primary?.startsWith('https://') || !pair.standby?.startsWith('https://') || pair.primary === pair.standby) return null;
+  if (backend === 'dev') {
+    const { devUrl, devKey, mac } = Constants.expoConfig?.extra?.metro;
+    if (!/^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.ts\.net:9444$/.test(devUrl) || mac !== devUrl.replace(/:9444$/, ':9445') ||
+        !devKey || [pair.primaryKey, pair.standbyKey, pair.authKey].includes(devKey)) return null;
+    return { mode: 'preview-dev', url: devUrl, key: devKey };
+  }
   return { mode: 'recovery', owner: '', email: '', drKey: pair.standbyKey,
     preview: { batch: pair.batch, key: pair.primaryKey, authOrigin: pair.authOrigin, authKey: pair.authKey },
     origins: { atlas: pair.primary, frankfurt: pair.standby } };
@@ -78,7 +95,8 @@ function resolveProfile(url: string, key: string): BackendProfile | null {
   const recovery = process.env.EXPO_PUBLIC_BOGA_RECOVERY;
   const drKey = process.env.EXPO_PUBLIC_BOGA_RECOVERY_KEY ?? '';
   const owner = process.env.EXPO_PUBLIC_BOGA_RECOVERY_OWNER ?? '';
-  if (previewBuild() || Constants.expoConfig?.extra?.preview || process.env.EXPO_PUBLIC_BOGA_ATLAS === 'preview'
+  if (process.env.EXPO_PUBLIC_BOGA_METRO_BACKEND || process.env.EXPO_PUBLIC_BOGA_METRO_RUNTIME ||
+      process.env.EXPO_PUBLIC_BOGA_METRO_REVISION || previewBuild() || Constants.expoConfig?.extra?.preview || process.env.EXPO_PUBLIC_BOGA_ATLAS === 'preview'
     || url === 'https://preview.invalid' || key === 'injected-by-preview-config') {
     return recovery || drKey || owner ? null : previewProfile(url, key);
   }
@@ -113,8 +131,8 @@ export const recoveryEnabled = () => backendProfile().mode === 'recovery';
 export function backendStorage() {
   const profile = backendProfile();
   if (profile.mode === 'direct' || (profile.mode === 'recovery' && profile.reuseLocalData)) return null;
-  if (profile.mode === 'recovery' && profile.preview) {
-    const namespace = 'preview-' + profile.preview.batch;
+  if (profile.mode === 'preview-dev' || (profile.mode === 'recovery' && profile.preview)) {
+    const namespace = profile.mode === 'preview-dev' ? 'preview-dev-' + new URL(profile.url).hostname : 'preview-' + profile.preview!.batch;
     return { database: namespace + '.db', preferences: namespace + '-kv.db', backups: namespace + '-backups', namespace };
   }
   return deployment.synthetic
@@ -128,6 +146,10 @@ export const requireAtlasAccount = (email: string): void => {
   const profile = backendProfile();
   if (profile.mode === 'recovery' && profile.preview) throw new Error('Preview requires a Cloud proof.');
   const address = email.trim().toLowerCase();
+  if (profile.mode === 'preview-dev') {
+    if (!address.endsWith('@dev.local')) throw new Error('Use a Mac development account.');
+    return;
+  }
   if (profile.mode === 'recovery' && !profile.reuseLocalData && address !== profile.email) throw new Error('Use the configured recovery account.');
   if (isAtlasTest() && !/^atlas-(owner|observer)@example\.com$/.test(address)) {
     throw new Error('Use an Atlas test account. Never enter your live password here.');

@@ -29,3 +29,7 @@ if (process.env.EXPO_PUBLIC_BOGA_ATLAS === 'upgrade') {
   };
 }
 module.exports = config;
+if (process.env.EXPO_PUBLIC_BOGA_METRO_BACKEND) {
+  config.resolver.blockList.push(/[/\\]\.env(?:\..*)?$/);
+  require('./preview-metro.cjs').attach(config, process.env);
+}

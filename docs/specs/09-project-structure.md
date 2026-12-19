@@ -201,6 +201,7 @@ Define the canonical repository structure, path ownership, and placement convent
   - canonical dev-mode guard for the mobile app.
   - returns `true` for Metro dev bundles (`__DEV__`) **and** for the `com.phano.boga3.dev` EAS build (TestFlight dev), so developer-only UI / escape hatches (e.g. the local-data reset on the Settings screen, the Maestro harness route) stay available on internal builds.
   - The standalone `preview-atlas` profile shares the Dev bundle ID. It disables developer tools, exports, invites, external agents and delivery. Its source-pinned pair, named test run and separate local storage are mandatory. For release steps, see [iOS release](../procedures/ios-release.md).
+  - The private iOS `preview-metro` profile shares the same ID. Its native picker starts bundled Atlas or a compatible Metro revision from a pinned Mac or Atlas host. The server chooses Dev or Atlas. Resolve that choice before opening storage. Atlas retains the signed trial configuration and proof flow. Dev uses its own Mac-scoped stores. Both retain Preview restrictions. For deployment see [physical iPhone](../runbook-physical-iphone.md).
   - **Never use `__DEV__` directly** outside this file — production-bundled TestFlight builds set it to `false`, and a `no-restricted-syntax` ESLint rule will reject it. Import `isDevMode` from `@/src/utils/isDevMode` instead.
 - `apps/mobile/src/utils/local-time.ts`
   - canonical local calendar and clock labels implementing [[copy.calendar-dates]], plus internal canonical form text and its parser.

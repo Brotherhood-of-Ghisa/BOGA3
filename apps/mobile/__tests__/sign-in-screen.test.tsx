@@ -1,7 +1,8 @@
 /* eslint-disable import/first */
 
 const mockPreview = jest.fn(() => false);
-jest.mock('@/src/config/preview', () => ({ previewBuild: () => mockPreview() }));
+const mockDev = jest.fn(() => false);
+jest.mock('@/src/config/preview', () => ({ previewBuild: () => mockPreview(), previewDev: () => mockDev() }));
 const mockIsAtlas = jest.fn(() => false);
 const mockRecovery = jest.fn(() => false);
 jest.mock('@/src/config/atlas', () => ({ isAtlasTest: () => mockIsAtlas(), recoveryEnabled: () => mockRecovery() }));
@@ -53,8 +54,19 @@ const createAuthValue = (overrides: Partial<AuthValue> = {}): AuthValue => ({
 describe('SignInScreen', () => {
   beforeEach(() => {
     mockPreview.mockReturnValue(false);
+    mockDev.mockReturnValue(false);
     mockUseAuth.mockReset();
     __resetAuthRequiredSignalForTests();
+  });
+
+  it('distinguishes the Mac from Cloud login before entering credentials', () => {
+    mockUseAuth.mockReturnValue(createAuthValue());
+    mockPreview.mockReturnValue(true);
+    mockDev.mockReturnValue(true);
+    render(<SignInScreen />);
+    expect(screen.getByText('Mac · Dev')).toBeTruthy();
+    expect(screen.queryByTestId('preview-sign-in')).toBeNull();
+    expect(screen.getByTestId('sign-in-email-input').props.value).toBe('');
   });
 
   it('opens isolated Preview workouts and clears the password', async () => {

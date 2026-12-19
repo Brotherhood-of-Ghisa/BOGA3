@@ -3,7 +3,8 @@ import { ExpoConfig } from 'expo/config';
 // Only the dedicated local release receives this public, reviewed pair.
 function previewConfig() {
     if (process.env.APP_ENV !== 'atlas-preview' && process.env.EXPO_PUBLIC_BOGA_ATLAS !== 'preview'
-        && process.env.EAS_BUILD_PROFILE !== 'preview-atlas') return undefined;
+        && process.env.EAS_BUILD_PROFILE !== 'preview-atlas' && process.env.EAS_BUILD_PROFILE !== 'preview-metro'
+        && !process.env.BOGA_METRO_HYBRID) return undefined;
     return require('./atlas-preview.cjs')(process.env);
 }
 
@@ -212,21 +213,26 @@ const baseConfig = ({ config }: { config: ExpoConfig }) => ({
 
 export default (input: { config: ExpoConfig }) => {
     const config = baseConfig(input);
+    // The Metro process never receives the embedded pair or the Mac key.
+    if (process.env.BOGA_METRO_SERVER === '1' && !process.env.EAS_BUILD_PROFILE && !process.env.BOGA_METRO_HYBRID) return config;
     const preview = previewConfig();
     if (!preview) return config;
     // Expo auto-applies the installed dev plugin, so disable its generated
     // scheme explicitly. No push extensions, shared Keychain group or Cloud
     // consent URL. Keep the ordinary Preview and production profiles untouched.
+    const metro = process.env.BOGA_METRO_HYBRID === '1'
+        ? require('./preview-metro.cjs').nativeConfig(process.env) : undefined;
     const omitted = new Set(['expo-dev-client', './plugins/with-boga-notifications', 'expo-notifications']);
     return {
         ...config,
         scheme: 'boga3-preview',
         updates: { enabled: false },
         plugins: [
+            ...(metro ? ['./plugins/with-preview-metro'] : []),
             ['expo-dev-client', { addGeneratedScheme: false }],
             ['expo-notifications', { enableRemoteNotifications: false }],
             ...config.plugins.filter(entry => !omitted.has(String(Array.isArray(entry) ? entry[0] : entry))),
         ],
-        extra: { ...config.extra, bogaAgentConnectUrl: undefined, preview },
+        extra: { ...config.extra, bogaAgentConnectUrl: undefined, preview, metro },
     };
 };
