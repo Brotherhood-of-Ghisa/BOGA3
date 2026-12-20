@@ -25,6 +25,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TESTS=(
   "gen-docs.test.sh"
   "lane-timing.test.sh"
+  "gate-capture.test.sh"
   "test-for.test.sh"
   "full-sweep.test.sh"
   "ios-release.test.sh"

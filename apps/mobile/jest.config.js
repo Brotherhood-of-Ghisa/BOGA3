@@ -37,7 +37,9 @@ if (sprites && sprites !== 'skip' && sprites !== 'only') {
 }
 const skipSprites = sprites === 'skip' && wholeRun(process.argv.slice(2));
 
+const capture = Boolean(process.env.BOGA_JEST_REPORT);
 module.exports = {
+  ...(capture && { reporters: ['default', '<rootDir>/scripts/gate-junit.js'] }),
   preset: 'jest-expo',
   ...(maxWorkers ? { maxWorkers } : {}),
   cacheDirectory: '<rootDir>/.jest-cache',
@@ -96,7 +98,8 @@ module.exports = {
   ],
   // text-summary: console totals; json-summary: machine-readable totals;
   // lcov: per-file HTML report (coverage/lcov-report/index.html) + lcov.info.
-  coverageReporters: ['text-summary', 'json-summary', 'lcov'],
+  coverageReporters: ['text-summary', 'json-summary',
+    capture ? ['lcov', { projectRoot: require('path').resolve(__dirname, '../..') }] : 'lcov'],
   // Floor for the whole-suite coverage run (AGENTS.md, spec 02 "Quality
   // targets"). Global, so it only means something on a full run: a scoped
   // `--coverage <path>` run counts every other file as 0% and fails it.

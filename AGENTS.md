@@ -223,3 +223,5 @@ skipped defaults with reasons.
 Before opening, spawn a separate agent to run
 `docs/procedures/product-review.md` on the branch diff alongside
 `/code-review`; put its verdict on **Tests**' `Product facts:` line.
+
+Engine capture: after gate

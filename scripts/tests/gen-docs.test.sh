@@ -208,6 +208,9 @@ rec() { # <file> <lane> <recorded_at> <wall_ms> <exit_code>
   printf '{"lane": "%s", "recorded_at": "%s", "wall_ms": %s, "exit_code": %s}\n' "$2" "$3" "$4" "$5" > "${FIX}/store/$1"
 }
 
+printf '#!/bin/sh\ntouch "%s/called"; exit 99\n' "$FIX" > "$FIX/engine"
+chmod +x "$FIX/engine"
+export PATH="$FIX:$PATH"
 fgen gen || fail "fixture gen with an empty store must pass"
 [ "$(cell speedup)" = "N/A" ] || fail "no records must render N/A, got '$(cell speedup)'"
 # Seed the committed figures the next gen starts from.
@@ -269,4 +272,5 @@ else
   echo "  (skipping idempotency half: ${SPEC} has uncommitted edits)"
 fi
 
+[[ ! -e "$FIX/called" ]] || fail "unexpected Engine call"
 echo "  gen-docs: all assertions passed"

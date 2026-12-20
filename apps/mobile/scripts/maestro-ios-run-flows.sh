@@ -161,6 +161,7 @@ run_one_flow() {
   fi
 
   set +e
+  maestro_report_start
   maestro test "$flow_file" \
     --udid "$IOS_SIM_UDID" \
     --format junit \
@@ -170,6 +171,8 @@ run_one_flow() {
     ${maestro_env_flags[@]+"${maestro_env_flags[@]}"}
   rc=$?
   set -e
+
+  maestro_report_finish "$junit_file"
 
   # Maestro 2.x exits 0 even when flows fail; fall back to JUnit inspection so
   # this runner fails correctly (same guard as maestro-ios-run-flow.sh).

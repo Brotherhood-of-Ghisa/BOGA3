@@ -33,6 +33,9 @@ boga_timing_records_dir() {
 }
 
 boga_timing_now_ms() {
+  if [[ -n "${capture_stamp:-}" ]]; then
+    perl -MTime::HiRes=clock_gettime,CLOCK_MONOTONIC -e 'printf "%d", clock_gettime(CLOCK_MONOTONIC)*1000' && return
+  fi
   perl -MTime::HiRes=time -e 'printf("%d", time()*1000)' 2>/dev/null \
     || echo "$(($(date +%s) * 1000))"
 }
@@ -153,6 +156,7 @@ boga_time_lane() {
   local start end rc dirty
   # Sampled before the lane runs: the code under test, not the lane's leftovers.
   dirty="$(boga_timing_worktree_dirty)"
+  if [[ -n "${capture_start:-}" ]]; then capture_lane_start "$lane" || true; fi
   start="$(boga_timing_now_ms)"
   if "$@"; then
     rc=0
@@ -160,6 +164,7 @@ boga_time_lane() {
     rc=$?
   fi
   end="$(boga_timing_now_ms)"
+  if [[ -n "${capture_start:-}" ]]; then capture_lane_end "$lane" "$((end-start))" "$rc" || true; fi
   boga_record_lane_timing "${lane}" "$((end - start))" "${rc}" "${dirty}"
   return "${rc}"
 }

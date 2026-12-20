@@ -308,3 +308,22 @@ maestro_crash_report_summary() {
     console.log(`${signal} on thread ${threadName} in ${symbol.replace(/\(.*$/s, "")}`);
   ' "$1" 2>/dev/null || echo "unreadable report $(basename -- "$1")"
 }
+
+# Each invocation gets its own freshness boundary, even on same-flow
+# retries that reuse a native artifact directory.
+maestro_report_start() {
+  report_marker=
+  [[ -n "${BOGA_IOS_REPORT:-}" ]] || return 0
+  report_marker="$(mktemp "${BOGA_IOS_REPORT}XXXXXX")" ||
+    echo "[boga] optional iOS report marker unavailable" >&2
+}
+
+maestro_report_finish() {
+  [[ -n "${report_marker:-}" ]] || return 0
+  if [[ -s "$1" && "$1" -nt "$report_marker" ]] &&
+      cp "$1" "$report_marker" && mv "$report_marker" "$report_marker.xml"; then
+    return 0
+  fi
+  echo "[boga] optional iOS JUnit unavailable" >&2
+  rm -f "$report_marker" || true
+}
