@@ -63,6 +63,29 @@ for lane in jest-full handles jest-sync jest-coverage sprites sync-infra; do
   grep -q fresh ".boga-reports/$lane.xml"
   [[ ! -e .boga-reports/old.xml && ! -e .boga-reports/lcov.info ]]
 done
+# Simulate a concurrent writer that loses the lock. The owner exits before
+# producing coverage and must not adopt the other run's fresh local report.
+cat > scripts/lanes.tsv <<'LANES'
+jest-coverage	extra	none	no	.	./coverage.sh
+LANES
+cat > coverage.sh <<'RUN'
+#!/bin/bash
+if [[ -z "${BOGA_JEST_REPORT:-}" ]]; then
+  echo unrelated > apps/mobile/coverage/lcov.info
+elif [[ "${WRITE_REPORT:-}" == yes ]]; then
+  echo owned > .boga-capture.lock/lcov.info
+else
+  ENGINE_GATE_CAPTURE=concurrent ./boga test jest-coverage || exit 1
+  exit 23
+fi
+RUN
+chmod +x coverage.sh
+./boga test jest-coverage || rc=$?
+[[ $rc == 23 && ! -e .boga-reports/lcov.info ]]
+grep -q unrelated apps/mobile/coverage/lcov.info
+WRITE_REPORT=yes ./boga test jest-coverage
+grep -q owned .boga-reports/lcov.info
+cmp .boga-reports/lcov.info apps/mobile/coverage/lcov.info
 source "$root/apps/mobile/scripts/maestro-ios-runtime.sh"
 export BOGA_IOS_REPORT="$tmp/.boga-reports/ios-smoke."
 for flow in one two one; do

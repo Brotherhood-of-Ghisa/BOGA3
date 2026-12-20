@@ -99,7 +99,12 @@ module.exports = {
   // text-summary: console totals; json-summary: machine-readable totals;
   // lcov: per-file HTML report (coverage/lcov-report/index.html) + lcov.info.
   coverageReporters: ['text-summary', 'json-summary',
-    capture ? ['lcov', { projectRoot: require('path').resolve(__dirname, '../..') }] : 'lcov'],
+    // Write once into this invocation's private directory. The lane publishes
+    // both copies after Jest exits, ignoring concurrent local lcov.info writes.
+    capture ? ['lcov', {
+      projectRoot: require('path').resolve(__dirname, '../..'),
+      file: '../../../.boga-capture.lock/lcov.info',
+    }] : 'lcov'],
   // Floor for the whole-suite coverage run (AGENTS.md, spec 02 "Quality
   // targets"). Global, so it only means something on a full run: a scoped
   // `--coverage <path>` run counts every other file as 0% and fails it.

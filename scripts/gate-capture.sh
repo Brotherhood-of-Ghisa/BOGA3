@@ -15,7 +15,7 @@ capture_finish() {
     } > "$capture_lock/summary" &&
       mv "$capture_lock/summary" "$capture_summary/summary.md" || capture_warn summary
   fi
-  rm -f "$capture_lock/summary" "$capture_lock/started"
+  rm -f "$capture_lock/summary" "$capture_lock/lcov.info"
   rmdir "$capture_lock"
   exit "$status"
 }
@@ -54,9 +54,6 @@ capture_lane_start() {
     groups-api-live) export BOGA_JEST_REPORT="$capture_reports/$1.*.xml" ;;
     ios-*) export BOGA_IOS_REPORT="$capture_reports/$1." ;;
   esac
-  if [[ "$1" == jest-coverage ]]; then
-    touch "$capture_lock/started" || capture_warn marker
-  fi
 }
 
 capture_lane_end() {
@@ -66,9 +63,13 @@ capture_lane_end() {
   printf -v line -- '- %s %s (%d.%03ds)\n' "$result" "$lane" "$((ms/1000))" "$((ms%1000))"
   capture_rows+="$line"
   if [[ "$lane" == jest-coverage ]]; then
-    lcov="$REPO_ROOT/apps/mobile/coverage/lcov.info"
-    [[ -f "$capture_lock/started" && "$lcov" -nt "$capture_lock/started" ]] &&
-      cp "$lcov" "$capture_reports/lcov.info" || capture_warn LCOV
+    lcov="$capture_lock/lcov.info"
+    if [[ -s "$lcov" ]]; then
+      cp "$lcov" "$REPO_ROOT/apps/mobile/coverage/lcov.info" || capture_warn "local LCOV"
+      mv "$lcov" "$capture_reports/lcov.info" || capture_warn LCOV
+    else
+      capture_warn LCOV
+    fi
   fi
   if [[ -n "${BOGA_JEST_REPORT:-}" ]] && ! compgen -G "$BOGA_JEST_REPORT" >/dev/null; then
     capture_warn "$lane JUnit"
