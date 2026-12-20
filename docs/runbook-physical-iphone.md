@@ -23,6 +23,9 @@ Close and reopen Preview to change it. An unavailable server offers Retry.
 Bundled always uses Atlas and needs no Metro. Access to Atlas history still
 requires a valid server grant. The phone never switches backend automatically.
 
+If Atlas Preview is waiting for a verified writer, follow the
+[Atlas Preview recovery runbook](runbook-atlas-preview-recovery.md).
+
 From a leased checkout, choose the backend when starting the server.
 
 ```sh

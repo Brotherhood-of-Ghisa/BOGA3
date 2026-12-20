@@ -182,3 +182,90 @@ it('pins Preview specialization to the strict exchange and records no emergency 
   expect(installer).toContain("site='frankfurt' and phase in ('closed','retired')");
   expect(installer).toContain("batch=current_setting('boga.preview_batch',true)");
 });
+
+test('an Atlas restart refuses an active grant, wrong hold, stale evidence or an unapproved incident', () => {
+  const code = `
+import hashlib, json, uuid
+from unittest.mock import Mock
+import preview_restart as r
+atlas=Mock(return_value=b'1'+bytes([10])+b't'+bytes([10])+b'1')
+hold=dict(epoch=8,issued=r.channel.clock(),expires=0,phase='hold')
+policy=dict(epoch=7,batch='a'*32)
+head=dict(epoch=8,phase='hold',receipt='b'*64)
+incident=str(uuid.uuid4())
+obs=dict(held=8,receipt=head['receipt'],batch_hash=hashlib.sha256(policy['batch'].encode()).hexdigest())
+decision=dict(obs,decision='approve_preview_atlas_restart',administrator='private-admin',
+              incident=incident,approved_us=r.channel.clock())
+def approval(**patch):
+    return dict(incident=incident,record=json.dumps(dict(decision,**patch)).encode())
+def refuses(fn,*args):
+    try: fn(*args)
+    except RuntimeError: return
+    raise AssertionError('unexpected approval')
+for patch in [dict(epoch=7),dict(epoch=8.0),dict(expires=1),dict(phase='atlas'),
+              dict(issued=hold['issued']-10000000),dict(issued=hold['issued']+2000000)]:
+    refuses(r.surrender,atlas,dict(hold,**patch),head,policy,approval())
+for bad in [dict(incident=incident,record=b''),approval(held=7),approval(incident=str(uuid.uuid4())),
+            approval(decision='wait'),approval(administrator=' '),approval(approved_us=r.channel.clock()+10000000),
+            approval(receipt='e'*64),approval(batch_hash='f'*64)]:
+    refuses(r.surrender,atlas,hold,head,policy,bad)
+    refuses(r.transaction,obs,bad)
+atlas.assert_not_called()
+r.surrender(atlas,hold,head,policy,approval())
+assert b',0,false)' in atlas.call_args.args[0]
+sql=r.transaction(obs,approval())
+assert hashlib.sha256(approval()['record']).hexdigest() in sql and 'private-admin' not in sql
+refuses(r.transaction,dict(obs,other=chr(39)),approval())
+try: r.snapshot(atlas,set(),set(),8,False)
+except RuntimeError: pass
+else: raise AssertionError('source still active')
+print('ok')
+`;
+  expect(execFileSync('python3', ['-B', '-c', code], { cwd: directory, encoding: 'utf8' }).trim()).toBe('ok');
+});
+
+test('restart checks all held journal entries and does not advance a mismatched baseline', () => {
+  const code = `
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch, Mock
+import preview_restart as r
+import json
+name='app_public.sessions'
+raw=b'{"app_public.sessions": []}'
+frames={name:raw}
+policy=dict(epoch=7,tables=[name],sequences=['seq'],owners='d'*64,batch='a'*32)
+head=dict(phase='hold',epoch=8,n=24,final=False,drained=False,receipt='b'*64,checkpoint='c'*64,
+          manifest={name:r.channel.digest(raw)},floors={'seq':7})
+local=Mock(return_value=b'5')
+with TemporaryDirectory() as tmp, patch.object(r.preview_sender,'preflight'), patch.object(r,'snapshot',return_value=(100,frames,head['floors'])):
+    folder=Path(tmp).resolve()
+    original=r.channel.state(head,frames)
+    r.channel.store(folder,'current',original)
+    r.channel.store(folder,'pending',dict(original,n=25))
+    try: r.inspect(local,folder,policy,head,8)
+    except RuntimeError: pass
+    else: raise AssertionError('pending data ignored')
+    r.channel.store(folder,'pending',original)
+    obs=r.inspect(local,folder,policy,head,8)
+    new=dict(head,phase='atlas',epoch=9,n=25,source_us=100)
+    for bad in [dict(epoch=8),dict(source_us=101),dict(n=26),dict(floors={'seq':6}),dict(manifest={})]:
+        with patch.object(r.channel,'remote_head',return_value=dict(new,**bad)):
+            try: r.adopt(local,None,folder,policy,8,obs)
+            except RuntimeError: continue
+            raise AssertionError('changed baseline')
+    r.channel.store(folder,'policy.json',policy)
+    for key,changed,original_value in [('pending',dict(original,n=25),original),('policy.json',dict(policy,epoch=6),policy)]:
+        r.channel.store(folder,key,changed)
+        with patch.object(r.channel,'remote_head',return_value=new):
+            try: r.adopt(local,None,folder,policy,8,obs)
+            except RuntimeError: pass
+            else: raise AssertionError('ignored changed '+key)
+        assert json.loads((folder/key).read_bytes())==changed
+        r.channel.store(folder,key,original_value)
+    assert json.loads((folder/'policy.json').read_bytes())==policy
+    assert json.loads((folder/'current').read_bytes())==original
+print('ok')
+`;
+  expect(execFileSync('python3', ['-B', '-c', code], { cwd: directory, encoding: 'utf8' }).trim()).toBe('ok');
+});
