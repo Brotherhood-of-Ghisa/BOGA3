@@ -7,7 +7,7 @@ import { SpriteView } from '@/components/sprites/sprite-view';
 import { UnifiedArtwork } from '@/components/sprites/unified-artwork';
 import {
   DEFAULT_SPRITE_CHARACTER, DEFAULT_UNIFIED_LOOK, PROPORTIONS, PROPORTION_RANGES, activeRig,
-  isSpriteCharacter, resizePart, rigPreset, type UnifiedLook,
+  isSpriteCharacter, resizePart, rigPreset, rigResolution, SPRITE_RESOLUTIONS, type UnifiedLook,
 } from '@/src/sprites/character';
 import { cardClipId, clipById } from '@/src/sprites/clips';
 import { MAX_STEP_PX, poseStep, type Keyframe } from '@/src/sprites/rig';
@@ -45,6 +45,38 @@ it('accepts existing profiles and strictly validates the optional settings', () 
   expect(resizePart(back, 'head', 100)).toEqual(classic);
   expect(custom.proportions).toEqual({ head: 120, legLength: 90 });
 });
+
+it('uses preset resolutions for earlier profiles and validates stored overrides', () => {
+  expect(rigResolution(classic)).toBe(32);
+  expect(rigResolution(exercise)).toBe(64);
+  for (const resolution of SPRITE_RESOLUTIONS) {
+    const saved = { ...character, unified: { ...exercise, resolution, disabled: true as const } };
+    expect(isSpriteCharacter(saved)).toBe(true);
+    expect(rigResolution(activeRig(saved))).toBe(resolution);
+  }
+  for (const resolution of [null, 0, 1.5, 40, 96, '48', NaN]) {
+    expect(isSpriteCharacter({ ...character, unified: { ...classic, resolution } })).toBe(false);
+  }
+});
+
+it('keeps a visible eye separate from the outline on Geezer’s 32px face', () => {
+  const look = { ...exercise, resolution: 32 as const };
+  const key = unifiedRep('deadlift')[11];
+  const [x, y] = solveSkeleton('deadlift', key, look).pose.head.map(Math.round);
+  const face = unifiedFrame('deadlift', key, character, look).pixels.filter(run => run.y === y);
+  const at = (px: number) => face.find(run => run.x <= px && run.x + run.w > px)?.m;
+  expect([at(x - 1), at(x), at(x + 1)]).toEqual(['skin', 'plate', 'skin']);
+});
+
+it.each([[32, 1, 1], [48, 2, 1], [64, 3, 2]] as const)(
+  'shows two distinct eyes when Bogus faces forward at %ipx', (resolution, offset, row) => {
+    const look = { ...classic, view: 'auto' as const, resolution };
+    const key = unifiedRep('pullup')[0];
+    const [x, y] = solveSkeleton('pullup', key, look).pose.head.map(value => Math.round(value * resolution / 32));
+    const face = unifiedFrame('pullup', key, character, look).pixels.filter(run => run.y === y + row);
+    const at = (px: number) => face.find(run => run.x <= px && run.x + run.w > px)?.m;
+    expect([at(x - offset), at(x), at(x + offset)]).toEqual(['plate', 'skin', 'plate']);
+  });
 
 describe.each(SPATIAL_LIFTS)('%s', lift => {
   const rep = unifiedRep(lift);
@@ -92,6 +124,18 @@ describe.each(SPATIAL_LIFTS)('%s', lift => {
     expect(unifiedFrame(lift, rep[0], character, classic).pixels).not.toEqual(frame.pixels);
     expect(unifiedFrame(lift, rep[0], { ...character, hairStyle: 'ponytail', accessory: 'cap' }, exercise).pixels).not.toEqual(frame.pixels);
     expect(unifiedFrame(lift, rep[0], character, exercise, true).pixels.some(run => run.m === 'floor')).toBe(true);
+  });
+
+  it('caches the same pose separately for all resolutions with its equipment intact', () => {
+    const draw = (resolution: typeof SPRITE_RESOLUTIONS[number]) =>
+      unifiedFrame(lift, rep[0], character, { ...exercise, resolution }, true);
+    const frames = SPRITE_RESOLUTIONS.map(draw);
+    expect(frames.map(frame => frame.grid ?? 32)).toEqual([32, 48, 64]);
+    for (const [i, frame] of frames.entries()) {
+      expect(draw(SPRITE_RESOLUTIONS[i])).toBe(frame);
+      expect(frame.pixels.some(run => run.m === 'bar' || run.m === 'bench')).toBe(true);
+      expect(frame.pixels.some(run => run.m === 'floor' && run.y === 30 * SPRITE_RESOLUTIONS[i] / 32)).toBe(true);
+    }
   });
 
   it('renders each individual adjustment and includes all seven controls in the frame cache', () => {
@@ -179,11 +223,28 @@ describe('live playback', () => {
     const expected = unifiedRep('pullup')[24];
     expect(shown().keyframe).toBe(expected);
     view.rerender(player(!enabled, false, 2));
-    expect(shown().frame.grid).toBe(64);
+    expect(shown().frame.grid ?? 32).toBe(enabled ? 32 : 64);
+  });
+
+  it('repaints the current rep at the new resolution without changing its clock or size', () => {
+    const player = (resolution: 32 | 48 | 64) => <BoGaRoutinePlayer
+      character={{ ...character, unified: { ...exercise, resolution } }} cue={{ id: 1, reps: 2, reaction: null }}
+      lift="pullup" rest="waiting" seed="a" size={48} />;
+    const view = render(player(32));
+    tick(500);
+    const pose = shown().keyframe;
+    for (const size of SPRITE_RESOLUTIONS) {
+      view.rerender(player(size));
+      expect(shown().keyframe).toBe(pose);
+      expect(shown().frame.grid ?? 32).toBe(size);
+      expect(shown().size).toBe(48);
+    }
+    tick(500);
+    expect(shown().keyframe).toBe(unifiedRep('pullup')[24]);
   });
 
   it('keeps the same character through idle, walking, sleep, waking and a new set', () => {
-    const look = scaled(classic, 'max');
+    const look = { ...scaled(classic, 'max'), resolution: 48 as const };
     const custom = { ...character, unified: look };
     const player = (rest: BoGaRest, cue?: BoGaCue) => <BoGaRoutinePlayer character={custom} cue={cue}
       lift="pullup" rest={rest} seed="a" size={64} walk={{ min: -60, max: 10 }} />;
@@ -210,7 +271,7 @@ describe('live playback', () => {
 
   it('honours legacy settings on every lift and updates the live preview on a settings change', () => {
     const view = render(<SpriteView character={DEFAULT_SPRITE_CHARACTER} clip="deadlift/rep" size={80} loop />);
-    expect(view.UNSAFE_getByType(UnifiedArtwork).props.frame.grid).toBe(64);
+    expect(view.UNSAFE_getByType(UnifiedArtwork).props.frame.grid ?? 32).toBe(32);
     view.rerender(<SpriteView character={{ ...character, unified: { ...exercise, disabled: true } }} clip="deadlift/rep" size={80} loop />);
     expect(view.UNSAFE_getByType(UnifiedArtwork).props.frame.grid).toBe(64);
     view.rerender(<SpriteView character={character} clip="squat/rep" size={80} loop />);

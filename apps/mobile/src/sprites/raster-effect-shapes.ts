@@ -1,5 +1,5 @@
 import { SPRITE_EFFECT_COLOURS } from './palette';
-import type { Canvas, OverlayPixel } from './raster-canvas';
+import { scaleOverlay, type Canvas, type OverlayPixel } from './raster-canvas';
 import { fill, SAME, Sketch, strokeOf, type Turn } from './raster-ink';
 import { capsule, disc, flat, polygon, rasterise, rect, type Shape } from './raster-shapes';
 import type { Point, Thought } from './rig';
@@ -74,8 +74,7 @@ const hideBehind = (canvas: Canvas, shapes: readonly Shape[]) => {
     pixels.splice(0, pixels.length, ...pixels.filter((pixel) => !hidden(pixel)));
   keep(canvas.fine, behind);
   // A pixel placed in units is a block of s×s on the grid: hidden where any of it is.
-  keep(canvas.overlay, ({ x, y, ...rest }) => Array.from({ length: s * s }, (_, index) =>
-    ({ ...rest, x: Math.round(x * s) + (index % s), y: Math.round(y * s) + Math.floor(index / s) })).some(behind));
+  keep(canvas.overlay, pixel => scaleOverlay([pixel], s).some(behind));
 };
 
 /** The thought: a puff in front of the head, a second, or the cloud with its dots or barbell. */

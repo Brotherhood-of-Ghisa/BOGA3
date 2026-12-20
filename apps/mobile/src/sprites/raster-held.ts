@@ -1,7 +1,7 @@
 import type { Material, RampStep } from './palette';
 import { paint, type Canvas } from './raster-canvas';
 import { along, shifted } from './raster-body';
-import { CHROME, GOLD, NOTHING, PAD, PAD_WIDTH, part, type Equipment, type Part } from './raster-equipment';
+import { CHROME, drawEquipment, GOLD, NOTHING, PAD, PAD_WIDTH, part, type Equipment, type Part } from './raster-equipment';
 import { CABLE_PULLEY, dipNearBar, legRoller, machineLeg, scenery } from './raster-scenery';
 import { capsule, disc, flat, paintLine, polygon, units, type Layer, type Shape } from './raster-shapes';
 import {
@@ -61,7 +61,7 @@ const hangingPlate = (pose: Pose, fx: Effects): Equipment => {
   return {
     unit: (canvas) => {
       canvas.limb(top, bottom, 1, paint(fx.gold ? 'gold' : 'bar', 0, true));
-      discPart.unit(canvas);
+      drawEquipment(canvas, discPart);
     },
     parts: [
       part('handle', fx.gold ? GOLD : CHROME, [capsule(top, bottom, 1)]),

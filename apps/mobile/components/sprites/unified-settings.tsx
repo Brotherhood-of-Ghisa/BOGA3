@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { ActionRow, FormSection, SegmentRow, SliderRow, uiSpace } from '@/components/ui';
 import type { SpriteAnimation } from '@/src/sprites/animations';
 import {
-  activeRig, PROPORTION_RANGES, RIG_PRESETS, resizePart, rigPreset,
+  activeRig, PROPORTION_RANGES, RIG_PRESETS, resizePart, rigPreset, rigResolution, SPRITE_RESOLUTIONS,
   type Proportion, type SpriteCharacter, type UnifiedLook,
 } from '@/src/sprites/character';
 import { cardClipId } from '@/src/sprites/clips';
@@ -19,6 +19,9 @@ const lifts: { value: SpriteAnimation; label: string }[] = [
 const builds = [
   { value: 'boga', label: RIG_PRESETS.boga.name }, { value: 'exercise', label: RIG_PRESETS.exercise.name },
 ] as const;
+const resolutions = SPRITE_RESOLUTIONS.map(value => ({
+  value, label: `${value}×${value}`, accessibilityLabel: `${value} by ${value} pixels`,
+}));
 const views = [{ value: 'auto', label: 'Per lift' }, { value: 'side', label: 'Side' }] as const;
 const groups = [{ value: 'size', label: 'Size' }, { value: 'length', label: 'Length' }] as const;
 const parts = {
@@ -50,6 +53,8 @@ export function UnifiedSettings({ character, save }: { character: SpriteCharacte
       </View>
       <SegmentRow divider label="Preset" options={builds} testIDPrefix="rig-build" value={look.build}
         onChange={build => change(rigPreset(build))} />
+      <SegmentRow divider label="Resolution" options={resolutions} testIDPrefix="rig-resolution" value={rigResolution(look)}
+        onChange={resolution => change({ ...look, resolution })} />
       <SegmentRow divider label="Camera" onChange={view => change({ ...look, view })} options={views}
         testIDPrefix="rig-view" value={look.view} />
       <SegmentRow divider label="Proportions" options={groups} testIDPrefix="rig-group" value={group} onChange={select} />
@@ -59,7 +64,7 @@ export function UnifiedSettings({ character, save }: { character: SpriteCharacte
           onChange={value => preview({ part, value })} onChangeEnd={value => change(resizePart(look, part, value))} />
       ))}
       <ActionRow divider kind="act" label={`Reset to ${preset.name}`} testID="rig-reset"
-        disabled={!look.proportions && look.view === preset.view} onPress={() => change(rigPreset(look.build))} />
+        disabled={!look.proportions && look.view === preset.view && rigResolution(look) === preset.resolution} onPress={() => change(rigPreset(look.build))} />
     </FormSection>
   );
 }

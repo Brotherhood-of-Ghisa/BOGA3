@@ -8,10 +8,13 @@ export type HairStyle = (typeof HAIR_STYLES)[number];
 export const ACCESSORIES = ['headband', 'cap', 'belt', 'wraps', 'none'] as const;
 export type Accessory = (typeof ACCESSORIES)[number];
 
+export const SPRITE_RESOLUTIONS = [32, 48, 64] as const;
+export type SpriteResolution = typeof SPRITE_RESOLUTIONS[number];
+
 // Keep the build IDs and the two-field profiles saved by the first pilot.
 export const RIG_PRESETS = {
-  boga: { name: 'Bogus', view: 'side' },
-  exercise: { name: 'Geezer', view: 'auto' },
+  boga: { name: 'Bogus', view: 'side', resolution: 32 },
+  exercise: { name: 'Geezer', view: 'auto', resolution: 64 },
 } as const;
 const width = { min: 75, max: 145, step: 5 };
 const length = { min: 85, max: 115, step: 5 };
@@ -25,10 +28,13 @@ export const PROPORTIONS = Object.keys(PROPORTION_RANGES) as Proportion[];
 export type UnifiedLook = {
   build: keyof typeof RIG_PRESETS;
   view: 'side' | 'auto';
+  resolution?: SpriteResolution;
   // Percentages relative to this preset. Missing parts are at 100%.
   proportions?: Partial<Record<Proportion, number>>;
 };
 export const rigPreset = (build: UnifiedLook['build']): UnifiedLook => ({ build, view: RIG_PRESETS[build].view });
+export const rigResolution = (look: UnifiedLook): SpriteResolution =>
+  look.resolution ?? RIG_PRESETS[look.build].resolution;
 export const DEFAULT_UNIFIED_LOOK = rigPreset('boga');
 
 export function resizePart(look: UnifiedLook, part: Proportion, value: number): UnifiedLook {
@@ -53,8 +59,8 @@ export type SpriteCharacter = {
 export function activeRig({ unified }: SpriteCharacter): UnifiedLook {
   if (!unified) return DEFAULT_UNIFIED_LOOK;
   if (!unified.disabled) return unified;
-  const { build, view, proportions } = unified;
-  return { build, view, ...(proportions && { proportions }) };
+  const { disabled: _disabled, ...look } = unified;
+  return look;
 }
 
 export type Swatch = { hex: string; name: string };
@@ -114,7 +120,8 @@ function validRig(record: Record<string, unknown>) {
   if (!Object.hasOwn(record, 'unified')) return Object.keys(record).length === 7;
   const rig = record.unified;
   return Object.keys(record).length === 8 && !!rig && typeof rig === 'object' &&
-    Object.keys(rig).every(k => ['build', 'view', 'proportions', 'disabled'].includes(k)) &&
+    Object.keys(rig).every(k => ['build', 'view', 'resolution', 'proportions', 'disabled'].includes(k)) &&
+    (!('resolution' in rig) || SPRITE_RESOLUTIONS.some(size => size === rig.resolution)) &&
     (!('proportions' in rig) || validProportions(rig.proportions)) &&
     (!('disabled' in rig) || rig.disabled === true) && 'build' in rig && 'view' in rig &&
     (rig.build === 'boga' || rig.build === 'exercise') && (rig.view === 'side' || rig.view === 'auto');

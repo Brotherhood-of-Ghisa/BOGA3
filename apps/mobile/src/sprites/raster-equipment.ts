@@ -2,8 +2,8 @@ import type { Canvas } from './raster-canvas';
 import { capsule, flat, paintLayer, type Layer, type Shape, type Tone } from './raster-shapes';
 
 /**
- * A piece of equipment has two drawings of the same thing: `unit`, its 1× lines
- * one unit wide, and `parts`, the shapes with thickness drawn above 1×. The
+ * Each piece uses the same shapes at every resolution unless it supplies
+ * a specialised 1× drawing for the smallest grid. The
  * benches, racks and machines are in `raster-scenery.ts`; what is held or in the
  * air in `raster-held.ts`.
  */
@@ -15,9 +15,9 @@ export type PartName =
 
 /** One part above 1×. `shapes` is its body, which carries its thickness. */
 export type Part = { name: PartName; shapes: readonly Shape[]; paint: (canvas: Canvas) => void };
-export type Equipment = { unit: (canvas: Canvas) => void; parts: readonly Part[] };
+export type Equipment = { unit?: (canvas: Canvas) => void; parts: readonly Part[] };
 
-export const NOTHING: Equipment = { unit: () => {}, parts: [] };
+export const NOTHING: Equipment = { parts: [] };
 
 /** A part of one solid, its edge detail laid over it. */
 export const part = (name: PartName, tone: Tone, shapes: readonly Shape[], ...detail: Layer[]): Part => ({
@@ -25,7 +25,7 @@ export const part = (name: PartName, tone: Tone, shapes: readonly Shape[], ...de
 });
 
 export const drawEquipment = (canvas: Canvas, { unit, parts }: Equipment) => {
-  if (canvas.scale === 1) unit(canvas);
+  if (canvas.scale === 1 && unit) unit(canvas);
   else parts.forEach((piece) => piece.paint(canvas));
 };
 

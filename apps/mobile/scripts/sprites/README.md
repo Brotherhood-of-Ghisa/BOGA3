@@ -24,7 +24,7 @@ is needed.
    for spatial motion or contact constraints. Place scenery and props from
    the projected joints in the [renderer](../../src/sprites/unified-art.ts).
    Keep both presets and the [proportion ranges](../../src/sprites/character.ts)
-   in mind. The app draws at two pixels per unit. Use palette materials so
+   in mind. Check all three pixel grids (32, 48 and 64 per side). Use palette materials so
    colour changes work without rerasterising a pose.
 5. When a lift leaves equipment, add its [exit and entry](../../src/sprites/exits.ts).
    Park the props, release the grip, stand and reverse the move for entry.

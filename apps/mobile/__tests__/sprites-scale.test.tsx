@@ -5,6 +5,7 @@ import { UnifiedArtwork } from '@/components/sprites/unified-artwork';
 import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
 import { drawPose } from './helpers/sprite-primitive-pose';
 import { type PixelRun, type SpriteFrame } from '@/src/sprites/raster';
+import { Canvas, scaleOverlay } from '@/src/sprites/raster-canvas';
 import { FACE_INK } from '@/src/sprites/raster-head-shapes';
 import { REST_STAND, STAND } from '@/src/sprites/rig';
 import { renderWithTheme } from './helpers/theme';
@@ -46,8 +47,16 @@ describe('drawing at a scale', () => {
     expect(draw(1)).not.toHaveProperty('grid');
   });
 
-  it.each([0, 9, -1, 1.5, Number.NaN])('rejects a scale of %p', (scale) => {
+  it.each([0, 9, -1, 1.25, 2.5, Number.NaN])('rejects a scale of %p', (scale) => {
     expect(() => draw(scale)).toThrow(RangeError);
+  });
+
+  it('rounds shared unit edges on the 48px grid, including translucent overlays', () => {
+    const canvas = new Canvas(1.5);
+    for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) canvas.fx(x + 1, y + 1, '#ff0000', 0.5);
+    const pixels = scaleOverlay(canvas.overlay, canvas.scale);
+    expect(pixels).toHaveLength(9);
+    expect(new Set(pixels.map(p => p.y * 48 + p.x))).toEqual(new Set([98, 99, 100, 146, 147, 148, 194, 195, 196]));
   });
 
   it.each(SCALES)('keeps the character\'s size and place at scale %i', (scale) => {

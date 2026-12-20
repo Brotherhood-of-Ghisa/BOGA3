@@ -31,10 +31,12 @@ Code: `apps/mobile/src/preferences/model.ts`;
 ### sprites.character · definition · accepted
 
 One procedural rig generates every movement in the app. Customise starts
-with Bogus. Geezer and Bogus each set proportions and camera. Size adjusts
-head size and torso, arm and leg widths. Length adjusts torso, arms and legs.
-Reset keeps colours and style. Existing profiles keep their look, including
-edits saved with the old switch off. Older assignments resolve on read.
+with Bogus. Resolution sets pixel detail (32×32, 48×48 or 64×64) independently
+of display size. Changing preset or resetting restores proportions, camera
+and resolution (Bogus 32×32, Geezer 64×64), keeping colours and style. Size
+adjusts head size and torso, arm and leg widths. Length adjusts torso, arms
+and legs. Older profiles use their preset resolution and retain earlier edits.
+Older assignments resolve on read.
 
 Why: one character follows the lifter everywhere.
 Code: `apps/mobile/src/sprites/animations.ts`;

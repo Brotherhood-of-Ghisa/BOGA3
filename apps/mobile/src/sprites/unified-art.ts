@@ -1,8 +1,8 @@
 import { LANDMINE_PIVOT } from './clips-free';
-import { PROPORTIONS, type SpriteCharacter, type UnifiedLook } from './character';
+import { PROPORTIONS, rigResolution, type SpriteCharacter, type UnifiedLook } from './character';
 import { buildRamps, type Material, type Ramps } from './palette';
 import { headwear, portraitRows } from './portraits';
-import { drawSunk, finishPose, type SpriteFrame, type SpriteLook } from './raster';
+import { drawSunk, finishPose, SPRITE_GRID, type SpriteFrame, type SpriteLook } from './raster';
 import { along, shifted } from './raster-body';
 import { Canvas, paint, type Cell } from './raster-canvas';
 import { bolts, CHROME, drawEquipment, NOTHING, part, STEEL, type Equipment } from './raster-equipment';
@@ -92,6 +92,15 @@ const marks: Record<string, Cell> = {
   L: paint('skin', 0, true), S: paint('skin', 1, true), s: paint('skin', 2, true),
 };
 
+// If the outer eye would have zero width, move both eyes one column inward.
+function eyeRow(turn: number, detail: number, closed: boolean, normal: string) {
+  if (turn > 65 && Math.round(2 * detail) === Math.round(3 * detail)) {
+    return closed ? '#ss###ss#' : '#ss#L#ss#';
+  }
+  if (!closed) return normal;
+  return turn > 65 ? '#s##L##s#' : turn > 20 ? '#h##L####' : '#hSs###L#';
+}
+
 function portrait(canvas: Canvas, body: Skeleton, look: Look, fx: Keyframe['fx']) {
   const head = headOf(canvas, body.pose);
   head.size = (look.proportions?.head ?? 100) / 100;
@@ -117,11 +126,19 @@ function portrait(canvas: Canvas, body: Skeleton, look: Look, fx: Keyframe['fx']
     });
   });
   if (look.hairStyle === 'ponytail') stamp(['..###', '.#Hh#', '#Hhh#', '#hh#.', '.##..'], -7, -1);
-  if (fx.eyes === 'closed' || fx.eyes === 'flat') {
-    rows[5] = body.turn > 65 ? '#s##L##s#' : body.turn > 20 ? '#h##L####' : '#hSs###L#';
-  }
+  const closed = fx.eyes === 'closed' || fx.eyes === 'flat';
+  const detail = step * canvas.scale / 2;
+  rows[5] = eyeRow(body.turn, detail, closed, rows[5]);
   stamp(rows, -4, -4);
   stamp(hat, -4, -4);
+  // Below three quarters of a pixel per detail the eye row rounds away.
+  // Leave a skin pixel between the open eye and the outline in profile.
+  if (detail < 0.75) {
+    const [hx, hy] = head.at;
+    const eyes = body.turn > 65 ? [-1, 1] : [0];
+    for (const dx of eyes) canvas.set(...head.turn([hx + dx, hy]), marks['#']);
+    if (closed) canvas.set(...head.turn([hx + (body.turn > 65 ? 0 : 1), hy]), marks['#']);
+  }
   return true;
 }
 
@@ -129,7 +146,6 @@ function pullupRack(view: UnifiedLook['view']): Equipment {
   const posts = view === 'auto' ? [4, 27] : [25];
   const beam = view === 'auto' ? posts[0] : 15.5;
   return {
-    unit: () => {},
     parts: [
       ...posts.map(x => part('upright', STEEL, [capsule([x, 6], [x, 29], 1.35), capsule([x - 2, 29], [x + 2, 29], 1.4)],
         bolts([x, 27.5]))),
@@ -148,7 +164,6 @@ function extensionMachine(body: Skeleton, fx: Keyframe['fx'], legLength: number)
   const stack = 22 - (20 + 7 * legLength - legs.ankle[1]) * 0.85;
   const frame = material('plate');
   return {
-    unit: () => {},
     parts: [
       part('upright', STEEL, [capsule([4, 12], [4, 29], 1.6), capsule([4, 12], [8, 12], 1.3)], bolts([4, 12])),
       part('guide-rod', CHROME, [capsule([6, 13], [6, 28], 0.85)]),
@@ -232,7 +247,7 @@ function mirror(canvas: Canvas) {
   const surface = new Canvas(canvas.scale);
   layer(surface, STEEL, capsule([26, 5], [26, 26], 9), capsule([26, 24], [26, 29], 1.25), capsule([22, 29], [30, 29], 1.25));
   layer(surface, flat('floor', 0), capsule([26, 5], [26, 26], 7.5));
-  for (let y = 3 * canvas.scale; y < 27 * canvas.scale; y++) {
+  for (let y = Math.round(3 * canvas.scale); y < 27 * canvas.scale; y++) {
     for (let x = Math.ceil(22.5 * canvas.scale); x < 29.5 * canvas.scale; x++) {
       const dot = canvas.grid[y][Math.round(14 * canvas.scale + (26 * canvas.scale - x) * 1.6)];
       if (dot) surface.dot(x, y, dot);
@@ -243,7 +258,7 @@ function mirror(canvas: Canvas) {
   }));
 }
 
-export function paintRig(lift: SpriteAnimation | null, key: Keyframe, look: Look, scale = 2): SpriteFrame {
+export function paintRig(lift: SpriteAnimation | null, key: Keyframe, look: Look, scale = rigResolution(look) / SPRITE_GRID): SpriteFrame {
   const body = solveSkeleton(lift, key, look);
   const { pose, bar } = body;
   const { fx } = key;
@@ -285,7 +300,7 @@ const cache = new WeakMap<Keyframe, Map<string, SpriteFrame>>();
 export function unifiedFrame(lift: SpriteAnimation | null, frame: Keyframe, character: SpriteCharacter, rig: UnifiedLook, floor = false): SpriteFrame {
   const { hairStyle, accessory } = character;
   const sizes = PROPORTIONS.map(key => rig.proportions?.[key] ?? 100);
-  const key = [lift, hairStyle, accessory, rig.view, rig.build, floor, ...sizes].join('/');
+  const key = [lift, hairStyle, accessory, rig.view, rig.build, rigResolution(rig), floor, ...sizes].join('/');
   const looks = cache.get(frame) ?? new Map<string, SpriteFrame>();
   if (!looks.has(key)) {
     // Settings can try every combination in one session. Keep recent looks only.

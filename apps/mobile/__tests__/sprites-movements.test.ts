@@ -2,7 +2,7 @@ import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { resolveAnimation, SPRITE_ANIMATIONS, SPRITE_ANIMATION_LABELS, type SpriteAnimation } from '@/src/sprites/animations';
-import { DEFAULT_SPRITE_CHARACTER as character, activeRig, resizePart, rigPreset } from '@/src/sprites/character';
+import { DEFAULT_SPRITE_CHARACTER as character, activeRig, resizePart, rigPreset, SPRITE_RESOLUTIONS } from '@/src/sprites/character';
 import { cardClipId, clipById } from '@/src/sprites/clips';
 import { LANDMINE_PIVOT } from '@/src/sprites/clips-free';
 import { farPoint, MAX_STEP_PX, poseStep } from '@/src/sprites/rig';
@@ -47,7 +47,8 @@ it.each(SPRITE_ANIMATIONS)('%s generates both presets, resizes and leaves the li
   const geezer = rigPreset('exercise');
   const custom = resizePart(resizePart(geezer, 'head', 125), 'legWidth', 145);
   const painted = [classic, geezer, custom].map(look => unifiedFrame(lift, peak, character, look));
-  expect(painted.every(frame => frame.grid === 64 && frame.pixels.some(run => run.m === 'skin'))).toBe(true);
+  expect(painted.map(frame => frame.grid ?? 32)).toEqual([32, 64, 64]);
+  expect(painted.every(frame => frame.pixels.some(run => run.m === 'skin'))).toBe(true);
   expect(painted[0].pixels).not.toEqual(painted[1].pixels);
   expect(painted[1].pixels).not.toEqual(painted[2].pixels);
   const rest = clipSegment('asleep', 1, lift);
@@ -57,6 +58,16 @@ it.each(SPRITE_ANIMATIONS)('%s generates both presets, resizes and leaves the li
     const pose = solveSkeleton(lift, key, custom).pose;
     expect(Number.isFinite(poseStep(start.pose, pose))).toBe(true);
   }
+});
+
+it.each(SPRITE_RESOLUTIONS)('keeps the inclined backrest behind Bogus at %ipx', resolution => {
+  const lift = 'incline-dumbbell-bench-press';
+  const look = { ...rigPreset('boga'), resolution };
+  const frame = unifiedFrame(lift, unifiedRep(lift)[0], character, look);
+  // The lower edge of the tilted pad is visible here, beyond the upright seat.
+  const scale = resolution / 32;
+  expect(frame.pixels.some(run => run.m === 'bench' && run.l !== 3 && run.y === 20 * scale &&
+    run.x <= 10 * scale && run.x + run.w > 10 * scale)).toBe(true);
 });
 
 it.each([85, 115])('keeps the squat bar on the shoulders at %i%% lengths, including hands-free reactions', length => {

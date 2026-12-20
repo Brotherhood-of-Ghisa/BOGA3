@@ -22,6 +22,7 @@ import SettingsSpritesColourRoute from '@/app/settings-sprites-colour';
 import { AnimationRow } from '@/components/sprites/animation-picker';
 import { __resetCardSpritesForTests, CardSprite, useCardSprites } from '@/components/sprites/card-sprite';
 import { CharacterColourScreen, CharacterSettingsScreen } from '@/components/sprites/character-settings';
+import { UnifiedArtwork } from '@/components/sprites/unified-artwork';
 import { SpriteView, useSpriteFrame } from '@/components/sprites/sprite-view';
 import { characterSummary, SpritesSettingsScreen } from '@/components/sprites/sprites-settings';
 import { TimerSprite, timerSpriteInput, useRestOverSec } from '@/components/sprites/timer-sprite';
@@ -659,6 +660,40 @@ describe('Settings → Sprites', () => {
     expect(view.UNSAFE_getByType(SpriteView).props.clip).toBe('pullup/rep');
     fireEvent.press(screen.getByTestId('rig-build-boga'));
     expect(values().spriteCharacter.unified).toEqual(rigPreset('boga'));
+  });
+
+  it('previews a saved resolution, keeping the character settings until reset or a preset change', () => {
+    jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
+    const initial = { ...rigPreset('boga'), proportions: { head: 120 }, view: 'auto' as const };
+    updatePreferences({ spriteCharacter: { ...DEFAULT_SPRITE_CHARACTER, unified: initial } });
+    let view = renderWithTheme(<CharacterSettingsScreen />);
+    const tap = (id: string) => fireEvent.press(screen.getByTestId(id));
+    const check = (resolution: number) => {
+      const control = screen.getByTestId(`rig-resolution-${resolution}`);
+      expect(control).toBeSelected();
+      expect(control).toHaveProp('accessibilityLabel', `${resolution} by ${resolution} pixels`);
+      const preview = view.UNSAFE_getByType(UnifiedArtwork).props;
+      expect(preview.frame.grid ?? 32).toBe(resolution);
+      expect(preview.size).toBe(128);
+    };
+    check(32);
+    tap('rig-resolution-48');
+    check(48);
+    const stored = () => readScopedPreferences('account:A').values.spriteCharacter.unified;
+    expect(stored()).toEqual({ ...initial, resolution: 48 });
+    view.unmount();
+    view = renderWithTheme(<CharacterSettingsScreen />);
+    check(48);
+    tap('rig-build-exercise');
+    check(64);
+    tap('rig-resolution-32');
+    check(32);
+    tap('rig-reset');
+    check(64);
+    tap('rig-build-boga');
+    check(32);
+    tap('rig-resolution-64');
+    check(64);
   });
 
   it('previews individual proportions and saves on release, across remounts', () => {

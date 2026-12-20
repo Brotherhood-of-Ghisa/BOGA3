@@ -6,8 +6,8 @@ import { capsule, disc, flat, polygon, rect, units } from './raster-shapes';
 import type { Effects, LegMachineScene, Point, Pose } from './rig';
 
 /**
- * The benches, bars and machines behind the character, each with its 1× lines
- * (`unit`) and its shapes above 1× (`parts`). Both stand on the same points.
+ * The benches, bars and machines behind the character. Optional 1× lines
+ * (`unit`) stand on the same points as the full shapes (`parts`).
  */
 
 const steel = paint('bar', 2, true);
@@ -291,7 +291,7 @@ export const scenery = (pose: Pose, fx: Effects): Equipment => {
   switch (fx.scene) {
     case 'bench': return bench(true);
     case 'dumbbell-bench': return bench(false);
-    case 'incline-dumbbells': return { unit: seatLines, parts: smithIncline.parts.slice(2) };
+    case 'incline-dumbbells': return { parts: smithIncline.parts.slice(2) };
     case 'smith-incline': return smithIncline;
     case 'pullup':
     case 'weighted-pullup': return pullupBar(!!fx.gold);
