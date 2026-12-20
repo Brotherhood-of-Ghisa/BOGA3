@@ -3,11 +3,13 @@ import { createHash } from 'crypto';
 import { angledEquipment, hangingRack } from '@/src/sprites/angled-equipment';
 import { defaultAngle, SPRITE_ANIMATIONS } from '@/src/sprites/animations';
 import { DEFAULT_SPRITE_CHARACTER, rigPreset, SPRITE_RESOLUTIONS } from '@/src/sprites/character';
+import { cardClipId } from '@/src/sprites/clips';
 import type { Equipment } from '@/src/sprites/raster-equipment';
 import { equipmentOf } from '@/src/sprites/raster-held';
 import { farPoint, type Point } from '@/src/sprites/rig';
+import { clipSegment } from '@/src/sprites/routine';
 import { unifiedFrame } from '@/src/sprites/unified-art';
-import { unifiedRep } from '@/src/sprites/unified-motion';
+import { unifiedRep, unifiedRoutine } from '@/src/sprites/unified-motion';
 import { solveSkeleton } from '@/src/sprites/unified-skeleton';
 
 const character = DEFAULT_SPRITE_CHARACTER;
@@ -35,6 +37,21 @@ it.each(SPRITE_ANIMATIONS)('turns the near side of %s to screen left and honours
       const { pose } = solveSkeleton(lift, key, { ...preset, angle: 90 });
       return pose.hand[0] < farPoint(pose, 'hand')[0] && pose.ankle[0] < farPoint(pose, 'ankle')[0];
     })).toBe(true);
+  }
+});
+
+it('turns smoothly into the default Lu raise exactly as it does for a saved front view', () => {
+  const lift = 'lu-raise';
+  const from = clipSegment('asleep', 1, lift).keyframes[0];
+  const rep = { ...clipSegment(cardClipId(lift, 'rep')), keyframes: unifiedRep(lift) };
+  for (const preset of presets) {
+    const frames = (look: typeof preset) => {
+      const plan = unifiedRoutine(lift, look, from, [rep], true);
+      return plan.frames.slice(0, plan.starts[0]).map(key => solveSkeleton(lift, key, look).turn);
+    };
+    const turns = frames(preset);
+    expect(turns.some(angle => angle > 0 && angle < 90)).toBe(true);
+    expect(turns).toEqual(frames({ ...preset, angle: 90 }));
   }
 });
 
