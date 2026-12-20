@@ -69,10 +69,12 @@ function approach(from: Keyframe, to: Keyframe): Segment[] {
 // A transition without a machine can lose the prop partway through.
 // Turn over the whole bridge, independently of the prop appearing or
 // disappearing. Machines already have their own entry and exit progress.
-function turnBridge(from: Keyframe, plan: Routine, look: UnifiedLook) {
+function turnBridge(from: Keyframe, plan: Routine) {
   const count = plan.starts[0];
   const to = plan.frames[count];
-  if (look.angle === undefined || from.fx.scene || to.fx.scene || !count) return;
+  // A default view can be front-facing too (Lu raise). Always blend
+  // the turn weight and let solveSkeleton choose the exercise camera.
+  if (from.fx.scene || to.fx.scene || !count) return;
   const start = viewWeight(from);
   const end = viewWeight(to);
   if (start === end) return;
@@ -103,7 +105,7 @@ function sampleBridge(lift: SpriteAnimation | null, look: UnifiedLook, from: Key
   }
   // Identical side poses (such as a squat ending in a standing breath)
   // need no authored bridge, but can still turn in the projected view.
-  if (start === 0 && look.angle !== undefined) {
+  if (start === 0) {
     const to = plan.frames[0];
     add(from, { ...to, viewWeight: viewWeight(to) }, 1);
     frames.pop(); // The destination is already the first frame of the clip.
@@ -120,6 +122,6 @@ export function unifiedRoutine(lift: SpriteAnimation | null, look: UnifiedLook, 
   if (!from) return routine(null, segments);
   const before = lift === 'deadlift' ? approach(from, segments[0].keyframes[0]) : [];
   const plan = routine(from, [...before, ...segments]);
-  turnBridge(from, plan, look);
+  turnBridge(from, plan);
   return sampleBridge(lift, look, from, plan, reps);
 }

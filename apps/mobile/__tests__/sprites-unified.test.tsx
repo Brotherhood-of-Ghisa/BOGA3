@@ -104,9 +104,9 @@ it('keeps the parked bench bar on the rack throughout an exit and lowers the ent
 
 it.each(['landmine-press', 'dumbbell-preacher-curl'] as const)('reveals a resting arm on a front-facing %s', lift => {
   const { pose } = solveSkeleton(lift, unifiedRep(lift)[0], { ...classic, angle: 90 });
-  expect(pose.far?.elb?.[0]).toBeLessThan(pose.hip[0]);
-  expect(pose.far?.hand?.[0]).toBeLessThan(pose.hip[0]);
-  expect(pose.hand[0]).toBeGreaterThan(pose.hip[0]);
+  expect(pose.far?.elb?.[0]).toBeGreaterThan(pose.hip[0]);
+  expect(pose.far?.hand?.[0]).toBeGreaterThan(pose.hip[0]);
+  expect(pose.hand[0]).toBeLessThan(pose.hip[0]);
 });
 
 it('turns between a front squat and an identical standing pose and preserves the clip indices', () => {
@@ -305,7 +305,8 @@ it.each(['seated-leg-extension-machine', 'seated-leg-curl-machine'] as const)(
         const { camera, pose } = solveSkeleton(lift, { ...frame, fx }, look);
         const parts = angledEquipment(camera!, pose, fx, equipmentOf(pose, fx), legLength / 100);
         const plate = parts.scene.parts.find(p => p.name === 'stack-plate')!.shapes[0];
-        const roller = parts.held[0].parts[0].shapes[0];
+        const layer = lift === 'seated-leg-curl-machine' ? parts.scene : parts.held[0];
+        const roller = layer.parts.find(p => p.name === 'roller')!.shapes[0];
         if (plate.kind !== 'capsule' || roller.kind !== 'capsule') throw new Error('Missing stack or roller');
         return { stack: plate.from[1], pad: roller.from };
       };

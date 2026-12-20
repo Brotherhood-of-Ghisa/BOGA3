@@ -1,4 +1,4 @@
-import type { SpriteAnimation } from './animations';
+import { defaultAngle, type SpriteAnimation } from './animations';
 import type { UnifiedLook } from './character';
 import { landmineGrip } from './clips-free';
 import { DL_SETUP } from './clips-deadlift';
@@ -17,6 +17,7 @@ export type Skeleton = {
   pelvis: number;
   turn: number;
   camera?: Viewpoint;
+  bell?: { centre: Point; grips: Point[] };
   bar?: { centre: Point; span: number; radius: number; tilt?: number };
 };
 
@@ -28,9 +29,11 @@ const shift = ([x, y]: Point, dx: number, dy = 0): Point => [x + dx, y + dy];
 // soles on BoGa's floor, allowing a little extra clearance for the larger head.
 function camera(lift: 'deadlift' | 'pullup', look: UnifiedLook) {
   const pull = lift === 'pullup';
-  const angle = look.angle ?? (look.view === 'side' ? 0 : pull ? 90 : 30);
+  const angle = look.angle ?? defaultAngle(lift, look.view);
   const depth = angle === 30 ? 0.5 : Math.sin(angle * Math.PI / 180);
-  const across = pull ? depth - 0.12 * (1 - depth) : -Math.max(0.12, depth);
+  // Retain the small separation authored in profile, on the same side
+  // of the spine throughout the turn.
+  const across = pull ? -(depth + 0.12 * (1 - depth)) : -Math.max(0.12, depth);
   const forward = Math.cos(angle * Math.PI / 180);
   const compact = look.build === 'boga';
   const scale = pull ? (compact ? 0.121 : 0.125) : (compact ? 0.136 : 0.132);
@@ -49,7 +52,7 @@ function spatial(lift: 'deadlift' | 'pullup', progress: number, look: UnifiedLoo
   const leg = (depth: number) => {
     const ankle = project(figure.ankle, depth);
     const toe = along(shift(ankle, lift === 'pullup' ? -2 : 2.15, 0.7),
-      shift(ankle, Math.sign(depth) * 0.65, 0.75), unit((angle - 30) / 60));
+      shift(ankle, -Math.sign(depth) * 0.65, 0.75), unit((angle - 30) / 60));
     return { knee: project(figure.knee, depth), ankle, toe };
   };
   const head = project(figure.head);
@@ -174,9 +177,6 @@ function project(lift: SpriteAnimation | null, frame: Keyframe, look: UnifiedLoo
     }
     return body;
   }
-  if (frame.fx.prop === 'plates' || lift === 'side-plank' && pose.face === 'down') {
-    return { pose: retarget(lift, frame, pose, look), shoulder: 2, pelvis: 1, turn: 90 };
-  }
   return { pose: retarget(lift, frame, pose, look), shoulder: 0, pelvis: 0, turn: 0 };
 }
 
@@ -192,15 +192,32 @@ function supported(lift: SpriteAnimation | null, pose: Pose, contact: number): P
   return { ...pose, elb: pin(pose.elb), hand: pin(pose.hand) };
 }
 
+// The bell swings in the sagittal plane, centred between both hands.
+function kettlebell({ hand, elb }: Pose, camera?: Viewpoint) {
+  const angle = Math.atan2(hand[1] - elb[1], hand[0] - elb[0]);
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  const tip = shift(hand, 3 * c, 3 * s);
+  const centre = camera?.project(tip) ?? tip;
+  const grips = [-1, 1].map(side => {
+    const grip = shift(hand, side * s, -side * c);
+    return camera?.project(grip, side * 0.7) ?? grip;
+  });
+  return { centre, grips };
+}
+
 export function solveSkeleton(lift: SpriteAnimation | null, frame: Keyframe, look: UnifiedLook): Skeleton {
   let body = project(lift, frame, look);
   if (body.pose.support) body.pose = supported(lift, body.pose, body.pose.support);
   const { pose } = body;
   const exercising = frame.fx.scene || viewWeight(frame) > 0;
-  if (exercising && lift && lift !== 'deadlift' && lift !== 'pullup' && look.angle !== undefined &&
-    (look.angle > 0 || lift === 'lu-raise' || lift === 'side-plank')) {
-    body = turnPose(viewpoint(lift, look.angle), pose, frame);
+  if (exercising && lift && lift !== 'deadlift' && lift !== 'pullup') {
+    const angle = look.angle ?? defaultAngle(lift, look.view);
+    if (angle > 0 || lift === 'lu-raise' || lift === 'side-plank') {
+      body = turnPose(viewpoint(lift, angle), pose, frame);
+    }
   }
+  if (frame.fx.prop === 'bell') body.bell = kettlebell(pose, body.camera);
   const size = (look.proportions?.head ?? 100) / 100;
   if (size === 1 && !boneScales(look)) return body;
   // Leave room for the crown at lockout and for the turned head on the floor.

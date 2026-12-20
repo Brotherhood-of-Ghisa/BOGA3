@@ -1,4 +1,4 @@
-import { angledEquipment, hangingRack } from './angled-equipment';
+import { angledEquipment, hangingRack, hangingSpan } from './angled-equipment';
 import { LANDMINE_PIVOT } from './clips-free';
 import { PROPORTIONS, rigResolution, type SpriteCharacter, type UnifiedLook } from './character';
 import { buildRamps, type Material, type Ramps } from './palette';
@@ -119,7 +119,7 @@ function portrait(canvas: Canvas, body: Skeleton, look: Look, fx: Keyframe['fx']
     paintPixelHead(canvas, head, fx, look);
     return false;
   }
-  const rows = portraitRows(look.hairStyle, body.turn > 65 ? 90 : body.turn > 20 ? 30 : 0);
+  const rows = portraitRows(look.hairStyle, body.turn > 65 ? 90 : body.turn > 45 ? 60 : body.turn > 20 ? 30 : 0);
   const hat = look.accessory === 'cap' || look.accessory === 'headband' ? headwear[look.accessory] : [];
   const step = (look.build === 'boga' ? 1.55 : 1.23) * head.size;
   const stamp = (pixels: readonly string[], dx: number, dy: number) => pixels.forEach((row, y) => {
@@ -191,16 +191,33 @@ function extensionMachine(body: Skeleton, fx: Keyframe['fx'], legLength: number,
   };
 }
 
-function barbell(canvas: Canvas, bar: NonNullable<Skeleton['bar']>, gold: boolean, angle = 0) {
+function hangingGrip(canvas: Canvas, body: Skeleton, fx: Keyframe['fx'], angle: number) {
+  if (!body.turn || (fx.scene !== 'pullup' && fx.scene !== 'weighted-pullup')) return;
+  const { left, right } = hangingSpan(angle);
+  const from: Point = [left, 6];
+  const to: Point = [right, 6];
+  layer(canvas, ink, capsule(from, to, 1.9));
+  layer(canvas, CHROME, capsule(from, to, 1.15));
+  for (const hand of [farPoint(body.pose, 'hand'), body.pose.hand]) {
+    if (Math.abs(hand[1] - 6) > 0.5) continue;
+    contour(canvas, disc(hand, 1.2));
+    layer(canvas, material('skin'), disc(hand, 0.92));
+  }
+}
+
+function barbell(canvas: Canvas, bar: NonNullable<Skeleton['bar']>, gold: boolean, angle = 0, nearOnly = false) {
   const { centre, radius, span, tilt = 0 } = bar;
   const left = offset(centre, -span, -tilt);
   const right = offset(centre, span, tilt);
-  layer(canvas, ink, capsule(left, right, 1.5));
-  layer(canvas, CHROME, capsule(left, right, 0.7));
+  if (!nearOnly) {
+    layer(canvas, ink, capsule(left, right, 1.5));
+    layer(canvas, CHROME, capsule(left, right, 0.7));
+  }
+  const ends = nearOnly ? [left] : [right, left];
   // As the bar turns across the screen the two plates become edge-on.
   if (angle > 30) {
     const width = Math.max(1.15, radius * Math.cos(angle * Math.PI / 180));
-    for (const end of [left, right]) {
+    for (const end of ends) {
       const top = offset(end, 0, width - radius);
       const bottom = offset(end, 0, radius - width);
       layer(canvas, ink, capsule(top, bottom, width * 2));
@@ -211,14 +228,14 @@ function barbell(canvas: Canvas, bar: NonNullable<Skeleton['bar']>, gold: boolea
   }
   if (canvas.scale < 2) {
     // The two hubs overlap in profile. Show the plate face once at the grip.
-    for (const end of span < radius ? [centre] : [right, left]) {
+    for (const end of span < radius ? [centre] : ends) {
       layer(canvas, ink, disc(end, radius));
       layer(canvas, material(gold ? 'gold' : 'plate'), disc(end, radius - 0.75 / canvas.scale));
       layer(canvas, flat('bar', 0), disc(end, 0.55));
     }
     return;
   }
-  for (const end of [right, left]) {
+  for (const end of ends) {
     const m = gold ? 'gold' : end === left ? 'bench' : 'plate';
     layer(canvas, ink, disc(end, radius));
     layer(canvas, material(m), disc(end, radius - 0.55));
@@ -240,13 +257,8 @@ function handProp(canvas: Canvas, body: Skeleton, fx: Keyframe['fx'], far: boole
   }
   if (far) return;
   if (fx.prop === 'bell') {
-    const [x, y] = hand;
-    const angle = Math.atan2(y - pose.elb[1], x - pose.elb[0]);
-    const centre = offset(hand, 3 * Math.cos(angle), 3 * Math.sin(angle));
-    for (const side of [-1, 1]) {
-      const grip = offset(hand, side * Math.sin(angle), -side * Math.cos(angle));
-      layer(canvas, ink, capsule(hand, grip, 1), capsule(grip, centre, 1));
-    }
+    const { centre, grips } = body.bell!;
+    for (const grip of grips) layer(canvas, ink, capsule(hand, grip, 1), capsule(grip, centre, 1));
     layer(canvas, ink, disc(centre, 2.1));
     layer(canvas, material(metal), disc(centre, 1.7));
   }
@@ -261,11 +273,11 @@ function handProp(canvas: Canvas, body: Skeleton, fx: Keyframe['fx'], far: boole
     layer(canvas, CHROME, disc(point, 0.6));
   }
   if (fx.prop === 'rope') {
-    const pulley: Point = body.camera?.project([21, 5], 6) ?? [21, 5];
+    const pulley: Point = body.camera?.project([21, 5], -6) ?? [21, 5];
     const anchor = body.camera ? along(hand, farPoint(pose, 'hand'), 0.5) : hand;
     if (body.camera) layer(canvas, ink, capsule(hand, farPoint(pose, 'hand'), 0.75));
     layer(canvas, STEEL, capsule([28, 5], [28, 29], 1.5), capsule(pulley, [28, 5], 1.3));
-    layer(canvas, ink, capsule(pulley, anchor, 0.55), disc(pulley, 1.25));
+    layer(canvas, ink, capsule(pulley, anchor, body.camera ? 1 : 0.55), disc(pulley, 1.25));
     layer(canvas, CHROME, disc(pulley, 0.7), capsule(hand, offset(hand, -1.3, 0.8), 1.1));
   }
 }
@@ -336,12 +348,21 @@ export function paintRig(lift: SpriteAnimation | null, key: Keyframe, look: Look
   arm(canvas, farArm, look, true);
   if (!sunk && farHand) drawEquipment(canvas, farHand);
   handProp(canvas, body, fx, true);
+  // The squat shaft sits across the back. Only the near plate can
+  // obscure the lifter. Front-loaded gear passes in front of the face.
+  const backRack = bar && body.camera?.lift === 'squat';
+  if (!sunk && backRack) drawHeld(canvas);
   torso(canvas, body, look);
   accessories(canvas, body, fx);
   if (!sunk && between) drawEquipment(canvas, between);
   arm(canvas, body, look, false);
-  if (!sunk) drawHeld(canvas);
+  if (!sunk && !body.turn) drawHeld(canvas);
   const face = portrait(canvas, body, look, fx);
+  if (!sunk && body.turn) {
+    if (backRack) barbell(canvas, bar, !!fx.gold, look.angle, true);
+    else drawHeld(canvas);
+    hangingGrip(canvas, body, fx, look.angle ?? 90);
+  }
   handProp(canvas, body, fx, false);
   if (fx.mirror) mirror(canvas);
   return finishPose(canvas, pose, fx, look, { span, balls: equipment.balls, portrait: face, headSize: (look.proportions?.head ?? 100) / 100 });
