@@ -33,7 +33,11 @@ Maestro runtime contract is
 - **CocoaPods** (`pod`) must be installed for iOS builds — `./boga doctor` does
   not check it. `jq` is required by the backend contract test scripts.
 - **Maestro cannot find Java** (Homebrew OpenJDK): prefix the command with
-  `PATH="/opt/homebrew/opt/openjdk/bin:$HOME/.maestro/bin:$PATH" JAVA_HOME="/opt/homebrew/opt/openjdk"`.
+  `PATH="/opt/homebrew/opt/openjdk/bin:$PATH" JAVA_HOME="/opt/homebrew/opt/openjdk"`.
+- **Missing controls after iOS rotation.** Check `Maestro Version` in the flow's
+  `maestro.log`. On iOS 27.0, Maestro 2.1.0 can miss visible controls after
+  rotation. Put a working CLI (verified with 2.11.0) first on `PATH`.
+  The runners use `~/.maestro/bin` as a fallback.
 - Use a **unique iOS simulator target per concurrent worktree**.
 
 ## Run the app on the iOS Simulator

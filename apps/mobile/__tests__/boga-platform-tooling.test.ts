@@ -33,6 +33,27 @@ describe('platform-specific group UI checks', () => {
   });
 });
 
+it('uses the home Maestro only as a fallback across gate and runner setup', () => {
+  const home = mkdtempSync(join(tmpdir(), 'boga-maestro-'));
+  const installed = join(home, 'bin');
+  const fallback = join(home, '.maestro/bin');
+  try {
+    for (const bin of [installed, fallback]) {
+      mkdirSync(bin, { recursive: true });
+      writeFileSync(join(bin, 'maestro'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    }
+    const resolveMaestro = (path: string) => execFileSync('bash', [
+      '-euc', 'PATH="$1"; source "$2"; source "$2"; command -v maestro',
+      'maestro-test', path, join(repoRoot, 'scripts/android-env.sh'),
+    ], { env: { ...process.env, HOME: home, ANDROID_HOME: home }, encoding: 'utf8', timeout: 5000 }).trim();
+
+    expect(resolveMaestro(installed)).toBe(join(installed, 'maestro'));
+    expect(resolveMaestro(home)).toBe(join(fallback, 'maestro'));
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 describe('host doctor', () => {
   let fixture: string;
 
