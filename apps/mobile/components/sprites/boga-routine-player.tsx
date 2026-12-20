@@ -3,7 +3,7 @@ import { View, type ViewStyle } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
 import type { BoGaAnimation } from '@/src/sprites/animations';
-import type { SpriteCharacter, UnifiedLook } from '@/src/sprites/character';
+import { activeRig, type SpriteCharacter, type UnifiedLook } from '@/src/sprites/character';
 import { cardClipId, clipById, SPRITE_FPS, type ClipId } from '@/src/sprites/clips';
 import { idleRotation, nextIdleClip, pauseFrames, reseeded, STANDING_CLIP_ID, type IdleRotation } from '@/src/sprites/idle-clips';
 import { BORED_CLIP_ID, GETTING_UP_CLIP_ID, SITTING_CLIP_ID } from '@/src/sprites/long-idle';
@@ -377,11 +377,11 @@ export function BoGaRoutinePlayer({
   const cue = lift ? given : undefined;
   const key = cue ? `cue:${cue.id}` : `rest:${rest}`;
   const request: Request = {
-    key, cue, lift, rest, seed, reduced, rig: character.unified, reports: onCueEnd !== undefined, onEquipmentSec, walk: reduced ? null : walk ?? null,
+    key, cue, lift, rest, seed, reduced, rig: activeRig(character), reports: onCueEnd !== undefined, onEquipmentSec, walk: reduced ? null : walk ?? null,
   };
   const [playing, setPlaying] = useState<Playing>(() => (cue && lift ? startCue(null, null, lift, cue, request) : settle(null, null, request)));
   const active = useSpriteActive();
-  const rig = playing.part === 'reps' ? playing.rig : character.unified;
+  const rig = playing.part === 'reps' ? playing.rig : request.rig;
   const unified = !!rig && isUnifiedLift(lift);
   const rate = unified && playing.part === 'reps' ? UNIFIED_FPS / SPRITE_FPS : 1;
   const index = useSpriteFrame(

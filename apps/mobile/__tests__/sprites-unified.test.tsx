@@ -5,7 +5,10 @@ import { Path } from 'react-native-svg';
 import { BoGaRoutinePlayer, RoutineFrame, type BoGaCue, type BoGaRest } from '@/components/sprites/boga-routine-player';
 import { SpriteArtwork, SpriteView } from '@/components/sprites/sprite-view';
 import { UnifiedArtwork } from '@/components/sprites/unified-artwork';
-import { DEFAULT_SPRITE_CHARACTER, DEFAULT_UNIFIED_LOOK, isSpriteCharacter, type UnifiedLook } from '@/src/sprites/character';
+import {
+  DEFAULT_SPRITE_CHARACTER, DEFAULT_UNIFIED_LOOK, PROPORTIONS, PROPORTION_RANGES, activeRig,
+  isSpriteCharacter, resizePart, rigPreset, type UnifiedLook,
+} from '@/src/sprites/character';
 import { cardClipId, clipById } from '@/src/sprites/clips';
 import { MAX_STEP_PX, poseStep, type Keyframe } from '@/src/sprites/rig';
 import { clipSegment } from '@/src/sprites/routine';
@@ -13,18 +16,34 @@ import { unifiedFrame } from '@/src/sprites/unified-art';
 import { UNIFIED_FPS, UNIFIED_LIFTS, unifiedRep, unifiedRoutine, type UnifiedLift } from '@/src/sprites/unified-motion';
 import { solveSkeleton } from '@/src/sprites/unified-skeleton';
 
-const classic: UnifiedLook = { build: 'boga', view: 'side' };
-const exercise = DEFAULT_UNIFIED_LOOK;
+const classic = DEFAULT_UNIFIED_LOOK;
+const exercise = rigPreset('exercise');
 const character = { ...DEFAULT_SPRITE_CHARACTER, unified: exercise };
 const looks: UnifiedLook[] = [classic, exercise, { ...classic, view: 'auto' }, { ...exercise, view: 'side' }];
+const scaled = (base: UnifiedLook, bound: 'min' | 'max') =>
+  PROPORTIONS.reduce((look, key) => resizePart(look, key, PROPORTION_RANGES[key][bound]), base);
+const sizes = looks.flatMap(look => [look, scaled(look, 'min'), scaled(look, 'max')]);
 
 // [[sprites.libraries]] The two originals remain independently addressable.
 it('accepts existing profiles and strictly validates the optional settings', () => {
   expect(isSpriteCharacter(DEFAULT_SPRITE_CHARACTER)).toBe(true);
-  for (const unified of looks) expect(isSpriteCharacter({ ...character, unified })).toBe(true);
-  for (const unified of [null, {}, { ...classic, view: 'back' }, { ...classic, build: 'other' }, { ...exercise, extra: true }]) {
+  expect(classic).toEqual({ build: 'boga', view: 'side' });
+  expect(exercise).toEqual({ build: 'exercise', view: 'auto' });
+  for (const unified of sizes) expect(isSpriteCharacter({ ...character, unified })).toBe(true);
+  expect(activeRig({ ...character, unified: { ...classic, disabled: true } })).toBeUndefined();
+  for (const unified of [null, {}, { ...classic, view: 'back' }, { ...classic, build: 'other' }, { ...exercise, extra: true },
+    { ...classic, disabled: 'no' }]) {
     expect(isSpriteCharacter({ ...character, unified })).toBe(false);
   }
+  for (const proportions of [null, [], 'small', { eyes: 100 }, { head: 82 }, { armLength: NaN }, { legWidth: 150 },
+    { armWidth: 76 }, { torsoLength: '105' }, { legLength: 70 }]) {
+    expect(isSpriteCharacter({ ...character, unified: { ...classic, proportions } })).toBe(false);
+  }
+  const custom = resizePart(resizePart(classic, 'head', 120), 'legLength', 90);
+  const back = resizePart(custom, 'legLength', 100);
+  expect(back.proportions).toEqual({ head: 120 });
+  expect(resizePart(back, 'head', 100)).toEqual(classic);
+  expect(custom.proportions).toEqual({ head: 120, legLength: 90 });
 });
 
 describe.each(UNIFIED_LIFTS)('%s', lift => {
@@ -37,7 +56,7 @@ describe.each(UNIFIED_LIFTS)('%s', lift => {
     expect(rep[0].pose).toEqual(original[0].pose);
     expect(rep.at(-1)?.pose).toEqual(rep[0].pose);
     expect(rep.length).toBeGreaterThan(2 * original.length);
-    for (const look of looks) {
+    for (const look of sizes) {
       const poses = rep.map(project(look));
       const steps = poses.slice(1).map((pose, i) => poseStep(poses[i], pose));
       expect(Math.max(...steps)).toBeLessThan(MAX_STEP_PX);
@@ -48,7 +67,7 @@ describe.each(UNIFIED_LIFTS)('%s', lift => {
   it('keeps projected joints within the bridge limit when interrupted, leaving and returning', () => {
     const asleep = clipSegment('asleep', 1, lift);
     const start = rep[Math.floor(rep.length * 0.45)];
-    for (const look of looks) {
+    for (const look of sizes) {
       const exit = unifiedRoutine(lift, look, start, [asleep], false);
       const entry = unifiedRoutine(lift, look, asleep.keyframes[0], [{ ...clipSegment(clip), keyframes: rep }], true);
       const steps = [exit, entry].flatMap((plan, i) => {
@@ -74,16 +93,32 @@ describe.each(UNIFIED_LIFTS)('%s', lift => {
     expect(unifiedFrame(lift, rep[0], { ...character, hairStyle: 'ponytail', accessory: 'cap' }, exercise).pixels).not.toEqual(frame.pixels);
     expect(unifiedFrame(lift, rep[0], character, exercise, true).pixels.some(run => run.m === 'floor')).toBe(true);
   });
+
+  it('renders each individual adjustment and includes all seven controls in the frame cache', () => {
+    for (const base of [classic, exercise]) {
+      const renderPart = (look: UnifiedLook) => unifiedFrame(lift, rep[22], character, look);
+      const normal = renderPart(base);
+      for (const part of PROPORTIONS) {
+        const large = resizePart(base, part, PROPORTION_RANGES[part].max);
+        const small = resizePart(base, part, PROPORTION_RANGES[part].min);
+        expect(renderPart(large).pixels).not.toEqual(renderPart(small).pixels);
+        expect(renderPart(large)).toBe(renderPart({ ...large, proportions: { ...large.proportions } }));
+        expect(renderPart(resizePart(large, part, 100))).toEqual(normal);
+      }
+    }
+  });
 });
 
 it('plants the feet, locks both grips and swings the roller around a fixed knee', () => {
-  for (const look of looks) {
+  for (const look of sizes) {
     const bodies = (lift: UnifiedLift) => unifiedRep(lift).map(frame => solveSkeleton(lift, frame, look));
     const pulls = bodies('pullup');
     const lifts = bodies('deadlift');
     expect(pulls[0].turn).toBe(look.view === 'side' ? 0 : 90);
     expect(lifts[0].turn).toBe(look.view === 'side' ? 0 : 30);
     expect(pulls.every(({ pose }) => pose.hand[1] === 6 && pose.far?.hand?.[1] === 6)).toBe(true);
+    expect(pulls.every(({ pose }) => pose.knee[1] <= 26.501 && pose.toe[1] < 27 && pose.far!.toe![1] < 27)).toBe(true);
+    expect(lifts[0].bar!.centre[1] + lifts[0].bar!.radius).toBeCloseTo(29.5);
     for (const { pose, bar } of lifts) {
       expect(pose.ankle).toEqual(lifts[0].pose.ankle);
       expect(pose.hand[1]).toBeCloseTo(bar!.centre[1]);
@@ -91,7 +126,8 @@ it('plants the feet, locks both grips and swings the roller around a fixed knee'
     }
     for (const { pose: { knee, ankle } } of bodies('seated-leg-extension-machine')) {
       expect(knee).toEqual([19, 20]);
-      expect(Math.hypot(ankle[0] - knee[0], ankle[1] - knee[1])).toBeCloseTo(Math.sqrt(50));
+      const shin = Math.sqrt(50) * (look.proportions?.legLength ?? 100) / 100;
+      expect(Math.hypot(ankle[0] - knee[0], ankle[1] - knee[1])).toBeCloseTo(shin);
     }
   }
 });
@@ -147,25 +183,35 @@ describe('live playback', () => {
   });
 
   it('keeps the same character through idle, walking, sleep, waking and a new set', () => {
-    const player = (rest: BoGaRest, cue?: BoGaCue) => <BoGaRoutinePlayer character={character} cue={cue}
+    const look = scaled(classic, 'max');
+    const custom = { ...character, unified: look };
+    const player = (rest: BoGaRest, cue?: BoGaCue) => <BoGaRoutinePlayer character={custom} cue={cue}
       lift="pullup" rest={rest} seed="a" size={64} walk={{ min: -60, max: 10 }} />;
+    const check = () => expect(shown().frame).toBe(unifiedFrame('pullup', shown().keyframe, custom, look));
     const view = render(player('waiting'));
+    check();
     for (let i = 0; i < 4; i++) tick(30000);
     for (let i = 0; i < 36 && !shown().keyframe.fx.sink; i++) tick(84);
     expect(shown().keyframe.fx.sink).toBeGreaterThan(0);
+    check();
     tick(30000);
     expect(shown().keyframe.fx.scene).toBeUndefined();
     view.rerender(player('asleep'));
     tick(30000);
     expect(shown()).toMatchObject({ clip: 'asleep', unified: true });
+    check();
     view.rerender(player('getting-up'));
     expect(shown().clip).toBe('long-idle/getting-up');
+    check();
     view.rerender(player('waiting', { id: 2, reaction: null, reps: 1 }));
     expect(shown()).toMatchObject({ clip: 'pullup/rep', bridge: true, unified: true });
+    check();
   });
 
   it('keeps the originals and unsupported lifts, and updates the live preview on a settings change', () => {
     const view = render(<SpriteView character={DEFAULT_SPRITE_CHARACTER} clip="deadlift/rep" size={80} loop />);
+    expect(view.UNSAFE_getByType(SpriteArtwork)).toBeTruthy();
+    view.rerender(<SpriteView character={{ ...character, unified: { ...exercise, disabled: true } }} clip="deadlift/rep" size={80} loop />);
     expect(view.UNSAFE_getByType(SpriteArtwork)).toBeTruthy();
     view.rerender(<SpriteView character={character} clip="squat/rep" size={80} loop />);
     expect(view.UNSAFE_getByType(SpriteArtwork)).toBeTruthy();

@@ -8,12 +8,39 @@ export type HairStyle = (typeof HAIR_STYLES)[number];
 export const ACCESSORIES = ['headband', 'cap', 'belt', 'wraps', 'none'] as const;
 export type Accessory = (typeof ACCESSORIES)[number];
 
-export type UnifiedLook = { build: 'boga' | 'exercise'; view: 'side' | 'auto' };
-export const DEFAULT_UNIFIED_LOOK: UnifiedLook = { build: 'exercise', view: 'auto' };
+// Keep the build IDs and the two-field profiles saved by the first pilot.
+export const RIG_PRESETS = {
+  boga: { name: 'Bogus', view: 'side' },
+  exercise: { name: 'Geezer', view: 'auto' },
+} as const;
+const width = { min: 75, max: 145, step: 5 };
+const length = { min: 85, max: 115, step: 5 };
+export const PROPORTION_RANGES = {
+  head: { min: 85, max: 130, step: 5 },
+  torsoWidth: width, armWidth: width, legWidth: width,
+  torsoLength: length, armLength: length, legLength: length,
+};
+export type Proportion = keyof typeof PROPORTION_RANGES;
+export const PROPORTIONS = Object.keys(PROPORTION_RANGES) as Proportion[];
+export type UnifiedLook = {
+  build: keyof typeof RIG_PRESETS;
+  view: 'side' | 'auto';
+  // Percentages relative to this preset. Missing parts are at 100%.
+  proportions?: Partial<Record<Proportion, number>>;
+};
+export const rigPreset = (build: UnifiedLook['build']): UnifiedLook => ({ build, view: RIG_PRESETS[build].view });
+export const DEFAULT_UNIFIED_LOOK = rigPreset('boga');
+
+export function resizePart(look: UnifiedLook, part: Proportion, value: number): UnifiedLook {
+  const { proportions, ...base } = look;
+  const next = { ...proportions, [part]: value };
+  if (value === 100) delete next[part];
+  return Object.keys(next).length ? { ...base, proportions: next } : base;
+}
 
 export type SpriteCharacter = {
   // Absent in existing profiles. The two original libraries keep their own defaults.
-  unified?: UnifiedLook;
+  unified?: UnifiedLook & { disabled?: true };
   hair: string;
   skin: string;
   top: string;
@@ -22,6 +49,8 @@ export type SpriteCharacter = {
   hairStyle: HairStyle;
   accessory: Accessory;
 };
+
+export const activeRig = ({ unified }: SpriteCharacter): UnifiedLook | undefined => unified?.disabled ? undefined : unified;
 
 export type Swatch = { hex: string; name: string };
 
@@ -67,11 +96,22 @@ const isColour = (value: unknown): boolean => typeof value === 'string' && /^#[0
 const isOneOf = <T extends string>(options: readonly T[], value: unknown): value is T =>
   typeof value === 'string' && (options as readonly string[]).includes(value);
 
+function validProportions(value: unknown) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  return Object.entries(value).every(([key, percent]) => {
+    if (!Object.hasOwn(PROPORTION_RANGES, key) || !Number.isInteger(percent)) return false;
+    const { min, max, step } = PROPORTION_RANGES[key as Proportion];
+    return percent >= min && percent <= max && (percent - min) % step === 0;
+  });
+}
+
 function validRig(record: Record<string, unknown>) {
   if (!Object.hasOwn(record, 'unified')) return Object.keys(record).length === 7;
   const rig = record.unified;
   return Object.keys(record).length === 8 && !!rig && typeof rig === 'object' &&
-    Object.keys(rig).length === 2 && 'build' in rig && 'view' in rig &&
+    Object.keys(rig).every(k => ['build', 'view', 'proportions', 'disabled'].includes(k)) &&
+    (!('proportions' in rig) || validProportions(rig.proportions)) &&
+    (!('disabled' in rig) || rig.disabled === true) && 'build' in rig && 'view' in rig &&
     (rig.build === 'boga' || rig.build === 'exercise') && (rig.view === 'side' || rig.view === 'auto');
 }
 

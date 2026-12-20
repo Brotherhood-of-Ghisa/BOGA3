@@ -6,6 +6,7 @@ import { PU_HANG } from './clips-pullup';
 import { deadliftBody, pullUpBody, type Point as Joint, type SpacePoint } from './lift-geometry';
 import { along, drawnPose } from './raster-body';
 import { farPoint, mixPose, type Keyframe, type Point, type Pose } from './rig';
+import { boneScales, freePose, hangingPose, liftingPose, seatedPose } from './unified-proportions';
 
 export type Skeleton = {
   pose: Pose;
@@ -71,12 +72,15 @@ function deadlift(pose: Pose, look: UnifiedLook): Skeleton {
   const progress = unit((26 - (pose.plate?.[1] ?? 26)) / 7);
   const grip = unit(1 - distance(pose.hand, shift(DL_SETUP.hand, -2 * progress, -6 * progress)) / 6);
   const target = spatial('deadlift', progress, look);
-  const body = attach(pose, target, grip);
+  const setup = spatial('deadlift', 0, look).pose;
+  const scale = boneScales(look);
+  if (scale) target.pose = liftingPose(target.pose, setup, scale, progress);
+  const body = attach(scale ? freePose(pose, scale) : pose, target, grip);
   if (!pose.plate) return body;
   const centre = along(target.pose.hand, farPoint(target.pose, 'hand'), 0.5);
   const span = look.view === 'auto' ? 4.6 : 0.95;
   // Park the bar on the floor when released. A failed attempt can roll it away.
-  const radius = 29.5 - spatial('deadlift', 0, look).pose.hand[1];
+  const radius = 29.5 - setup.hand[1];
   body.bar = { centre: shift(centre, (pose.plate[0] - 18) * (1 - grip)), span, radius };
   return body;
 }
@@ -84,12 +88,15 @@ function deadlift(pose: Pose, look: UnifiedLook): Skeleton {
 function pullup(pose: Pose, look: UnifiedLook): Skeleton {
   const progress = unit((PU_HANG.neck[1] - pose.neck[1]) / 6);
   const grip = unit(1 - distance(pose.hand, PU_HANG.hand) / 9);
-  return attach(pose, spatial('pullup', progress, look), grip);
+  const target = spatial('pullup', progress, look);
+  const scale = boneScales(look);
+  if (scale) target.pose = hangingPose(target.pose, spatial('pullup', 0, look).pose, scale);
+  return attach(scale ? freePose(pose, scale) : pose, target, grip);
 }
 
 // The old seated reference has pixels only. Swing a constant length shin
 // around the fixed axle, with the toe and roller turning with the lower leg.
-function extension(pose: Pose, parked: boolean): Skeleton {
+function extension(pose: Pose): Skeleton {
   const { start, peak } = LEG_EXTENSION_LIFT;
   const t = unit((pose.ankle[0] - start.ankle[0]) / (peak.ankle[0] - start.ankle[0]));
   const angle = 0.14 + t * 1.32;
@@ -97,13 +104,35 @@ function extension(pose: Pose, parked: boolean): Skeleton {
   const y = Math.cos(angle);
   const ankle = shift(pose.knee, x * Math.sqrt(50), y * Math.sqrt(50));
   const raised = { ...pose, ankle, toe: shift(ankle, 2.1 * y + 0.6 * x, -2.1 * x + 0.6 * y) };
-  return { pose: parked ? pose : raised, shoulder: 0, pelvis: 0, turn: 0 };
+  return { pose: raised, shoulder: 0, pelvis: 0, turn: 0 };
 }
 
-export function solveSkeleton(lift: UnifiedLift, frame: Keyframe, look: UnifiedLook): Skeleton {
+function project(lift: UnifiedLift, frame: Keyframe, look: UnifiedLook): Skeleton {
   const pose = drawnPose(frame.pose, frame.fx);
   if (lift === 'deadlift' && pose.plate) return deadlift(pose, look);
   if (frame.fx.scene === 'pullup' && frame.off !== 1) return pullup(pose, look);
-  if (frame.fx.scene === 'leg-extension') return extension(pose, !!frame.fx.parked);
-  return { pose, shoulder: 0, pelvis: 0, turn: 0 };
+  const scale = boneScales(look);
+  if (frame.fx.scene === 'leg-extension' && frame.off !== 1) {
+    const body = frame.fx.parked ? { pose, shoulder: 0, pelvis: 0, turn: 0 } : extension(pose);
+    if (scale) {
+      const seated = seatedPose(body.pose, scale);
+      body.pose = frame.off ? mixPose(seated, freePose(pose, scale), frame.off) : seated;
+    }
+    return body;
+  }
+  return { pose: scale ? freePose(pose, scale) : pose, shoulder: 0, pelvis: 0, turn: 0 };
+}
+
+export function solveSkeleton(lift: UnifiedLift, frame: Keyframe, look: UnifiedLook): Skeleton {
+  const body = project(lift, frame, look);
+  const size = (look.proportions?.head ?? 100) / 100;
+  if (size === 1 && !boneScales(look)) return body;
+  // Leave room for the crown at lockout and for the turned head on the floor.
+  const head = body.pose.head;
+  const margin = (look.build === 'boga' ? 3.5 : 3) * size;
+  body.pose = { ...body.pose, head: [
+    Math.max(margin, Math.min(31 - margin, head[0])),
+    Math.max(margin, Math.min(29.5 - margin, head[1])),
+  ] };
+  return body;
 }

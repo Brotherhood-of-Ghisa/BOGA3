@@ -34,7 +34,9 @@ BoGa Sprites and Exercise Sprites keep separate players and behaviours.
 A rule applies to both only when it names both.
 Customise → Unified rig (off by default) replaces the artwork and rep motion
 for BoGa Sprites’ Barbell Deadlift, Pull-up and Seated Leg Extension Machine.
-Changing build sets its starting camera. Both are adjustable per character.
+Bogus (BoGa, the initial preset) and Geezer (Exercise Sprites) set the
+proportions and camera together. Head size, torso and limb widths and lengths,
+and camera save per character through toggles. Reset keeps colours and style.
 The comparison keeps both originals. Assignments and reactions stay with
 their library.
 

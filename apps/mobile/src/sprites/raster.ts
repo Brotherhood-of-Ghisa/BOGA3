@@ -191,11 +191,12 @@ export const drawPose = (source: Pose, fx: Effects & { tick: number }, look: Spr
 
 /** Shared foreground, occlusion, effects and floor for either skeleton. */
 export function finishPose(canvas: Canvas, pose: Pose, fx: Effects & { tick: number }, look: SpriteLook, details: {
-  balls: Equipment[]; span: [number, number] | null; portrait?: boolean;
+  balls: Equipment[]; span: [number, number] | null; portrait?: boolean; headSize?: number;
 }): SpriteFrame {
   const { scale } = canvas;
   const { balls, span } = details;
   const head = headOf(canvas, pose);
+  head.size = details.headSize;
   if (fx.armFront) {
     canvas.limb(pose.elb, pose.hand, 2, paint('skin'));
     canvas.disc(pose.hand[0], pose.hand[1], 1, paint('skin', 0, true));

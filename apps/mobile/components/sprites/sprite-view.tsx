@@ -3,7 +3,7 @@ import { PixelRatio, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import Svg, { Rect } from 'react-native-svg';
 
-import type { SpriteCharacter } from '@/src/sprites/character';
+import { activeRig, type SpriteCharacter } from '@/src/sprites/character';
 import { clipById, clipFrames, SPRITE_FPS, type ClipId } from '@/src/sprites/clips';
 import { buildRamps } from '@/src/sprites/palette';
 import { SPRITE_GRID, type SpriteFrame } from '@/src/sprites/raster';
@@ -127,7 +127,7 @@ export function SpriteArtwork({ frame, character, size, testID }: {
  * assistive technology; the screen's words carry the meaning.
  */
 export function SpriteView(props: SpriteViewProps) {
-  const rig = props.character.unified;
+  const rig = activeRig(props.character);
   const lift = rig && UNIFIED_LIFTS.find(value => props.clip === `${value}/rep`);
   if (!lift || !rig) return <OriginalSprite {...props} />;
   return <UnifiedRep {...props} lift={lift} rig={rig} />;

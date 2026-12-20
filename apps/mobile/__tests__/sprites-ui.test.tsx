@@ -845,7 +845,9 @@ describe('Settings → Sprites', () => {
     const stored = () => readScopedPreferences('account:A').values.spriteCharacter;
     expect(screen.queryByTestId('rig-build-exercise')).toBeNull();
     tap('settings-sprites-unified');
-    expect(stored().unified).toEqual({ build: 'exercise', view: 'auto' });
+    expect(stored().unified).toEqual({ build: 'boga', view: 'side' });
+    expect(screen.getByLabelText('Bogus')).toBeSelected();
+    expect(screen.getByLabelText('Geezer')).not.toBeSelected();
     for (const [lift, reference] of [
       ['deadlift', 'barbell-deadlift'], ['pullup', 'pull-up'],
       ['seated-leg-extension-machine', 'seated-leg-extension-machine-exercise-sprites'],
@@ -861,6 +863,8 @@ describe('Settings → Sprites', () => {
       expect(original!.props.animation).toBe(reference);
       expect(original!.props.character.unified).toBeUndefined();
     }
+    tap('rig-build-exercise');
+    expect(stored().unified).toEqual({ build: 'exercise', view: 'auto' });
     tap('rig-build-boga');
     expect(stored().unified).toEqual({ build: 'boga', view: 'side' });
     tap('rig-view-auto');
@@ -869,7 +873,50 @@ describe('Settings → Sprites', () => {
     tap('rig-build-exercise');
     expect(stored().unified).toEqual({ build: 'exercise', view: 'auto' });
     tap('settings-sprites-unified');
-    expect(stored()).toEqual({ ...DEFAULT_SPRITE_CHARACTER, hairStyle: 'buzz' });
+    expect(stored()).toEqual({ ...DEFAULT_SPRITE_CHARACTER, hairStyle: 'buzz', unified: { build: 'exercise', view: 'auto', disabled: true } });
+    expect(screen.queryByTestId('rig-unified')).toBeNull();
+  });
+
+  it('previews individual proportions and saves on release, across toggles and remounts', () => {
+    jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
+    let view = renderWithTheme(<CharacterSettingsScreen />);
+    const tap = (id: string) => fireEvent.press(screen.getByTestId(id));
+    const stored = () => readScopedPreferences('account:A').values.spriteCharacter;
+    const sample = (id: string) => view.UNSAFE_getAllByType(SpriteView).find(node => node.props.testID === id)!.props.character;
+    tap('settings-sprites-unified');
+    tap('rig-build-exercise');
+    tap('rig-view-side');
+    tap('settings-sprites-hair-ponytail');
+    tap('settings-sprites-accessory-cap');
+    tap('settings-sprites-colour-top-olive');
+    const values = { head: 120, torsoWidth: 80, armWidth: 145, legWidth: 115, torsoLength: 90, armLength: 110, legLength: 85 };
+    for (const [part, value] of Object.entries(values)) {
+      if (part === 'torsoLength') tap('rig-group-length');
+      const row = view.UNSAFE_getAllByType(SliderRow).find(s => s.props.testID === `rig-${part}`)!;
+      fireEvent(row, 'change', value);
+      expect(sample('rig-original').unified).toBeUndefined();
+      expect(sample('rig-unified').unified.proportions[part]).toBe(value);
+      expect(stored().unified?.proportions ?? {}).not.toHaveProperty(part);
+      fireEvent(row, 'changeEnd', value);
+    }
+    const custom = { build: 'exercise', view: 'side', proportions: values };
+    expect(stored().unified).toEqual(custom);
+    tap('settings-sprites-unified');
+    view.unmount();
+    view = renderWithTheme(<CharacterSettingsScreen />);
+    expect(screen.queryByTestId('rig-head')).toBeNull();
+    tap('settings-sprites-unified');
+    tap('rig-lift-pullup');
+    expect(sample('rig-unified').unified).toEqual(custom);
+    expect(screen.getByTestId('rig-head-value')).toHaveTextContent('120%');
+    fireEvent(screen.getByTestId('rig-armWidth-track'), 'accessibilityAction', { nativeEvent: { actionName: 'decrement' } });
+    expect(stored().unified?.proportions).toEqual({ ...values, armWidth: 140 });
+    tap('rig-reset');
+    expect(stored()).toEqual({ ...DEFAULT_SPRITE_CHARACTER, hairStyle: 'ponytail', accessory: 'cap', top: '#5d7d4a',
+      unified: { build: 'exercise', view: 'auto' } });
+    fireEvent(screen.getByTestId('rig-head-track'), 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
+    tap('rig-build-boga');
+    expect(stored().unified).toEqual({ build: 'boga', view: 'side' });
   });
 
   it('picks swatches in place, opens a custom colour, and chooses hair and the extra by segment', () => {
