@@ -169,7 +169,7 @@ def remote_head(call):
     return h
 
 
-def snapshot(local, tables, seqs, epoch, final):
+def snapshot(local, tables, seqs, epoch, final, *, preview_restart=False):
     need(
         len(tables) == 91
         and len(set(tables)) == 91
@@ -189,12 +189,22 @@ def snapshot(local, tables, seqs, epoch, final):
  select floor(extract(epoch from transaction_timestamp())*1000000)::bigint;
  """
     if final:
-        q += """select 1/((not exists(select from cron.job where active)
+        # On an Atlas-only restart no queue changes site. Both copies must
+        # match exactly and all workers must be stopped. Keep the stronger
+        # empty-queue rule for initial enrollment, handoff and recovery.
+        queues = """not exists(select from app_public.group_eval_queue)
+ and not exists(select from app_public.group_metric_eval_queue)
+ and not exists(select from app_public.notification_moment_queue)"""
+        if preview_restart:
+            queues = """exists(select from boga_preview.trial where site='atlas' and phase='exercise')
+ and not exists(select from cron.job_run_details where end_time is null)
+ and not exists(select from app_public.group_eval_queue where claimed_until>clock_timestamp())
+ and not exists(select from app_public.group_metric_eval_queue where claimed_until>clock_timestamp())"""
+        q += f"""select 1/((not exists(select from cron.job where active)
  and not exists(select from app_public.notification_config where sending_enabled)
  and not exists(select from app_public.notification_deliveries where state not in ('receipt_ok','expired','cancelled','failed')
  or lease_until>clock_timestamp() or receipt_lease_until>clock_timestamp())
- and not exists(select from app_public.group_eval_queue) and not exists(select from app_public.group_metric_eval_queue)
- and not exists(select from app_public.notification_moment_queue) and not exists(select from net.http_request_queue))::int);"""
+ and {queues} and not exists(select from net.http_request_queue))::int);"""
     for n in sorted(tables):
         q += f"select encode(convert_to(jsonb_build_object('{n}',coalesce(jsonb_agg(to_jsonb(x) order by to_jsonb(x)::text collate \"C\"),'[]'::jsonb))::text,'UTF8'),'hex') from {n} x;"
     for k in sorted(seqs):
