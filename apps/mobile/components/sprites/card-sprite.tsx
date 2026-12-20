@@ -4,8 +4,8 @@ import { useReducedMotion } from 'react-native-reanimated';
 
 import { useExerciseCatalog } from '@/src/exercise-catalog/cache';
 import type { SessionViewExerciseCard } from '@/src/session-recorder/session-view-model';
-import { resolveAnimation, type SpriteAnimation } from '@/src/sprites/animations';
-import type { SpriteCharacter } from '@/src/sprites/character';
+import { readAssignment, type SpriteAnimation, type SpriteAssignment } from '@/src/sprites/animations';
+import { atAngle, type SpriteCharacter } from '@/src/sprites/character';
 import { cardOutcome, type CardSpriteInput } from '@/src/sprites/mood';
 
 import { BoGaRoutinePlayer } from './boga-routine-player';
@@ -13,13 +13,13 @@ import { useLongIdle } from './sprite-set-playback';
 import { useSpriteSettings } from './use-sprite-settings';
 
 /** Each definition's lift, for exercises given an animation this app lists ([[sprites.settings]]). */
-export function useDefinitionLifts(): ReadonlyMap<string, SpriteAnimation> {
+export function useDefinitionLifts(): ReadonlyMap<string, SpriteAssignment> {
   const { exercises } = useExerciseCatalog();
   return useMemo(() => {
-    const lifts = new Map<string, SpriteAnimation>();
+    const lifts = new Map<string, SpriteAssignment>();
     for (const exercise of exercises) {
-      const lift = resolveAnimation(exercise.spriteAnimation);
-      if (lift) lifts.set(exercise.id, lift);
+      const assignment = readAssignment(exercise.spriteAnimation);
+      if (assignment) lifts.set(exercise.id, assignment);
     }
     return lifts;
   }, [exercises]);
@@ -34,7 +34,8 @@ export function useCardSprites() {
     settings,
     // The card's lift, or null when it plays none.
     liftOf: (card: SessionViewExerciseCard): SpriteAnimation | null =>
-      (showCards ? lifts.get(card.exerciseDefinitionId) ?? null : null),
+      (showCards ? lifts.get(card.exerciseDefinitionId)?.lift ?? null : null),
+    characterOf: (card: SessionViewExerciseCard) => atAngle(settings.character, lifts.get(card.exerciseDefinitionId)?.angle),
   };
 }
 

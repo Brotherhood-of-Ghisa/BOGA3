@@ -1,12 +1,13 @@
 import { FormSection, RadioRow } from '@/components/ui';
 import { useAccountLocalPreferenceState } from '@/src/preferences/hooks';
+import { atAngle } from '@/src/sprites/character';
 import type { ClipId } from '@/src/sprites/clips';
 
 import { SpriteView } from './sprite-view';
 
 /** One choice at a time, with the current character in each decorative preview. */
 export function SpriteAnimationOptions<T extends string>({
-  label, options, onChange, previewClip, testID, value, emptyLabel = 'None',
+  label, options, onChange, previewClip, testID, value, selectedAngle, emptyLabel = 'None',
 }: {
   label: string;
   emptyLabel?: string;
@@ -15,6 +16,7 @@ export function SpriteAnimationOptions<T extends string>({
   previewClip: (value: T) => ClipId;
   testID: string;
   value: string | null;
+  selectedAngle?: number;
 }) {
   const { values, pending } = useAccountLocalPreferenceState();
   const character = pending.spriteCharacter ?? values.spriteCharacter;
@@ -32,7 +34,8 @@ export function SpriteAnimationOptions<T extends string>({
         key={rowID}
         label={optionLabel}
         labelLines={2}
-        meta={clip && <SpriteView character={character} clip={clip} loop size={64} testID={`${rowID}-preview`} />}
+        meta={clip && <SpriteView character={optionValue === selected ? atAngle(character, selectedAngle) : character}
+          clip={clip} loop size={64} testID={`${rowID}-preview`} />}
         onPress={() => onChange(optionValue)}
         testID={rowID}
       />

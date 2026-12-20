@@ -28,6 +28,8 @@ export const PROPORTIONS = Object.keys(PROPORTION_RANGES) as Proportion[];
 export type UnifiedLook = {
   build: keyof typeof RIG_PRESETS;
   view: 'side' | 'auto';
+  // Runtime only. The exercise owns its angle, never the saved profile.
+  angle?: number;
   resolution?: SpriteResolution;
   // Percentages relative to this preset. Missing parts are at 100%.
   proportions?: Partial<Record<Proportion, number>>;
@@ -61,6 +63,11 @@ export function activeRig({ unified }: SpriteCharacter): UnifiedLook {
   if (!unified.disabled) return unified;
   const { disabled: _disabled, ...look } = unified;
   return look;
+}
+
+export function atAngle(character: SpriteCharacter, angle?: number): SpriteCharacter {
+  if (angle === undefined) return character;
+  return { ...character, unified: { ...activeRig(character), angle } };
 }
 
 export type Swatch = { hex: string; name: string };

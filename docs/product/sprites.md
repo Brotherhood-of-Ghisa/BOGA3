@@ -8,7 +8,7 @@
 | Session overview | Off, Cards (default), Platform or Bottom. |
 | Exercise logger | Off, Default (default) or Floating. |
 | Timer | Independent switch. |
-| Assignment | With Sprites on, the editor assigns the animation every placement plays. |
+| Assignment | With Sprites on, choose an animation and preview the view from 0° (side) to 90° (front) in one-degree steps. Save stores both per exercise for every placement. |
 | Animations | One choice per movement. |
 | Floating | Timed holds keep the idle pose; reacts per [[sprites.workout-reactions]]. |
 | Routine | Reps, On equipment, Idle and Sleep sliders, with Sprites on ([[sprites.sleep]]). Reps (default As logged): on both loggers. |
@@ -34,11 +34,11 @@ One procedural rig generates every movement in the app. Customise starts
 with Bogus. Resolution controls detail for both presets at the same display
 size. 32×32 uses flat fills and simple equipment, 48×48 adds shadows and
 64×64 keeps full shading and equipment detail.
-Changing preset or resetting restores proportions, camera
+Changing preset or resetting restores proportions, default camera
 and resolution (Bogus 32×32, Geezer 64×64), keeping colours and style. Size
 adjusts head size and torso, arm and leg widths. Length adjusts torso, arms
 and legs. Older profiles use their preset resolution and retain earlier edits.
-Older assignments resolve on read.
+Older assignments keep their original view until edited. Saved angles override the default camera on both presets.
 
 Why: one character follows the lifter everywhere.
 Code: `apps/mobile/src/sprites/animations.ts`;

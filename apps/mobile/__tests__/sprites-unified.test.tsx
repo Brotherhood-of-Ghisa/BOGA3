@@ -5,6 +5,7 @@ import { Path } from 'react-native-svg';
 import { BoGaRoutinePlayer, RoutineFrame, type BoGaCue, type BoGaRest } from '@/components/sprites/boga-routine-player';
 import { SpriteView } from '@/components/sprites/sprite-view';
 import { UnifiedArtwork } from '@/components/sprites/unified-artwork';
+import { defaultAngle, readAssignment, SPRITE_ANIMATIONS, writeAssignment } from '@/src/sprites/animations';
 import {
   DEFAULT_SPRITE_CHARACTER, DEFAULT_UNIFIED_LOOK, PROPORTIONS, PROPORTION_RANGES, activeRig,
   isSpriteCharacter, resizePart, rigPreset, rigResolution, SPRITE_RESOLUTIONS, type UnifiedLook,
@@ -25,6 +26,103 @@ const looks: UnifiedLook[] = [classic, exercise, { ...classic, view: 'auto' }, {
 const scaled = (base: UnifiedLook, bound: 'min' | 'max') =>
   PROPORTIONS.reduce((look, key) => resizePart(look, key, PROPORTION_RANGES[key][bound]), base);
 const sizes = looks.flatMap(look => [look, scaled(look, 'min'), scaled(look, 'max')]);
+
+it('round-trips explicit exercise views, preserves legacy IDs and ignores malformed assignments', () => {
+  expect(readAssignment('barbell-deadlift')).toEqual({ lift: 'deadlift' });
+  expect(readAssignment('pull-up@0')).toEqual({ lift: 'pullup', angle: 0 });
+  for (const invalid of [undefined, null, 'future@30', 'squat@91', 'squat@-1', 'squat@0.5', 'squat@', 'squat@05', 'squat@7@2']) {
+    expect(readAssignment(invalid)).toBeNull();
+  }
+  for (const angle of [-1, 91, 0.5, NaN]) expect(() => writeAssignment('bench', angle)).toThrow(RangeError);
+  expect(defaultAngle('deadlift', 'auto')).toBe(30);
+  expect(defaultAngle('pullup', 'auto')).toBe(90);
+  expect(defaultAngle('pullup', 'side')).toBe(0);
+  expect(defaultAngle('lu-raise', 'side')).toBe(90);
+});
+
+it.each(SPRITE_ANIMATIONS)('renders independent side, intermediate and front views for %s on both presets', lift => {
+  const rep = unifiedRep(lift);
+  const keys = [rep[0], rep[Math.floor(rep.length / 2)]];
+  for (const preset of [classic, exercise]) {
+    const views = [0, 37, 90].map(angle => {
+      expect(readAssignment(writeAssignment(lift, angle))).toEqual({ lift, angle });
+      const look = { ...preset, angle };
+      return keys.map(key => {
+        const body = solveSkeleton(lift, key, look);
+        expect(body.turn).toBeCloseTo(angle);
+        const pixels = unifiedFrame(lift, key, character, look).pixels;
+        expect(pixels.length).toBeGreaterThan(30);
+        return JSON.stringify(pixels);
+      }).join('/');
+    });
+    expect(new Set(views).size).toBe(3);
+  }
+});
+
+it.each(SPRITE_ANIMATIONS)('turns into and out of a %s rep without a jump when the prop changes', lift => {
+  const rep = unifiedRep(lift);
+  const asleep = clipSegment('asleep', 1, lift);
+  const movement = { ...clipSegment(cardClipId(lift, 'rep')), keyframes: rep };
+  for (const look of [{ ...classic, angle: 45 }, { ...exercise, angle: 90 }, { ...scaled(classic, 'max'), angle: 90 }]) {
+    const check = (from: Keyframe, target: typeof asleep) => {
+      const plan = unifiedRoutine(lift, look, from, [target], target === movement);
+      const frames = [from, ...plan.frames.slice(0, plan.starts[0] + 1)];
+      const poses = frames.map(frame => solveSkeleton(lift, frame, look).pose);
+      const steps = poses.slice(1).map((pose, i) => poseStep(poses[i], pose));
+      expect(Math.max(...steps)).toBeLessThanOrEqual(MAX_STEP_PX + 1e-6);
+    };
+    check(rep[Math.floor(rep.length * 0.45)], asleep);
+    check(asleep.keyframes[0], movement);
+  }
+});
+
+it('keeps the parked bench bar on the rack throughout an exit and lowers the entire bar with the rack', () => {
+  const look = { ...exercise, angle: 90 };
+  const rest = clipSegment('asleep', 1, 'bench');
+  const start = clipById('bench/waiting').keyframes[0];
+  const exit = unifiedRoutine('bench', look, start, [rest], false);
+  const parked = rest.keyframes[0];
+  const bar = solveSkeleton('bench', parked, look).bar!;
+  expect(bar.centre[0]).toBeCloseTo(15.5);
+  expect(bar.centre[1]).toBeGreaterThan(bar.radius);
+  for (const frame of exit.frames.filter(f => f.off && f.pose.plate?.[0] === parked.pose.plate?.[0])) {
+    expect(solveSkeleton('bench', frame, look).bar).toEqual(bar);
+  }
+  const top = (sink: number, right: boolean) => {
+    const key = { ...parked, fx: { ...parked.fx, sink } };
+    const pixels = unifiedFrame('bench', key, character, look).pixels;
+    return Math.min(...pixels.filter(p => p.m === 'plate' && (p.x > 32) === right).map(p => p.y));
+  };
+  for (const right of [false, true]) {
+    expect(top(0, right)).toBeLessThan(8);
+    expect(top(3, right)).toBe(top(0, right) + 6);
+    expect(top(32, right)).toBeGreaterThan(16);
+  }
+});
+
+it.each(['landmine-press', 'dumbbell-preacher-curl'] as const)('reveals a resting arm on a front-facing %s', lift => {
+  const { pose } = solveSkeleton(lift, unifiedRep(lift)[0], { ...classic, angle: 90 });
+  expect(pose.far?.elb?.[0]).toBeLessThan(pose.hip[0]);
+  expect(pose.far?.hand?.[0]).toBeLessThan(pose.hip[0]);
+  expect(pose.hand[0]).toBeGreaterThan(pose.hip[0]);
+});
+
+it('turns between a front squat and an identical standing pose and preserves the clip indices', () => {
+  const look = { ...classic, angle: 90 };
+  const rep = { ...clipSegment('squat/rep'), keyframes: unifiedRep('squat') };
+  const idle = clipSegment('standing', 1, 'squat');
+  for (const [from, to] of [[rep, idle], [idle, rep]]) {
+    const last = from.keyframes.at(-1)!;
+    const plan = unifiedRoutine('squat', look, last, [to], to === rep);
+    const start = plan.starts[0];
+    expect(start).toBeGreaterThan(0);
+    expect(plan.frames[start]).toBe(to.keyframes[0]);
+    expect(plan.loopFrom).toBe(to.loop ? start : null);
+    expect(plan.still).toBe(start + to.still);
+    const poses = [last, ...plan.frames.slice(0, start + 1)].map(key => solveSkeleton('squat', key, look).pose);
+    expect(Math.max(...poses.slice(1).map((pose, i) => poseStep(poses[i], pose)))).toBeLessThanOrEqual(MAX_STEP_PX);
+  }
+});
 
 it.each(SPRITE_RESOLUTIONS)('plants both palms without clipping the inverted head on a %ipx grid', resolution => {
   const jump = { from: { x: 40, y: 120 }, to: { x: 210, y: 200 }, variant: 0 };

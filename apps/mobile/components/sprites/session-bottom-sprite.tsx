@@ -47,7 +47,8 @@ function useBottomSpritePlayback(sessionId: string, cards: readonly BottomCard[]
   const lifts = useDefinitionLifts();
   const reduced = useReducedMotion();
   const target = bottomSpriteSet(cards, lastLoggedSet(sessionId));
-  const lift = target ? lifts.get(target.exerciseDefinitionId) ?? null : null;
+  const assignment = target ? lifts.get(target.exerciseDefinitionId) : undefined;
+  const lift = assignment?.lift ?? null;
   const { stage, wake, cueEnded } = useLongIdle(sessionId, true);
   const nextId = useRef(0);
   const [cue, setCue] = useState<SpriteCue | undefined>(undefined);
@@ -71,7 +72,7 @@ function useBottomSpritePlayback(sessionId: string, cards: readonly BottomCard[]
   };
   // A set undone mid-play leaves no lift to play it: drop it, so it never replays when the lift returns.
   if (!lift && cue) setCue(undefined);
-  return { rest: stage, cue, end, lift, replay, seed: target?.exerciseDefinitionId ?? '' };
+  return { rest: stage, cue, end, lift, replay, angle: assignment?.angle, seed: target?.exerciseDefinitionId ?? '' };
 }
 
 /**
@@ -88,8 +89,8 @@ export function SessionBottomSprite({ cards, endInset, sessionId }: {
   endInset?: number;
   sessionId: string;
 }) {
-  const { rest, cue, end, lift, replay, seed } = useBottomSpritePlayback(sessionId, cards);
-  const stage = { cue, end, rest, seed, testID: SPRITE_ID };
+  const { rest, cue, end, lift, replay, angle, seed } = useBottomSpritePlayback(sessionId, cards);
+  const stage = { cue, end, rest, angle, seed, testID: SPRITE_ID };
   const press = { onPress: replay, label: REPLAY_LABEL, testID: `${SPRITE_ID}-replay` };
   return (
     <WalkLane endInset={endInset} rest="centre">

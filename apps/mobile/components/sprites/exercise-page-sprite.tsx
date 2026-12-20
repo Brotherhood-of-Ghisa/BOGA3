@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { useReducedMotion } from 'react-native-reanimated';
 
-import { KETTLEBELL_SWING_ANIMATION, type SpriteAnimation } from '@/src/sprites/animations';
+import { KETTLEBELL_SWING_ANIMATION, type SpriteAnimation, type SpriteAssignment } from '@/src/sprites/animations';
 import type { CompletionOutcome } from '@/src/sprites/reactions';
 import { playedReps } from '@/src/sprites/routine-settings';
 
@@ -18,7 +18,7 @@ const SPRITE_ID = 'exercise-page-sprite';
  * set to Off or Mini for the logger, a finished session, or no assigned animation
  * ([[sprites.settings]], [[sprites.placement]]).
  */
-export function usePageSpriteLift(exerciseDefinitionId: string | null, activeSession: boolean): SpriteAnimation | null {
+export function usePageSpriteAssignment(exerciseDefinitionId: string | null, activeSession: boolean): SpriteAssignment | null {
   const settings = useSpriteSettings();
   const lifts = useDefinitionLifts();
   if (settings.exerciseMode !== 'default' || !activeSession || exerciseDefinitionId === null) return null;
@@ -78,14 +78,15 @@ export function useExercisePageSpritePlayback(
  * The exercise-page sprite idles, sleeps or performs a set above Complete
  * exercise; it walks along it between idles.
  */
-export function ExercisePageSprite({ lift, playback }: {
+export function ExercisePageSprite({ lift, playback, angle }: {
+  angle?: number;
   lift: SpriteAnimation | null;
   playback: ReturnType<typeof useExercisePageSpritePlayback>;
 }) {
   if (lift === null) return null;
   const { cue, demo, end, rest, seed } = playback;
   const label = lift === KETTLEBELL_SWING_ANIMATION ? 'Play five demo swings' : 'Play a demo rep';
-  const stage = { cue, end, rest, seed, testID: SPRITE_ID };
+  const stage = { cue, end, rest, angle, seed, testID: SPRITE_ID };
   const press = { onPress: demo, label, testID: `${SPRITE_ID}-replay` };
   return <WalkLane rest="right">{(walk) => <BoGaStage {...stage} key={lift} lift={lift} walk={walk} wrap={pressableSprite(press)} />}</WalkLane>;
 }

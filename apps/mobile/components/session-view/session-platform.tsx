@@ -9,7 +9,7 @@ import { useSpriteActive } from '@/components/sprites/use-sprite-active';
 import { useTechniqueVideo } from '@/components/technique-video/playback-context';
 import type { SessionViewExerciseCard } from '@/src/session-recorder/session-view-model';
 import { KETTLEBELL_SWING_ANIMATION } from '@/src/sprites/animations';
-import { activeRig, type SpriteCharacter } from '@/src/sprites/character';
+import { activeRig, atAngle, type SpriteCharacter } from '@/src/sprites/character';
 import { cardClipId, SPRITE_FPS } from '@/src/sprites/clips';
 import { FLOOR_JUMP_LAST_FRAME, FLOOR_SPRITE_SIZE, floorJumpFrame } from '@/src/sprites/floor-jump';
 import { CARTWHEEL_FRAME_COUNT, CARTWHEEL_SIZE, platformCartwheelFrame } from '@/src/sprites/platform-cartwheel';
@@ -91,8 +91,9 @@ export function SessionPlatform({ cards, character, anchors }: {
 
   function renderReps() {
     const card = cards[motion.to - 1];
-    const animation = card && lifts.get(card.exerciseDefinitionId);
-    const playback = { ...artwork, onEnd: next, paused: !active };
+    const assignment = card && lifts.get(card.exerciseDefinitionId);
+    const animation = assignment?.lift;
+    const playback = { ...artwork, character: atAngle(character, assignment?.angle), onEnd: next, paused: !active };
     const repeat = animation === KETTLEBELL_SWING_ANIMATION ? 5 : 2;
     return <SpriteView {...playback} clip={animation ? cardClipId(animation, 'rep') : 'round'} repeat={repeat} />;
   }

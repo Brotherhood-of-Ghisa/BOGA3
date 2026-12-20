@@ -4,9 +4,10 @@ import type { UnifiedLook } from './character';
 import { DL_LOCKOUT, DL_OVER, DL_SETUP } from './clips-deadlift';
 import { LEG_EXTENSION_LIFT } from './clips-leg-machines';
 import { PU_HANG, PU_TOP } from './clips-pullup';
-import { MAX_STEP_PX, mixPose, poseStep, type Keyframe, type Pose } from './rig';
+import { lerp, MAX_STEP_PX, mixPose, poseStep, type Keyframe, type Pose } from './rig';
 import { routine, type Routine, type Segment } from './routine';
 import { solveSkeleton } from './unified-skeleton';
+import { viewWeight } from './view-angle';
 
 export const UNIFIED_FPS = 24;
 export const SPATIAL_LIFTS = ['deadlift', 'pullup', 'seated-leg-extension-machine'] as const;
@@ -65,6 +66,21 @@ function approach(from: Keyframe, to: Keyframe): Segment[] {
   return poses.map(pose => ({ clip: 'deadlift/waiting', keyframes: [{ pose, fx: { tick: 0 } }], loop: false, still: 0 }));
 }
 
+// A transition without a machine can lose the prop partway through.
+// Turn over the whole bridge, independently of the prop appearing or
+// disappearing. Machines already have their own entry and exit progress.
+function turnBridge(from: Keyframe, plan: Routine, look: UnifiedLook) {
+  const count = plan.starts[0];
+  const to = plan.frames[count];
+  if (look.angle === undefined || from.fx.scene || to.fx.scene || !count) return;
+  const start = viewWeight(from);
+  const end = viewWeight(to);
+  if (start === end) return;
+  for (let i = 0; i < count; i++) {
+    plan.frames[i] = { ...plan.frames[i], viewWeight: lerp(start, end, (i + 1) / count) };
+  }
+}
+
 // A short step in the side-view control poses can cover more ground after
 // projection (notably a hand reaching out to the pull-up bar). Subdivide
 // those steps in joint space. Retain the authored clip and loop indices.
@@ -76,6 +92,7 @@ function sampleBridge(lift: SpriteAnimation | null, look: UnifiedLook, from: Key
   const add = (a: Keyframe, b: Keyframe, depth: number) => {
     if (depth < 4 && ((reps && depth === 0) || poseStep(projected(a), projected(b)) > MAX_STEP_PX)) {
       const mid = { ...b, pose: mixPose(a.pose, b.pose, 0.5) };
+      if (b.viewWeight !== undefined) mid.viewWeight = lerp(viewWeight(a), b.viewWeight, 0.5);
       add(a, mid, depth + 1);
       add(mid, b, depth + 1);
     } else frames.push(b);
@@ -83,6 +100,13 @@ function sampleBridge(lift: SpriteAnimation | null, look: UnifiedLook, from: Key
   for (let i = 0; i < start; i++) {
     add(plan.frames[i - 1] ?? from, plan.frames[i], 0);
     indices.push(frames.length - 1);
+  }
+  // Identical side poses (such as a squat ending in a standing breath)
+  // need no authored bridge, but can still turn in the projected view.
+  if (start === 0 && look.angle !== undefined) {
+    const to = plan.frames[0];
+    add(from, { ...to, viewWeight: viewWeight(to) }, 1);
+    frames.pop(); // The destination is already the first frame of the clip.
   }
   indices.push(frames.length);
   const extra = frames.length - start;
@@ -96,5 +120,6 @@ export function unifiedRoutine(lift: SpriteAnimation | null, look: UnifiedLook, 
   if (!from) return routine(null, segments);
   const before = lift === 'deadlift' ? approach(from, segments[0].keyframes[0]) : [];
   const plan = routine(from, [...before, ...segments]);
+  turnBridge(from, plan, look);
   return sampleBridge(lift, look, from, plan, reps);
 }

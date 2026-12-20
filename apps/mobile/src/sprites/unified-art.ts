@@ -1,3 +1,4 @@
+import { angledEquipment, hangingRack } from './angled-equipment';
 import { LANDMINE_PIVOT } from './clips-free';
 import { PROPORTIONS, rigResolution, type SpriteCharacter, type UnifiedLook } from './character';
 import { buildRamps, type Material, type Ramps } from './palette';
@@ -190,12 +191,24 @@ function extensionMachine(body: Skeleton, fx: Keyframe['fx'], legLength: number,
   };
 }
 
-function barbell(canvas: Canvas, bar: NonNullable<Skeleton['bar']>, gold: boolean) {
-  const { centre, radius, span } = bar;
-  const left = shifted(centre, -span);
-  const right = shifted(centre, span);
+function barbell(canvas: Canvas, bar: NonNullable<Skeleton['bar']>, gold: boolean, angle = 0) {
+  const { centre, radius, span, tilt = 0 } = bar;
+  const left = offset(centre, -span, -tilt);
+  const right = offset(centre, span, tilt);
   layer(canvas, ink, capsule(left, right, 1.5));
   layer(canvas, CHROME, capsule(left, right, 0.7));
+  // As the bar turns across the screen the two plates become edge-on.
+  if (angle > 30) {
+    const width = Math.max(1.15, radius * Math.cos(angle * Math.PI / 180));
+    for (const end of [left, right]) {
+      const top = offset(end, 0, width - radius);
+      const bottom = offset(end, 0, radius - width);
+      layer(canvas, ink, capsule(top, bottom, width * 2));
+      layer(canvas, material(gold ? 'gold' : 'plate'), capsule(top, bottom, width * 2 - 1.25));
+      layer(canvas, CHROME, disc(end, 0.55));
+    }
+    return;
+  }
   if (canvas.scale < 2) {
     // The two hubs overlap in profile. Show the plate face once at the grip.
     for (const end of span < radius ? [centre] : [right, left]) {
@@ -239,17 +252,21 @@ function handProp(canvas: Canvas, body: Skeleton, fx: Keyframe['fx'], far: boole
   }
   // A bridge can carry the prop effect after the hand has let go.
   if (fx.prop === 'landmine' && (pose.support ?? 0) >= 0.5) {
-    layer(canvas, ink, capsule(LANDMINE_PIVOT, hand, 1.6), disc(LANDMINE_PIVOT, 1.8));
-    layer(canvas, CHROME, capsule(LANDMINE_PIVOT, hand, 0.8));
-    const point = along(LANDMINE_PIVOT, hand, 0.87);
+    const pivot = body.camera?.project(LANDMINE_PIVOT, 4.5) ?? LANDMINE_PIVOT;
+    layer(canvas, ink, capsule(pivot, hand, 1.6), disc(pivot, 1.8));
+    layer(canvas, CHROME, capsule(pivot, hand, 0.8));
+    const point = along(pivot, hand, 0.87);
     layer(canvas, ink, disc(point, 2.5));
     layer(canvas, material(metal), disc(point, 2));
     layer(canvas, CHROME, disc(point, 0.6));
   }
   if (fx.prop === 'rope') {
-    layer(canvas, STEEL, capsule([28, 5], [28, 29], 1.5), capsule([21, 5], [28, 5], 1.3));
-    layer(canvas, ink, capsule([21, 5], hand, 0.55), disc([21, 5], 1.25));
-    layer(canvas, CHROME, disc([21, 5], 0.7), capsule(hand, offset(hand, -1.3, 0.8), 1.1));
+    const pulley: Point = body.camera?.project([21, 5], 6) ?? [21, 5];
+    const anchor = body.camera ? along(hand, farPoint(pose, 'hand'), 0.5) : hand;
+    if (body.camera) layer(canvas, ink, capsule(hand, farPoint(pose, 'hand'), 0.75));
+    layer(canvas, STEEL, capsule([28, 5], [28, 29], 1.5), capsule(pulley, [28, 5], 1.3));
+    layer(canvas, ink, capsule(pulley, anchor, 0.55), disc(pulley, 1.25));
+    layer(canvas, CHROME, disc(pulley, 0.7), capsule(hand, offset(hand, -1.3, 0.8), 1.1));
   }
 }
 
@@ -279,29 +296,41 @@ function mirror(canvas: Canvas) {
   }));
 }
 
+function stageEquipment(body: Skeleton, fx: Keyframe['fx'], look: Look, scale: number) {
+  const { pose } = body;
+  const legLength = (look.proportions?.legLength ?? 100) / 100;
+  // BoGa's original frame, weight stack and foreground ankle pad are
+  // already drawn by equipmentOf from the live leg pose at 1×.
+  const original = fx.scene === 'leg-extension' && look.build === 'boga' && scale === 1;
+  const gear = equipmentOf(pose, fx, original ? legLength : 1);
+  if (body.camera) return angledEquipment(body.camera, pose, fx, gear);
+  if (fx.scene === 'leg-extension' && !original) return { ...gear, scene: extensionMachine(body, fx, legLength, scale), held: [] };
+  if (fx.scene === 'pullup') {
+    const scene = look.angle === undefined ? pullupRack(look.view) : hangingRack(look.angle, false);
+    return { ...gear, scene };
+  }
+  return gear;
+}
+
 export function paintRig(lift: SpriteAnimation | null, key: Keyframe, look: Look, scale = rigResolution(look) / SPRITE_GRID): SpriteFrame {
   const body = solveSkeleton(lift, key, look);
   const { pose, bar } = body;
   const { fx } = key;
   const canvas = new Canvas(scale);
-  const legLength = (look.proportions?.legLength ?? 100) / 100;
-  // BoGa's original frame, weight stack and foreground ankle pad are
-  // already drawn by equipmentOf from the live leg pose at 1×.
-  const original = fx.scene === 'leg-extension' && look.build === 'boga' && scale === 1;
-  const equipment = equipmentOf(pose, fx, original ? legLength : 1);
-  const machine = fx.scene === 'leg-extension' && !original;
-  const scene = machine ? extensionMachine(body, fx, legLength, scale)
-    : fx.scene === 'pullup' ? pullupRack(look.view) : equipment.scene;
-  const held = machine ? [] : equipment.held;
-  const { betweenLegs, between, farHand } = equipment;
+  const equipment = stageEquipment(body, fx, look, scale);
+  const { betweenLegs, between, farHand, held, scene } = equipment;
+  const drawHeld = (target: Canvas) => {
+    if (bar) barbell(target, bar, !!fx.gold, look.angle);
+    else held.forEach(item => drawEquipment(target, item));
+  };
   const sunk = fx.sink !== undefined;
   const span = fx.sink === undefined ? null : drawSunk(canvas,
-    [scene, betweenLegs ?? NOTHING, between ?? NOTHING, farHand ?? NOTHING, ...held], fx.sink);
+    [scene, betweenLegs ?? NOTHING, between ?? NOTHING, farHand ?? NOTHING], fx.sink, drawHeld);
   if (!sunk) drawEquipment(canvas, scene);
   leg(canvas, body, look, true);
   if (!sunk && betweenLegs) drawEquipment(canvas, betweenLegs);
   leg(canvas, body, look, false);
-  const farArm = farHand && !fx.dumbbellsDown
+  const farArm = farHand && !fx.dumbbellsDown && !body.camera
     ? { ...body, pose: { ...pose, far: { ...pose.far, hand: farWrist(pose.hand), elb: shifted(pose.elb, -5) } } }
     : body;
   arm(canvas, farArm, look, true);
@@ -311,8 +340,7 @@ export function paintRig(lift: SpriteAnimation | null, key: Keyframe, look: Look
   accessories(canvas, body, fx);
   if (!sunk && between) drawEquipment(canvas, between);
   arm(canvas, body, look, false);
-  if (bar) barbell(canvas, bar, !!fx.gold);
-  else if (!sunk) held.forEach(item => drawEquipment(canvas, item));
+  if (!sunk) drawHeld(canvas);
   const face = portrait(canvas, body, look, fx);
   handProp(canvas, body, fx, false);
   if (fx.mirror) mirror(canvas);
@@ -325,7 +353,7 @@ const cache = new WeakMap<Keyframe, Map<string, SpriteFrame>>();
 export function unifiedFrame(lift: SpriteAnimation | null, frame: Keyframe, character: SpriteCharacter, rig: UnifiedLook, floor = false): SpriteFrame {
   const { hairStyle, accessory } = character;
   const sizes = PROPORTIONS.map(key => rig.proportions?.[key] ?? 100);
-  const key = [lift, hairStyle, accessory, rig.view, rig.build, rigResolution(rig), floor, ...sizes].join('/');
+  const key = [lift, hairStyle, accessory, rig.view, rig.angle, rig.build, rigResolution(rig), floor, ...sizes].join('/');
   const looks = cache.get(frame) ?? new Map<string, SpriteFrame>();
   if (!looks.has(key)) {
     // Settings can try every combination in one session. Keep recent looks only.

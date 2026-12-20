@@ -12,7 +12,7 @@ import { NavigationContext } from 'expo-router/react-navigation';
 
 import { RestTimerBar } from '@/components/session-recorder/rest-timer-bar';
 import { CardSprite } from '@/components/sprites/card-sprite';
-import { ExercisePageSprite, PAGE_SPRITE_SIZE, useExercisePageSpritePlayback, usePageSpriteLift } from '@/components/sprites/exercise-page-sprite';
+import { ExercisePageSprite, PAGE_SPRITE_SIZE, useExercisePageSpritePlayback, usePageSpriteAssignment } from '@/components/sprites/exercise-page-sprite';
 import { __resetBottomSpriteForTests, bottomSpriteSet, BOTTOM_SPRITE_REPS, SessionBottomSprite } from '@/components/sprites/session-bottom-sprite';
 import { BoGaRoutinePlayer, RoutineFrame } from '@/components/sprites/boga-routine-player';
 import { SpriteView, useSpriteFrame } from '@/components/sprites/sprite-view';
@@ -256,23 +256,23 @@ describe('a sprite that never freezes', () => {
 
 describe('the exercise page sprite', () => {
   it('shows on the active default logger even with the overview off, for an exercise given an animation', () => {
-    const lift = (id: string | null, active = true) => renderHook(() => usePageSpriteLift(id, active)).result.current;
-    expect(lift('def-squat')).toBe('squat');
+    const lift = (id: string | null, active = true) => renderHook(() => usePageSpriteAssignment(id, active)).result.current;
+    expect(lift('def-squat')).toEqual({ lift: 'squat' });
     expect(lift('def-row')).toBeNull();
     expect(lift(null)).toBeNull();
     expect(lift('def-squat', false)).toBeNull();
     act(() => updatePreferences({ sessionSpriteMode: 'off' }));
-    expect(lift('def-squat')).toBe('squat');
+    expect(lift('def-squat')).toEqual({ lift: 'squat' });
     act(() => updatePreferences({ exerciseSpriteMode: 'off' }));
     expect(lift('def-squat')).toBeNull();
   });
 
   it('gives way to Floating, so the page shows one character', () => {
-    const lift = () => renderHook(() => usePageSpriteLift('def-squat', true)).result.current;
+    const lift = () => renderHook(() => usePageSpriteAssignment('def-squat', true)).result.current;
     act(() => updatePreferences({ exerciseSpriteMode: 'mini' }));
     expect(lift()).toBeNull();
     act(() => updatePreferences({ exerciseSpriteMode: 'default' }));
-    expect(lift()).toBe('squat');
+    expect(lift()).toEqual({ lift: 'squat' });
   });
 
   it('idles at 64 pt above Complete exercise', async () => {

@@ -22,7 +22,7 @@ const builds = [
 const resolutions = SPRITE_RESOLUTIONS.map(value => ({
   value, label: `${value}×${value}`, accessibilityLabel: `${value} by ${value} pixels`,
 }));
-const views = [{ value: 'auto', label: 'Per lift' }, { value: 'side', label: 'Side' }] as const;
+const views = [{ value: 'auto', label: 'Auto' }, { value: 'side', label: 'Side' }] as const;
 const groups = [{ value: 'size', label: 'Size' }, { value: 'length', label: 'Length' }] as const;
 const parts = {
   size: [['head', 'Head size'], ['torsoWidth', 'Torso width'], ['armWidth', 'Arm width'], ['legWidth', 'Leg width']],
@@ -55,7 +55,7 @@ export function UnifiedSettings({ character, save }: { character: SpriteCharacte
         onChange={build => change(rigPreset(build))} />
       <SegmentRow divider label="Resolution" options={resolutions} testIDPrefix="rig-resolution" value={rigResolution(look)}
         onChange={resolution => change({ ...look, resolution })} />
-      <SegmentRow divider label="Camera" onChange={view => change({ ...look, view })} options={views}
+      <SegmentRow divider label="Default camera" onChange={view => change({ ...look, view })} options={views}
         testIDPrefix="rig-view" value={look.view} />
       <SegmentRow divider label="Proportions" options={groups} testIDPrefix="rig-group" value={group} onChange={select} />
       {parts[group].map(([part, label]) => (

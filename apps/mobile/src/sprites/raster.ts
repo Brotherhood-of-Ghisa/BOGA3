@@ -65,9 +65,12 @@ const DUST = '#c9c1b4';
  * the floor, behind the character; returns its span in units across, so the
  * dust can cover it.
  */
-export const drawSunk = (canvas: Canvas, layers: readonly Equipment[], sink: number): [number, number] | null => {
+export const drawSunk = (
+  canvas: Canvas, layers: readonly Equipment[], sink: number, drawHeld?: (target: Canvas) => void,
+): [number, number] | null => {
   const below = new Canvas(canvas.scale);
   layers.forEach((layer) => drawEquipment(below, layer));
+  drawHeld?.(below);
   const shift = Math.round(sink * canvas.scale);
   const floor = FLOOR_ROW * canvas.scale;
   let span: [number, number] | null = null;

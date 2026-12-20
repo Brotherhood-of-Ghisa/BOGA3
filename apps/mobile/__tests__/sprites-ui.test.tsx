@@ -287,7 +287,32 @@ it('offers a live Kettlebell Swing preview in the assignment picker', () => {
   fireEvent.press(screen.getByTestId('exercise-editor-animation'));
   expect(screen.getByTestId('exercise-editor-animation-kettlebell-swing-preview', { includeHiddenElements: true })).toBeTruthy();
   fireEvent.press(screen.getByLabelText('Animation Kettlebell Swing'));
-  expect(onChange).toHaveBeenCalledWith('kettlebell-swing');
+  expect(onChange).not.toHaveBeenCalled();
+  const preview = () => screen.UNSAFE_getByType(SpriteView).props.character.unified.angle;
+  expect(preview()).toBe(0);
+  fireEvent(screen.getByTestId('exercise-editor-angle-track'), 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
+  expect(preview()).toBe(5);
+  expect(screen.getByTestId('exercise-editor-angle-value')).toHaveTextContent('5°');
+  fireEvent.press(screen.getByTestId('exercise-editor-angle-done'));
+  expect(onChange).toHaveBeenCalledWith('kettlebell-swing@5');
+});
+
+it('reopens the saved view directly and discards an unconfirmed angle on dismissal', () => {
+  const onChange = jest.fn();
+  renderWithTheme(<AnimationRow onChange={onChange} value="squat@37" />);
+  const open = () => fireEvent.press(screen.getByTestId('exercise-editor-view-angle'));
+  open();
+  expect(screen.getByTestId('exercise-editor-angle-value')).toHaveTextContent('37°');
+  fireEvent(screen.getByTestId('exercise-editor-angle-track'), 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
+  fireEvent.press(screen.getByLabelText('Back to animations'));
+  expect(onChange).not.toHaveBeenCalled();
+  fireEvent.press(screen.getByTestId('exercise-editor-animation-squat'));
+  expect(screen.getByTestId('exercise-editor-angle-value')).toHaveTextContent('37°');
+  fireEvent.press(screen.getByTestId('exercise-editor-animation-sheet-backdrop', { includeHiddenElements: true }));
+  expect(onChange).not.toHaveBeenCalled();
+  open();
+  fireEvent.press(screen.getByTestId('exercise-editor-angle-done'));
+  expect(onChange).toHaveBeenCalledWith('squat@37');
 });
 
 describe('the workout platform', () => {
@@ -487,6 +512,19 @@ describe('the session card sprite', () => {
     act(() => { jest.advanceTimersByTime((frames * 1000) / 12 + 200); });
     fireEvent.press(screen.getByTestId('session-view-exercise-se-1-sprite-replay', { includeHiddenElements: true }));
     expect(screen.getByTestId('session-view-exercise-se-1-sprite', { includeHiddenElements: true })).toBeTruthy();
+  });
+
+  it('keeps the view with the definition when two cards share an animation', () => {
+    mockCatalogExercises = [
+      { id: 'def-squat', spriteAnimation: 'squat@0' },
+      { id: 'def-second', spriteAnimation: 'squat@83' },
+    ];
+    const cards = [card(), card({ id: 'se-2', exerciseDefinitionId: 'def-second' })];
+    act(() => spritesOn());
+    const { result } = renderHook(() => useCardSprites());
+    expect(cards.map(result.current.liftOf)).toEqual(['squat', 'squat']);
+    expect(cards.map(c => result.current.characterOf(c).unified?.angle)).toEqual([0, 83]);
+    expect(values().spriteCharacter.unified?.angle).toBeUndefined();
   });
 
   it('plays each card\'s lift only for exercises whose definition has a listed animation', () => {
@@ -811,8 +849,9 @@ describe('the exercise editor\'s Animation', () => {
     expect(screen.getByTestId('exercise-editor-animation')).toHaveProp('accessibilityLabel', 'Animation: None');
     fireEvent.press(screen.getByTestId('exercise-editor-animation'));
     fireEvent.press(screen.getByTestId('exercise-editor-animation-squat'));
+    fireEvent.press(screen.getByTestId('exercise-editor-angle-done'));
     expect(screen.getByTestId('exercise-editor-animation')).toHaveProp('accessibilityLabel', 'Animation: Barbell Back Squat');
-    expect(held()).toBe('squat');
+    expect(held()).toBe('squat@0');
     fireEvent.press(screen.getByTestId('exercise-editor-animation'));
     fireEvent.press(screen.getByTestId('exercise-editor-animation-none'));
     expect(held()).toBe('null');
@@ -826,8 +865,9 @@ describe('the exercise editor\'s Animation', () => {
     for (const lift of SPRITE_ANIMATIONS) expect(screen.getByTestId(`exercise-editor-animation-${lift}`))
       .toHaveProp('accessibilityLabel', `Animation ${SPRITE_ANIMATION_LABELS[lift]}`);
     fireEvent.press(screen.getByTestId('exercise-editor-animation-bench'));
+    fireEvent.press(screen.getByTestId('exercise-editor-angle-done'));
     expect(screen.getByTestId('exercise-editor-animation')).toHaveProp('accessibilityLabel', 'Animation: Bench press');
-    expect(held()).toBe('bench');
+    expect(held()).toBe('bench@0');
   });
 
   it.each([['barbell-back-squat', 'squat'], ['pull-up', 'pullup'], ['barbell-deadlift', 'deadlift'],

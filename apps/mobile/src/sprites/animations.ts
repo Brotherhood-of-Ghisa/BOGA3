@@ -37,7 +37,37 @@ const previousIds: Readonly<Record<string, SpriteAnimation>> = {
 export const isSpriteAnimation = (value: unknown): value is SpriteAnimation =>
   typeof value === 'string' && Object.hasOwn(SPRITE_ANIMATION_LABELS, value);
 
-export function resolveAnimation(value: unknown): SpriteAnimation | null {
+function animationId(value: unknown): SpriteAnimation | null {
   if (isSpriteAnimation(value)) return value;
   return typeof value === 'string' && Object.hasOwn(previousIds, value) ? previousIds[value] : null;
+}
+
+export type SpriteAssignment = { lift: SpriteAnimation; angle?: number };
+
+// The catalogue syncs the whole assignment as opaque text. Plain IDs inherit
+// the character's camera. Explicit zero is a saved side view, even on Geezer.
+export function readAssignment(value: unknown): SpriteAssignment | null {
+  if (typeof value !== 'string') return null;
+  const match = /^([a-z0-9-]+)@(0|[1-9]\d?)$/.exec(value);
+  const lift = animationId(match ? match[1] : value);
+  if (!lift) return null;
+  if (!match) return { lift };
+  const angle = Number(match[2]);
+  return angle <= 90 ? { lift, angle } : null;
+}
+
+export function resolveAnimation(value: unknown): SpriteAnimation | null {
+  return readAssignment(value)?.lift ?? null;
+}
+
+export function writeAssignment(lift: SpriteAnimation, angle: number): string {
+  if (!Number.isInteger(angle) || angle < 0 || angle > 90) throw new RangeError('Invalid sprite angle');
+  return `${lift}@${angle}`;
+}
+
+export function defaultAngle(lift: SpriteAnimation, view: 'auto' | 'side') {
+  if (lift === 'lu-raise') return 90;
+  if (view === 'side') return 0;
+  if (lift === 'pullup') return 90;
+  return lift === 'deadlift' ? 30 : 0;
 }

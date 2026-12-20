@@ -495,13 +495,20 @@ describe('ExercisePageScreen', () => {
       if (previous) expect(screen.getByTestId(`exercise-editor-animation-${previous}`))
         .toHaveProp('accessibilityState', expect.objectContaining({ checked: true }));
       fireEvent.press(screen.getByTestId(`exercise-editor-animation-${option}`));
+      if (option !== 'none') {
+        const actionName = animation === 'lu-raise' ? 'decrement' : 'increment';
+        fireEvent(screen.getByTestId('exercise-editor-angle-track'), 'accessibilityAction', { nativeEvent: { actionName } });
+        fireEvent.press(screen.getByTestId('exercise-editor-angle-done'));
+      }
       await act(async () => fireEvent.press(screen.getByLabelText('Save exercise definition')));
       await waitForGone(() => screen.queryByTestId('exercise-editor'));
     };
 
     await saveAnimation(animation);
     confirmAgain();
-    expect(floatingFrame()).toMatchObject({ clip: `${animation}/rep`, size: 64, repeat: 5 });
+    expect(floatingFrame()).toMatchObject({ clip: `${animation}/rep`, size: 64, repeat: 5,
+      character: { unified: { angle: animation === 'lu-raise' ? 85 : 5 } },
+    });
     miniKeyboard(true);
     miniKeyboard(false);
     expect(miniIdle()).toBeTruthy();

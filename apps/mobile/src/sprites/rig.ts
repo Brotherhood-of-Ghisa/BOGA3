@@ -91,7 +91,11 @@ export const PREACHER_LEDGE: Point = [21, 21];
 // `off`: how far along leaving its equipment a lift's frame is, from 0 (on it)
 // to 1 (standing at the lift's spot, `exits.ts`); none is on it. `transit`
 // marks a frame of an exit or an entry.
-export type Keyframe = { pose: Pose; fx: Effects & { tick: number }; off?: number; transit?: 'exit' | 'entry' };
+export type Keyframe = {
+  pose: Pose; fx: Effects & { tick: number }; off?: number; transit?: 'exit' | 'entry';
+  // Fraction of the exercise view during a turn into or out of a free-standing rep.
+  viewWeight?: number;
+};
 
 export const lerp = (from: number, to: number, t: number) => from + (to - from) * t;
 export const easeInOut = (t: number) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);

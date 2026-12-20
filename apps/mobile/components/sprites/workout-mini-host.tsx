@@ -8,7 +8,8 @@ import { loadSessionSnapshotById } from '@/src/data/session-drafts';
 import { useExerciseCatalog } from '@/src/exercise-catalog/cache';
 import { subscribeToExerciseCatalogInvalidation } from '@/src/exercise-catalog/invalidation';
 import { useRootRouteAccess } from '@/src/navigation/root-route-access';
-import { resolveAnimation } from '@/src/sprites/animations';
+import { readAssignment } from '@/src/sprites/animations';
+import { atAngle } from '@/src/sprites/character';
 import { subscribeToLocalDataReset } from '@/src/sync/account-wipe';
 import { subscribeToLocalWrites } from '@/src/sync/write-nudge';
 
@@ -111,7 +112,8 @@ function SelectedWorkoutMini({ selection, settings }: {
   const available = access === 'app' && inLogger && foreground && !covered;
   const keyboard = useKeyboardVisible(available ? pathname : null);
   const floating = settings.exerciseMode === 'mini';
-  const floatingAnimation = resolveAnimation(animation);
+  const assignment = readAssignment(animation);
+  const floatingAnimation = assignment?.lift ?? null;
   const floatingAvailable = floating && available && floatingAnimation !== null;
   const matchingCue = cue?.animation === floatingAnimation && !(reduced && cue?.kind === 'rep') ? cue : null;
   const shownRep = useRef<WorkoutMiniCue | null>(null);
@@ -130,7 +132,7 @@ function SelectedWorkoutMini({ selection, settings }: {
         <WorkoutMiniOverlay
           kind="floating"
           animation={floatingAnimation}
-          character={settings.character}
+          character={atAngle(settings.character, assignment?.angle)}
           exerciseName={exerciseName}
           visible={floatingAvailable && !keyboard}
           cue={matchingCue}

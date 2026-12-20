@@ -1,6 +1,7 @@
 import { useCallback, useState, useSyncExternalStore } from 'react';
 
 import type { SpriteAnimation } from '@/src/sprites/animations';
+import { atAngle } from '@/src/sprites/character';
 import {
   lastActivityLoggedMs, recordActivity, recordCueEnd, recordSpritesShown, steppedOffAtMs, subscribeToSpriteActivity,
 } from '@/src/sprites/last-activity';
@@ -82,7 +83,8 @@ export function useLongIdle(sessionId: string | null, enabled: boolean) {
  * lift (`null`) the character waits standing, or sleeps. Given `walk`, it
  * walks its button between idles; `wrap` holds it where it stands.
  */
-export function BoGaStage({ cue, end, lift, rest, seed, testID, walk, wrap }: {
+export function BoGaStage({ cue, end, lift, rest, seed, testID, walk, wrap, angle }: {
+  angle?: number;
   cue: SpriteCue | undefined; end: (id: number, onEquipment?: boolean) => void;
   lift: SpriteAnimation | null; rest: BoGaRest; seed: string; testID: string;
   walk?: WalkRange | null; wrap?: SpriteWrap;
@@ -91,7 +93,7 @@ export function BoGaStage({ cue, end, lift, rest, seed, testID, walk, wrap }: {
   const routineCue = cue && lift ? { id: cue.id, reps: cue.reps, reaction: cue.outcome && !cue.demo ? reactions[cue.outcome] : null } : undefined;
   return (
     <BoGaRoutinePlayer
-      character={character} idle={reactions.idle} cue={routineCue} lift={lift} onCueEnd={end} onEquipmentSec={routine.onEquipmentSec}
+      character={atAngle(character, angle)} idle={reactions.idle} cue={routineCue} lift={lift} onCueEnd={end} onEquipmentSec={routine.onEquipmentSec}
       rest={rest} seed={seed} size={STANDING_SPRITE_SIZE} testID={testID} walk={walk} wrap={wrap}
     />
   );

@@ -8,6 +8,7 @@ import { deadliftBody, pullUpBody, type Point as Joint, type SpacePoint } from '
 import { along, drawnPose } from './raster-body';
 import { farPoint, mixPose, type Keyframe, type Point, type Pose } from './rig';
 import { boneScales, cartwheelPose, freePose, hangingPose, liftingPose, seatedPose } from './unified-proportions';
+import { turnPose, viewpoint, viewWeight, type Viewpoint } from './view-angle';
 
 export type Skeleton = {
   pose: Pose;
@@ -15,7 +16,8 @@ export type Skeleton = {
   shoulder: number;
   pelvis: number;
   turn: number;
-  bar?: { centre: Point; span: number; radius: number };
+  camera?: Viewpoint;
+  bar?: { centre: Point; span: number; radius: number; tilt?: number };
 };
 
 const unit = (x: number) => Math.max(0, Math.min(1, x));
@@ -26,8 +28,9 @@ const shift = ([x, y]: Point, dx: number, dy = 0): Point => [x + dx, y + dy];
 // soles on BoGa's floor, allowing a little extra clearance for the larger head.
 function camera(lift: 'deadlift' | 'pullup', look: UnifiedLook) {
   const pull = lift === 'pullup';
-  const angle = look.view === 'side' ? 0 : pull ? 90 : 30;
-  const across = angle === 90 ? 1 : angle === 30 ? -0.5 : -0.12;
+  const angle = look.angle ?? (look.view === 'side' ? 0 : pull ? 90 : 30);
+  const depth = angle === 30 ? 0.5 : Math.sin(angle * Math.PI / 180);
+  const across = pull ? depth - 0.12 * (1 - depth) : -Math.max(0.12, depth);
   const forward = Math.cos(angle * Math.PI / 180);
   const compact = look.build === 'boga';
   const scale = pull ? (compact ? 0.121 : 0.125) : (compact ? 0.136 : 0.132);
@@ -45,14 +48,16 @@ function spatial(lift: 'deadlift' | 'pullup', progress: number, look: UnifiedLoo
   const far = arm(-1);
   const leg = (depth: number) => {
     const ankle = project(figure.ankle, depth);
-    const toe = angle === 90 ? shift(ankle, Math.sign(depth) * 0.65, 0.75) : shift(ankle, lift === 'pullup' ? -2 : 2.15, 0.7);
+    const toe = along(shift(ankle, lift === 'pullup' ? -2 : 2.15, 0.7),
+      shift(ankle, Math.sign(depth) * 0.65, 0.75), unit((angle - 30) / 60));
     return { knee: project(figure.knee, depth), ankle, toe };
   };
   const head = project(figure.head);
   // In profile the gripping hand must clear the face.
-  const wrist = (p: SpacePoint) => shift(joint(p), angle === 0 && lift === 'pullup' ? 1.6 : 0);
+  const clearance = lift === 'pullup' ? Math.max(0, 1 - angle / 45) : 0;
+  const wrist = (p: SpacePoint) => shift(joint(p), 1.6 * clearance);
   const pose: Pose = {
-    head: [head[0] - (angle === 0 && lift === 'pullup' ? 0.8 : 0), Math.max(look.build === 'boga' ? 4 : 3, head[1])],
+    head: [head[0] - 0.8 * clearance, Math.max(look.build === 'boga' ? 4 : 3, head[1])],
     neck: project(figure.shoulder), hip: project(figure.hip), ...leg(17),
     elb: joint(near.elbow), hand: wrist(near.wrist),
     far: { ...leg(-17), elb: joint(far.elbow), hand: wrist(far.wrist) },
@@ -79,7 +84,8 @@ function deadlift(pose: Pose, look: UnifiedLook): Skeleton {
   const body = attach(scale ? freePose(pose, scale) : pose, target, grip);
   if (!pose.plate) return body;
   const centre = along(target.pose.hand, farPoint(target.pose, 'hand'), 0.5);
-  const span = look.view === 'auto' ? 4.6 : 0.95;
+  const span = look.angle === undefined ? (look.view === 'auto' ? 4.6 : 0.95)
+    : Math.max(0.95, 9.2 * Math.sin(look.angle * Math.PI / 180));
   // Park the bar on the floor when released. A failed attempt can roll it away.
   const radius = 29.5 - setup.hand[1];
   body.bar = { centre: shift(centre, (pose.plate[0] - 18) * (1 - grip)), span, radius };
@@ -138,7 +144,10 @@ function retarget(lift: SpriteAnimation | null, frame: Keyframe, pose: Pose, loo
   if (scene === 'leg-curl' && !frame.fx.parked) return seatedPose(pose, scale);
   if (frame.off === 1) return moved;
   if (pose.handle) moved.handle = followGrip(pose.handle, pose.hand, moved.hand);
-  if (scene === 'weighted-pullup' || scene === 'dip-bars') moved.hand = pose.hand;
+  if (scene === 'weighted-pullup' || scene === 'dip-bars') {
+    const grip = look.angle === undefined ? 1 : unit((1 - (frame.off ?? 0)) * 5);
+    moved.hand = along(moved.hand, pose.hand, grip);
+  }
   if (scene === 'bench' || scene === 'dumbbell-bench' || scene === 'incline-dumbbells' || scene === 'smith-incline') {
     const shiftY = pose.hip[1] - moved.hip[1];
     const pin = (q: Point) => shift(q, 0, shiftY);
@@ -184,8 +193,14 @@ function supported(lift: SpriteAnimation | null, pose: Pose, contact: number): P
 }
 
 export function solveSkeleton(lift: SpriteAnimation | null, frame: Keyframe, look: UnifiedLook): Skeleton {
-  const body = project(lift, frame, look);
+  let body = project(lift, frame, look);
   if (body.pose.support) body.pose = supported(lift, body.pose, body.pose.support);
+  const { pose } = body;
+  const exercising = frame.fx.scene || viewWeight(frame) > 0;
+  if (exercising && lift && lift !== 'deadlift' && lift !== 'pullup' && look.angle !== undefined &&
+    (look.angle > 0 || lift === 'lu-raise' || lift === 'side-plank')) {
+    body = turnPose(viewpoint(lift, look.angle), pose, frame);
+  }
   const size = (look.proportions?.head ?? 100) / 100;
   if (size === 1 && !boneScales(look)) return body;
   // Leave room for the crown at lockout and for the turned head on the floor.
