@@ -24,7 +24,7 @@ solo	extra	none	no	.	test -z "${BOGA_GATE_RUN_ID:-}"
 stop	extra	none	no	.	kill -TERM "$$"
 android-fixture	extra	android	no	.	true
 LANES
-for lane in jest-full handles jest-sync jest-coverage sprites; do
+for lane in jest-full handles jest-sync jest-coverage sprites sync-infra; do
   printf '%s\textra\tnone\tno\t.\techo fresh > "$BOGA_JEST_REPORT"\n' "$lane" >> scripts/lanes.tsv
 done
 summary=.test-ai-results/summary.md
@@ -57,7 +57,7 @@ rmdir .boga-capture.lock
 mkdir -p apps/mobile/coverage
 echo stale > apps/mobile/coverage/lcov.info
 touch -t 200001010000 apps/mobile/coverage/lcov.info
-for lane in jest-full handles jest-sync jest-coverage sprites; do
+for lane in jest-full handles jest-sync jest-coverage sprites sync-infra; do
   echo stale > .boga-reports/old.xml
   ./boga test "$lane"
   grep -q fresh ".boga-reports/$lane.xml"

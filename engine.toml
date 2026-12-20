@@ -93,3 +93,9 @@ lane = "jest-coverage"
 kind = "coverage"
 format = "lcov"
 path = ".boga-reports/lcov.info"
+
+[[gate.report]]
+lane = "sync-infra"
+kind = "tests"
+format = "junit-xml"
+path = ".boga-reports/sync-infra.xml"

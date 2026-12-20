@@ -50,7 +50,7 @@ capture_begin() {
 capture_lane_start() {
   unset BOGA_JEST_REPORT BOGA_IOS_REPORT
   case "$1" in
-    jest-*|sprites|handles) export BOGA_JEST_REPORT="$capture_reports/$1.xml" ;;
+    jest-*|sprites|handles|sync-infra) export BOGA_JEST_REPORT="$capture_reports/$1.xml" ;;
     ios-*) export BOGA_IOS_REPORT="$capture_reports/$1." ;;
   esac
   if [[ "$1" == jest-coverage ]]; then
