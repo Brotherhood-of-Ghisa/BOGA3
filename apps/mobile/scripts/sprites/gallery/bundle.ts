@@ -18,14 +18,14 @@ const SHIMS = {
 // The routine player is the app's own. Only what it draws with is swapped, so
 // that a frame keeps its pose and the gallery paints it at any scale.
 const PLAYER_SEAMS: Readonly<Record<string, string>> = {
-  './sprite-view': join(__dirname, 'web', 'player-sprite-view.tsx'),
-  '@/src/sprites/raster': join(__dirname, 'web', 'player-raster.ts'),
+  './unified-artwork': join(__dirname, 'web', 'player-sprite-view.tsx'),
+  '@/src/sprites/unified-art': join(__dirname, 'web', 'player-raster.ts'),
 };
 
 const playerSeams: Plugin = {
   name: 'player-seams',
   setup(esbuild) {
-    esbuild.onResolve({ filter: /(\/sprite-view|\/sprites\/raster)$/ }, ({ path, importer }) =>
+    esbuild.onResolve({ filter: /(\/unified-artwork|\/sprites\/unified-art)$/ }, ({ path, importer }) =>
       (importer.endsWith('boga-routine-player.tsx') && Object.hasOwn(PLAYER_SEAMS, path) ? { path: PLAYER_SEAMS[path] } : undefined));
   },
 };

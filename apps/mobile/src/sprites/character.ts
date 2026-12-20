@@ -39,7 +39,7 @@ export function resizePart(look: UnifiedLook, part: Proportion, value: number): 
 }
 
 export type SpriteCharacter = {
-  // Absent in existing profiles. The two original libraries keep their own defaults.
+  // Older profiles lack proportions or have a retired opt-out flag.
   unified?: UnifiedLook & { disabled?: true };
   hair: string;
   skin: string;
@@ -50,7 +50,12 @@ export type SpriteCharacter = {
   accessory: Accessory;
 };
 
-export const activeRig = ({ unified }: SpriteCharacter): UnifiedLook | undefined => unified?.disabled ? undefined : unified;
+export function activeRig({ unified }: SpriteCharacter): UnifiedLook {
+  if (!unified) return DEFAULT_UNIFIED_LOOK;
+  if (!unified.disabled) return unified;
+  const { build, view, proportions } = unified;
+  return { build, view, ...(proportions && { proportions }) };
+}
 
 export type Swatch = { hex: string; name: string };
 

@@ -2,20 +2,19 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent, type LayoutRectangle } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
-import { ExerciseRepSprite, ImportedSpriteArtwork } from '@/components/sprites/exercise-rep-sprite';
-import { KettlebellSwingSprite } from '@/components/sprites/kettlebell-swing-sprite';
+import { UnifiedArtwork } from '@/components/sprites/unified-artwork';
 import { useDefinitionLifts } from '@/components/sprites/card-sprite';
-import { SpriteArtwork, SpriteView, useSpriteFrame } from '@/components/sprites/sprite-view';
+import { SpriteView, useSpriteFrame } from '@/components/sprites/sprite-view';
 import { useSpriteActive } from '@/components/sprites/use-sprite-active';
 import { useTechniqueVideo } from '@/components/technique-video/playback-context';
 import type { SessionViewExerciseCard } from '@/src/session-recorder/session-view-model';
-import { KETTLEBELL_SWING_ANIMATION, isExerciseSpriteAnimation } from '@/src/sprites/animations';
-import type { SpriteCharacter } from '@/src/sprites/character';
+import { KETTLEBELL_SWING_ANIMATION } from '@/src/sprites/animations';
+import { activeRig, type SpriteCharacter } from '@/src/sprites/character';
 import { cardClipId, SPRITE_FPS } from '@/src/sprites/clips';
 import { FLOOR_JUMP_LAST_FRAME, FLOOR_SPRITE_SIZE, floorJumpFrame } from '@/src/sprites/floor-jump';
-import { CARTWHEEL_FRAME_COUNT, CARTWHEEL_SIZE, CARTWHEEL_VIEW_BOX, platformCartwheelFrame } from '@/src/sprites/platform-cartwheel';
+import { CARTWHEEL_FRAME_COUNT, CARTWHEEL_SIZE, platformCartwheelFrame } from '@/src/sprites/platform-cartwheel';
 import { advancePlatformMotion, reconcilePlatformMotion, startPlatformMotion } from '@/src/sprites/platform-motion';
-import { drawPose } from '@/src/sprites/raster';
+import { unifiedFrame } from '@/src/sprites/unified-art';
 import { REST_STAND } from '@/src/sprites/rig';
 
 type AnchorId = string | null;
@@ -90,9 +89,8 @@ export function SessionPlatform({ cards, character, anchors }: {
     const card = cards[motion.to - 1];
     const animation = card && lifts.get(card.exerciseDefinitionId);
     const playback = { ...artwork, onEnd: next, paused: !active };
-    if (animation === KETTLEBELL_SWING_ANIMATION) return <KettlebellSwingSprite {...playback} />;
-    if (isExerciseSpriteAnimation(animation)) return <ExerciseRepSprite {...playback} animation={animation} repeat={2} />;
-    return <SpriteView {...playback} clip={animation ? cardClipId(animation, 'rep') : 'round'} repeat={2} />;
+    const repeat = animation === KETTLEBELL_SWING_ANIMATION ? 5 : 2;
+    return <SpriteView {...playback} clip={animation ? cardClipId(animation, 'rep') : 'round'} repeat={repeat} />;
   }
 
   return (
@@ -102,7 +100,7 @@ export function SessionPlatform({ cards, character, anchors }: {
         <View style={[styles.character, { left: figure.at.x - FLOOR_SPRITE_SIZE / 2, top: figure.at.y - 30 }]}
           testID="session-platform-position">
           {performing ? renderReps() : (
-            <SpriteArtwork {...artwork} frame={drawPose(figure.pose, { tick: frame }, { ...character, floor: false })} />
+            <UnifiedArtwork {...artwork} frame={unifiedFrame(null, { pose: figure.pose, fx: { tick: frame } }, character, activeRig(character))} />
           )}
         </View>
       ) : null}
@@ -110,16 +108,17 @@ export function SessionPlatform({ cards, character, anchors }: {
   );
 }
 
-function CartwheelFigure({ at, frame, character, mirrored }: ReturnType<typeof platformCartwheelFrame> & {
+function CartwheelFigure({ at, pose, character, angle }: ReturnType<typeof platformCartwheelFrame> & {
   character: SpriteCharacter;
 }) {
   return (
     <View style={[styles.character, {
       left: at.x - CARTWHEEL_SIZE / 2,
       top: at.y - CARTWHEEL_SIZE / 2,
-      transform: [{ scaleX: mirrored ? -1 : 1 }],
+      transform: [{ rotate: `${angle}rad` }],
     }]} testID="session-platform-position">
-      <ImportedSpriteArtwork character={character} frame={frame} size={CARTWHEEL_SIZE} testID="session-platform-character" viewBox={CARTWHEEL_VIEW_BOX} />
+      <UnifiedArtwork character={character} frame={unifiedFrame(null, { pose, fx: { tick: 0 } }, character, activeRig(character))}
+        size={CARTWHEEL_SIZE} testID="session-platform-character" />
     </View>
   );
 }

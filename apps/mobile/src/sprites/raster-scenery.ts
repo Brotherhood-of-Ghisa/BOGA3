@@ -291,6 +291,7 @@ export const scenery = (pose: Pose, fx: Effects): Equipment => {
   switch (fx.scene) {
     case 'bench': return bench(true);
     case 'dumbbell-bench': return bench(false);
+    case 'incline-dumbbells': return { unit: seatLines, parts: smithIncline.parts.slice(2) };
     case 'smith-incline': return smithIncline;
     case 'pullup':
     case 'weighted-pullup': return pullupBar(!!fx.gold);

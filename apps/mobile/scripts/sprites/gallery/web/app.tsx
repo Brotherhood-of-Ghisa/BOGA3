@@ -1,7 +1,7 @@
 import { useState } from 'react';
 
 import type { SpriteClock } from '@/components/sprites/sprite-view';
-import type { BoGaAnimation } from '@/src/sprites/animations';
+import type { SpriteAnimation } from '@/src/sprites/animations';
 import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
 import { MAX_SPRITE_SCALE } from '@/src/sprites/raster-canvas';
 import {
@@ -24,7 +24,7 @@ const SIZES = [32, 48, 64, 128, 256, 512].map((value) => ({ value, label: `${val
 const SPEEDS = SHOWCASE_SPEEDS.map((value) => ({ value, label: SPEED_LABELS[value] }));
 
 export function GalleryApp() {
-  const [lift, setLift] = useState<BoGaAnimation | null>(SHOWCASE_LIFTS[0]);
+  const [lift, setLift] = useState<SpriteAnimation | null>(SHOWCASE_LIFTS[0]);
   const [character, setCharacter] = useState(DEFAULT_SPRITE_CHARACTER);
   const [view, setView] = useState(4);
   const [size, setSize] = useState(256);

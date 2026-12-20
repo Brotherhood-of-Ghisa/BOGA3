@@ -1,4 +1,42 @@
-import { inPolygon, pixelPaths } from './pixels.ts';
+import type { UmarellStyle } from './umarell';
+
+type Point = { x: number; y: number };
+
+function inPolygon(p: Point, points: readonly Point[], includeEdges = false): boolean {
+  let inside = false;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const a = points[i];
+    const b = points[j];
+    if (includeEdges && (p.x - a.x) * (b.y - a.y) === (p.y - a.y) * (b.x - a.x) &&
+      p.x >= Math.min(a.x, b.x) && p.x <= Math.max(a.x, b.x) &&
+      p.y >= Math.min(a.y, b.y) && p.y <= Math.max(a.y, b.y)) return true;
+    if ((a.y > p.y) !== (b.y > p.y) && p.x < a.x + (b.x - a.x) * (p.y - a.y) / (b.y - a.y)) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+function pixelPaths(
+  pixels: readonly (string | undefined)[], columns: number, rows: number, size: number,
+): [string, string][] {
+  const paths = new Map<string, string[]>();
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < columns;) {
+      const color = pixels[row * columns + col];
+      let end = col + 1;
+      while (end < columns && pixels[row * columns + end] === color) end++;
+      if (color) {
+        const run = (end - col) * size;
+        const commands = paths.get(color) ?? [];
+        commands.push('M' + col * size + ' ' + row * size + 'h' + run + 'v' + size + 'h-' + run + 'z');
+        paths.set(color, commands);
+      }
+      col = end;
+    }
+  }
+  return Array.from(paths, ([color, commands]) => [color, commands.join('')]);
+}
 
 // The painted rear-side poses share a rig and vary the outfit, lean and right-foot tap.
 const variants = {
@@ -110,23 +148,12 @@ function draw(variant: typeof variants[keyof typeof variants], frame: number) {
   return pixelPaths(pixels, columns, rows, 1);
 }
 
-export function compileUmarell() {
-  const entries = Object.entries(variants).map(([name, variant]) => {
-    const poses: ReturnType<typeof draw>[] = [];
-    const poseIndices = new Map<string, number>();
-    const frames = variant.toe.map((_, frame) => {
-      const pose = draw(variant, frame);
-      const key = JSON.stringify(pose);
-      const existing = poseIndices.get(key);
-      if (existing !== undefined) return existing;
-      const index = poses.push(pose) - 1;
-      poseIndices.set(key, index);
-      return index;
-    });
-    const frameList = frames.join(', ');
-    const poseList = poses.map((pose) => '      ' + JSON.stringify(pose)).join(',\n');
-    return '  ' + JSON.stringify(name) + ': {\n    "frames": [' + frameList +
-      '],\n    "poses": [\n' + poseList + '\n    ]\n  }';
-  });
-  return '{\n' + entries.join(',\n') + '\n}\n';
+// Each observer has its own gait. Paint a new toe position or nod only once.
+const poses = new Map<string, ReturnType<typeof draw>>();
+export const tapFrames = (style: UmarellStyle) => variants[style].toe.length;
+export function observerFrame(style: UmarellStyle, frame: number) {
+  const variant = variants[style];
+  const key = [style, variant.toe[frame], variant.cap && frame >= 11 && frame <= 13].join('/');
+  if (!poses.has(key)) poses.set(key, draw(variant, frame));
+  return poses.get(key)!;
 }

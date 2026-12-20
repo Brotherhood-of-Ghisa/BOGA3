@@ -1,4 +1,4 @@
-/** Geometry shared by live rigs and the offline atlas. Forward is x, down is y, depth crosses the bar. */
+/** World coordinates for the projected lifts. Forward is x, down is y, depth crosses the bar. */
 export const lengths = { shin: 49, thigh: 53, torso: 58, upperArm: 31, forearm: 30, head: 26 };
 export type Point = { x: number; y: number };
 export type SpacePoint = Point & { depth: number };

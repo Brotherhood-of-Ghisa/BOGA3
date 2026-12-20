@@ -1,5 +1,5 @@
 import type { SpriteFrame } from '@/src/sprites/raster';
-import { drawPose } from '@/src/sprites/raster';
+import { drawPose } from './helpers/sprite-primitive-pose';
 import { bodyLayers, drawnPose, shadeBody, type BodyLayers } from '@/src/sprites/raster-body';
 import { DEEP_SHADE, framesByClip, HINGE_LOOKS, hingeProblems, hinges, seamPixels } from './helpers/sprite-hinges';
 

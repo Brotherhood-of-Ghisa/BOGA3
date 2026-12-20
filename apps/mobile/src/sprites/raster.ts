@@ -3,13 +3,11 @@ import type { Material, RampStep } from './palette';
 import {
   Canvas, clearGround, drawGround, FLOOR_ROW, NEIGHBOURS, paint, scaleOverlay, SPRITE_GRID, type Cell, type Grid, type OverlayPixel,
 } from './raster-canvas';
-import { drawnPose, paintBody, shifted } from './raster-body';
 import { drawHeadEffects, drawSceneEffects, drawThought } from './raster-effects';
-import { drawEquipment, NOTHING, type Equipment } from './raster-equipment';
-import { headOf, paintHead } from './raster-head';
-import { equipmentOf, farWrist } from './raster-held';
+import { drawEquipment, type Equipment } from './raster-equipment';
+import { headOf } from './raster-head';
 import { paintLayer, polygon } from './raster-shapes';
-import { farPoint, type Effects, type Pose } from './rig';
+import type { Effects, Pose } from './rig';
 
 /**
  * Rasterises a pose to a square pixel frame, 32 across at scale 1 and 32·s at
@@ -30,25 +28,6 @@ export type SpriteLook = { hairStyle: HairStyle; accessory: Accessory; floor: bo
 
 /** The frame's bounds in units, for what places itself against its edges. */
 const N = SPRITE_GRID;
-
-/** The far leg, in shadow (a pixel behind unless it moves on its own), and the far arm when it is out. */
-const drawFarLimbs = (canvas: Canvas, pose: Pose) => {
-  const knee = farPoint(pose, 'knee');
-  const ankle = farPoint(pose, 'ankle');
-  canvas.limb(shifted(pose.hip, -1), knee, 3, paint('bottoms', 2, true));
-  canvas.limb(knee, ankle, 2, paint('skin', 2, true));
-  canvas.limb(ankle, farPoint(pose, 'toe'), 2, paint('shoe', 2, true));
-  if (!pose.far?.elb && !pose.far?.hand) return;
-  const elbow = farPoint(pose, 'elb');
-  canvas.limb(shifted(pose.neck, -1), elbow, 2, paint('skin', 2, true));
-  canvas.limb(elbow, farPoint(pose, 'hand'), 2, paint('skin', 2, true));
-};
-
-const drawFarPressArm = (canvas: Canvas, pose: Pose) => {
-  const elbow = shifted(pose.elb, -5);
-  canvas.limb(shifted(pose.neck, -2), elbow, 2, paint('skin', 2, true));
-  canvas.limb(elbow, farWrist(pose.hand), 2, paint('skin', 2, true));
-};
 
 /** Wrist wraps: a unit at 1×; above, a band round the wrist, across the forearm. */
 const drawWraps = (canvas: Canvas, { elb, hand }: Pose) => {
@@ -167,29 +146,7 @@ export const toRuns = (grid: Grid): PixelRun[] => {
 // Whole units inside the frame, so that each block of an effect fits the grid.
 const inside = (pixel: OverlayPixel) => pixel.x >= 0 && pixel.y >= 0 && pixel.x <= N - 1 && pixel.y <= N - 1 && pixel.alpha > 0;
 
-/** One frame of a pose. `scale` is the pixels per unit, a whole number from 1 to 8. */
-export const drawPose = (source: Pose, fx: Effects & { tick: number }, look: SpriteLook, scale = 1): SpriteFrame => {
-  const pose = drawnPose(source, fx);
-  const canvas = new Canvas(scale);
-  const equipment = equipmentOf(pose, fx);
-  const sinking = fx.sink !== undefined;
-  // Sinking, the equipment is all behind the character: it stands beside it.
-  const span = sinking
-    ? drawSunk(canvas, [equipment.scene, equipment.betweenLegs ?? NOTHING, equipment.between ?? NOTHING, equipment.farHand ?? NOTHING, ...equipment.held], fx.sink ?? 0)
-    : null;
-  if (!sinking) drawEquipment(canvas, equipment.scene);
-  if (!sinking && equipment.farHand && !fx.dumbbellsDown) drawFarPressArm(canvas, pose);
-  if (!sinking && equipment.farHand) drawEquipment(canvas, equipment.farHand);
-  drawFarLimbs(canvas, pose);
-  if (!sinking && equipment.betweenLegs) drawEquipment(canvas, equipment.betweenLegs);
-  paintBody(canvas, pose, look, !sinking && equipment.between ? (target) => drawEquipment(target, equipment.between!) : undefined);
-  if (!sinking) equipment.held.forEach((held) => drawEquipment(canvas, held));
-  const head = headOf(canvas, pose);
-  paintHead(canvas, head, fx, look);
-  return finishPose(canvas, pose, fx, look, { balls: equipment.balls, span });
-};
-
-/** Shared foreground, occlusion, effects and floor for either skeleton. */
+/** Shared foreground, occlusion, effects and floor for the rig. */
 export function finishPose(canvas: Canvas, pose: Pose, fx: Effects & { tick: number }, look: SpriteLook, details: {
   balls: Equipment[]; span: [number, number] | null; portrait?: boolean; headSize?: number;
 }): SpriteFrame {

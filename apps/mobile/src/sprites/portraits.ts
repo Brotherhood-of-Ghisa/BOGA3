@@ -1,4 +1,4 @@
-/** Shared pixel maps for Exercise Sprites and the live character. */
+/** Small pixel maps for headwear and the projected face. */
 export const hair = {
   short: ['.#hHHhh#.', '#hHHhhh#.', '#hhhHhh#.', '#hhhSLL#.', '#hSsL#L##'],
   ponytail: ['.#hHHhh#.', '#hHHhhh#.', '#hhhHhh#.', '#hhhSLL#.', '#hSsL#L##'],

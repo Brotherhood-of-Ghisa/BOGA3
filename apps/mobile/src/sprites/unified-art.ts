@@ -1,16 +1,17 @@
+import { LANDMINE_PIVOT } from './clips-free';
 import { PROPORTIONS, type SpriteCharacter, type UnifiedLook } from './character';
 import { buildRamps, type Material, type Ramps } from './palette';
 import { headwear, portraitRows } from './portraits';
 import { drawSunk, finishPose, type SpriteFrame, type SpriteLook } from './raster';
 import { along, shifted } from './raster-body';
 import { Canvas, paint, type Cell } from './raster-canvas';
-import { bolts, CHROME, drawEquipment, part, STEEL, type Equipment } from './raster-equipment';
+import { bolts, CHROME, drawEquipment, NOTHING, part, STEEL, type Equipment } from './raster-equipment';
 import { headOf, paintPixelHead } from './raster-head';
-import { equipmentOf } from './raster-held';
+import { dumbbell, equipmentOf, farWrist } from './raster-held';
 import { legRoller, machineLeg } from './raster-scenery';
 import { capsule, disc, flat, paintLayer, type Shape, type Tone } from './raster-shapes';
 import { farPoint, type Keyframe, type Point } from './rig';
-import type { UnifiedLift } from './unified-motion';
+import type { SpriteAnimation } from './animations';
 import { solveSkeleton, type Skeleton } from './unified-skeleton';
 
 type Look = SpriteLook & UnifiedLook;
@@ -110,8 +111,8 @@ function portrait(canvas: Canvas, body: Skeleton, look: Look, fx: Keyframe['fx']
       const dot = (col: number, line: number) => head.turn([hx + (col + dx) * step / 2, hy + (line + dy) * step / 2]);
       const a = dot(x, y);
       const b = dot(x + 1, y + 1);
-      for (let j = Math.round(Math.min(a[1], b[1]) * 2); j < Math.round(Math.max(a[1], b[1]) * 2); j++) {
-        for (let i = Math.round(Math.min(a[0], b[0]) * 2); i < Math.round(Math.max(a[0], b[0]) * 2); i++) canvas.dot(i, j, cell);
+      for (let j = Math.round(Math.min(a[1], b[1]) * canvas.scale); j < Math.round(Math.max(a[1], b[1]) * canvas.scale); j++) {
+        for (let i = Math.round(Math.min(a[0], b[0]) * canvas.scale); i < Math.round(Math.max(a[0], b[0]) * canvas.scale); i++) canvas.dot(i, j, cell);
       }
     });
   });
@@ -178,33 +179,110 @@ function barbell(canvas: Canvas, bar: NonNullable<Skeleton['bar']>, gold: boolea
   }
 }
 
-function paintRig(lift: UnifiedLift, key: Keyframe, look: Look): SpriteFrame {
+function handProp(canvas: Canvas, body: Skeleton, fx: Keyframe['fx'], far: boolean) {
+  const { pose } = body;
+  const hand = far ? farPoint(pose, 'hand') : pose.hand;
+  const metal = fx.gold ? 'gold' : 'plate';
+  if (fx.prop === 'dumbbells') drawEquipment(canvas, dumbbell(hand, metal, false));
+  if (fx.prop === 'plates') {
+    layer(canvas, ink, disc(hand, 1.8));
+    layer(canvas, material(metal, far), disc(hand, 1.35));
+    layer(canvas, CHROME, disc(hand, 0.45));
+  }
+  if (far) return;
+  if (fx.prop === 'bell') {
+    const [x, y] = hand;
+    const angle = Math.atan2(y - pose.elb[1], x - pose.elb[0]);
+    const centre = offset(hand, 3 * Math.cos(angle), 3 * Math.sin(angle));
+    for (const side of [-1, 1]) {
+      const grip = offset(hand, side * Math.sin(angle), -side * Math.cos(angle));
+      layer(canvas, ink, capsule(hand, grip, 1), capsule(grip, centre, 1));
+    }
+    layer(canvas, ink, disc(centre, 2.1));
+    layer(canvas, material(metal), disc(centre, 1.7));
+  }
+  // A bridge can carry the prop effect after the hand has let go.
+  if (fx.prop === 'landmine' && (pose.support ?? 0) >= 0.5) {
+    layer(canvas, ink, capsule(LANDMINE_PIVOT, hand, 1.6), disc(LANDMINE_PIVOT, 1.8));
+    layer(canvas, CHROME, capsule(LANDMINE_PIVOT, hand, 0.8));
+    const point = along(LANDMINE_PIVOT, hand, 0.87);
+    layer(canvas, ink, disc(point, 2.5));
+    layer(canvas, material(metal), disc(point, 2));
+    layer(canvas, CHROME, disc(point, 0.6));
+  }
+  if (fx.prop === 'rope') {
+    layer(canvas, STEEL, capsule([28, 5], [28, 29], 1.5), capsule([21, 5], [28, 5], 1.3));
+    layer(canvas, ink, capsule([21, 5], hand, 0.55), disc([21, 5], 1.25));
+    layer(canvas, CHROME, disc([21, 5], 0.7), capsule(hand, offset(hand, -1.3, 0.8), 1.1));
+  }
+}
+
+function accessories(canvas: Canvas, body: Skeleton, fx: Keyframe['fx']) {
+  if (fx.medal) {
+    const { neck, hip } = body.pose;
+    const centre = along(neck, hip, 0.46);
+    layer(canvas, material('acc'), capsule(shifted(neck, -1.6), centre, 0.85), capsule(shifted(neck, 1.6), centre, 0.85));
+    layer(canvas, ink, disc(centre, 1.55));
+    layer(canvas, material('gold'), disc(centre, 1.15));
+  }
+}
+
+// Use the live character as the reflection, including the current pose and outfit.
+function mirror(canvas: Canvas) {
+  const surface = new Canvas(canvas.scale);
+  layer(surface, STEEL, capsule([26, 5], [26, 26], 9), capsule([26, 24], [26, 29], 1.25), capsule([22, 29], [30, 29], 1.25));
+  layer(surface, flat('floor', 0), capsule([26, 5], [26, 26], 7.5));
+  for (let y = 3 * canvas.scale; y < 27 * canvas.scale; y++) {
+    for (let x = Math.ceil(22.5 * canvas.scale); x < 29.5 * canvas.scale; x++) {
+      const dot = canvas.grid[y][Math.round(14 * canvas.scale + (26 * canvas.scale - x) * 1.6)];
+      if (dot) surface.dot(x, y, dot);
+    }
+  }
+  surface.grid.forEach((row, y) => row.forEach((dot, x) => {
+    if (dot && !canvas.grid[y][x]) canvas.dot(x, y, dot);
+  }));
+}
+
+export function paintRig(lift: SpriteAnimation | null, key: Keyframe, look: Look, scale = 2): SpriteFrame {
   const body = solveSkeleton(lift, key, look);
   const { pose, bar } = body;
   const { fx } = key;
-  const canvas = new Canvas(2);
+  const canvas = new Canvas(scale);
   const equipment = equipmentOf(pose, fx);
   const machine = fx.scene === 'leg-extension';
   const scene = machine ? extensionMachine(body, fx, (look.proportions?.legLength ?? 100) / 100)
     : fx.scene === 'pullup' ? pullupRack(look.view) : equipment.scene;
   const held = machine ? [] : equipment.held;
-  const span = fx.sink === undefined ? null : drawSunk(canvas, [scene, ...held], fx.sink);
-  if (fx.sink === undefined) drawEquipment(canvas, scene);
+  const { betweenLegs, between, farHand } = equipment;
+  const sunk = fx.sink !== undefined;
+  const span = fx.sink === undefined ? null : drawSunk(canvas,
+    [scene, betweenLegs ?? NOTHING, between ?? NOTHING, farHand ?? NOTHING, ...held], fx.sink);
+  if (!sunk) drawEquipment(canvas, scene);
   leg(canvas, body, look, true);
+  if (!sunk && betweenLegs) drawEquipment(canvas, betweenLegs);
   leg(canvas, body, look, false);
-  arm(canvas, body, look, true);
+  const farArm = farHand && !fx.dumbbellsDown
+    ? { ...body, pose: { ...pose, far: { ...pose.far, hand: farWrist(pose.hand), elb: shifted(pose.elb, -5) } } }
+    : body;
+  arm(canvas, farArm, look, true);
+  if (!sunk && farHand) drawEquipment(canvas, farHand);
+  handProp(canvas, body, fx, true);
   torso(canvas, body, look);
+  accessories(canvas, body, fx);
+  if (!sunk && between) drawEquipment(canvas, between);
   arm(canvas, body, look, false);
   if (bar) barbell(canvas, bar, !!fx.gold);
-  else if (fx.sink === undefined) held.forEach(item => drawEquipment(canvas, item));
+  else if (!sunk) held.forEach(item => drawEquipment(canvas, item));
   const face = portrait(canvas, body, look, fx);
+  handProp(canvas, body, fx, false);
+  if (fx.mirror) mirror(canvas);
   return finishPose(canvas, pose, fx, look, { span, balls: equipment.balls, portrait: face, headSize: (look.proportions?.head ?? 100) / 100 });
 }
 
 const cache = new WeakMap<Keyframe, Map<string, SpriteFrame>>();
 
 /** Colour-independent frames, shared across cards. Transient bridges can be collected. */
-export function unifiedFrame(lift: UnifiedLift, frame: Keyframe, character: SpriteCharacter, rig: UnifiedLook, floor = false): SpriteFrame {
+export function unifiedFrame(lift: SpriteAnimation | null, frame: Keyframe, character: SpriteCharacter, rig: UnifiedLook, floor = false): SpriteFrame {
   const { hairStyle, accessory } = character;
   const sizes = PROPORTIONS.map(key => rig.proportions?.[key] ?? 100);
   const key = [lift, hairStyle, accessory, rig.view, rig.build, floor, ...sizes].join('/');

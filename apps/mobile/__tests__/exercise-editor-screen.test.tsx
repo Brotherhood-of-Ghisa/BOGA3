@@ -180,9 +180,9 @@ describe('editing an existing exercise', () => {
     try {
       renderEditor({ editing: exercise() });
       fireEvent.press(screen.getByTestId('exercise-editor-animation'));
-      fireEvent.press(screen.getByTestId('exercise-editor-animation-barbell-back-squat'));
+      fireEvent.press(screen.getByTestId('exercise-editor-animation-squat'));
       await save();
-      expect(onSave.mock.calls[0][0].spriteAnimation).toBe('barbell-back-squat');
+      expect(onSave.mock.calls[0][0].spriteAnimation).toBe('squat');
       screen.unmount();
       onSave.mockClear();
       renderEditor({ editing: exercise({ spriteAnimation: 'a-later-animation' }) });

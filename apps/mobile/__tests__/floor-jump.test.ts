@@ -29,20 +29,21 @@ describe('exercise-card cartwheels', () => {
   ])('travels from %j to the measured edge %j', (from, to, mirrored) => {
     const jump = { from, to, variant: 0 };
     const sequence = Array.from({ length: CARTWHEEL_FRAME_COUNT }, (_, i) => platformCartwheelFrame(jump, i));
-    const inversions = sequence.filter(({ frame }, i) => {
-      const inverted = (angle: number) => Math.cos(angle * Math.PI / 180) < -0.9;
-      return i > 0 && inverted(frame.headTilt) && !inverted(sequence[i - 1].frame.headTilt);
+    const inversions = sequence.filter(({ angle }, i) => {
+      const inverted = (angle: number) => Math.cos(angle) < -0.9;
+      return i > 0 && inverted(angle) && !inverted(sequence[i - 1].angle);
     });
 
     expect(inversions).toHaveLength(4);
-    for (const { at, frame } of inversions.slice(0, 3)) {
-      expect(at.y + (54 - frame.y) * 0.72).toBeCloseTo(from.y);
+    for (const { at, angle, pose } of inversions.slice(0, 3)) {
+      const contact = ([x, y]: readonly number[]) => Math.sin(angle) * (x - 16) + Math.cos(angle) * (y - 16);
+      expect(at.y + Math.max(contact(pose.hand), contact(pose.far!.hand!)) + 1).toBeCloseTo(from.y);
     }
     expect(Math.abs(inversions[3].at.x - to.x)).toBeLessThan(Math.abs(inversions[2].at.x - to.x));
     const last = sequence.at(-1)!;
     expect(last.mirrored).toBe(mirrored);
     expect(last.at.x).toBeCloseTo(to.x);
-    expect(last.at.y + (60 - last.frame.y) * 0.72).toBeCloseTo(to.y);
+    expect(last.at.y + 14).toBeCloseTo(to.y);
   });
 });
 

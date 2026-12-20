@@ -1,4 +1,5 @@
-import { UNIFIED_LIFTS, type BoGaAnimation, type UnifiedLift } from './animations';
+import { isSpriteAnimation, type SpriteAnimation } from './animations';
+import { cardClipId, clipById } from './clips';
 import type { UnifiedLook } from './character';
 import { DL_LOCKOUT, DL_OVER, DL_SETUP } from './clips-deadlift';
 import { LEG_EXTENSION_LIFT } from './clips-leg-machines';
@@ -7,15 +8,19 @@ import { MAX_STEP_PX, mixPose, poseStep, type Keyframe, type Pose } from './rig'
 import { routine, type Routine, type Segment } from './routine';
 import { solveSkeleton } from './unified-skeleton';
 
-export { UNIFIED_LIFTS, type UnifiedLift };
 export const UNIFIED_FPS = 24;
-export const isUnifiedLift = (lift: BoGaAnimation | null): lift is UnifiedLift =>
-  UNIFIED_LIFTS.some(value => value === lift);
+export const SPATIAL_LIFTS = ['deadlift', 'pullup', 'seated-leg-extension-machine'] as const;
+export type SpatialLift = typeof SPATIAL_LIFTS[number];
+
+export function clipLift(clip: string) {
+  const id = clip.split('/')[0];
+  return isSpriteAnimation(id) ? id : null;
+}
 
 // These are control poses in the routine's own joint space. The grip, neck height
 // or shin angle drives the spatial solver, including when interrupted mid-rep.
 // Both endpoints match the authored equipment exits exactly.
-const lifts: Record<UnifiedLift, { up: number; hold: number; down: number; from: Pose; to: Pose; scene?: 'pullup' | 'leg-extension' }> = {
+const lifts: Record<SpatialLift, { up: number; hold: number; down: number; from: Pose; to: Pose; scene?: 'pullup' | 'leg-extension' }> = {
   deadlift: { up: 22, hold: 1, down: 23, from: DL_SETUP, to: DL_LOCKOUT },
   pullup: { up: 21, hold: 1, down: 22, from: PU_HANG, to: PU_TOP, scene: 'pullup' },
   'seated-leg-extension-machine': {
@@ -27,12 +32,21 @@ function smooth(value: number) {
   return value * value * (3 - 2 * value);
 }
 
-const cache = new Map<UnifiedLift, Keyframe[]>();
+const cache = new Map<SpriteAnimation, Keyframe[]>();
 
-export function unifiedRep(lift: UnifiedLift): Keyframe[] {
+export function unifiedRep(lift: SpriteAnimation): Keyframe[] {
   const existing = cache.get(lift);
   if (existing) return existing;
-  const { up, hold, down, from, to, scene } = lifts[lift];
+  if (!Object.hasOwn(lifts, lift)) {
+    const source = clipById(cardClipId(lift, 'rep')).keyframes;
+    const frames = source.flatMap((key, i) => {
+      const next = source[i + 1] ?? key;
+      return [key, { ...key, pose: mixPose(key.pose, next.pose, 0.5) }];
+    });
+    cache.set(lift, frames);
+    return frames;
+  }
+  const { up, hold, down, from, to, scene } = lifts[lift as SpatialLift];
   const last = up + hold + down;
   const frames = Array.from({ length: last + 1 }, (_, tick) => {
     const phase = smooth(Math.min(1, tick / up, (last - tick) / down));
@@ -54,7 +68,7 @@ function approach(from: Keyframe, to: Keyframe): Segment[] {
 // A short step in the side-view control poses can cover more ground after
 // projection (notably a hand reaching out to the pull-up bar). Subdivide
 // those steps in joint space. Retain the authored clip and loop indices.
-function sampleBridge(lift: UnifiedLift, look: UnifiedLook, from: Keyframe, plan: Routine, reps: boolean): Routine {
+function sampleBridge(lift: SpriteAnimation | null, look: UnifiedLook, from: Keyframe, plan: Routine, reps: boolean): Routine {
   const start = plan.starts[plan.starts.length - 1];
   const frames: Keyframe[] = [];
   const indices: number[] = [];
@@ -78,7 +92,7 @@ function sampleBridge(lift: UnifiedLift, look: UnifiedLook, from: Keyframe, plan
   };
 }
 
-export function unifiedRoutine(lift: UnifiedLift, look: UnifiedLook, from: Keyframe | null, segments: Segment[], reps: boolean) {
+export function unifiedRoutine(lift: SpriteAnimation | null, look: UnifiedLook, from: Keyframe | null, segments: Segment[], reps: boolean) {
   if (!from) return routine(null, segments);
   const before = lift === 'deadlift' ? approach(from, segments[0].keyframes[0]) : [];
   const plan = routine(from, [...before, ...segments]);

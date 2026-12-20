@@ -9,8 +9,8 @@ import { describeShown } from '@/src/sprites/showcase';
 
 import { STANDALONE_CLIP_IDS } from '../catalogue';
 import { Button, Row } from './controls';
-import { drawPose } from './player-raster';
-import { SpriteArtwork } from './player-sprite-view';
+import { unifiedFrame } from './player-raster';
+import { UnifiedArtwork } from './player-sprite-view';
 
 type Playing = Routine & { id: number; clip: ClipId };
 
@@ -24,11 +24,10 @@ export function ClipStage({ character, clock, size, children }: {
   const [now, setNow] = useState(() => playing(0, STANDALONE_CLIP_IDS[0], null));
   const index = useSpriteFrame(now.frames.length, now.loopFrom, now.still, String(now.id), clock);
   const frame = now.frames[index];
-  const look = { hairStyle: character.hairStyle, accessory: character.accessory, floor: false };
   return (
     <>
       <div className="stage">
-        <SpriteArtwork character={character} frame={drawPose(frame.pose, frame.fx, look)} size={size} />
+        <UnifiedArtwork character={character} frame={unifiedFrame(null, frame)} size={size} />
         <p data-testid="shown">
           {describeShown({
             clip: now.clip, bridge: index < now.starts[0], transit: frame.transit ?? null, repeat: 1,

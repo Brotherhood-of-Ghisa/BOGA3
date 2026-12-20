@@ -1,7 +1,7 @@
 import { createHash } from 'crypto';
 
 import { ACCESSORIES, HAIR_STYLES } from '@/src/sprites/character';
-import { drawPose } from '@/src/sprites/raster';
+import { drawPose } from './helpers/sprite-primitive-pose';
 import { REST_ASLEEP, REST_STAND, SIT, type Effects, type Pose } from '@/src/sprites/rig';
 
 // At 1× the head, hair, headwear, face and the effects about the head are hand

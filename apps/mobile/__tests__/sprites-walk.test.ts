@@ -1,7 +1,7 @@
 import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
 import { clipById } from '@/src/sprites/clips';
 import { LIFT_EXITS } from '@/src/sprites/exits';
-import { drawPose } from '@/src/sprites/raster';
+import { drawPose } from './helpers/sprite-primitive-pose';
 import { MAX_STEP_PX, poseStep, REST_STAND, type Keyframe, type Point } from '@/src/sprites/rig';
 import { BOUNCY, JOG, kneeFor, PACE, SHUFFLE, SNEAK, STRUT, travelPerFrame, walkBetween, walkPose } from '@/src/sprites/walk';
 import {

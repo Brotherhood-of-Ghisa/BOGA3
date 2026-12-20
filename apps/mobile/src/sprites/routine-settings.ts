@@ -5,7 +5,7 @@
  * so the preferences model can validate them.
  *
  * - Reps: `SPRITE_REPS_AS_LOGGED` (0) plays a set's logged reps; 1 to 10
- *   plays that many. The Default logger and Geezer only.
+ *   plays that many. The Default logger and Floating only.
  * - On equipment: 0 to 60 s in 5 s steps: how long the character waits on its
  *   equipment after a set before it steps off.
  * - Idle: 1 to 15 min: from stepping off to asleep ([[sprites.sleep]]).
@@ -39,7 +39,7 @@ export const isOnEquipmentSec = (value: unknown): value is number =>
 export const isIdleMin = (value: unknown): value is number => wholeIn(value, MIN_IDLE_MIN, MAX_IDLE_MIN);
 export const isSleepMin = (value: unknown): value is number => wholeIn(value, MIN_SLEEP_MIN, SLEEP_UNTIL_WOKEN);
 
-/** The reps a confirmed set plays on the Default logger and Geezer: as logged, or the Reps setting's count. */
+/** The reps a confirmed set plays on the Default logger and Floating: as logged, or the Reps setting's count. */
 export const playedReps = (loggedReps: number, setting: number): number =>
   (setting === SPRITE_REPS_AS_LOGGED ? loggedReps : setting);
 

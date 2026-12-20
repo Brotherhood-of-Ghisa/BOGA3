@@ -1,5 +1,6 @@
-import type { UnifiedLift } from './animations';
+import type { SpriteAnimation } from './animations';
 import type { UnifiedLook } from './character';
+import { landmineGrip } from './clips-free';
 import { DL_SETUP } from './clips-deadlift';
 import { LEG_EXTENSION_LIFT } from './clips-leg-machines';
 import { PU_HANG } from './clips-pullup';
@@ -107,7 +108,50 @@ function extension(pose: Pose): Skeleton {
   return { pose: raised, shoulder: 0, pelvis: 0, turn: 0 };
 }
 
-function project(lift: UnifiedLift, frame: Keyframe, look: UnifiedLook): Skeleton {
+// At contact the prop follows the wrist. As the hand withdraws, blend
+// its displacement out so the weight settles on its original rest.
+function followGrip(point: Point, hand: Point, wrist: Point): Point {
+  const grip = unit(1 - distance(point, hand) / 4);
+  return shift(point, (wrist[0] - hand[0]) * grip, (wrist[1] - hand[1]) * grip);
+}
+
+// The squat bar rests on the shoulders, even while the lifter uses a free
+// hand. Keep the authored offset until the bar is released in a reaction.
+function attachBar(lift: SpriteAnimation | null, pose: Pose, moved: Pose, scene: Keyframe['fx']['scene']) {
+  if (!pose.plate) return;
+  const [x, y, radius] = pose.plate;
+  if (lift === 'squat' && distance([x, y], pose.neck) < 4) {
+    moved.plate = [x + moved.neck[0] - pose.neck[0], y + moved.neck[1] - pose.neck[1], radius];
+  } else if (scene !== 'weighted-pullup') {
+    if (scene === 'smith-incline') moved.hand = [pose.hand[0], Math.max(3, moved.hand[1])];
+    moved.plate = [...followGrip([x, y], pose.hand, moved.hand), radius];
+  }
+}
+
+// Adjust held gear with the wrist. Parked gear remains fixed when stepping away.
+function retarget(lift: SpriteAnimation | null, frame: Keyframe, pose: Pose, look: UnifiedLook): Pose {
+  const scale = boneScales(look);
+  if (!scale) return pose;
+  const { scene } = frame.fx;
+  const moved = freePose(pose, scale);
+  if (scene === 'leg-curl' && !frame.fx.parked) return seatedPose(pose, scale);
+  if (frame.off === 1) return moved;
+  if (pose.handle) moved.handle = followGrip(pose.handle, pose.hand, moved.hand);
+  if (scene === 'weighted-pullup' || scene === 'dip-bars') moved.hand = pose.hand;
+  if (scene === 'bench' || scene === 'dumbbell-bench' || scene === 'incline-dumbbells' || scene === 'smith-incline') {
+    const shiftY = pose.hip[1] - moved.hip[1];
+    const pin = (q: Point) => shift(q, 0, shiftY);
+    moved.hip = pose.hip;
+    moved.neck = pin(moved.neck);
+    moved.head = pin(moved.head);
+    moved.elb = pin(moved.elb);
+    moved.hand = pin(moved.hand);
+  }
+  attachBar(lift, pose, moved, scene);
+  return moved;
+}
+
+function project(lift: SpriteAnimation | null, frame: Keyframe, look: UnifiedLook): Skeleton {
   const pose = drawnPose(frame.pose, frame.fx);
   if (lift === 'deadlift' && pose.plate) return deadlift(pose, look);
   if (frame.fx.scene === 'pullup' && frame.off !== 1) return pullup(pose, look);
@@ -120,11 +164,27 @@ function project(lift: UnifiedLift, frame: Keyframe, look: UnifiedLook): Skeleto
     }
     return body;
   }
-  return { pose: scale ? freePose(pose, scale) : pose, shoulder: 0, pelvis: 0, turn: 0 };
+  if (frame.fx.prop === 'plates' || lift === 'side-plank' && pose.face === 'down') {
+    return { pose: retarget(lift, frame, pose, look), shoulder: 2, pelvis: 1, turn: 90 };
+  }
+  return { pose: retarget(lift, frame, pose, look), shoulder: 0, pelvis: 0, turn: 0 };
 }
 
-export function solveSkeleton(lift: UnifiedLift, frame: Keyframe, look: UnifiedLook): Skeleton {
+function supported(lift: SpriteAnimation | null, pose: Pose, contact: number): Pose {
+  if (lift === 'landmine-press') {
+    const hand = along(pose.hand, landmineGrip(pose.hand[0]), unit(2 * contact));
+    return { ...pose, hand, elb: shift(pose.elb, 0, (hand[1] - pose.hand[1]) / 2) };
+  }
+  const pin = (joint: Point): Point => along(joint, [joint[0], 28], contact);
+  if (lift === 'side-plank') {
+    return { ...pose, far: { ...pose.far, elb: pin(farPoint(pose, 'elb')), hand: pin(farPoint(pose, 'hand')) } };
+  }
+  return { ...pose, elb: pin(pose.elb), hand: pin(pose.hand) };
+}
+
+export function solveSkeleton(lift: SpriteAnimation | null, frame: Keyframe, look: UnifiedLook): Skeleton {
   const body = project(lift, frame, look);
+  if (body.pose.support) body.pose = supported(lift, body.pose, body.pose.support);
   const size = (look.proportions?.head ?? 100) / 100;
   if (size === 1 && !boneScales(look)) return body;
   // Leave room for the crown at lockout and for the turned head on the floor.

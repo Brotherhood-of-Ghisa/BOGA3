@@ -14,7 +14,7 @@ import {
 } from '@/src/sprites/routine-settings';
 
 import { SpriteAnimationOptions } from './animation-options';
-import { SpritePreview, useSpriteLibrary } from './sprite-preview';
+import { SpritePreview } from './sprite-preview';
 
 const PREVIEW_CLIPS = ['squat/pr', 'squat/below', 'squat/way-below'] as const;
 
@@ -33,7 +33,7 @@ const SESSION_OPTIONS: readonly { value: SessionSpriteMode; label: string }[] = 
   { value: 'bottom', label: 'Bottom' },
 ];
 const EXERCISE_OPTIONS: readonly { value: ExerciseSpriteMode; label: string }[] = [
-  { value: 'off', label: 'Off' }, { value: 'default', label: 'Default' }, { value: 'mini', label: 'Geezer' },
+  { value: 'off', label: 'Off' }, { value: 'default', label: 'Default' }, { value: 'mini', label: 'Floating' },
 ];
 
 export const characterSummary = (character: SpriteCharacter): string =>
@@ -185,7 +185,6 @@ export function SpritesSettingsScreen() {
 export function SpriteReactionSettingsScreen({ picker }: { picker: SpriteReactionPicker }) {
   const { values, pending, error, retry } = useAccountLocalPreferenceState();
   const current = pending.spriteReactions ?? values.spriteReactions;
-  const library = useSpriteLibrary();
   const { key, label, options } = picker;
   return (
     <>
@@ -193,13 +192,14 @@ export function SpriteReactionSettingsScreen({ picker }: { picker: SpriteReactio
       <SubPage testID="settings-sprite-reaction-screen">
         <SpriteAnimationOptions<ReactionClip>
           label={label}
+          emptyLabel={key === 'idle' ? 'Rotate' : 'None'}
           onChange={(clip) => updatePreferences({
-            spriteReactions: { ...current, [library]: { ...current[library], [key]: clip } },
+            spriteReactions: { ...current, [key]: clip },
           })}
-          options={options.filter(option => option.library === library)}
+          options={options}
           previewClip={(clip) => clip}
           testID={`settings-sprites-${key}`}
-          value={current[library][key]}
+          value={current[key]}
         />
         {error && <Notice tone="danger" message={error} action={<ActionButton label="Retry" onPress={retry} variant="text" />} />}
       </SubPage>

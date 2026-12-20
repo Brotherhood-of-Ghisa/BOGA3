@@ -4,18 +4,12 @@ import { useReducedMotion } from 'react-native-reanimated';
 
 import { useExerciseCatalog } from '@/src/exercise-catalog/cache';
 import type { SessionViewExerciseCard } from '@/src/session-recorder/session-view-model';
-import {
-  KETTLEBELL_SWING_ANIMATION, isBoGaAnimation, isSpriteAnimation, type BoGaAnimation, type ExerciseSpriteAnimation, type SpriteAnimation,
-} from '@/src/sprites/animations';
+import { resolveAnimation, type SpriteAnimation } from '@/src/sprites/animations';
 import type { SpriteCharacter } from '@/src/sprites/character';
-import { allSetsDone, cardOutcome, type CardSpriteInput } from '@/src/sprites/mood';
-import { spriteReaction } from '@/src/sprites/reactions';
+import { cardOutcome, type CardSpriteInput } from '@/src/sprites/mood';
 
 import { BoGaRoutinePlayer } from './boga-routine-player';
-import { ExerciseRepSprite } from './exercise-rep-sprite';
-import { KettlebellSwingSprite } from './kettlebell-swing-sprite';
-import { WorkoutReactionSprite } from './reaction-sprite';
-import { bogaClip, useLongIdle } from './sprite-set-playback';
+import { useLongIdle } from './sprite-set-playback';
 import { useSpriteSettings } from './use-sprite-settings';
 
 /** Each definition's lift, for exercises given an animation this app lists ([[sprites.settings]]). */
@@ -24,7 +18,8 @@ export function useDefinitionLifts(): ReadonlyMap<string, SpriteAnimation> {
   return useMemo(() => {
     const lifts = new Map<string, SpriteAnimation>();
     for (const exercise of exercises) {
-      if (isSpriteAnimation(exercise.spriteAnimation)) lifts.set(exercise.id, exercise.spriteAnimation);
+      const lift = resolveAnimation(exercise.spriteAnimation);
+      if (lift) lifts.set(exercise.id, lift);
     }
     return lifts;
   }, [exercises]);
@@ -66,16 +61,6 @@ type MoodSpriteProps = {
   testID: string;
   style?: StyleProp<ViewStyle>;
 };
-
-/**
- * A card's sprite: a BoGa lift performs reps at key moments through the
- * routine player; an Exercise Sprites lift demonstrates a rep or plays the
- * named reaction for its mood.
- */
-export function MoodSprite(props: MoodSpriteProps) {
-  const { lift } = props;
-  return isBoGaAnimation(lift) ? <BoGaMoodSprite {...props} lift={lift} /> : <ImportedMoodSprite {...props} lift={lift} />;
-}
 
 // What started a cue: a newly done set (`record` when it took the card's 1RM record), the exercise's last set, or a tap.
 type CardCue = { id: number; reps: number; kind: 'set' | 'complete' | 'tap'; record?: boolean };
@@ -119,12 +104,12 @@ function useCardCues(id: string, sessionId: string, { doneCount, oneRepMaxRecord
  * Celebration follows the rep of the set that took it. A tap while idling plays one rep; a tap
  * during a cue changes nothing.
  */
-function BoGaMoodSprite({ id, facts, lift, seed, sessionId, character, size, testID, style }: MoodSpriteProps & { lift: BoGaAnimation }) {
+export function MoodSprite({ id, facts, lift, seed, sessionId, character, size, testID, style }: MoodSpriteProps) {
   const { reactions, routine } = useSpriteSettings();
   const reduced = useReducedMotion();
   const { cue, tap, end, rest } = useCardCues(id, sessionId, facts, reduced);
   const outcome = cardOutcome(facts);
-  const reaction = outcome ? bogaClip(spriteReaction(reactions, lift, outcome)) : null;
+  const reaction = outcome ? reactions[outcome] : null;
   // The completion's reaction, or Celebration after the set that took the record; a tap plays the rep alone.
   const reacts = cue?.kind === 'complete' || (cue?.record === true && outcome === 'celebration');
   const routineCue = cue && { id: cue.id, reps: cue.reps, reaction: reacts ? reaction : null };
@@ -136,52 +121,11 @@ function BoGaMoodSprite({ id, facts, lift, seed, sessionId, character, size, tes
       style={style}
       testID={`${testID}-replay`}>
       <BoGaRoutinePlayer
-        character={character} cue={routineCue} key={lift} lift={lift} onCueEnd={end}
+        character={character} idle={reactions.idle} cue={routineCue} key={lift} lift={lift} onCueEnd={end}
         onEquipmentSec={routine.onEquipmentSec} rest={rest} seed={seed} size={size} testID={testID}
       />
     </Pressable>
   );
-}
-
-/** An Exercise Sprites lift demonstrates a rep or plays the named reaction for its mood; a rep replays on each set done or tap. */
-function ImportedMoodSprite({ facts, lift, character, size, testID, style }: MoodSpriteProps & { lift: ExerciseSpriteAnimation }) {
-  const { reactions } = useSpriteSettings();
-  const reduced = useReducedMotion();
-  const outcome = cardOutcome(facts);
-  const reaction = outcome ? spriteReaction(reactions, lift, outcome) : null;
-  const idle = spriteReaction(reactions, lift, 'idle');
-  // A set done mid-exercise plays its rep, unless it took the record and has a Celebration to play instead.
-  const rep = facts.doneCount > 0 && !allSetsDone(facts) && !reaction;
-  const cue = `${facts.doneCount}:${outcome ?? 'none'}`;
-  const [replay, setReplay] = useState<{ count: number; cue: string | null }>({ count: 0, cue: null });
-  const [finishedRep, setFinishedRep] = useState<string | null>(null);
-  if (replay.cue !== null && replay.cue !== cue) setReplay({ ...replay, cue: null });
-  if (finishedRep !== null && !rep) setFinishedRep(null);
-  const repKey = `${cue}:${replay.count}`;
-  const playingRep = rep && finishedRep !== repKey;
-  const clip = playingRep ? null : reaction ?? idle;
-  const onRepEnd = playingRep && idle && !reduced ? () => setFinishedRep(repKey) : undefined;
-  const artwork = { character, size, testID };
-  return (
-    <Pressable
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      onPress={() => setReplay(({ count }) => ({ count: count + 1, cue }))}
-      style={style}
-      testID={`${testID}-replay`}>
-      {clip
-        ? <WorkoutReactionSprite {...artwork} animation={lift} clip={clip} key={`${repKey}:${clip}`} />
-        : <ImportedCardSprite {...artwork} animation={lift} onEnd={onRepEnd} rep={playingRep} replayed={replay.cue === cue} key={repKey} />}
-    </Pressable>
-  );
-}
-
-function ImportedCardSprite({ animation, onEnd, rep, replayed, ...artwork }: {
-  animation: ExerciseSpriteAnimation; onEnd?: () => void; rep: boolean; replayed: boolean; character: SpriteCharacter; size: number; testID: string;
-}) {
-  return animation === KETTLEBELL_SWING_ANIMATION
-    ? <KettlebellSwingSprite {...artwork} onEnd={onEnd} repeat={replayed ? undefined : 1} standing={!rep && !replayed} />
-    : <ExerciseRepSprite {...artwork} animation={animation} onEnd={onEnd} still={!rep} />;
 }
 
 /**

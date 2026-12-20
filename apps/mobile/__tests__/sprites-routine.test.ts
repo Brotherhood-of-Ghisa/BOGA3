@@ -1,4 +1,4 @@
-import { SPRITE_LIBRARIES, type BoGaAnimation } from '@/src/sprites/animations';
+import { SPRITE_ANIMATIONS, type SpriteAnimation } from '@/src/sprites/animations';
 import { cardClipId, clipById, type ClipId } from '@/src/sprites/clips';
 import { COMPLETION_CLIPS } from '@/src/sprites/completion-clips';
 import { CROUCH, FLOOR_SIT, poseStep, REST_ASLEEP, REST_STAND, STAND, type Keyframe, type Pose } from '@/src/sprites/rig';
@@ -19,11 +19,11 @@ const largestStep = (onScreen: Keyframe, next: Keyframe) => {
 };
 
 const REACTIONS = Object.keys(COMPLETION_CLIPS) as ClipId[];
-const STANDING_LIFTS: readonly BoGaAnimation[] = ['squat', 'deadlift', 'curl'];
-const OTHER_LIFTS = SPRITE_LIBRARIES[0].animations.filter(lift => !STANDING_LIFTS.includes(lift));
+const STANDING_LIFTS: readonly SpriteAnimation[] = ['squat', 'deadlift', 'curl', 'kettlebell-swing', 'lying-face-pull', 'plank', 'side-plank', 'lu-raise', 'landmine-press', 'dumbbell-biceps-curl'];
+const OTHER_LIFTS = SPRITE_ANIMATIONS.filter(lift => !STANDING_LIFTS.includes(lift));
 // Every state the logger's routine plays for a lift: waiting (its own loop or
 // the Phone scroll idle), rep, each BoGa reaction and asleep.
-const states = (lift: BoGaAnimation): ClipId[] => [cardClipId(lift, 'waiting'), cardClipId(lift, 'rep'), ...REACTIONS, 'resting', 'asleep'];
+const states = (lift: SpriteAnimation): ClipId[] => [cardClipId(lift, 'waiting'), cardClipId(lift, 'rep'), ...REACTIONS, 'resting', 'asleep'];
 
 describe('the step check', () => {
   it('measures the farthest joint, plate or cable handle move', () => {
@@ -188,12 +188,12 @@ describe('every state change the logger plays', () => {
 // new rest arrives, and a part that ends hands its last frame to the next.
 // From every frame a surface can show, into every part it can play next,
 // consecutive frames pass the step check and the scene never changes.
-describe('every cue sequence the session cards, Geezer and the Bottom sprite play', () => {
+describe('every cue sequence the session cards, Floating and the Bottom sprite play', () => {
   const HOLD = 12;
   type Parts = { rests: Segment[]; reactions: Segment[]; asleep: Segment; reps: (count: number, hold?: number) => Segment };
-  const built = new Map<BoGaAnimation, Parts>();
+  const built = new Map<SpriteAnimation, Parts>();
   // Built once per lift, so the surfaces share keyframe objects and each pair is walked once.
-  const parts = (lift: BoGaAnimation): Parts => {
+  const parts = (lift: SpriteAnimation): Parts => {
     const cached = built.get(lift);
     if (cached) return cached;
     const rep = clipSegment(cardClipId(lift, 'rep'), 1, lift);
@@ -214,7 +214,7 @@ describe('every cue sequence the session cards, Geezer and the Bottom sprite pla
       next: ({ rests, reactions, reps }) => [reps(1), reps(3), ...reactions, ...rests],
     },
     // A set's reps held a second before its reaction, or a completion's reaction alone.
-    geezer: {
+    floating: {
       shows: ({ rests, reactions, reps }) => [...rests, reps(2, HOLD), ...reactions],
       next: ({ rests, reactions, reps }) => [reps(2, HOLD), ...reactions, ...rests],
     },
@@ -224,7 +224,7 @@ describe('every cue sequence the session cards, Geezer and the Bottom sprite pla
       next: ({ rests, reactions, reps, asleep }) => [reps(3), ...reactions, ...rests, asleep],
     },
   };
-  const LIFTS = SPRITE_LIBRARIES[0].animations;
+  const LIFTS = SPRITE_ANIMATIONS;
 
   // Pairs already walked: from a frame into a part's first frame (all a check reads of the part).
   const walked = new WeakMap<Keyframe, WeakSet<Keyframe>>();

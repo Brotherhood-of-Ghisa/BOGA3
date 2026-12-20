@@ -1,34 +1,26 @@
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { GestureDetector, useCompetingGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler';
-import Animated, { ReduceMotion, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { uiSpace } from '@/components/ui/tokens';
 import { updatePreferences } from '@/src/preferences/hooks';
 import { WORKOUT_MINI_SIZES, type WorkoutMiniSize } from '@/src/preferences/model';
-import {
-  BACK_SQUAT_ANIMATION, KETTLEBELL_SWING_ANIMATION, isBoGaAnimation, type BoGaAnimation, type ExerciseSpriteAnimation, type SpriteAnimation,
-} from '@/src/sprites/animations';
-import type { SpriteCharacter } from '@/src/sprites/character';
+import type { SpriteAnimation } from '@/src/sprites/animations';
+import { activeRig, RIG_PRESETS, type SpriteCharacter } from '@/src/sprites/character';
 import { SPRITE_FPS } from '@/src/sprites/clips';
-import { spriteReaction } from '@/src/sprites/reactions';
 import type { UmarellStyle } from '@/src/sprites/umarell';
 
 import { BoGaRoutinePlayer, type BoGaCue } from './boga-routine-player';
-import { ExerciseRepSprite } from './exercise-rep-sprite';
-import { KettlebellSwingSprite } from './kettlebell-swing-sprite';
-import { PickUpBarSprite, WorkoutReactionSprite, type SquatBar } from './reaction-sprite';
-import { bogaClip, useLongIdle } from './sprite-set-playback';
+import { useLongIdle } from './sprite-set-playback';
 import { UmarellSprite } from './umarell-sprite';
 import { useSpriteSettings } from './use-sprite-settings';
-import { WorkoutMiniIdle } from './workout-mini-idle';
 import { stopWorkoutMiniCue, type WorkoutMiniCue } from './workout-mini-selection';
 
 // Reserve the app chrome above and the bottom tabs / workout actions below.
 const HEADER_SPACE = 56;
 const FOOTER_SPACE = 104;
-const COMPLETION_FADE_MS = 120;
 const SET_FINISH_HOLD_MS = 1000;
 const SET_FINISH_HOLD_FRAMES = (SET_FINISH_HOLD_MS * SPRITE_FPS) / 1000;
 const MOVE_ACTIONS = [
@@ -52,7 +44,7 @@ export function WorkoutMiniOverlay(props: {
   visible: boolean;
   size: WorkoutMiniSize;
 } & (
-  { kind: 'geezer'; animation: SpriteAnimation; character: SpriteCharacter; cue: WorkoutMiniCue | null; seed: string; sessionId: string } |
+  { kind: 'floating'; animation: SpriteAnimation; character: SpriteCharacter; cue: WorkoutMiniCue | null; seed: string; sessionId: string } |
   { kind: 'umarell'; variant: UmarellStyle }
 )) {
   const { exerciseName, visible, size } = props;
@@ -117,7 +109,7 @@ export function WorkoutMiniOverlay(props: {
         <View
           accessible
           accessibilityActions={MOVE_ACTIONS}
-          accessibilityLabel={`${isUmarell ? 'Umarell' : 'Geezer'}, ${exerciseName}`}
+          accessibilityLabel={`${isUmarell ? 'Umarell' : RIG_PRESETS[activeRig(props.character).build].name}, ${exerciseName}`}
           accessibilityValue={{ text: SIZE_LABELS[size] }}
           onAccessibilityAction={({ nativeEvent: { actionName } }) => {
             if (actionName === 'resize') {
@@ -134,31 +126,25 @@ export function WorkoutMiniOverlay(props: {
           testID={testID}>
           {isUmarell
             ? <UmarellSprite size={size} testID="workout-umarell-sprite" variant={props.variant} />
-            : <Geezer animation={props.animation} character={props.character} cue={props.cue} seed={props.seed} sessionId={props.sessionId} size={size} />}
+            : <FloatingRoutine key={props.animation} animation={props.animation} character={props.character} cue={props.cue} seed={props.seed} sessionId={props.sessionId} size={size} />}
         </View>
       </GestureDetector>
     </Animated.View>
   );
 }
 
-type GeezerProps<Animation extends SpriteAnimation> = {
-  animation: Animation; character: SpriteCharacter; cue: WorkoutMiniCue | null; seed: string; sessionId: string; size: WorkoutMiniSize;
+type FloatingProps = {
+  animation: SpriteAnimation; character: SpriteCharacter; cue: WorkoutMiniCue | null; seed: string; sessionId: string; size: WorkoutMiniSize;
 };
 
-function Geezer({ animation, ...props }: GeezerProps<SpriteAnimation>) {
-  return isBoGaAnimation(animation)
-    ? <GeezerRoutine key={animation} animation={animation} {...props} />
-    : <GeezerArtwork key={animation} animation={animation} {...props} />;
-}
-
-/** What Geezer is playing, for tests: the completion, a set, or waiting. */
-const geezerTestId = (cue: WorkoutMiniCue | null) => {
+/** What the floating logger is playing, for tests: the completion, a set, or waiting. */
+const floatingTestId = (cue: WorkoutMiniCue | null) => {
   if (cue?.kind === 'complete') return `workout-mini-${cue.outcome}-${cue.clip}`;
   return cue ? 'workout-mini-set' : 'workout-mini-idle';
 };
 
 /**
- * A BoGa Geezer through the routine player ([[sprites.workout-reactions]]):
+ * The floating logger through the routine player ([[sprites.workout-reactions]]):
  * a set's reps, the held final pose and the set reaction, or the completion
  * reaction, each bridged from the frame on screen; between sets it waits in
  * the lift's scene through the session's long idle ([[sprites.sleep]]),
@@ -166,16 +152,16 @@ const geezerTestId = (cue: WorkoutMiniCue | null) => {
  * stops its cue; the completion's end returns from the logger (with Reduce
  * Motion the logger's own timeout does, after the still).
  */
-function GeezerRoutine({ animation, character, cue, seed, sessionId, size }: GeezerProps<BoGaAnimation>) {
+function FloatingRoutine({ animation, character, cue, seed, sessionId, size }: FloatingProps) {
   const reduced = useReducedMotion();
-  const { routine } = useSpriteSettings();
+  const { routine, reactions } = useSpriteSettings();
   const { stage, wake, cueEnded } = useLongIdle(sessionId, true);
   const cueId = cue?.id;
   useEffect(() => {
     if (cueId !== undefined) wake();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cueId]);
-  const reaction = cue && bogaClip(cue.clip);
+  const reaction = cue && cue.clip;
   // A completion is its reaction alone; without a BoGa clip there is nothing to play.
   const routineCue: BoGaCue | undefined = cue?.kind === 'rep'
     ? { id: cue.id, reps: cue.reps, hold: SET_FINISH_HOLD_FRAMES, reaction }
@@ -186,92 +172,15 @@ function GeezerRoutine({ animation, character, cue, seed, sessionId, size }: Gee
     if (cue.kind === 'rep') stopWorkoutMiniCue(cue);
     else if (!reduced) cue.onEnd();
   };
-  // A touch on Geezer wakes it; its drag and double-tap still work.
+  // A touch on the character wakes it; its drag and double-tap still work.
   return (
     <View onTouchStart={wake} testID="workout-mini-wake">
       <BoGaRoutinePlayer
-        character={character} cue={routineCue} lift={animation} onCueEnd={end} onEquipmentSec={routine.onEquipmentSec}
-        rest={stage} seed={seed} size={size} testID={geezerTestId(cue)}
+        character={character} idle={reactions.idle} cue={routineCue} lift={animation} onCueEnd={end} onEquipmentSec={routine.onEquipmentSec}
+        rest={stage} seed={seed} size={size} testID={floatingTestId(cue)}
       />
     </View>
   );
-}
-
-/** An Exercise Sprites Geezer: each phase is its own sprite, and the completion crossfades in. */
-function GeezerArtwork({ animation, character, cue, size }: GeezerProps<ExerciseSpriteAnimation>) {
-  const { reactions } = useSpriteSettings();
-  const reduced = useReducedMotion();
-  const completion = cue?.kind === 'complete' ? cue : null;
-  const rep = cue?.kind === 'rep' ? cue : completion?.previousRep;
-  const backSquat = animation === BACK_SQUAT_ANIMATION;
-  const [barPosition, setBarPosition] = useState(0);
-  // A new cue can interrupt either direction of the rack transition.
-  const idle = spriteReaction(reactions, animation, 'idle');
-  const bar = backSquat ? { position: barPosition, setPosition: setBarPosition } : undefined;
-  const fade = !!completion && !reduced && (!!rep || !!idle);
-  const progress = useSharedValue(0);
-  useLayoutEffect(() => {
-    progress.set(fade ? withTiming(1, { duration: COMPLETION_FADE_MS, reduceMotion: ReduceMotion.System }) : 0);
-  }, [fade, progress]);
-  const outgoing = useAnimatedStyle(() => ({ opacity: fade ? 1 - progress.get() : 1 }));
-  const incoming = useAnimatedStyle(() => ({ opacity: fade ? progress.get() : 1 }));
-
-  return (
-    <>
-      {(!completion || fade) && (
-        <Animated.View key={rep?.id ?? 'idle'} style={[StyleSheet.absoluteFill, outgoing]}>
-          {rep
-            ? <WorkoutMiniRepSprite animation={animation} bar={bar} character={character} cue={rep} paused={fade} size={size} />
-            : <WorkoutMiniIdle animation={animation} bar={bar} character={character} clip={idle} paused={fade} size={size} />}
-        </Animated.View>
-      )}
-      {completion && (
-        <Animated.View key={completion.id} style={[StyleSheet.absoluteFill, incoming]} testID={fade ? 'geezer-completion-fade' : undefined}>
-          <WorkoutMiniCompletionSprite bar={bar} character={character} cue={completion} reduced={reduced} size={size} />
-        </Animated.View>
-      )}
-    </>
-  );
-}
-
-function WorkoutMiniCompletionSprite({ bar, character, cue, reduced, size }: {
-  bar?: SquatBar;
-  character: SpriteCharacter;
-  cue: Extract<WorkoutMiniCue, { kind: 'complete' }>;
-  reduced: boolean;
-  size: WorkoutMiniSize;
-}) {
-  const { clip, outcome } = cue;
-  return <WorkoutReactionSprite animation={cue.animation} bar={bar} character={character} clip={clip}
-    onEnd={reduced ? undefined : cue.onEnd} size={size} testID={`workout-mini-${outcome}-${clip}`} />;
-}
-
-// `animation` is the cue's: the host plays only a cue for Geezer's own lift.
-function WorkoutMiniRepSprite({ animation, bar, character, cue, paused, size }: {
-  animation: ExerciseSpriteAnimation; bar?: SquatBar; character: SpriteCharacter;
-  cue: Extract<WorkoutMiniCue, { kind: 'rep' }>; paused: boolean; size: WorkoutMiniSize;
-}) {
-  const [loaded, setLoaded] = useState(!bar?.position);
-  const [phase, setPhase] = useState<'rep' | 'hold' | 'reaction'>('rep');
-  const { clip } = cue;
-  useEffect(() => {
-    if (phase !== 'hold' || paused) return;
-    const hold = setTimeout(() => {
-      if (clip) setPhase('reaction');
-      else stopWorkoutMiniCue(cue);
-    }, SET_FINISH_HOLD_MS);
-    return () => clearTimeout(hold);
-  }, [clip, cue, phase, paused]);
-
-  if (bar && !loaded) return <PickUpBarSprite bar={bar} character={character} onEnd={() => setLoaded(true)} paused={paused} size={size} />;
-  if (phase === 'reaction' && clip) {
-    return <WorkoutReactionSprite animation={animation} bar={bar} character={character} clip={clip}
-      onEnd={() => stopWorkoutMiniCue(cue)} paused={paused} size={size} testID={`workout-mini-set-reaction-${clip}`} />;
-  }
-
-  const artwork = { character, onEnd: () => setPhase('hold'), paused: paused || phase === 'hold', repeat: cue.reps, size };
-  if (animation === KETTLEBELL_SWING_ANIMATION) return <KettlebellSwingSprite {...artwork} />;
-  return <ExerciseRepSprite {...artwork} animation={animation} />;
 }
 
 const styles = StyleSheet.create({

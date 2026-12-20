@@ -1,21 +1,14 @@
 import { useCallback, useState, useSyncExternalStore } from 'react';
 
-import {
-  BACK_SQUAT_ANIMATION, KETTLEBELL_SWING_ANIMATION, isBoGaAnimation, type BoGaAnimation, type ExerciseSpriteAnimation, type SpriteAnimation,
-} from '@/src/sprites/animations';
-import type { SpriteCharacter } from '@/src/sprites/character';
-import { isClipId } from '@/src/sprites/clips';
+import type { SpriteAnimation } from '@/src/sprites/animations';
 import {
   lastActivityLoggedMs, recordActivity, recordCueEnd, recordSpritesShown, steppedOffAtMs, subscribeToSpriteActivity,
 } from '@/src/sprites/last-activity';
 import { longIdleAt } from '@/src/sprites/mood';
-import { spriteReaction, type CompletionOutcome, type ReactionClip, type SpriteReactions } from '@/src/sprites/reactions';
+import type { CompletionOutcome } from '@/src/sprites/reactions';
 import type { WalkRange } from '@/src/sprites/walk-plan';
 
 import { BoGaRoutinePlayer, type BoGaRest, type SpriteWrap } from './boga-routine-player';
-import { ExerciseRepSprite } from './exercise-rep-sprite';
-import { KettlebellSwingSprite } from './kettlebell-swing-sprite';
-import { PickUpBarSprite, WorkoutReactionSprite, type SquatBar } from './reaction-sprite';
 import { useSpriteActive } from './use-sprite-active';
 import { useSpriteSettings } from './use-sprite-settings';
 
@@ -23,9 +16,7 @@ import { useSpriteSettings } from './use-sprite-settings';
  * The pieces a standing sprite shares: the exercise page's logger sprite and
  * the overview's Bottom sprite ([[sprites.placement]]) both perform a set's
  * reps then its reaction ([[sprites.workout-reactions]]), and wait between sets through the long
- * idle (`useLongIdle`, which the cards and Geezer share too). A BoGa lift
- * plays all of it through one routine player ([[sprites.workout-reactions]]);
- * the Exercise Sprites style swaps clips.
+ * idle (`useLongIdle`, which the cards and floating logger share too).
  */
 
 export const STANDING_SPRITE_SIZE = 64;
@@ -75,7 +66,7 @@ export function useLongIdle(sessionId: string | null, enabled: boolean) {
   const read = (): BoGaRest => (enabled ? at(Date.now()).stage : 'waiting');
   const stage = useSyncExternalStore(subscribe, read, read);
   // A wake moves the session's clock even where this surface shows no
-  // sprite: the logger page's touches wake its Geezer.
+  // sprite: the logger page's touches wake the floating character.
   const wake = () => {
     const now = Date.now();
     const last = lastActivityLoggedMs(sessionId);
@@ -86,49 +77,6 @@ export function useLongIdle(sessionId: string | null, enabled: boolean) {
   return { stage, wake, cueEnded, onEquipmentSec };
 }
 
-/** The clip for the reaction a cue earns; none for a demo. */
-function setReaction(cue: SpriteCue, lift: SpriteAnimation, reactions: SpriteReactions) {
-  return cue.outcome && !cue.demo ? spriteReaction(reactions, lift, cue.outcome) : null;
-}
-
-export const bogaClip = (clip: ReactionClip | null) => (clip !== null && isClipId(clip) ? clip : null);
-
-function SpriteSetAnimation({ bar, lift, character, cue, end, reactions, testID }: {
-  bar?: SquatBar;
-  lift: ExerciseSpriteAnimation;
-  character: SpriteCharacter;
-  cue: SpriteCue;
-  end: (id: number) => void;
-  reactions: SpriteReactions;
-  testID: string;
-}) {
-  const [loaded, setLoaded] = useState(!bar?.position);
-  const [reaction, setPlayingReaction] = useState<ReactionClip | null>(null);
-  const finish = () => end(cue.id);
-  const finishRepSequence = () => {
-    const clip = setReaction(cue, lift, reactions);
-    if (clip) setPlayingReaction(clip);
-    else finish();
-  };
-  const artwork = { character, size: STANDING_SPRITE_SIZE, testID };
-  if (bar && !loaded) return <PickUpBarSprite {...artwork} bar={bar} onEnd={() => setLoaded(true)} />;
-  if (reaction) return <WorkoutReactionSprite {...artwork} animation={lift} bar={bar} clip={reaction} onEnd={finish} />;
-  if (lift === KETTLEBELL_SWING_ANIMATION) {
-    return <KettlebellSwingSprite {...artwork} onEnd={finishRepSequence} repeat={cue.demo ? undefined : cue.reps} />;
-  }
-  return <ExerciseRepSprite {...artwork} animation={lift} onEnd={finishRepSequence} repeat={cue.reps} />;
-}
-
-function SpriteWaiting({ bar, idle, lift, ...artwork }: {
-  bar?: SquatBar; idle: ReactionClip | null; lift: ExerciseSpriteAnimation;
-  character: SpriteCharacter; size: number; testID: string;
-}) {
-  if (idle) return <WorkoutReactionSprite {...artwork} animation={lift} bar={bar} clip={idle} />;
-  if (bar && bar.position > 0) return <PickUpBarSprite {...artwork} bar={bar} />;
-  if (lift === KETTLEBELL_SWING_ANIMATION) return <KettlebellSwingSprite {...artwork} standing />;
-  return <ExerciseRepSprite {...artwork} animation={lift} still />;
-}
-
 /**
  * A BoGa lift's set, wait and sleep, bridged by the routine player; with no
  * lift (`null`) the character waits standing, or sleeps. Given `walk`, it
@@ -136,44 +84,15 @@ function SpriteWaiting({ bar, idle, lift, ...artwork }: {
  */
 export function BoGaStage({ cue, end, lift, rest, seed, testID, walk, wrap }: {
   cue: SpriteCue | undefined; end: (id: number, onEquipment?: boolean) => void;
-  lift: BoGaAnimation | null; rest: BoGaRest; seed: string; testID: string;
+  lift: SpriteAnimation | null; rest: BoGaRest; seed: string; testID: string;
   walk?: WalkRange | null; wrap?: SpriteWrap;
 }) {
   const { character, reactions, routine } = useSpriteSettings();
-  const routineCue = cue && lift ? { id: cue.id, reps: cue.reps, reaction: bogaClip(setReaction(cue, lift, reactions)) } : undefined;
+  const routineCue = cue && lift ? { id: cue.id, reps: cue.reps, reaction: cue.outcome && !cue.demo ? reactions[cue.outcome] : null } : undefined;
   return (
     <BoGaRoutinePlayer
-      character={character} cue={routineCue} lift={lift} onCueEnd={end} onEquipmentSec={routine.onEquipmentSec}
+      character={character} idle={reactions.idle} cue={routineCue} lift={lift} onCueEnd={end} onEquipmentSec={routine.onEquipmentSec}
       rest={rest} seed={seed} size={STANDING_SPRITE_SIZE} testID={testID} walk={walk} wrap={wrap}
     />
   );
-}
-
-/**
- * A 64 pt sprite performing `cue` for `lift`, else in its `rest` stage (BoGa;
- * the Exercise Sprites style idles); the squat bar goes back up between sets.
- * `seed` is the exercise id, which orders BoGa's idle clips.
- */
-export function SpriteStage({ cue, end, lift, rest, seed, testID }: {
-  cue: SpriteCue | undefined;
-  end: (id: number) => void;
-  lift: SpriteAnimation;
-  rest: BoGaRest;
-  seed: string;
-  testID: string;
-}) {
-  const { character, reactions } = useSpriteSettings();
-  const [barPosition, setBarPosition] = useState(0);
-  if (isBoGaAnimation(lift)) {
-    return <BoGaStage cue={cue} end={end} key={lift} lift={lift} rest={rest} seed={seed} testID={testID} />;
-  }
-  const bar = lift === BACK_SQUAT_ANIMATION ? { position: barPosition, setPosition: setBarPosition } : undefined;
-  if (cue) {
-    return (
-      <SpriteSetAnimation bar={bar} character={character} cue={cue} end={end} key={cue.id}
-        lift={lift} reactions={reactions} testID={testID} />
-    );
-  }
-  const idle = spriteReaction(reactions, lift, 'idle');
-  return <SpriteWaiting bar={bar} character={character} idle={idle} lift={lift} size={STANDING_SPRITE_SIZE} testID={testID} />;
 }

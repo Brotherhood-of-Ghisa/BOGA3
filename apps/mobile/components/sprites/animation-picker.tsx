@@ -2,20 +2,13 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet } from 'react-native';
 
 import { ChoiceRow, Sheet, uiSpace } from '@/components/ui';
-import {
-  isBoGaAnimation, SPRITE_ANIMATION_LABELS, SPRITE_LIBRARIES, type SpriteAnimation,
-} from '@/src/sprites/animations';
+import { resolveAnimation, SPRITE_ANIMATION_LABELS, SPRITE_ANIMATIONS, type SpriteAnimation } from '@/src/sprites/animations';
 import { cardClipId } from '@/src/sprites/clips';
 
 import { SpriteAnimationOptions } from './animation-options';
 
-const EXERCISE_OPTIONS = SPRITE_LIBRARIES.flatMap(({ id, label: libraryLabel, animations }) => animations.map((value) => ({
-  value, label: SPRITE_ANIMATION_LABELS[value], library: id, libraryLabel,
-})));
-const OPTIONS_WITH_CHOICE_LABELS = EXERCISE_OPTIONS.map((option) => {
-  const sharedLabel = EXERCISE_OPTIONS.some(other => other.label === option.label && other.library !== option.library);
-  return { ...option, choiceLabel: sharedLabel ? `${option.libraryLabel} · ${option.label}` : option.label };
-});
+const options = SPRITE_ANIMATIONS.map(value => ({ value, label: SPRITE_ANIMATION_LABELS[value] }))
+  .sort((a, b) => a.label.localeCompare(b.label));
 const styles = StyleSheet.create({ options: { gap: uiSpace.md } });
 
 /**
@@ -30,28 +23,27 @@ export function AnimationRow({ value, onChange, divider = false }: {
   divider?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const shown = OPTIONS_WITH_CHOICE_LABELS.find((option) => option.value === value);
-  const showLibrary = shown && shown.choiceLabel !== shown.label;
+  const selected = resolveAnimation(value);
+  const label = selected ? SPRITE_ANIMATION_LABELS[selected] : 'None';
   return (
     <>
       <ChoiceRow
-        accessibilityLabel={shown ? `Animation: ${shown.choiceLabel}` : undefined}
-        description={showLibrary ? shown.label : undefined}
+        accessibilityLabel={`Animation: ${label}`}
         divider={divider}
         label="Animation"
         onPress={() => setOpen(true)}
         testID="exercise-editor-animation"
-        value={showLibrary ? shown.libraryLabel : shown?.label ?? 'None'}
+        value={label}
       />
       <Sheet dismissLabel="Close animation picker" onDismiss={() => setOpen(false)} testID="exercise-editor-animation-sheet" title="Animation" visible={open}>
         <ScrollView contentContainerStyle={styles.options}>
           <SpriteAnimationOptions
             label="Animation"
             onChange={(next) => { onChange(next); setOpen(false); }}
-            options={OPTIONS_WITH_CHOICE_LABELS}
-            previewClip={(lift) => isBoGaAnimation(lift) ? cardClipId(lift, 'rep') : lift}
+            options={options}
+            previewClip={(lift) => cardClipId(lift, 'rep')}
             testID="exercise-editor-animation"
-            value={value}
+            value={selected}
           />
         </ScrollView>
       </Sheet>

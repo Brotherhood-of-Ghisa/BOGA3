@@ -11,20 +11,17 @@ jest.mock('expo-router', () => ({
   Stack: { Screen: ({ options }: { options: { title: string } }) => require('react').createElement('Text', { testID: 'stack-title' }, options.title) },
 }));
 
-import { act, fireEvent, renderHook, screen, within } from '@testing-library/react-native';
+import { act, fireEvent, renderHook, screen } from '@testing-library/react-native';
 import { Storage } from 'expo-sqlite/kv-store';
 import * as Reanimated from 'react-native-reanimated';
-import { Path, Rect } from 'react-native-svg';
+import { Path } from 'react-native-svg';
 
 import SettingsSpritesRoute from '@/app/settings-sprites';
 import SettingsSpritesCharacterRoute from '@/app/settings-sprites-character';
 import SettingsSpritesColourRoute from '@/app/settings-sprites-colour';
 import { AnimationRow } from '@/components/sprites/animation-picker';
-import { ExerciseRepSprite, ImportedSpriteArtwork } from '@/components/sprites/exercise-rep-sprite';
-import { KettlebellSwingSprite } from '@/components/sprites/kettlebell-swing-sprite';
 import { __resetCardSpritesForTests, CardSprite, useCardSprites } from '@/components/sprites/card-sprite';
 import { CharacterColourScreen, CharacterSettingsScreen } from '@/components/sprites/character-settings';
-import { ReactionSprite, WorkoutReactionSprite } from '@/components/sprites/reaction-sprite';
 import { SpriteView, useSpriteFrame } from '@/components/sprites/sprite-view';
 import { characterSummary, SpritesSettingsScreen } from '@/components/sprites/sprites-settings';
 import { TimerSprite, timerSpriteInput, useRestOverSec } from '@/components/sprites/timer-sprite';
@@ -44,14 +41,14 @@ import {
   __resetRestTimerForTests, startRestTimer, type RestTimerView,
 } from '@/src/session-recorder/rest-timer';
 import type { SessionViewExerciseCard } from '@/src/session-recorder/session-view-model';
-import { clipById, clipFrames, SPRITE_FPS } from '@/src/sprites/clips';
-import { KETTLEBELL_SWING_ANIMATION, SPRITE_ANIMATION_LABELS, SPRITE_LIBRARIES } from '@/src/sprites/animations';
-import backSquat from '@/src/sprites/barbell-back-squat.preview.json';
-import facePull from '@/src/sprites/lying-face-pull.preview.json';
-import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
-import { buildRamps, hexToHsl, hslToHex } from '@/src/sprites/palette';
+import { clipById, SPRITE_FPS } from '@/src/sprites/clips';
+import { KETTLEBELL_SWING_ANIMATION, SPRITE_ANIMATION_LABELS, SPRITE_ANIMATIONS } from '@/src/sprites/animations';
+import { DEFAULT_SPRITE_CHARACTER, rigPreset } from '@/src/sprites/character';
 import { DEFAULT_SPRITE_REACTIONS } from '@/src/sprites/reactions';
-import umarellArtwork from '@/src/sprites/umarell-artwork.json';
+import { observerFrame, tapFrames } from '@/src/sprites/observer';
+import { BoGaRoutinePlayer, RoutineFrame } from '@/components/sprites/boga-routine-player';
+import { unifiedFrame } from '@/src/sprites/unified-art';
+import { unifiedRep } from '@/src/sprites/unified-motion';
 import { renderWithTheme } from './helpers/theme';
 import { useState } from 'react';
 import { AppState, StyleSheet, Text } from 'react-native';
@@ -113,10 +110,10 @@ describe('sprite preferences', () => {
     const base = DEFAULT_ACCOUNT_LOCAL_PREFERENCES;
     expect(spritesStatus(base)).toBe('Off');
     expect(spritesStatus({ ...base, spritesEnabled: true })).toBe('Cards · Logger · Timer');
-    expect(spritesStatus({ ...base, spritesEnabled: true, sessionSpriteMode: 'platform', exerciseSpriteMode: 'mini' })).toBe('Platform · Geezer · Timer');
+    expect(spritesStatus({ ...base, spritesEnabled: true, sessionSpriteMode: 'platform', exerciseSpriteMode: 'mini' })).toBe('Platform · Floating · Timer');
     expect(spritesStatus({
       ...base, spritesEnabled: true, sessionSpriteMode: 'platform', exerciseSpriteMode: 'mini', spritesInUmarell: true,
-    })).toBe('Platform · Geezer · Timer · Umarell');
+    })).toBe('Platform · Floating · Timer · Umarell');
     expect(spritesStatus({ ...base, spritesEnabled: true, sessionSpriteMode: 'off', exerciseSpriteMode: 'off' })).toBe('Timer');
     expect(spritesStatus({ ...base, spritesEnabled: true, sessionSpriteMode: 'off', exerciseSpriteMode: 'off', spritesInTimer: false })).toBe('On');
   });
@@ -163,25 +160,24 @@ describe('sprite preferences', () => {
     expect(sizeDisabled()).toBe(true);
   });
 
-  it('validates the library and kind of each named reaction', () => {
-    const choices = { ...DEFAULT_SPRITE_REACTIONS, boga: { celebration: 'sunglasses', toughDay: 'seeing-ghosts', idle: 'resting' } };
+  it('validates each reaction by kind', () => {
+    const choices = { celebration: 'medal', toughDay: 'seeing-ghosts', idle: 'idle/phone-scroll' };
     expect(isPreferenceValue('spriteReactions', choices)).toBe(true);
-    expect(isPreferenceValue('spriteReactions', DEFAULT_SPRITE_REACTIONS)).toBe(true);
-    expect(isPreferenceValue('spriteReactions', { ...choices, boga: { ...choices.boga, celebration: 'medal' } })).toBe(false);
-    expect(isPreferenceValue('spriteReactions', { ...choices, boga: { ...choices.boga, idle: 'seeing-ghosts' } })).toBe(false);
-    expect(isPreferenceValue('spriteReactions', { boga: choices.boga })).toBe(false);
+    expect(isPreferenceValue('spriteReactions', { ...choices, idle: 'medal' })).toBe(false);
+    expect(isPreferenceValue('spriteReactions', { ...choices, toughDay: 'medal' })).toBe(false);
     expect(isPreferenceValue('spriteReactions', null)).toBe(false);
   });
 
   it.each([
-    [
-      { celebration: 'medal', toughDay: 'deadlift/way-below', idle: 'phone-scroll', exerciseIdle: 'mirror-check' },
-      { boga: { celebration: null, toughDay: 'wipeout', idle: 'resting' }, 'exercise-sprites': { celebration: 'medal', toughDay: null, idle: 'mirror-check' } },
-    ],
-    [
-      { celebration: 'bench/above', toughDay: 'defeat', idle: null },
-      { boga: { celebration: 'victory-selfie', toughDay: null, idle: null }, 'exercise-sprites': { celebration: null, toughDay: 'defeat', idle: null } },
-    ],
+    [{ celebration: 'medal', toughDay: 'deadlift/way-below', idle: 'phone-scroll', exerciseIdle: 'mirror-check' },
+      { celebration: 'medal', toughDay: 'wipeout', idle: 'idle/mirror-check' }],
+    [{ celebration: 'bench/above', toughDay: 'defeat', idle: null },
+      { celebration: 'victory-selfie', toughDay: 'defeat', idle: null }],
+    [{ boga: { celebration: 'fist-pump', toughDay: null, idle: 'resting' },
+      'exercise-sprites': { celebration: 'medal', toughDay: 'defeat', idle: 'scrolling-phone' } },
+    { celebration: 'fist-pump', toughDay: 'defeat', idle: 'idle/phone-scroll' }],
+    [{ celebration: null, toughDay: null, idle: null, exerciseIdle: 'mirror-check' },
+      { celebration: null, toughDay: null, idle: 'idle/mirror-check' }],
     [{ celebration: null, toughDay: null, idle: null }, DEFAULT_SPRITE_REACTIONS],
   ])('preserves legacy named clips and reads old Default as None (%j)', (legacy, expected) => {
     const profile = 'account:legacy-reactions';
@@ -208,9 +204,10 @@ describe('Umarell previews', () => {
     const planted = drawing();
     let lifted = false;
     let count = 0;
-    for (const at of umarellArtwork[variant].frames) {
+    const samples = Array.from({ length: tapFrames(variant) }, (_, i) => observerFrame(variant, i));
+    for (const sample of samples) {
       const up = drawing().some((path, index) => path !== planted[index]);
-      expect(up).toBe(at !== 0);
+      expect(up).toBe(sample !== samples[0]);
       if (up && !lifted) count++;
       lifted = up;
       act(() => jest.advanceTimersToNextTimer());
@@ -218,7 +215,7 @@ describe('Umarell previews', () => {
     expect(count).toBe(taps);
     expect(drawing()).toEqual(planted);
 
-    const firstLift = umarellArtwork[variant].frames.findIndex(at => at !== 0);
+    const firstLift = samples.findIndex(sample => sample !== samples[0]);
     act(() => jest.advanceTimersToNextTimer(firstLift));
     expect(drawing()).not.toEqual(planted);
     reduced.mockReturnValue(true);
@@ -270,25 +267,17 @@ describe('SpriteView', () => {
   });
 });
 
-it('replays kettlebell swings on tap and celebrates a card record', () => {
-  updatePreferences({ spriteReactions: {
-    ...DEFAULT_SPRITE_REACTIONS, 'exercise-sprites': { ...DEFAULT_SPRITE_REACTIONS['exercise-sprites'], celebration: 'medal' },
-  } });
-  const sprite = (record: boolean, doneCount = 0) => <CardSprite card={card({ oneRepMaxRecord: record, doneCount })} lift="kettlebell-swing"
-    character={DEFAULT_SPRITE_CHARACTER} sessionId="s" size={48} />;
-  const view = renderWithTheme(sprite(false));
-  expect(view.UNSAFE_getByType(KettlebellSwingSprite).props.standing).toBe(true);
+it('replays on tap and hands the kettlebell to the shared celebration routine', () => {
+  updatePreferences({ spriteReactions: { ...DEFAULT_SPRITE_REACTIONS, celebration: 'medal' } });
+  const sprite = (doneCount: number) => <CardSprite card={card({ doneCount, oneRepMaxRecord: doneCount > 0 })}
+    character={DEFAULT_SPRITE_CHARACTER} lift="kettlebell-swing" sessionId="s" size={48} />;
+  const view = renderWithTheme(sprite(0));
+  const cue = () => view.UNSAFE_getByType(BoGaRoutinePlayer).props.cue;
+  expect(cue()).toBeUndefined();
   fireEvent.press(screen.getByTestId('session-view-exercise-se-1-sprite-replay', { includeHiddenElements: true }));
-  expect(view.UNSAFE_getByType(KettlebellSwingSprite).props.standing).toBe(false);
-  view.rerender(sprite(false, 1));
-  expect(view.UNSAFE_getByType(KettlebellSwingSprite).props).toMatchObject({ repeat: 1, standing: false });
-  fireEvent.press(screen.getByTestId('session-view-exercise-se-1-sprite-replay', { includeHiddenElements: true }));
-  view.rerender(sprite(false, 0));
-  view.rerender(sprite(false, 1));
-  expect(view.UNSAFE_getByType(KettlebellSwingSprite).props.repeat).toBe(1);
-  view.rerender(sprite(true, 1));
-  expect(view.UNSAFE_getByType(ReactionSprite).props.clip).toBe('medal');
-  expect(screen.getByTestId('session-view-exercise-se-1-sprite', { includeHiddenElements: true })).toBeTruthy();
+  expect(cue()).toMatchObject({ reps: 1, reaction: null });
+  view.rerender(sprite(1));
+  expect(cue()).toMatchObject({ reps: 1, reaction: 'medal' });
 });
 
 it('offers a live Kettlebell Swing preview in the assignment picker', () => {
@@ -365,17 +354,12 @@ describe('the workout platform', () => {
     return view;
   }
 
-  it.each(SPRITE_LIBRARIES[0].animations)('plays two BoGa reps of %s on landing', animation => {
+  it.each(SPRITE_ANIMATIONS)('plays the assigned %s on landing', animation => {
     const view = landOnCard(animation);
-    expect(view.UNSAFE_getByType(SpriteView).props).toMatchObject({ clip: `${animation}/rep`, repeat: 2 });
+    expect(view.UNSAFE_getByType(SpriteView).props).toMatchObject({
+      clip: `${animation}/rep`, repeat: animation === KETTLEBELL_SWING_ANIMATION ? 5 : 2,
+    });
   });
-
-  it.each(SPRITE_LIBRARIES[1].animations.filter(id => id !== KETTLEBELL_SWING_ANIMATION))(
-    'plays two Exercise Sprites reps of %s on landing', animation => {
-      const view = landOnCard(animation);
-      expect(view.UNSAFE_getByType(ExerciseRepSprite).props).toMatchObject({ animation, repeat: 2, paused: false, size: 32 });
-    },
-  );
 
   it.each([null, 'unknown-lift'])('uses the generic move for an unavailable assignment (%s)', animation => {
     const view = landOnCard(animation);
@@ -394,16 +378,16 @@ describe('the workout platform', () => {
     const view = renderWithTheme(<SessionPlatform anchors={layout} cards={[card(), second]} character={DEFAULT_SPRITE_CHARACTER} />);
     act(() => { jest.advanceTimersByTime(1000); });
     act(() => { jest.advanceTimersByTime(100); });
-    const repMs = facePull.frames.at(-1)!.atMs;
+    const repMs = unifiedRep('lying-face-pull').length * 1000 / 24;
     act(() => { jest.advanceTimersByTime(repMs); });
-    expect(view.UNSAFE_getByType(ExerciseRepSprite).props.animation).toBe('lying-face-pull');
+    expect(view.UNSAFE_getByType(SpriteView).props.clip).toBe('lying-face-pull/rep');
     act(() => { jest.advanceTimersByTime(repMs); });
-    expect(view.UNSAFE_queryByType(ExerciseRepSprite)).toBeNull();
+    expect(view.UNSAFE_queryByType(SpriteView)).toBeNull();
     expect(StyleSheet.flatten(screen.getByTestId('session-platform-position', hidden).props.style).transform)
-      .toEqual([{ scaleX: 1 }]);
+      .toEqual([{ rotate: '0rad' }]);
     act(() => { jest.advanceTimersByTime(8000); });
     act(() => { jest.advanceTimersByTime(100); });
-    expect(view.UNSAFE_getByType(KettlebellSwingSprite).props).toMatchObject({ size: 32, paused: false });
+    expect(view.UNSAFE_getByType(SpriteView).props).toMatchObject({ size: 32, paused: false });
   });
 
   it('shows a still scene while Reduce Motion is on', () => {
@@ -484,21 +468,12 @@ describe('the session card sprite', () => {
     expect(screen.getByTestId('session-view-exercise-se-1-sprite', { includeHiddenElements: true })).toBeTruthy();
   });
 
-  it('plays the clips of the lift the exercise is given', () => {
-    const rects = (lift: 'squat' | 'bench') => {
-      const view = renderWithTheme(<CardSprite card={card()} character={DEFAULT_SPRITE_CHARACTER} lift={lift} sessionId="s" size={48} />);
-      const count = view.UNSAFE_getAllByType(Rect).length;
-      view.unmount();
-      return count;
-    };
-    const look = { hairStyle: DEFAULT_SPRITE_CHARACTER.hairStyle, accessory: DEFAULT_SPRITE_CHARACTER.accessory, floor: false };
-    const expected = (id: 'squat/waiting' | 'bench/waiting') => {
-      const frame = clipFrames(id, look)[0];
-      return frame.pixels.length + frame.overlay.length;
-    };
-    expect(rects('squat')).toBe(expected('squat/waiting'));
-    expect(rects('bench')).toBe(expected('bench/waiting'));
-    expect(expected('bench/waiting')).not.toBe(expected('squat/waiting'));
+  it.each(SPRITE_ANIMATIONS)('uses the saved character for %s', lift => {
+    const character = { ...DEFAULT_SPRITE_CHARACTER, unified: rigPreset('exercise') };
+    const view = renderWithTheme(<CardSprite card={card()} character={character} lift={lift} sessionId="s" size={48} />);
+    const shown = view.UNSAFE_getByType(RoutineFrame).props;
+    expect(shown.clip).toBe(`${lift}/waiting`);
+    expect(shown.frame).toBe(unifiedFrame(lift, shown.keyframe, character, character.unified));
   });
 
   it('replays on a tap', () => {
@@ -508,106 +483,6 @@ describe('the session card sprite', () => {
     act(() => { jest.advanceTimersByTime((frames * 1000) / 12 + 200); });
     fireEvent.press(screen.getByTestId('session-view-exercise-se-1-sprite-replay', { includeHiddenElements: true }));
     expect(screen.getByTestId('session-view-exercise-se-1-sprite', { includeHiddenElements: true })).toBeTruthy();
-  });
-
-  // A BoGa card plays through the routine player (`sprites-card-routine.test.tsx`).
-  it.each([
-    ['barbell-back-squat', 'mirror-check', backSquat.frames.at(-1)!.atMs],
-  ] as const)('plays a %s rep before its named idle even when a PR has no Celebration', (lift, idle, repMs) => {
-    jest.useFakeTimers();
-    updatePreferences({ spriteReactions: {
-      boga: { celebration: null, toughDay: null, idle: 'resting' },
-      'exercise-sprites': { celebration: null, toughDay: null, idle: 'mirror-check' },
-    } });
-    const renderCard = (doneCount: number) => (
-      <CardSprite card={card({ doneCount, oneRepMaxRecord: true })} character={DEFAULT_SPRITE_CHARACTER}
-        lift={lift} sessionId="s" size={32} />
-    );
-    const view = renderWithTheme(renderCard(1));
-    const reaction = () => view.UNSAFE_queryByType(WorkoutReactionSprite);
-    expect(reaction()).toBeNull();
-    act(() => jest.advanceTimersByTime(repMs));
-    expect(reaction()?.props.clip ?? null).toBe(idle);
-    view.rerender(renderCard(2));
-    expect(reaction()).toBeNull();
-    act(() => jest.advanceTimersByTime(repMs));
-    expect(reaction()?.props.clip ?? null).toBe(idle);
-    fireEvent.press(screen.getByTestId('session-view-exercise-se-1-sprite-replay', { includeHiddenElements: true }));
-    expect(reaction()).toBeNull();
-  });
-
-  it('uses the saved look for the imported rep and keeps each card in its library', () => {
-    jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
-    const character = {
-      ...DEFAULT_SPRITE_CHARACTER, top: '#556677', hairStyle: 'ponytail', accessory: 'cap',
-    } as const;
-    const renderCard = (lift: 'squat' | 'barbell-back-squat', overrides: Partial<SessionViewExerciseCard>) =>
-      <CardSprite card={card({ doneCount: 1, ...overrides })} character={character} lift={lift} sessionId="s" size={32} />;
-    const { rerender } = renderWithTheme(renderCard('barbell-back-squat', {}));
-    const sprite = screen.getByTestId('session-view-exercise-se-1-sprite', { includeHiddenElements: true });
-    expect(sprite).toHaveProp('width', 32);
-    const paths = within(sprite).UNSAFE_getAllByType(Path).map(({ props }) => props);
-    expect(paths.some((path) => path.fill === character.top)).toBe(true);
-    expect(paths.some((path) => path.d === backSquat.heads.ponytail[0][1])).toBe(true);
-    expect(paths.some((path) => path.d === backSquat.hats.cap[0][1])).toBe(true);
-
-    rerender(renderCard('squat', {}));
-    expect(screen.UNSAFE_queryAllByType(Path)).toHaveLength(0);
-    expect(screen.UNSAFE_getAllByType(Rect).length).toBeGreaterThan(0);
-
-    for (const next of [
-      renderCard('barbell-back-squat', { oneRepMaxRecord: true }),
-      renderCard('barbell-back-squat', { doneCount: 3, sessionBestE1rmKg: 90 }),
-    ]) {
-      rerender(next);
-      expect(screen.UNSAFE_getAllByType(Path).length).toBeGreaterThan(0);
-      expect(screen.UNSAFE_queryAllByType(Rect)).toHaveLength(0);
-    }
-  });
-
-  it.each([
-    ['barbell-back-squat', backSquat], ['lying-face-pull', facePull],
-  ] as const)('plays one %s rep per set or tap, then the lifter waits', (animation, asset) => {
-    jest.useFakeTimers();
-    const renderCard = (doneCount: number) => (
-      <CardSprite card={card({ doneCount })} character={DEFAULT_SPRITE_CHARACTER} lift={animation} sessionId="s" size={32} />
-    );
-    const { rerender } = renderWithTheme(renderCard(1));
-    const posePaths = () => screen.UNSAFE_getAllByType(Path).map(path => path.props.d);
-    const waiting = posePaths();
-    const tick = (ms: number) => { act(() => { jest.advanceTimersByTime(ms); }); };
-    tick(asset.frames.at(-1)!.atMs / 2);
-    expect(posePaths()).not.toEqual(waiting);
-
-    rerender(renderCard(2));
-    expect(posePaths()).toEqual(waiting);
-    tick(4200);
-    // The last frame keeps the same stance and bar as the start of the rep.
-    expect(posePaths()).toEqual(waiting);
-    expect(screen.UNSAFE_queryAllByType(Rect)).toHaveLength(0);
-    tick(1000);
-    expect(posePaths()).toEqual(waiting);
-
-    fireEvent.press(screen.getByTestId('session-view-exercise-se-1-sprite-replay', { includeHiddenElements: true }));
-    tick(asset.frames.at(-1)!.atMs / 2);
-    expect(posePaths()).not.toEqual(waiting);
-  });
-
-  it('plays the same-library card reaction and waits if that library has None', () => {
-    const reactions = {
-      boga: { celebration: 'sunglasses', toughDay: 'wipeout', idle: null },
-      'exercise-sprites': { celebration: 'medal', toughDay: null, idle: 'mirror-check' },
-    } as const;
-    updatePreferences({ spriteReactions: reactions });
-    // A BoGa card plays its reaction after the completing set's reps (`sprites-card-routine.test.tsx`).
-    const renderCard = (score: number) => (
-      <CardSprite card={card({ doneCount: 3, sessionBestE1rmKg: score })} character={DEFAULT_SPRITE_CHARACTER}
-        lift="seated-leg-extension-machine-exercise-sprites" sessionId="s" size={48} />
-    );
-    const { rerender } = renderWithTheme(renderCard(110));
-    expect(screen.UNSAFE_getByType(ReactionSprite).props.clip).toBe('medal');
-    rerender(renderCard(70));
-    expect(screen.UNSAFE_getByType(ReactionSprite).props.clip).toBe('mirror-check');
   });
 
   it('plays each card\'s lift only for exercises whose definition has a listed animation', () => {
@@ -645,9 +520,9 @@ describe('Settings → Sprites', () => {
     fireEvent.press(toggle());
     expect(values()).toMatchObject({ spritesInUmarell: true, exerciseSpriteMode: 'default' });
     fireEvent.press(screen.getByTestId('settings-sprites-session-platform'));
-    fireEvent.press(screen.getByRole('tab', { name: 'Geezer' }));
+    fireEvent.press(screen.getByRole('tab', { name: 'Floating' }));
     expect(toggle()).toHaveProp('accessibilityState', expect.objectContaining({ checked: true }));
-    expect(spritesStatus(values())).toBe('Platform · Geezer · Timer · Umarell');
+    expect(spritesStatus(values())).toBe('Platform · Floating · Timer · Umarell');
     rerender(<CharacterSettingsScreen />);
 
     for (const variant of ['classic-observer', 'flat-cap', 'site-regular']) {
@@ -674,7 +549,7 @@ describe('Settings → Sprites', () => {
     expect(values().spritesInUmarell).toBe(true);
   });
 
-  it('selects Geezer using the previous opt-in and keeps its saved size', async () => {
+  it('selects Floating using the previous opt-in and keeps its saved size', async () => {
     const profile = 'account:geezer-upgrade';
     Storage.setItemSync(preferenceKey(profile, 'spritesEnabled'), 'true');
     Storage.setItemSync(preferenceKey(profile, 'spritesInMini'), 'true');
@@ -683,19 +558,18 @@ describe('Settings → Sprites', () => {
     await ensureAccountLocalPreferencesLoaded();
 
     renderWithTheme(<SpritesSettingsScreen />);
-    expect(screen.getByRole('tab', { name: 'Geezer', selected: true })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Floating', selected: true })).toBeTruthy();
     expect(values().workoutMiniSize).toBe(96);
     fireEvent.press(screen.getByTestId('settings-sprites-logger-default'));
     expect(readScopedPreferences(profile).values.exerciseSpriteMode).toBe('default');
   });
 
-  it('edits and previews each reaction in Customise for the selected library and account', async () => {
+  it('edits and previews each reaction in Customise for this account', async () => {
     const { rerender } = renderWithTheme(<SettingsSpritesRoute />);
     expect(screen.queryByTestId('settings-sprites-celebration')).toBeNull();
     fireEvent.press(screen.getByTestId('settings-sprites-character-row'));
     expect(mockPush).toHaveBeenLastCalledWith('/settings-sprites-character');
     const showCustomise = () => rerender(<SettingsSpritesCharacterRoute />);
-    const library = (name: string) => fireEvent.press(screen.getByTestId(`settings-sprites-character-preview-library-${name}`));
     const row = (kind: string) => screen.getByTestId(`settings-sprites-${kind}`);
     const showPicker = (kind: string) => {
       mockParams = { reaction: kind };
@@ -706,7 +580,7 @@ describe('Settings → Sprites', () => {
       expect(mockPush).toHaveBeenLastCalledWith({ pathname: '/settings-sprites', params: { reaction: kind } });
       showPicker(kind);
       const id = `settings-sprites-${kind}-${value}`;
-      expect(screen.queryByTestId(`settings-sprites-${kind}-${other}`)).toBeNull();
+      expect(screen.getByTestId(`settings-sprites-${kind}-${other}`)).toBeTruthy();
       expect(screen.queryByText('Default')).toBeNull();
       if (value !== 'none') expect(screen.getByTestId(`${id}-preview`, { includeHiddenElements: true })).toBeTruthy();
       fireEvent.press(screen.getByTestId(id));
@@ -715,27 +589,16 @@ describe('Settings → Sprites', () => {
     };
 
     showCustomise();
-    library('boga');
     expect(row('celebration')).toHaveProp('accessibilityLabel', 'Celebration: None');
     pick('celebration', 'sunglasses', 'medal');
     pick('toughDay', 'wipeout', 'defeat');
-    expect(screen.queryByTestId('settings-sprites-idle')).toBeNull();
-    showPicker('idle');
-    expect(screen.queryByTestId('settings-sprite-reaction-screen')).toBeNull();
-    showCustomise();
-
-    library('exercise-sprites');
-    expect(row('celebration')).toHaveProp('accessibilityLabel', 'Celebration: None');
     pick('celebration', 'medal', 'sunglasses');
     pick('toughDay', 'defeat', 'wipeout');
-    pick('idle', 'mirror-check', 'resting');
+    pick('idle', 'idle/mirror-check', 'idle/phone-scroll');
     expect(row('idle')).toHaveProp('accessibilityLabel', 'Idle: Mirror check');
     expect(row('celebration')).toHaveProp('accessibilityLabel', 'Celebration: Medal');
 
-    const selected = {
-      boga: { celebration: 'sunglasses', toughDay: 'wipeout', idle: null },
-      'exercise-sprites': { celebration: 'medal', toughDay: 'defeat', idle: 'mirror-check' },
-    };
+    const selected = { celebration: 'medal', toughDay: 'defeat', idle: 'idle/mirror-check' };
     expect(readScopedPreferences('account:A').values.spriteReactions).toEqual(selected);
 
     for (const [account, expected] of [['B', 'None'], ['A', 'Medal']]) {
@@ -747,9 +610,7 @@ describe('Settings → Sprites', () => {
     }
     pick('celebration', 'none', 'sunglasses');
     expect(row('celebration')).toHaveProp('accessibilityLabel', 'Celebration: None');
-    library('boga');
-    expect(row('celebration')).toHaveProp('accessibilityLabel', 'Celebration: Sunglasses');
-    expect(values().spriteReactions.boga).toEqual(selected.boga);
+    expect(values().spriteReactions.celebration).toBeNull();
 
     showPicker('unknown');
     expect(screen.getByTestId('settings-sprites-screen')).toBeTruthy();
@@ -778,112 +639,34 @@ describe('Settings → Sprites', () => {
     expect(screen.getByText(characterSummary(DEFAULT_SPRITE_CHARACTER))).toBeTruthy();
   });
 
-  it('plays the BoGa clips in turn after switching the preview library', () => {
+  it('plays the preview clips in turn without a library control', () => {
     jest.useFakeTimers();
     const view = renderWithTheme(<SpritesSettingsScreen />);
-    const preview = 'settings-sprites-preview';
-    fireEvent.press(screen.getByTestId(`${preview}-library-boga`));
+    expect(screen.queryByTestId('settings-sprites-preview-library-boga')).toBeNull();
     expect(view.UNSAFE_getByType(SpriteView).props.clip).toBe('squat/pr');
     act(() => { jest.advanceTimersByTime((clipById('squat/pr').keyframes.length * 1000) / SPRITE_FPS + 1200); });
     expect(view.UNSAFE_getByType(SpriteView).props.clip).toBe('squat/below');
-    fireEvent.press(screen.getByTestId(`${preview}-library-exercise-sprites`));
-    expect(view.UNSAFE_getByType(ExerciseRepSprite).props.loop).toBe(true);
   });
 
-  it('carries the library across Settings, Customise and custom colour, and previews unsaved edits', () => {
-    jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
-    jest.useFakeTimers();
-    const view = renderWithTheme(<SettingsSpritesRoute />);
-    const selected = (preview: string, library: string) =>
-      expect(screen.getByTestId(`${preview}-library-${library}`)).toHaveProp('accessibilityState', { selected: true });
-    const paths = (preview: string) =>
-      within(screen.getByTestId(preview, { includeHiddenElements: true })).UNSAFE_getAllByType(Path).map(node => node.props);
-
-    selected('settings-sprites-preview', 'exercise-sprites');
-    fireEvent.press(screen.getByTestId('settings-sprites-preview-library-boga'));
-    fireEvent.press(screen.getByTestId('settings-sprites-character-row'));
-    view.rerender(<SettingsSpritesCharacterRoute />);
-    selected('settings-sprites-character-preview', 'boga');
-    fireEvent.press(screen.getByTestId('settings-sprites-character-preview-library-exercise-sprites'));
-    fireEvent.press(screen.getByTestId('settings-sprites-colour-top-olive'));
-    fireEvent.press(screen.getByTestId('settings-sprites-hair-ponytail'));
-    fireEvent.press(screen.getByTestId('settings-sprites-accessory-cap'));
-    const customised = paths('settings-sprites-character-preview');
-    expect(customised).toEqual(expect.arrayContaining([
-      expect.objectContaining({ fill: '#5d7d4a' }),
-      expect.objectContaining({ d: backSquat.heads.ponytail[0][1] }),
-      expect.objectContaining({ d: backSquat.hats.cap[0][1] }),
-    ]));
-
-    fireEvent.press(screen.getByTestId('settings-sprites-colour-top-custom'));
-    mockParams = { part: 'top' };
-    view.rerender(<SettingsSpritesColourRoute />);
-    const preview = 'settings-sprites-colour-preview';
-    selected(preview, 'exercise-sprites');
-    const { s, l } = hexToHsl('#5d7d4a');
-    const colour = hslToHex({ h: 200, s: Math.round(s * 100) / 100, l: Math.round(l * 100) / 100 });
-    const hue = view.UNSAFE_getAllByType(SliderRow).find(slider => slider.props.label === 'Hue')!;
-    fireEvent(hue, 'change', 200);
-    expect(paths(preview)).toContainEqual(expect.objectContaining({ fill: colour }));
-    expect(values().spriteCharacter.top).toBe('#5d7d4a');
-
-    fireEvent.press(screen.getByTestId(`${preview}-library-boga`));
-    const rects = () => within(screen.getByTestId(preview, { includeHiddenElements: true })).UNSAFE_getAllByType(Rect).map(node => node.props);
-    expect(rects()).toContainEqual(expect.objectContaining({ fill: colour }));
-    const still = rects();
-    act(() => { jest.advanceTimersByTime(30_000); });
-    expect(rects()).toEqual(still);
-    view.rerender(<SettingsSpritesCharacterRoute />);
-    selected('settings-sprites-character-preview', 'boga');
-    fireEvent.press(screen.getByTestId('settings-sprites-character-preview-library-exercise-sprites'));
-  });
-
-  it('opts into a three-way comparison, saves each look and leaves both originals available', () => {
-    jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
+  it('always shows a single editable character and keeps saved settings from a disabled pilot', () => {
+    const unified = { ...rigPreset('exercise'), disabled: true as const, proportions: { head: 115 } };
+    updatePreferences({ spriteCharacter: { ...DEFAULT_SPRITE_CHARACTER, unified } });
     const view = renderWithTheme(<CharacterSettingsScreen />);
-    const tap = (id: string) => fireEvent.press(screen.getByTestId(id));
-    const stored = () => readScopedPreferences('account:A').values.spriteCharacter;
-    expect(screen.queryByTestId('rig-build-exercise')).toBeNull();
-    tap('settings-sprites-unified');
-    expect(stored().unified).toEqual({ build: 'boga', view: 'side' });
-    expect(screen.getByLabelText('Bogus')).toBeSelected();
-    expect(screen.getByLabelText('Geezer')).not.toBeSelected();
-    for (const [lift, reference] of [
-      ['deadlift', 'barbell-deadlift'], ['pullup', 'pull-up'],
-      ['seated-leg-extension-machine', 'seated-leg-extension-machine-exercise-sprites'],
-    ]) {
-      tap(`rig-lift-${lift}`);
-      const samples = view.UNSAFE_getAllByType(SpriteView);
-      const find = (id: string) => samples.find(sample => sample.props.testID === id)!.props;
-      expect(find('rig-original').character.unified).toBeUndefined();
-      expect(find('rig-original').clip).toBe(`${lift}/rep`);
-      expect(find('rig-unified').clip).toBe(`${lift}/rep`);
-      expect(find('rig-unified').character.unified).toEqual(stored().unified);
-      const original = view.UNSAFE_getAllByType(ExerciseRepSprite).find(node => node.props.testID === 'rig-exercise');
-      expect(original!.props.animation).toBe(reference);
-      expect(original!.props.character.unified).toBeUndefined();
-    }
-    tap('rig-build-exercise');
-    expect(stored().unified).toEqual({ build: 'exercise', view: 'auto' });
-    tap('rig-build-boga');
-    expect(stored().unified).toEqual({ build: 'boga', view: 'side' });
-    tap('rig-view-auto');
-    tap('settings-sprites-hair-buzz');
-    expect(stored()).toMatchObject({ hairStyle: 'buzz', unified: { build: 'boga', view: 'auto' } });
-    tap('rig-build-exercise');
-    expect(stored().unified).toEqual({ build: 'exercise', view: 'auto' });
-    tap('settings-sprites-unified');
-    expect(stored()).toEqual({ ...DEFAULT_SPRITE_CHARACTER, hairStyle: 'buzz', unified: { build: 'exercise', view: 'auto', disabled: true } });
-    expect(screen.queryByTestId('rig-unified')).toBeNull();
+    expect(screen.queryByTestId('settings-sprites-unified')).toBeNull();
+    expect(screen.getByTestId('rig-head-value')).toHaveTextContent('115%');
+    expect(view.UNSAFE_getAllByType(SpriteView)).toHaveLength(1);
+    fireEvent.press(screen.getByTestId('rig-lift-pullup'));
+    expect(view.UNSAFE_getByType(SpriteView).props.clip).toBe('pullup/rep');
+    fireEvent.press(screen.getByTestId('rig-build-boga'));
+    expect(values().spriteCharacter.unified).toEqual(rigPreset('boga'));
   });
 
-  it('previews individual proportions and saves on release, across toggles and remounts', () => {
+  it('previews individual proportions and saves on release, across remounts', () => {
     jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
     let view = renderWithTheme(<CharacterSettingsScreen />);
     const tap = (id: string) => fireEvent.press(screen.getByTestId(id));
     const stored = () => readScopedPreferences('account:A').values.spriteCharacter;
     const sample = (id: string) => view.UNSAFE_getAllByType(SpriteView).find(node => node.props.testID === id)!.props.character;
-    tap('settings-sprites-unified');
     tap('rig-build-exercise');
     tap('rig-view-side');
     tap('settings-sprites-hair-ponytail');
@@ -894,20 +677,16 @@ describe('Settings → Sprites', () => {
       if (part === 'torsoLength') tap('rig-group-length');
       const row = view.UNSAFE_getAllByType(SliderRow).find(s => s.props.testID === `rig-${part}`)!;
       fireEvent(row, 'change', value);
-      expect(sample('rig-original').unified).toBeUndefined();
-      expect(sample('rig-unified').unified.proportions[part]).toBe(value);
+      expect(sample('settings-sprites-character-preview').unified.proportions[part]).toBe(value);
       expect(stored().unified?.proportions ?? {}).not.toHaveProperty(part);
       fireEvent(row, 'changeEnd', value);
     }
     const custom = { build: 'exercise', view: 'side', proportions: values };
     expect(stored().unified).toEqual(custom);
-    tap('settings-sprites-unified');
     view.unmount();
     view = renderWithTheme(<CharacterSettingsScreen />);
-    expect(screen.queryByTestId('rig-head')).toBeNull();
-    tap('settings-sprites-unified');
     tap('rig-lift-pullup');
-    expect(sample('rig-unified').unified).toEqual(custom);
+    expect(sample('settings-sprites-character-preview').unified).toEqual(custom);
     expect(screen.getByTestId('rig-head-value')).toHaveTextContent('120%');
     fireEvent(screen.getByTestId('rig-armWidth-track'), 'accessibilityAction', { nativeEvent: { actionName: 'decrement' } });
     expect(stored().unified?.proportions).toEqual({ ...values, armWidth: 140 });
@@ -988,7 +767,7 @@ describe('the exercise editor\'s Animation', () => {
     expect(screen.getByTestId('exercise-editor-animation')).toHaveProp('accessibilityLabel', 'Animation: None');
     fireEvent.press(screen.getByTestId('exercise-editor-animation'));
     fireEvent.press(screen.getByTestId('exercise-editor-animation-squat'));
-    expect(screen.getByTestId('exercise-editor-animation')).toHaveProp('accessibilityLabel', 'Animation: Squat');
+    expect(screen.getByTestId('exercise-editor-animation')).toHaveProp('accessibilityLabel', 'Animation: Barbell Back Squat');
     expect(held()).toBe('squat');
     fireEvent.press(screen.getByTestId('exercise-editor-animation'));
     fireEvent.press(screen.getByTestId('exercise-editor-animation-none'));
@@ -998,150 +777,25 @@ describe('the exercise editor\'s Animation', () => {
   it('offers every lift and picks Bench press', () => {
     renderWithTheme(<Editor initial={null} />);
     fireEvent.press(screen.getByTestId('exercise-editor-animation'));
-    expect(screen.getByRole('header', { name: 'BoGa Sprites' })).toBeTruthy();
-    expect(screen.getByRole('header', { name: 'Exercise Sprites' })).toBeTruthy();
-    const options = ['none', 'squat', 'barbell-back-squat', 'deadlift', 'bench', 'pullup', 'curl', 'pushdown'];
-    for (const option of options) expect(screen.getByTestId(`exercise-editor-animation-${option}`)).toBeTruthy();
-    expect(screen.getByTestId('exercise-editor-animation-deadlift')).toHaveProp('accessibilityLabel', 'Animation BoGa Sprites · Barbell Deadlift');
-    expect(screen.getByTestId('exercise-editor-animation-pullup')).toHaveProp('accessibilityLabel', 'Animation BoGa Sprites · Pull-up');
-    expect(screen.getByTestId('exercise-editor-animation-curl')).toHaveProp('accessibilityLabel', 'Animation Bicep curl');
-    expect(screen.getByTestId('exercise-editor-animation-pushdown')).toHaveProp('accessibilityLabel', 'Animation Tricep pushdown');
+    expect(screen.queryByText('BoGa Sprites')).toBeNull();
+    expect(screen.queryByText('Exercise Sprites')).toBeNull();
+    for (const lift of SPRITE_ANIMATIONS) expect(screen.getByTestId(`exercise-editor-animation-${lift}`))
+      .toHaveProp('accessibilityLabel', `Animation ${SPRITE_ANIMATION_LABELS[lift]}`);
     fireEvent.press(screen.getByTestId('exercise-editor-animation-bench'));
     expect(screen.getByTestId('exercise-editor-animation')).toHaveProp('accessibilityLabel', 'Animation: Bench press');
     expect(held()).toBe('bench');
   });
 
-  it('shows each of the six lifts in both libraries and keeps the Smith incline angle readable', () => {
-    jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
-    renderWithTheme(<Editor initial={null} />);
-    fireEvent.press(screen.getByTestId('exercise-editor-animation'));
-    const pairs = [
-      ['deadlift', 'barbell-deadlift', 'Barbell Deadlift'],
-      ['dumbbell-bench-press', 'dumbbell-bench-press-exercise-sprites', 'Dumbbell Bench Press'],
-      ['dumbbell-preacher-curl', 'dumbbell-preacher-curl-exercise-sprites', 'Dumbbell Preacher Curl'],
-      ['smith-incline-bench-press-60', 'smith-incline-bench-press-60-exercise-sprites', 'Smith Machine Incline Bench Press (60°)'],
-      ['pullup', 'pull-up', 'Pull-up'],
-      ['triceps-pushdown-v-bar', 'triceps-pushdown-v-bar-exercise-sprites', 'Triceps Pushdown (V-Bar)'],
-    ] as const;
-    for (const [boga, imported, label] of pairs) {
-      const bogaRow = screen.getByTestId(`exercise-editor-animation-${boga}`);
-      const importedRow = screen.getByTestId(`exercise-editor-animation-${imported}`);
-      expect(bogaRow).toHaveProp('accessibilityLabel', `Animation BoGa Sprites · ${label}`);
-      expect(importedRow).toHaveProp('accessibilityLabel', `Animation Exercise Sprites · ${label}`);
-      expect(within(bogaRow).UNSAFE_getByType(SpriteView).props.clip).toBe(`${boga}/rep`);
-      expect(within(importedRow).UNSAFE_getByType(ExerciseRepSprite).props.animation).toBe(imported);
-      expect(within(importedRow).getByText(label)).toHaveProp('numberOfLines', 2);
-    }
-    fireEvent.press(screen.getByTestId('exercise-editor-animation-smith-incline-bench-press-60-exercise-sprites'));
-    expect(held()).toBe('smith-incline-bench-press-60-exercise-sprites');
-  });
-
-  it('paints the imported squat with the saved colours, ponytail and cap', () => {
-    jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
-    const character = {
-      ...DEFAULT_SPRITE_CHARACTER, hair: '#112233', skin: '#334455', top: '#556677',
-      bottoms: '#778899', acc: '#99aabb', hairStyle: 'ponytail', accessory: 'cap',
-    } as const;
-    updatePreferences({ spriteCharacter: character });
-    renderWithTheme(<Editor initial={null} />);
-    fireEvent.press(screen.getByTestId('exercise-editor-animation'));
-
-    const preview = screen.getByTestId('back-squat-preview', { includeHiddenElements: true });
-    const paths = within(preview).UNSAFE_getAllByType(Path).map(({ props }) => props);
-    for (const fill of [character.hair, character.skin, character.top, character.bottoms, character.acc]) {
-      expect(paths.some((path) => path.fill === fill)).toBe(true);
-    }
-    expect(paths.some((path) => path.d === backSquat.heads.ponytail[0][1])).toBe(true);
-    expect(paths.some((path) => path.d === backSquat.hats.cap[0][1])).toBe(true);
-    fireEvent.press(screen.getByTestId('exercise-editor-animation-barbell-back-squat'));
-    expect(held()).toBe('barbell-back-squat');
-  });
-
-  it('selects Lying Face Pull and paints the saved character in the 60-degree still', () => {
-    jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
-    const character = { ...DEFAULT_SPRITE_CHARACTER, top: '#123456', acc: '#abc123', hairStyle: 'ponytail', accessory: 'wraps' } as const;
-    updatePreferences({ spriteCharacter: character });
-    renderWithTheme(<Editor initial={null} />);
-    fireEvent.press(screen.getByTestId('exercise-editor-animation'));
-    const option = screen.getByTestId('exercise-editor-animation-lying-face-pull');
-    const preview = within(option).getByTestId('exercise-editor-animation-lying-face-pull-preview', { includeHiddenElements: true });
-    expect(within(option).UNSAFE_getByType(ImportedSpriteArtwork).props.viewBox).toBe(facePull.viewBox);
-    const fills = within(preview).UNSAFE_getAllByType(Path).map(path => path.props.fill);
-    expect(fills).toEqual(expect.arrayContaining([character.top, character.acc]));
-    fireEvent.press(option);
-    expect(held()).toBe('lying-face-pull');
-    expect(screen.getByTestId('exercise-editor-animation')).toHaveProp('accessibilityLabel', 'Animation: Lying Face Pull');
-  });
-
-  it.each([
-    'preacher-curl', 'seated-leg-curl-machine', 'seated-leg-extension-machine', 'dumbbell-arnold-press',
-  ] as const)('opens the saved %s assignment with shared colours and a still preview', (lift) => {
-    jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
-    const character = { ...DEFAULT_SPRITE_CHARACTER, top: '#123456', acc: '#abc123', hairStyle: 'ponytail', accessory: 'cap' } as const;
-    updatePreferences({ spriteCharacter: character });
-    renderWithTheme(<Editor initial={lift} />);
-    fireEvent.press(screen.getByTestId('exercise-editor-animation'));
-    const option = screen.getByTestId(`exercise-editor-animation-${lift}`);
-    expect(option).toHaveProp('accessibilityLabel', `Animation BoGa Sprites · ${SPRITE_ANIMATION_LABELS[lift]}`);
-    expect(option).toHaveProp('accessibilityState', expect.objectContaining({ checked: true }));
-    const preview = within(option).UNSAFE_getByType(SpriteView);
-    expect(preview.props).toMatchObject({ character, clip: `${lift}/rep`, size: 64 });
-    const fills = within(option).UNSAFE_getAllByType(Rect).map(({ props }) => props.fill);
-    const { top, acc } = buildRamps(character);
-    expect(top.some((shade) => fills.includes(shade))).toBe(true);
-    expect(acc.some((shade) => fills.includes(shade))).toBe(true);
-  });
-
-  it.each([
-    ['dumbbell-biceps-curl', 'Dumbbell Biceps Curl'],
-    ['incline-dumbbell-bench-press', 'Incline Dumbbell Bench Press'],
-    ['preacher-curl-exercise-sprites', 'Exercise Sprites · Preacher Curl'],
-    ['seated-leg-curl-machine-exercise-sprites', 'Exercise Sprites · Seated Leg Curl Machine'],
-    ['seated-leg-extension-machine-exercise-sprites', 'Exercise Sprites · Seated Leg Extension Machine'],
-    ['dumbbell-arnold-press-exercise-sprites', 'Exercise Sprites · Dumbbell Arnold Press'],
-    ['lu-raise', 'Lu Raise'],
-    ['plank', 'Plank'],
-    ['side-plank', 'Side Plank'],
-    ['landmine-press', 'Landmine Press'],
-  ] as const)('previews, selects and reopens %s', (lift, choice) => {
-    jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
-    const character = { ...DEFAULT_SPRITE_CHARACTER, top: '#123456', acc: '#abc123', hairStyle: 'ponytail', accessory: 'cap' } as const;
-    updatePreferences({ spriteCharacter: character });
-    renderWithTheme(<Editor initial={null} />);
-    const open = () => fireEvent.press(screen.getByTestId('exercise-editor-animation'));
-    const option = () => screen.getByTestId(`exercise-editor-animation-${lift}`);
-    open();
-    expect(option()).toHaveProp('accessibilityLabel', `Animation ${choice}`);
-    expect(within(option()).UNSAFE_getByType(ExerciseRepSprite).props).toMatchObject({ animation: lift, character, loop: true });
-    const fills = within(option()).UNSAFE_getAllByType(Path).map(({ props }) => props.fill);
-    expect(fills).toEqual(expect.arrayContaining([character.top, character.acc]));
-    fireEvent.press(option());
-    expect(held()).toBe(lift);
-    const row = screen.getByTestId('exercise-editor-animation');
-    expect(row).toHaveProp('accessibilityLabel', `Animation: ${choice}`);
-    expect(within(row).getByText(SPRITE_ANIMATION_LABELS[lift])).toBeTruthy();
-    if (lift.endsWith('-exercise-sprites')) expect(within(row).getByText('Exercise Sprites')).toBeTruthy();
-    open();
-    expect(option()).toHaveProp('accessibilityState', expect.objectContaining({ checked: true }));
-  });
-
-  it('follows the authored frame times and holds the starting pose for reduced motion', () => {
-    jest.useFakeTimers();
-    const reducedMotion = jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(false);
-    const preview = <ExerciseRepSprite animation="barbell-back-squat" character={DEFAULT_SPRITE_CHARACTER} loop size={64} />;
-    const { rerender } = renderWithTheme(preview);
-    const bodyOutline = () => screen.UNSAFE_getAllByType(Path)[1].props.d;
-    const start = bodyOutline();
-    act(() => { jest.advanceTimersByTime(1400); });
-    expect(bodyOutline()).not.toBe(start);
-    act(() => { jest.advanceTimersByTime(1400); });
-    expect(bodyOutline()).toBe(start);
-
-    reducedMotion.mockReturnValue(true);
-    rerender(<ExerciseRepSprite animation="barbell-back-squat" character={DEFAULT_SPRITE_CHARACTER} loop size={64} />);
-    act(() => { jest.advanceTimersByTime(1400); });
-    expect(bodyOutline()).toBe(start);
-  });
+  it.each([['barbell-back-squat', 'squat'], ['pull-up', 'pullup'], ['barbell-deadlift', 'deadlift'],
+    ['seated-leg-extension-machine-exercise-sprites', 'seated-leg-extension-machine']] as const)(
+    'resolves %s on read without replacing the stored assignment', (initial, lift) => {
+      renderWithTheme(<Editor initial={initial} />);
+      expect(held()).toBe(initial);
+      fireEvent.press(screen.getByTestId('exercise-editor-animation'));
+      expect(screen.getByTestId(`exercise-editor-animation-${lift}`)).toHaveProp('accessibilityState', expect.objectContaining({ checked: true }));
+      expect(screen.queryByTestId(`exercise-editor-animation-${initial}`)).toBeNull();
+      expect(held()).toBe(initial);
+    });
 
   it('shows an animation this app does not list as None and keeps it until one is picked', () => {
     renderWithTheme(<Editor initial="a-later-animation" />);

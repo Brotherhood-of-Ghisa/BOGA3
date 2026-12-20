@@ -8,7 +8,7 @@ import { loadSessionSnapshotById } from '@/src/data/session-drafts';
 import { useExerciseCatalog } from '@/src/exercise-catalog/cache';
 import { subscribeToExerciseCatalogInvalidation } from '@/src/exercise-catalog/invalidation';
 import { useRootRouteAccess } from '@/src/navigation/root-route-access';
-import { isSpriteAnimation } from '@/src/sprites/animations';
+import { resolveAnimation } from '@/src/sprites/animations';
 import { subscribeToLocalDataReset } from '@/src/sync/account-wipe';
 import { subscribeToLocalWrites } from '@/src/sync/write-nudge';
 
@@ -97,29 +97,29 @@ function SelectedWorkoutMini({ selection, settings }: {
   const animation = exercises.find(item => item.id === exercise?.definitionId)?.spriteAnimation;
   const inLogger = !!exercise && pathname === `/session/${sessionId}/exercise/${exercise.id}`;
   const available = access === 'app' && inLogger && foreground && !covered;
-  const geezer = settings.exerciseMode === 'mini';
-  const geezerAnimation = isSpriteAnimation(animation) ? animation : null;
-  const geezerAvailable = geezer && available && geezerAnimation !== null;
-  const matchingCue = cue?.animation === animation && !(reduced && cue?.kind === 'rep') ? cue : null;
+  const floating = settings.exerciseMode === 'mini';
+  const floatingAnimation = resolveAnimation(animation);
+  const floatingAvailable = floating && available && floatingAnimation !== null;
+  const matchingCue = cue?.animation === floatingAnimation && !(reduced && cue?.kind === 'rep') ? cue : null;
   const shownRep = useRef<WorkoutMiniCue | null>(null);
   useEffect(() => {
-    if (cue && (!geezerAvailable || !matchingCue || (keyboard && shownRep.current === cue))) {
+    if (cue && (!floatingAvailable || !matchingCue || (keyboard && shownRep.current === cue))) {
       stopWorkoutMiniCue(cue);
     }
     // A rep confirmed behind the keyboard can start after dismissal. A rep the
     // keyboard interrupts has already played and must not restart.
-    if (!keyboard) shownRep.current = geezerAvailable && matchingCue?.kind === 'rep' ? matchingCue : null;
-  }, [geezerAvailable, cue, keyboard, matchingCue]);
+    if (!keyboard) shownRep.current = floatingAvailable && matchingCue?.kind === 'rep' ? matchingCue : null;
+  }, [floatingAvailable, cue, keyboard, matchingCue]);
   const exerciseName = exercise?.name ?? '';
   return (
     <View pointerEvents="box-none" style={styles.overlay}>
-      {geezer && geezerAnimation && (
+      {floating && floatingAnimation && (
         <WorkoutMiniOverlay
-          kind="geezer"
-          animation={geezerAnimation}
+          kind="floating"
+          animation={floatingAnimation}
           character={settings.character}
           exerciseName={exerciseName}
-          visible={geezerAvailable && !keyboard}
+          visible={floatingAvailable && !keyboard}
           cue={matchingCue}
           seed={exercise?.definitionId ?? ''}
           sessionId={sessionId}

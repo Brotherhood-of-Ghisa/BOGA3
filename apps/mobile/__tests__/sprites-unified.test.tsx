@@ -3,7 +3,7 @@ import * as Reanimated from 'react-native-reanimated';
 import { Path } from 'react-native-svg';
 
 import { BoGaRoutinePlayer, RoutineFrame, type BoGaCue, type BoGaRest } from '@/components/sprites/boga-routine-player';
-import { SpriteArtwork, SpriteView } from '@/components/sprites/sprite-view';
+import { SpriteView } from '@/components/sprites/sprite-view';
 import { UnifiedArtwork } from '@/components/sprites/unified-artwork';
 import {
   DEFAULT_SPRITE_CHARACTER, DEFAULT_UNIFIED_LOOK, PROPORTIONS, PROPORTION_RANGES, activeRig,
@@ -13,7 +13,7 @@ import { cardClipId, clipById } from '@/src/sprites/clips';
 import { MAX_STEP_PX, poseStep, type Keyframe } from '@/src/sprites/rig';
 import { clipSegment } from '@/src/sprites/routine';
 import { unifiedFrame } from '@/src/sprites/unified-art';
-import { UNIFIED_FPS, UNIFIED_LIFTS, unifiedRep, unifiedRoutine, type UnifiedLift } from '@/src/sprites/unified-motion';
+import { UNIFIED_FPS, SPATIAL_LIFTS, unifiedRep, unifiedRoutine, type SpatialLift } from '@/src/sprites/unified-motion';
 import { solveSkeleton } from '@/src/sprites/unified-skeleton';
 
 const classic = DEFAULT_UNIFIED_LOOK;
@@ -24,13 +24,13 @@ const scaled = (base: UnifiedLook, bound: 'min' | 'max') =>
   PROPORTIONS.reduce((look, key) => resizePart(look, key, PROPORTION_RANGES[key][bound]), base);
 const sizes = looks.flatMap(look => [look, scaled(look, 'min'), scaled(look, 'max')]);
 
-// [[sprites.libraries]] The two originals remain independently addressable.
+// [[sprites.character]] Read existing profiles without a renderer switch.
 it('accepts existing profiles and strictly validates the optional settings', () => {
   expect(isSpriteCharacter(DEFAULT_SPRITE_CHARACTER)).toBe(true);
   expect(classic).toEqual({ build: 'boga', view: 'side' });
   expect(exercise).toEqual({ build: 'exercise', view: 'auto' });
   for (const unified of sizes) expect(isSpriteCharacter({ ...character, unified })).toBe(true);
-  expect(activeRig({ ...character, unified: { ...classic, disabled: true } })).toBeUndefined();
+  expect(activeRig({ ...character, unified: { ...classic, disabled: true } })).toEqual(classic);
   for (const unified of [null, {}, { ...classic, view: 'back' }, { ...classic, build: 'other' }, { ...exercise, extra: true },
     { ...classic, disabled: 'no' }]) {
     expect(isSpriteCharacter({ ...character, unified })).toBe(false);
@@ -46,7 +46,7 @@ it('accepts existing profiles and strictly validates the optional settings', () 
   expect(custom.proportions).toEqual({ head: 120, legLength: 90 });
 });
 
-describe.each(UNIFIED_LIFTS)('%s', lift => {
+describe.each(SPATIAL_LIFTS)('%s', lift => {
   const rep = unifiedRep(lift);
   const clip = cardClipId(lift, 'rep');
   const project = (look: UnifiedLook) => (frame: Keyframe) => solveSkeleton(lift, frame, look).pose;
@@ -111,7 +111,7 @@ describe.each(UNIFIED_LIFTS)('%s', lift => {
 
 it('plants the feet, locks both grips and swings the roller around a fixed knee', () => {
   for (const look of sizes) {
-    const bodies = (lift: UnifiedLift) => unifiedRep(lift).map(frame => solveSkeleton(lift, frame, look));
+    const bodies = (lift: SpatialLift) => unifiedRep(lift).map(frame => solveSkeleton(lift, frame, look));
     const pulls = bodies('pullup');
     const lifts = bodies('deadlift');
     expect(pulls[0].turn).toBe(look.view === 'side' ? 0 : 90);
@@ -154,7 +154,7 @@ describe('live playback', () => {
     tick(2000);
     expect(shown().clip).toBe('deadlift/rep');
     tick(250);
-    expect(shown()).toMatchObject({ clip: 'deadlift/pr', unified: true });
+    expect(shown()).toMatchObject({ clip: 'deadlift/pr' });
     expect(done).not.toHaveBeenCalled();
     tick(10000);
     expect(done).toHaveBeenCalledWith(10, false);
@@ -162,7 +162,7 @@ describe('live playback', () => {
     expect(done).toHaveBeenCalledTimes(1);
   });
 
-  it.each([false, true])('keeps the active rep clock when flipping the setting from %s while paused', enabled => {
+  it.each([false, true])('keeps the active rep clock when changing character from %s while paused', enabled => {
     const player = (on: boolean, paused: boolean, id: number) => <BoGaRoutinePlayer
       character={on ? character : DEFAULT_SPRITE_CHARACTER} cue={{ id, reps: 2, reaction: null }}
       clock={{ paused, step: 0, speed: 1 }} lift="pullup" rest="waiting" seed="a" size={64}
@@ -175,11 +175,11 @@ describe('live playback', () => {
     expect(shown().keyframe).toBe(frozen);
     view.rerender(player(!enabled, false, 1));
     tick(500);
-    expect(shown().unified).toBe(enabled);
-    const expected = enabled ? unifiedRep('pullup')[24] : clipById('pullup/rep').keyframes[12];
+    expect(shown().character).toEqual(enabled ? DEFAULT_SPRITE_CHARACTER : character);
+    const expected = unifiedRep('pullup')[24];
     expect(shown().keyframe).toBe(expected);
     view.rerender(player(!enabled, false, 2));
-    expect(shown().unified).toBe(!enabled);
+    expect(shown().frame.grid).toBe(64);
   });
 
   it('keeps the same character through idle, walking, sleep, waking and a new set', () => {
@@ -198,23 +198,23 @@ describe('live playback', () => {
     expect(shown().keyframe.fx.scene).toBeUndefined();
     view.rerender(player('asleep'));
     tick(30000);
-    expect(shown()).toMatchObject({ clip: 'asleep', unified: true });
+    expect(shown()).toMatchObject({ clip: 'asleep' });
     check();
     view.rerender(player('getting-up'));
     expect(shown().clip).toBe('long-idle/getting-up');
     check();
     view.rerender(player('waiting', { id: 2, reaction: null, reps: 1 }));
-    expect(shown()).toMatchObject({ clip: 'pullup/rep', bridge: true, unified: true });
+    expect(shown()).toMatchObject({ clip: 'pullup/rep', bridge: true });
     check();
   });
 
-  it('keeps the originals and unsupported lifts, and updates the live preview on a settings change', () => {
+  it('honours legacy settings on every lift and updates the live preview on a settings change', () => {
     const view = render(<SpriteView character={DEFAULT_SPRITE_CHARACTER} clip="deadlift/rep" size={80} loop />);
-    expect(view.UNSAFE_getByType(SpriteArtwork)).toBeTruthy();
+    expect(view.UNSAFE_getByType(UnifiedArtwork).props.frame.grid).toBe(64);
     view.rerender(<SpriteView character={{ ...character, unified: { ...exercise, disabled: true } }} clip="deadlift/rep" size={80} loop />);
-    expect(view.UNSAFE_getByType(SpriteArtwork)).toBeTruthy();
+    expect(view.UNSAFE_getByType(UnifiedArtwork).props.frame.grid).toBe(64);
     view.rerender(<SpriteView character={character} clip="squat/rep" size={80} loop />);
-    expect(view.UNSAFE_getByType(SpriteArtwork)).toBeTruthy();
+    expect(view.UNSAFE_getByType(UnifiedArtwork).props.frame.grid).toBe(64);
     view.rerender(<SpriteView character={character} clip="deadlift/rep" size={80} loop />);
     tick(500);
     const first = view.UNSAFE_getByType(UnifiedArtwork).props.frame;

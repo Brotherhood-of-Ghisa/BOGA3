@@ -1,8 +1,9 @@
-import { SPRITE_LIBRARIES, type BoGaAnimation } from '@/src/sprites/animations';
+import { SPRITE_ANIMATIONS, type SpriteAnimation } from '@/src/sprites/animations';
 import { cardClipId, clipById, type ClipId } from '@/src/sprites/clips';
 import { COMPLETION_CLIPS } from '@/src/sprites/completion-clips';
 import { entryFrames, exitFrames, floorReach, LIFT_EXITS, shiftPose, standingAt, type LiftExit } from '@/src/sprites/exits';
-import { DIP_BARS, drawPose, PULLUP_BAR } from '@/src/sprites/raster';
+import { drawPose } from './helpers/sprite-primitive-pose';
+import { DIP_BARS, PULLUP_BAR } from '@/src/sprites/raster';
 import {
   ARNOLD_DUMBBELL_REST, CROUCH, FLOOR_DUMBBELL_REST, FLOOR_SIT, MAX_STEP_PX, poseStep, PREACHER_LEDGE, STAND, type Keyframe, type Point, type Pose,
 } from '@/src/sprites/rig';
@@ -12,14 +13,14 @@ import { clipSegment, routine } from '@/src/sprites/routine';
 // reaches standing through its authored exit and the next rep through its
 // entry, never a tween between unrelated poses and never a cut.
 
-const STANDING_LIFTS: readonly BoGaAnimation[] = ['squat', 'deadlift', 'curl'];
-const ON_EQUIPMENT = SPRITE_LIBRARIES[0].animations.filter(lift => !STANDING_LIFTS.includes(lift));
+const STANDING_LIFTS: readonly SpriteAnimation[] = ['squat', 'deadlift', 'curl', 'kettlebell-swing', 'lying-face-pull', 'plank', 'side-plank', 'lu-raise', 'landmine-press', 'dumbbell-biceps-curl'];
+const ON_EQUIPMENT = SPRITE_ANIMATIONS.filter(lift => !STANDING_LIFTS.includes(lift));
 const REACTIONS = Object.keys(COMPLETION_CLIPS) as ClipId[];
 // The standing segments the logger plays: each reaction, the Phone scroll idle and asleep.
 const STANDING_STATES: readonly ClipId[] = [...REACTIONS, 'resting', 'asleep'];
 
-const exitOf = (lift: BoGaAnimation): LiftExit => LIFT_EXITS[lift]!;
-const repStart = (lift: BoGaAnimation) => clipById(cardClipId(lift, 'rep')).keyframes[0];
+const exitOf = (lift: SpriteAnimation): LiftExit => LIFT_EXITS[lift]!;
+const repStart = (lift: SpriteAnimation) => clipById(cardClipId(lift, 'rep')).keyframes[0];
 const distance = (from: Point, to: Point) => Math.hypot(to[0] - from[0], to[1] - from[1]);
 const same = (from: Point, to: Point) => distance(from, to) < 0.01;
 const ARM = distance(STAND.neck, STAND.elb) + distance(STAND.elb, STAND.hand);
@@ -30,14 +31,14 @@ const largestStep = (from: Keyframe, frames: readonly Keyframe[]) =>
   Math.max(0, ...frames.map((frame, index) => poseStep((index === 0 ? from : frames[index - 1]).pose, frame.pose)));
 
 /** What plays from `onScreen` up to and including the next segment's first frame. */
-const leadIn = (onScreen: Keyframe, lift: BoGaAnimation, to: ClipId) => {
+const leadIn = (onScreen: Keyframe, lift: SpriteAnimation, to: ClipId) => {
   const played = routine(onScreen, [clipSegment(to, 1, lift)]);
   return played.frames.slice(0, played.starts[0] + 1);
 };
 
 it('gives every BoGa lift that is not standing an exit and an entry, and none to standing lifts', () => {
   expect(Object.keys(LIFT_EXITS).sort()).toEqual([...ON_EQUIPMENT].sort());
-  expect(ON_EQUIPMENT).toHaveLength(13);
+  expect(ON_EQUIPMENT).toHaveLength(14);
 });
 
 describe.each(ON_EQUIPMENT)('%s', (lift) => {
@@ -198,7 +199,7 @@ describe('contact points', () => {
     }
   });
 
-  const SEATED: readonly BoGaAnimation[] = [
+  const SEATED: readonly SpriteAnimation[] = [
     'preacher-curl', 'dumbbell-preacher-curl', 'seated-leg-curl-machine', 'seated-leg-extension-machine',
     'dumbbell-arnold-press', 'smith-incline-bench-press-60',
   ];

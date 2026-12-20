@@ -3,8 +3,8 @@ import { useCallback, useRef, useSyncExternalStore } from 'react';
 
 import { getAccountLocalPreferenceAccountRevision, getAccountLocalPreferenceState } from '@/src/preferences/account-local';
 import type { SessionExerciseDraftState } from '@/src/session-recorder/use-session-exercise-draft';
-import { isBoGaAnimation, isSpriteAnimation, type SpriteAnimation } from '@/src/sprites/animations';
-import { spriteReaction, type CompletionOutcome, type ReactionClip } from '@/src/sprites/reactions';
+import { resolveAnimation, type SpriteAnimation } from '@/src/sprites/animations';
+import type { CompletionOutcome, ReactionClip } from '@/src/sprites/reactions';
 import { playedReps } from '@/src/sprites/routine-settings';
 
 import { useSpriteSettings } from './use-sprite-settings';
@@ -21,7 +21,6 @@ type CompletionCue = {
   id: number;
   clip: ReactionClip;
   outcome: CompletionOutcome;
-  previousRep: RepCue | null;
   onEnd: () => void;
 };
 export type WorkoutMiniCue = RepCue | CompletionCue;
@@ -71,13 +70,13 @@ function selectExercise(workout: WorkoutMiniSelection, exercise: MiniExercise) {
   publish({ ...workout, exercise, cue: null });
 }
 
-/** Each focused logger reports its exercise and starts Geezer cues for its own actions. */
+/** Each focused logger reports its exercise and starts floating sprite cues for its own actions. */
 export function useWorkoutMiniExercise(
   sessionId: string,
   exerciseId: string,
   draft: SessionExerciseDraftState,
   accountRevision: number,
-  animation: unknown,
+  assignment: unknown,
 ) {
   // A mounted logger can still hold the previous account's draft during sign-out.
   const ownerRevision = useRef(accountRevision);
@@ -85,7 +84,8 @@ export function useWorkoutMiniExercise(
   const definitionId = active ? draft.exercise.exerciseDefinitionId : null;
   const name = active ? draft.exercise.name : null;
   const { exerciseMode } = useSpriteSettings();
-  const playsSets = active && exerciseMode === 'mini' && isSpriteAnimation(animation);
+  const animation = resolveAnimation(assignment);
+  const playsSets = active && exerciseMode === 'mini' && animation !== null;
 
   const clear = useCallback(() => {
     const current = selection;
@@ -101,7 +101,7 @@ export function useWorkoutMiniExercise(
     if (owner !== getAccountLocalPreferenceAccountRevision() ||
         current?.accountRevision !== owner || current.sessionId !== sessionId ||
         current.exercise?.id !== exerciseId || current.exercise.definitionId !== definitionId ||
-        !isSpriteAnimation(animation) || !(pending.spritesEnabled ?? values.spritesEnabled) ||
+        !animation || !(pending.spritesEnabled ?? values.spritesEnabled) ||
         (pending.exerciseSpriteMode ?? values.exerciseSpriteMode) !== 'mini') {
       return null;
     }
@@ -110,14 +110,13 @@ export function useWorkoutMiniExercise(
       return null;
     }
     const { outcome } = request;
-    const clip = outcome ? spriteReaction(pending.spriteReactions ?? values.spriteReactions, animation, outcome) : null;
+    const clip = outcome ? (pending.spriteReactions ?? values.spriteReactions)[outcome] : null;
     let cue: WorkoutMiniCue;
     if (request.kind === 'complete') {
       if (!clip || !outcome) return null;
-      cue = { ...request, outcome, animation, id: ++cueId, clip, previousRep: current.cue?.kind === 'rep' ? current.cue : null };
+      cue = { ...request, outcome, animation, id: ++cueId, clip };
     } else {
-      // The Reps setting is BoGa's; Exercise Sprites play the logged reps.
-      const reps = isBoGaAnimation(animation) ? playedReps(request.reps, pending.spriteReps ?? values.spriteReps) : request.reps;
+      const reps = playedReps(request.reps, pending.spriteReps ?? values.spriteReps);
       cue = { kind: 'rep', animation, id: ++cueId, reps, clip };
     }
     publish({ ...current, cue });

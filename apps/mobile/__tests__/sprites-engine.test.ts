@@ -1,4 +1,4 @@
-import { isBoGaAnimation, isSpriteAnimation, SPRITE_LIBRARIES } from '@/src/sprites/animations';
+import { resolveAnimation, isSpriteAnimation, SPRITE_ANIMATIONS } from '@/src/sprites/animations';
 import {
   ACCESSORIES, CHARACTER_SWATCHES, DEFAULT_SPRITE_CHARACTER, HAIR_STYLES, isSpriteCharacter, swatchName,
 } from '@/src/sprites/character';
@@ -7,21 +7,20 @@ import { CURL_DOWN, CURL_FLAT, CURL_TOP } from '@/src/sprites/clips-curl';
 import { DL_FLAT, DL_LOCKOUT, DL_SETUP } from '@/src/sprites/clips-deadlift';
 import { PU_FLAT, PU_HANG, PU_LOOK, PU_READING, PU_SELFIE, PU_TOP, PU_UNDER } from '@/src/sprites/clips-pullup';
 import { PD_FLAT, PD_LOCKOUT, PD_STAND, PD_TOP } from '@/src/sprites/clips-pushdown';
-import { CARD_CLIP_IDS, cardClipId, clipById, clipFrames, SPRITE_FPS, type ClipId } from '@/src/sprites/clips';
+import { clipFrames } from './helpers/sprite-primitive-pose';
+import { CARD_CLIP_IDS, cardClipId, clipById, SPRITE_FPS, type ClipId } from '@/src/sprites/clips';
 import { idleLoop, IDLE_FRAMES } from '@/src/sprites/idle';
 import { CARD_MOODS } from '@/src/sprites/lift-clips';
 import { buildRamp, buildRamps, hexToHsl, hslToHex, hueToward, mixHex } from '@/src/sprites/palette';
-import { drawPose, PULLUP_BAR, shadeGrid, SPRITE_GRID, toRuns, type Cell, type SpriteLook } from '@/src/sprites/raster';
-import rack from '@/src/sprites/back-squat-rack.reaction.json';
-import squat from '@/src/sprites/barbell-back-squat.preview.json';
-import { REACTION_ARTWORK } from '@/src/sprites/reaction-artwork';
-import { DEFAULT_SPRITE_REACTIONS, spriteReaction } from '@/src/sprites/reactions';
+import { drawPose } from './helpers/sprite-primitive-pose';
+import { PULLUP_BAR, shadeGrid, SPRITE_GRID, toRuns, type Cell, type SpriteLook } from '@/src/sprites/raster';
+import { SPRITE_REACTION_PICKERS } from '@/src/sprites/reactions';
 import { BOTTOM, mixPose, PINNED, STAND, Timeline, withoutPlate } from '@/src/sprites/rig';
 
 const LOOK: SpriteLook = { hairStyle: 'short', accessory: 'headband', floor: true };
 const ALL_CLIPS: ClipId[] = [...CARD_CLIP_IDS, 'resting', 'ready', 'over', 'asleep', 'round'];
 const SEATED_LIFTS = ['preacher-curl', 'seated-leg-curl-machine', 'seated-leg-extension-machine', 'dumbbell-arnold-press'] as const;
-const LIFTS = SPRITE_LIBRARIES[0].animations;
+const LIFTS = SPRITE_ANIMATIONS;
 
 const materials = (frame: ReturnType<typeof drawPose>) => new Set(frame.pixels.map((run) => run.m));
 
@@ -83,9 +82,9 @@ describe('sprite character and animations', () => {
 
   it('knows only the animations it lists', () => {
     for (const lift of LIFTS) expect(isSpriteAnimation(lift)).toBe(true);
-    expect(isSpriteAnimation('barbell-back-squat')).toBe(true);
-    expect(isBoGaAnimation('barbell-back-squat')).toBe(false);
-    expect(isBoGaAnimation('squat')).toBe(true);
+    expect(resolveAnimation('barbell-back-squat')).toBe('squat');
+    expect(resolveAnimation('squat')).toBe('squat');
+    expect(resolveAnimation('toString')).toBeNull();
     expect(isSpriteAnimation('lunge')).toBe(false);
     expect(isSpriteAnimation('phone-scroll')).toBe(false);
     expect(isSpriteAnimation(null)).toBe(false);
@@ -201,19 +200,10 @@ describe('sprite raster', () => {
 });
 
 describe('sprite clips', () => {
-  it('returns the selected clip or None for each outcome and animation library', () => {
-    const saved = {
-      boga: { celebration: 'victory-selfie', toughDay: 'seeing-ghosts', idle: 'resting' },
-      'exercise-sprites': { celebration: 'medal', toughDay: null, idle: 'mirror-check' },
-    } as const;
-    expect(spriteReaction(saved, 'bench', 'celebration')).toBe('victory-selfie');
-    expect(spriteReaction(saved, 'preacher-curl', 'toughDay')).toBe('seeing-ghosts');
-    // BoGa's idle clips rotate by themselves: a stored choice is ignored.
-    expect(spriteReaction(saved, 'bench', 'idle')).toBeNull();
-    expect(spriteReaction(saved, 'barbell-back-squat', 'celebration')).toBe('medal');
-    expect(spriteReaction(saved, 'barbell-back-squat', 'toughDay')).toBeNull();
-    expect(spriteReaction(saved, 'barbell-back-squat', 'idle')).toBe('mirror-check');
-    expect(spriteReaction(DEFAULT_SPRITE_REACTIONS, 'bench', 'celebration')).toBeNull();
+  it('exposes only live reaction clips', () => {
+    for (const picker of SPRITE_REACTION_PICKERS) {
+      for (const { value } of picker.options) expect(clipById(value).keyframes.length).toBeGreaterThan(1);
+    }
   });
 
   it.each(['fist-pump', 'slump', 'sunglasses', 'victory-selfie', 'seeing-ghosts', 'wipeout'] as const)(
@@ -227,34 +217,6 @@ describe('sprite clips', () => {
       expect(loop).toBe(false);
     },
   );
-
-  it('matches the squat endpoint and frames the imported completion artwork consistently', () => {
-    const { medal } = REACTION_ARTWORK;
-    expect(rack.frames[0]).toMatchObject({
-      body: squat.frames.at(-1)?.body,
-      head: squat.frames.at(-1)?.head,
-      front: squat.frames.at(-1)?.front,
-    });
-    expect(rack.frames.at(-1)?.head).toEqual(REACTION_ARTWORK.celebration.frames[0].head);
-    expect(rack.viewBox).toBe(squat.viewBox);
-    expect([REACTION_ARTWORK.medal, REACTION_ARTWORK.celebration, REACTION_ARTWORK.defeat]
-      .every(({ viewBox }) => viewBox === squat.viewBox)).toBe(true);
-    expect(medal.loop).toBe(false);
-    expect(medal.frames[medal.still].head).not.toEqual(medal.frames[0].head);
-    expect(medal.frames[medal.still].front).not.toEqual(medal.frames[0].front);
-    expect(medal.frames.at(-1)).toEqual(medal.frames[0]);
-  });
-
-  it('loops the imported idles and exports the Mirror check nod with a flex still', () => {
-    const phone = REACTION_ARTWORK['scrolling-phone'];
-    const mirror = REACTION_ARTWORK['mirror-check'];
-    expect(phone.loop).toBe(true);
-    expect(mirror.loop).toBe(true);
-    expect(phone.frames[phone.still]).toBeDefined();
-    expect(mirror.frames[mirror.still].headTilt).toBeGreaterThan(0);
-    expect(Math.max(...mirror.frames.map(({ headTilt }) => headTilt))).toBeGreaterThan(20);
-    expect(mirror.frames[0].body.map(([fill]) => fill)).toContain('bottomsBase');
-  });
 
   it.each(ALL_CLIPS)('%s draws every frame at 32×32', (id) => {
     const clip = clipById(id);
@@ -460,7 +422,7 @@ describe('sprite clips', () => {
   it('draws the equipment pads under bench press and the seated lifts throughout their clips', () => {
     const benchMaterial = (id: ClipId) => clipFrames(id, LOOK).map((frame) => materials(frame).has('bench'));
     const paddedLifts = new Set<string>([
-      'bench', 'dumbbell-bench-press', 'dumbbell-preacher-curl', 'smith-incline-bench-press-60', ...SEATED_LIFTS,
+      'bench', 'dumbbell-bench-press', 'dumbbell-preacher-curl', 'smith-incline-bench-press-60', 'incline-dumbbell-bench-press', ...SEATED_LIFTS,
     ]);
     for (const mood of CARD_MOODS) {
       for (const lift of LIFTS) {
