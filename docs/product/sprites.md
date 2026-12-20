@@ -38,7 +38,7 @@ Changing preset or resetting restores proportions, default camera
 and resolution (Bogus 32×32, Geezer 64×64), keeping colours and style. Size
 adjusts head size and torso, arm and leg widths. Length adjusts torso, arms
 and legs. Older profiles use their preset resolution and retain earlier edits.
-Older assignments keep their original view until edited. Saved angles override the default camera on both presets.
+Assignments without a saved angle use the default camera. Saved angles override it on both presets.
 
 Why: one character follows the lifter everywhere.
 Code: `apps/mobile/src/sprites/animations.ts`;

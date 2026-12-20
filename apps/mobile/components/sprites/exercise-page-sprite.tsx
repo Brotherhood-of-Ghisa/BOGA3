@@ -25,12 +25,7 @@ export function usePageSpriteAssignment(exerciseDefinitionId: string | null, act
   return lifts.get(exerciseDefinitionId) ?? null;
 }
 
-/**
- * The character waits through the session's long idle ([[sprites.sleep]]);
- * confirmed sets play in order, each with the
- * Reps setting's count, then the reaction the page earned it; a demo plays
- * one rep.
- */
+/** Queue sets and demos in order ([[sprites.placement]]) and share the session clock ([[sprites.sleep]]). */
 export function useExercisePageSpritePlayback(
   lift: SpriteAnimation | null,
   exerciseDefinitionId: string | null,
@@ -74,10 +69,7 @@ export function useExercisePageSpritePlayback(
   };
 }
 
-/**
- * The exercise-page sprite idles, sleeps or performs a set above Complete
- * exercise; it walks along it between idles.
- */
+/** Wrap Default logger playback in its walk lane ([[sprites.placement]], [[sprites.bottom-replay]]). */
 export function ExercisePageSprite({ lift, playback, angle }: {
   angle?: number;
   lift: SpriteAnimation | null;

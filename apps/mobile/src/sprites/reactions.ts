@@ -42,8 +42,7 @@ const legacy: Record<string, ReactionClip> = {
   'mirror-check': 'idle/mirror-check',
 };
 
-/** Read both generations of account preferences without rewriting unrelated settings.
- * Prefer an explicit BoGa reaction on conflict. Only Exercise exposed the idle picker. */
+/** Read older preferences without rewriting unrelated settings. See [[sprites.workout-reactions]]. */
 export function readLegacySpriteReactions(value: unknown): SpriteReactions | undefined {
   if (!isRecord(value)) return;
   const a = value.boga;

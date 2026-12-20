@@ -39,7 +39,7 @@ export const isOnEquipmentSec = (value: unknown): value is number =>
 export const isIdleMin = (value: unknown): value is number => wholeIn(value, MIN_IDLE_MIN, MAX_IDLE_MIN);
 export const isSleepMin = (value: unknown): value is number => wholeIn(value, MIN_SLEEP_MIN, SLEEP_UNTIL_WOKEN);
 
-/** The reps a confirmed set plays on the Default logger and Floating: as logged, or the Reps setting's count. */
+/** Resolve the Reps setting for a confirmed set ([[sprites.settings]]). */
 export const playedReps = (loggedReps: number, setting: number): number =>
   (setting === SPRITE_REPS_AS_LOGGED ? loggedReps : setting);
 

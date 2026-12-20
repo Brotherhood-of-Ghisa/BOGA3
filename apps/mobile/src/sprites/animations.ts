@@ -44,8 +44,8 @@ function animationId(value: unknown): SpriteAnimation | null {
 
 export type SpriteAssignment = { lift: SpriteAnimation; angle?: number };
 
-// The catalogue syncs the whole assignment as opaque text. Plain IDs inherit
-// the character's camera. Explicit zero is a saved side view, even on Geezer.
+// The catalogue syncs the assignment as opaque text. Keep zero distinct
+// from a missing angle for [[sprites.character]].
 export function readAssignment(value: unknown): SpriteAssignment | null {
   if (typeof value !== 'string') return null;
   const match = /^([a-z0-9-]+)@(0|[1-9]\d?)$/.exec(value);
