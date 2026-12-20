@@ -261,6 +261,8 @@ describe('Stats over real data', () => {
     const graded = scores();
     toggleTarget();
     expect(scores()).toEqual(graded);
+    const header = within(screen.getByTestId('stats-muscle-body-comparison-header'));
+    expect(header.getByRole('header', { name: 'Target, working sets' })).toHaveTextContent(/^TGT$/);
     expect(screen.getByTestId('stats-muscle-body-comparison-target')).toHaveTextContent(/^4$/);
     expect(change()).toHaveTextContent(/^−2$/);
     expect(screen.getByTestId('stats-muscle-body-target-back_lats').props.accessibilityLabel)
@@ -874,6 +876,9 @@ describe('Stats over real data', () => {
     });
     expect(screen.getByTestId('stats-filters').props.accessibilityLabel).toContain('comparing with target');
     expect(screen.queryByTestId('stats-muscle-sort-previous')).toBeNull();
+    const targetHeader = screen.getByTestId('stats-muscle-sort-target');
+    expect(targetHeader).toHaveTextContent(/^TGT$/);
+    expect(targetHeader.props.accessibilityLabel).toContain('Target, working sets');
     expect(value('quads', 'target')).toHaveTextContent(/^8$/);
     await act(async () => updatePreferences({ weeklyWorkingSetTarget: 9, muscleTargetMode: 'per-muscle',
       muscleTargetOverrides: { quads: 5 } }));
