@@ -107,7 +107,7 @@ geometry, load `design-language.md` §4. Enforcement scope is above.
 
 Muscle list and single-muscle contributors reuse StatsTableRow on compact
 ListRow, with StatsTableName and StatsTableDisclosure owning their presentation.
-Now / Prev or Target / Δ headers ([[comparison.window]]) reserve only the active sort arrow. Nested contributors
+Now / Prev or TGT / Δ headers ([[comparison.window]]) reserve only the active sort arrow. Nested contributors
 inherit them, while standalone contributors keep a passive header. The 3D muscle footer shares its measured comparison layout and row insets with those contributors. Stacked
 history targets speak their figures. The Exercise table keeps its density.
 

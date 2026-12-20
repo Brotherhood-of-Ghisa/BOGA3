@@ -46,7 +46,7 @@ export type MuscleComparisonRow = ProgressMuscleComparison & Pick<ComparisonRow,
 export const COLUMN_LABELS = ['Now', 'Prev', 'Change'] as const;
 const COMPACT_COLUMN_LABELS = ['Now', 'Prev', 'Δ'] as const;
 export const COLUMN_NAMES = ['Now', 'Previous', 'Change'] as const;
-const TARGET_LABELS = ['Now', 'Target', 'Δ'] as const;
+const TARGET_LABELS = ['Now', 'TGT', 'Δ'] as const;
 const TARGET_NAMES = ['Now', 'Target', 'Difference from target'] as const;
 export const columnNames = (target?: boolean) => target ? TARGET_NAMES : COLUMN_NAMES;
 const columnLabels = (compact: boolean, target?: boolean) =>
