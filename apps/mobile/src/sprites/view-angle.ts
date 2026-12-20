@@ -6,8 +6,8 @@ const flat = new Set<SpriteAnimation>(['bench', 'dumbbell-bench-press', 'lying-f
 const presses = new Set<SpriteAnimation>(['dumbbell-bench-press', 'incline-dumbbell-bench-press', 'dumbbell-arnold-press']);
 const bars = new Set<SpriteAnimation>(['squat', 'bench', 'smith-incline-bench-press-60', 'curl', 'preacher-curl']);
 
-// Rig units are centred on the frame. Yaw rotates the sagittal plane and
-// the lateral axis together. Look down slightly on horizontal exercises
+// Positive depth is the side nearest the camera in the right-facing profile.
+// Turning towards us takes that side to screen left. Look down on horizontal lifts
 // so the head, trunk and feet still separate in an end-on view.
 export function viewpoint(lift: SpriteAnimation, angle: number) {
   const radians = angle * Math.PI / 180;
@@ -17,12 +17,15 @@ export function viewpoint(lift: SpriteAnimation, angle: number) {
   const slope = plank ? 0.95 : flat.has(lift) ? 0.3 : 0;
   const origin = plank ? 27 : 24;
   const project = ([x, y]: Point, depth = 0): Point => [
-    15.5 + (x - 15.5) * c + depth * s,
-    y + slope * s * ((x - origin) * s - depth * c),
+    15.5 + (x - 15.5) * c - depth * s,
+    y + slope * s * ((x - origin) * s + depth * c),
   ];
   return { lift, angle, c, s, project, slope };
 }
 export type Viewpoint = ReturnType<typeof viewpoint>;
+
+// The far dip rail sits two units higher in profile, level with the near one head-on.
+export const dipRise = (camera: Viewpoint) => 2 * (1 - camera.s);
 
 // Each pair has its own stance and grip. A bench press flares the elbows
 // at the chest, a hanging pull spreads the hands along the bar, and both
@@ -60,9 +63,12 @@ function projectedArm(camera: Viewpoint, p: Pose, far: boolean, widths: number[]
     // The authored far dumbbell is displaced for readability in profile.
     // Unwind that displacement as actual depth separates the hands.
     const stagger = far && presses.has(lift) ? (key === 'hand' ? 6 : 5) : 0;
-    const dx = stagger * camera.c;
-    const start: Point = [point[0] - dx, point[1] - (stagger ? camera.c : 0)];
-    return project(start, sign * width);
+    const profile = Math.max(0, 1 - 3 * camera.s);
+    const rise = far && lift === 'parallel-dips' && key === 'hand' ? dipRise(camera) : 0;
+    const x = far && lift === 'dumbbell-biceps-curl'
+      ? p[key][0] + (point[0] - p[key][0]) * profile
+      : point[0] - stagger * profile;
+    return project([x, point[1] - rise - (stagger ? camera.c : 0)], sign * width);
   };
   return { elb: joint('elb', widths[0]), hand: joint('hand', widths[1]) };
 }
@@ -122,5 +128,5 @@ export function turnPose(camera: Viewpoint, p: Pose, frame: Keyframe) {
     centre: [pose.plate[0], pose.plate[1]] as Point,
     span: 9.2 * s, radius: pose.plate[2], tilt: -9.2 * s * camera.c * camera.slope,
   } : undefined;
-  return { pose, bar, camera, shoulder: 2.6 * s * weight, pelvis: 1.5 * s * weight, turn: angle * weight };
+  return { pose, bar, camera, shoulder: -2.6 * s * weight, pelvis: -1.5 * s * weight, turn: angle * weight };
 }

@@ -46,7 +46,7 @@ it('preserves Geezer’s full-detail palette and 64px poses through all three sp
     const rep = unifiedRep(lift);
     return digest([0, 0.25, 0.5, 0.75].map(t => unifiedFrame(lift, rep[Math.floor(rep.length * t)], LOOK, look, true)));
   });
-  expect(samples).toEqual(['f3ea1edbad7db085', '9467a21fc4a66e4f', 'f3a482dffb5f03c2']);
+  expect(samples).toEqual(['f3ea1edbad7db085', 'cf38bb13b5b03a1c', 'f3a482dffb5f03c2']);
 });
 
 const PINNED = {
@@ -82,7 +82,7 @@ const PINNED = {
   'parallel-dips/waiting': '7e05925c899c1ae6',
   'platform cartwheel': 'f556157c691078cf',
   'platform jumps': 'f022ac57c9e3f6ed',
-  'platform rep frames': 'dee631a0e499ed82',
+  'platform rep frames': '0d309e0d9fafae26',
   'platform round': 'fc72a5fd5bac5653',
   'preacher-curl/rep': '2c60d57194b510ea',
   'preacher-curl/waiting': '3d2fa896cdbe066e',
