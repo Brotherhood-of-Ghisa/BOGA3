@@ -5,6 +5,7 @@ import { Path } from 'react-native-svg';
 import { BoGaRoutinePlayer, RoutineFrame, type BoGaCue, type BoGaRest } from '@/components/sprites/boga-routine-player';
 import { SpriteView } from '@/components/sprites/sprite-view';
 import { UnifiedArtwork } from '@/components/sprites/unified-artwork';
+import { angledEquipment } from '@/src/sprites/angled-equipment';
 import { defaultAngle, readAssignment, SPRITE_ANIMATIONS, writeAssignment } from '@/src/sprites/animations';
 import {
   DEFAULT_SPRITE_CHARACTER, DEFAULT_UNIFIED_LOOK, PROPORTIONS, PROPORTION_RANGES, activeRig,
@@ -12,6 +13,7 @@ import {
 } from '@/src/sprites/character';
 import { cardClipId, clipById } from '@/src/sprites/clips';
 import { CARTWHEEL_START, CARTWHEEL_TURN, platformCartwheelFrame } from '@/src/sprites/platform-cartwheel';
+import { equipmentOf } from '@/src/sprites/raster-held';
 import { MAX_STEP_PX, poseStep, type Keyframe } from '@/src/sprites/rig';
 import { clipSegment } from '@/src/sprites/routine';
 import { unifiedFrame, unifiedRamps } from '@/src/sprites/unified-art';
@@ -292,6 +294,32 @@ describe.each(SPATIAL_LIFTS)('%s', lift => {
     }
   });
 });
+
+it.each(['seated-leg-extension-machine', 'seated-leg-curl-machine'] as const)(
+  'parks the angled %s at the unloaded position for both leg length limits', lift => {
+    const rep = unifiedRep(lift);
+    for (const legLength of [85, 115]) {
+      const look = { ...resizePart(exercise, 'legLength', legLength), angle: 45 };
+      const gear = (frame: Keyframe, parked: boolean) => {
+        const fx = { ...frame.fx, parked };
+        const { camera, pose } = solveSkeleton(lift, { ...frame, fx }, look);
+        const parts = angledEquipment(camera!, pose, fx, equipmentOf(pose, fx), legLength / 100);
+        const plate = parts.scene.parts.find(p => p.name === 'stack-plate')!.shapes[0];
+        const roller = parts.held[0].parts[0].shapes[0];
+        if (plate.kind !== 'capsule' || roller.kind !== 'capsule') throw new Error('Missing stack or roller');
+        return { stack: plate.from[1], pad: roller.from };
+      };
+      const down = gear(rep[0], false);
+      const peak = rep[Math.floor(rep.length / 2)];
+      const parked = gear(peak, true);
+      expect(down.stack).toBeCloseTo(21);
+      expect(gear(peak, false).stack).toBeLessThan(down.stack);
+      expect(parked.stack).toBeCloseTo(down.stack);
+      expect(parked.pad[0]).toBeCloseTo(down.pad[0], 1);
+      expect(parked.pad[1]).toBeCloseTo(down.pad[1], 1);
+    }
+  },
+);
 
 describe('the original BoGa extension machine', () => {
   const lift = 'seated-leg-extension-machine';

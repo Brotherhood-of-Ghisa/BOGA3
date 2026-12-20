@@ -1,9 +1,10 @@
 import { along, shifted } from './raster-body';
 import { bolts, CHROME, GOLD, NOTHING, PAD, part, STEEL, type Equipment, type Part } from './raster-equipment';
 import { dumbbell, type equipmentOf } from './raster-held';
+import { machineLeg } from './raster-scenery';
 import { capsule, disc, flat } from './raster-shapes';
 import { farPoint, type Keyframe, type Point, type Pose } from './rig';
-import type { Viewpoint } from './view-angle';
+import { projectedLeg, type Viewpoint } from './view-angle';
 
 type Gear = ReturnType<typeof equipmentOf>;
 type Effects = Keyframe['fx'];
@@ -59,15 +60,18 @@ function stack(x: number, top: number, raised: number): Part[] {
   ];
 }
 
-function legMachine(camera: Viewpoint, pose: Pose, fx: Effects) {
+function legMachine(camera: Viewpoint, pose: Pose, fx: Effects, legLength: number) {
   const { project, s, c } = camera;
   const curl = fx.scene === 'leg-curl';
-  const knee = fx.parked ? project([19, 20], 2) : pose.knee;
-  const ankle = fx.parked ? project(curl ? [26, 21] : [20, 27], 2) : pose.ankle;
+  // The unloaded stack and the parked pad share the lifter's resting shin.
+  const rest = machineLeg(pose, { parked: true }, curl ? 'leg-curl' : 'leg-extension', legLength);
+  const parked = projectedLeg(camera, rest, false);
+  const { knee, ankle } = fx.parked ? parked : pose;
+  const travel = (ankle[1] - parked.ankle[1]) * (curl ? 1 : -1);
   const centre = shifted(along(knee, ankle, 0.84), -2 * s + (curl ? -1 : 1) * c);
   const axle = shifted(centre, 4.2 * s);
   const parts = [
-    ...stack(5.5, 12, Math.max(0, curl ? ankle[1] - 21 : 27 - ankle[1])),
+    ...stack(5.5, 12, Math.max(0, travel)),
     ...furniture(camera, fx.scene),
     part('rail', STEEL, [capsule([4, 29], project([24, 29], 5), 1.5)]),
     part('machine-arm', STEEL, [capsule(project([17, 28], 4), knee, 1.25), capsule(knee, axle, 1.25)], bolts(knee, axle)),
@@ -102,12 +106,12 @@ function dipRails({ project }: Viewpoint, fx: Effects) {
   return { scene: rail(-4.8), between: rail(4.8) };
 }
 
-export function angledEquipment(camera: Viewpoint, pose: Pose, fx: Effects, gear: Gear): Gear {
+export function angledEquipment(camera: Viewpoint, pose: Pose, fx: Effects, gear: Gear, legLength: number): Gear {
   switch (fx.scene) {
     case 'weighted-pullup': return { ...gear, scene: hangingRack(camera.angle, true) };
     case 'dip-bars': return { ...gear, ...dipRails(camera, fx) };
     case 'cable': case 'v-bar-cable': return { ...gear, ...pushdown(camera, pose, fx) };
-    case 'leg-extension': case 'leg-curl': return { ...gear, ...legMachine(camera, pose, fx) };
+    case 'leg-extension': case 'leg-curl': return { ...gear, ...legMachine(camera, pose, fx, legLength) };
     case undefined: return gear;
     default: {
       const scene = { parts: furniture(camera, fx.scene) };

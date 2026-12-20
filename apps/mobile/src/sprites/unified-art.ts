@@ -303,7 +303,7 @@ function stageEquipment(body: Skeleton, fx: Keyframe['fx'], look: Look, scale: n
   // already drawn by equipmentOf from the live leg pose at 1×.
   const original = fx.scene === 'leg-extension' && look.build === 'boga' && scale === 1;
   const gear = equipmentOf(pose, fx, original ? legLength : 1);
-  if (body.camera) return angledEquipment(body.camera, pose, fx, gear);
+  if (body.camera) return angledEquipment(body.camera, pose, fx, gear, legLength);
   if (fx.scene === 'leg-extension' && !original) return { ...gear, scene: extensionMachine(body, fx, legLength, scale), held: [] };
   if (fx.scene === 'pullup') {
     const scene = look.angle === undefined ? pullupRack(look.view) : hangingRack(look.angle, false);

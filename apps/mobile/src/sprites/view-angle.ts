@@ -67,7 +67,7 @@ function projectedArm(camera: Viewpoint, p: Pose, far: boolean, widths: number[]
   return { elb: joint('elb', widths[0]), hand: joint('hand', widths[1]) };
 }
 
-function projectedLeg(camera: Viewpoint, p: Pose, far: boolean, stance: number) {
+export function projectedLeg(camera: Viewpoint, p: Pose, far: boolean, stance = breadth(camera.lift, p)[2]) {
   const sign = far ? -1 : 1;
   const joint = (key: 'knee' | 'ankle' | 'toe', depth: number) =>
     camera.project(far ? farPoint(p, key) : p[key], sign * depth);
