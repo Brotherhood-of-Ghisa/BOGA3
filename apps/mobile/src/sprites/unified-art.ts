@@ -33,6 +33,12 @@ const material = (m: Material, far = false): Tone => far ? flat(m, 2) : { m, lit
 const layer = (canvas: Canvas, tone: Tone, ...shapes: Shape[]) => paintLayer(canvas, { shapes, tone });
 const offset = ([x, y]: Point, dx: number, dy: number): Point => [x + dx, y + dy];
 
+// The final pass outlines the whole silhouette. Leave internal joints clear
+// on the smallest grid, where a second outline can hide most of a limb.
+function contour(canvas: Canvas, ...shapes: Shape[]) {
+  if (canvas.scale > 1) layer(canvas, ink, ...shapes);
+}
+
 function leg(canvas: Canvas, body: Skeleton, look: Look, far: boolean) {
   const { pose, pelvis } = body;
   const compact = look.build === 'boga';
@@ -43,7 +49,7 @@ function leg(canvas: Canvas, body: Skeleton, look: Look, far: boolean) {
   const hem = along(hip, knee, compact ? 0.94 : 0.54);
   const sock = along(knee, ankle, 0.78);
   const width = (compact ? 3.2 : 2.4) * ((look.proportions?.legWidth ?? 100) / 100);
-  layer(canvas, ink, capsule(hip, knee, width + 0.8), capsule(knee, ankle, width + 0.15));
+  contour(canvas, capsule(hip, knee, width + 0.8), capsule(knee, ankle, width + 0.15));
   layer(canvas, material('skin', far), capsule(hem, knee, width), capsule(knee, ankle, width - 0.65));
   layer(canvas, material('bottoms', far), capsule(hip, hem, width + 0.1));
   if (!compact) layer(canvas, flat('shoe', far ? 1 : 0), capsule(sock, ankle, width - 0.6));
@@ -58,11 +64,15 @@ function arm(canvas: Canvas, body: Skeleton, look: Look, far: boolean) {
   const joint = shifted(pose.neck, far ? -shoulder : shoulder);
   const elbow = far ? farPoint(pose, 'elb') : pose.elb;
   const hand = far ? farPoint(pose, 'hand') : pose.hand;
-  const sleeve = along(joint, elbow, 0.36);
+  // At 32px give the skin a share of the former outline so a bent arm
+  // still reads as a continuous shape below the sleeve.
+  const small = canvas.scale === 1;
+  const sleeve = along(joint, elbow, small ? 0.2 : 0.36);
   const shaded = far && turn < 70;
   const width = (look.build === 'boga' ? 2.35 : 1.45) * ((look.proportions?.armWidth ?? 100) / 100);
-  layer(canvas, ink, capsule(joint, elbow, width + 0.9), capsule(elbow, hand, width + 0.8));
-  layer(canvas, material('skin', shaded), capsule(sleeve, elbow, width), capsule(elbow, hand, width - 0.2));
+  contour(canvas, capsule(joint, elbow, width + 0.9), capsule(elbow, hand, width + 0.8));
+  const armWidth = small ? width + 0.45 : width;
+  layer(canvas, material('skin', shaded), capsule(sleeve, elbow, armWidth), capsule(elbow, hand, armWidth - 0.2));
   layer(canvas, material('top', shaded), capsule(joint, sleeve, width + 0.45));
   if (far && look.accessory === 'wraps') layer(canvas, material('acc'), capsule(along(elbow, hand, 0.75), hand, width));
   layer(canvas, material('skin', shaded), disc(hand, 0.82));
@@ -73,7 +83,7 @@ function torso(canvas: Canvas, body: Skeleton, look: Look) {
   const width = (look.build === 'boga' ? 4.8 : 3.6) * ((look.proportions?.torsoWidth ?? 100) / 100) + Math.abs(body.shoulder) * 0.6;
   layer(canvas, flat('skin', 2), capsule(neck, head, 1.65));
   const seam = along(hip, neck, 0.18);
-  layer(canvas, ink, capsule(seam, neck, width + 0.95));
+  contour(canvas, capsule(seam, neck, width + 0.95));
   layer(canvas, material('top'), capsule(seam, neck, width));
   const span = width * 0.36;
   const angle = Math.atan2(neck[0] - hip[0], hip[1] - neck[1]);
@@ -156,13 +166,16 @@ function pullupRack(view: UnifiedLook['view']): Equipment {
 
 // The side-view machine uses a pivoting arm and a pad above the shoe.
 // Keep the same knee, release and parked positions as the BoGa exit.
-function extensionMachine(body: Skeleton, fx: Keyframe['fx'], legLength: number): Equipment {
+function extensionMachine(body: Skeleton, fx: Keyframe['fx'], legLength: number, scale: number): Equipment {
   const legs = machineLeg(body.pose, fx, 'leg-extension');
   if (fx.parked) legs.ankle = along(legs.knee, legs.ankle, legLength);
   const ankle = along(legs.knee, legs.ankle, 0.77);
   const roller = legRoller({ ...legs, ankle }, 'leg-extension');
   const stack = 22 - (20 + 7 * legLength - legs.ankle[1]) * 0.85;
   const frame = material('plate');
+  const pad = scale === 1 ? flat('bench', 2) : frame;
+  const supports = scale === 1 ? [capsule([13, 22], [13, 29], 1.5)]
+    : [capsule([8, 29], [17, 22], 1.25), capsule([17, 29], [10, 22], 1.25)];
   return {
     parts: [
       part('upright', STEEL, [capsule([4, 12], [4, 29], 1.6), capsule([4, 12], [8, 12], 1.3)], bolts([4, 12])),
@@ -170,8 +183,8 @@ function extensionMachine(body: Skeleton, fx: Keyframe['fx'], legLength: number)
       ...Array.from({ length: 5 }, (_, i) => part('stack-plate', frame,
         [capsule([4.5, stack + i * 1.25], [7.5, stack + i * 1.25], 1.1)])),
       part('rail', STEEL, [capsule([4, 29], [20, 29], 1.2)]),
-      part('bench-leg', STEEL, [capsule([8, 29], [17, 22], 1.25), capsule([17, 29], [10, 22], 1.25)], bolts([13, 25])),
-      part('bench-pad', frame, [capsule([8, 12], [9, 22], 2.1), capsule([9, 22], [18, 22], 2.1)]),
+      part('bench-leg', STEEL, supports, bolts([13, 25])),
+      part('bench-pad', pad, [capsule([8, 12], [9, 22], 2.1), capsule([9, 22], [18, 22], 2.1)]),
       part('machine-arm', STEEL, [capsule(legs.knee, roller, 1.5)], bolts(legs.knee)),
       part('roller', material(fx.gold ? 'gold' : 'plate'), [disc(roller, 1.35)], bolts(roller)),
     ],
@@ -184,6 +197,15 @@ function barbell(canvas: Canvas, bar: NonNullable<Skeleton['bar']>, gold: boolea
   const right = shifted(centre, span);
   layer(canvas, ink, capsule(left, right, 1.5));
   layer(canvas, CHROME, capsule(left, right, 0.7));
+  if (canvas.scale < 2) {
+    // The two hubs overlap in profile. Show the plate face once at the grip.
+    for (const end of span < radius ? [centre] : [right, left]) {
+      layer(canvas, ink, disc(end, radius));
+      layer(canvas, material(gold ? 'gold' : 'plate'), disc(end, radius - 0.75 / canvas.scale));
+      layer(canvas, flat('bar', 0), disc(end, 0.55));
+    }
+    return;
+  }
   for (const end of [right, left]) {
     const m = gold ? 'gold' : end === left ? 'bench' : 'plate';
     layer(canvas, ink, disc(end, radius));
@@ -265,7 +287,7 @@ export function paintRig(lift: SpriteAnimation | null, key: Keyframe, look: Look
   const canvas = new Canvas(scale);
   const equipment = equipmentOf(pose, fx);
   const machine = fx.scene === 'leg-extension';
-  const scene = machine ? extensionMachine(body, fx, (look.proportions?.legLength ?? 100) / 100)
+  const scene = machine ? extensionMachine(body, fx, (look.proportions?.legLength ?? 100) / 100, scale)
     : fx.scene === 'pullup' ? pullupRack(look.view) : equipment.scene;
   const held = machine ? [] : equipment.held;
   const { betweenLegs, between, farHand } = equipment;

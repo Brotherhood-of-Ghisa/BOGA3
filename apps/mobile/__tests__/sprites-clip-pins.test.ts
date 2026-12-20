@@ -2,9 +2,9 @@ import { createHash } from 'crypto';
 
 import { SPRITE_ANIMATIONS } from '@/src/sprites/animations';
 import { cardClipId, clipById, type ClipId } from '@/src/sprites/clips';
-import { DEFAULT_SPRITE_CHARACTER, DEFAULT_UNIFIED_LOOK } from '@/src/sprites/character';
-import { unifiedRep } from '@/src/sprites/unified-motion';
-import { unifiedFrame } from '@/src/sprites/unified-art';
+import { DEFAULT_SPRITE_CHARACTER, DEFAULT_UNIFIED_LOOK, rigPreset } from '@/src/sprites/character';
+import { SPATIAL_LIFTS, unifiedRep } from '@/src/sprites/unified-motion';
+import { unifiedFrame, unifiedRamps } from '@/src/sprites/unified-art';
 import { FLOOR_JUMP_LAST_FRAME, floorJumpFrame } from '@/src/sprites/floor-jump';
 import { CARTWHEEL_FRAME_COUNT, platformCartwheelFrame } from '@/src/sprites/platform-cartwheel';
 
@@ -33,6 +33,16 @@ const pins = () => {
 
 it('keeps the shared rep and waiting keyframes and Platform\'s frames unchanged', () => {
   expect(pins()).toEqual(PINNED);
+});
+
+it('preserves Geezer’s full-detail palette and 64px poses through all three spatial lifts', () => {
+  const look = rigPreset('exercise');
+  expect(digest(unifiedRamps(LOOK))).toBe('5a6f4c4c642c1d08');
+  const samples = SPATIAL_LIFTS.map(lift => {
+    const rep = unifiedRep(lift);
+    return digest([0, 0.25, 0.5, 0.75].map(t => unifiedFrame(lift, rep[Math.floor(rep.length * t)], LOOK, look, true)));
+  });
+  expect(samples).toEqual(['f3ea1edbad7db085', '9467a21fc4a66e4f', 'f3a482dffb5f03c2']);
 });
 
 const PINNED = {
@@ -68,8 +78,8 @@ const PINNED = {
   'parallel-dips/waiting': '7e05925c899c1ae6',
   'platform cartwheel': '64618c6509928135',
   'platform jumps': 'f022ac57c9e3f6ed',
-  'platform rep frames': '0fd73ffa6ea0442e',
-  'platform round': '7d4c5e6628b711fe',
+  'platform rep frames': 'ad1a67ffdec97283',
+  'platform round': 'fc72a5fd5bac5653',
   'preacher-curl/rep': '2c60d57194b510ea',
   'preacher-curl/waiting': '3d2fa896cdbe066e',
   'pullup/rep': 'f441174ef65a65b0',

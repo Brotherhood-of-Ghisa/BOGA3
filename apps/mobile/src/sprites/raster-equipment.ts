@@ -21,7 +21,12 @@ export const NOTHING: Equipment = { parts: [] };
 
 /** A part of one solid, its edge detail laid over it. */
 export const part = (name: PartName, tone: Tone, shapes: readonly Shape[], ...detail: Layer[]): Part => ({
-  name, shapes, paint: (canvas) => [{ shapes, tone }, ...detail].forEach((layer) => paintLayer(canvas, layer)),
+  name, shapes,
+  paint: canvas => {
+    paintLayer(canvas, { shapes, tone: canvas.scale === 1 && tone === STEEL ? CHROME : tone });
+    // A bolt or groove would take up the full width of a small tube.
+    if (canvas.scale >= 2) detail.forEach(layer => paintLayer(canvas, layer));
+  },
 });
 
 export const drawEquipment = (canvas: Canvas, { unit, parts }: Equipment) => {

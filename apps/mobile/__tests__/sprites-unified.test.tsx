@@ -78,6 +78,18 @@ it.each([[32, 1, 1], [48, 2, 1], [64, 3, 2]] as const)(
     expect([at(x - offset), at(x), at(x + offset)]).toEqual(['plate', 'skin', 'plate']);
   });
 
+it.each([32, 48] as const)('uses a single steel hub for overlapping deadlift plates at %ipx', resolution => {
+  const key = unifiedRep('deadlift')[0];
+  const look = { ...classic, resolution };
+  const { centre } = solveSkeleton('deadlift', key, look).bar!;
+  const [x, y] = centre.map(value => Math.round(value * resolution / 32));
+  const { pixels } = unifiedFrame('deadlift', key, character, look);
+  const hubs = pixels.filter(run => run.m === 'bar' && run.l === 0 && run.y === y);
+  expect(hubs).toHaveLength(1);
+  expect(hubs[0].x).toBe(x);
+  expect(pixels.some(run => run.m === 'gold' || run.m === 'bench')).toBe(false);
+});
+
 describe.each(SPATIAL_LIFTS)('%s', lift => {
   const rep = unifiedRep(lift);
   const clip = cardClipId(lift, 'rep');
@@ -136,6 +148,15 @@ describe.each(SPATIAL_LIFTS)('%s', lift => {
       expect(frame.pixels.some(run => run.m === 'bar' || run.m === 'bench')).toBe(true);
       expect(frame.pixels.some(run => run.m === 'floor' && run.y === 30 * SPRITE_RESOLUTIONS[i] / 32)).toBe(true);
     }
+  });
+
+  it.each([classic, exercise])('adapts the shirt shading to the grid for $build', base => {
+    const shades = SPRITE_RESOLUTIONS.map(resolution => {
+      const frame = unifiedFrame(lift, rep[11], character, { ...base, resolution });
+      const shirt = frame.pixels.filter(run => run.m === 'top' && run.l !== 3);
+      return [...new Set(shirt.map(run => run.l))].sort();
+    });
+    expect(shades).toEqual([[1], [1, 2], [0, 1, 2]]);
   });
 
   it('renders each individual adjustment and includes all seven controls in the frame cache', () => {

@@ -31,8 +31,10 @@ Code: `apps/mobile/src/preferences/model.ts`;
 ### sprites.character · definition · accepted
 
 One procedural rig generates every movement in the app. Customise starts
-with Bogus. Resolution sets pixel detail (32×32, 48×48 or 64×64) independently
-of display size. Changing preset or resetting restores proportions, camera
+with Bogus. Resolution controls detail for both presets at the same display
+size. 32×32 uses flat fills and simple equipment, 48×48 adds shadows and
+64×64 keeps full shading and equipment detail.
+Changing preset or resetting restores proportions, camera
 and resolution (Bogus 32×32, Geezer 64×64), keeping colours and style. Size
 adjusts head size and torso, arm and leg widths. Length adjusts torso, arms
 and legs. Older profiles use their preset resolution and retain earlier edits.
