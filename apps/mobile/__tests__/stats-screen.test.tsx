@@ -298,15 +298,15 @@ describe('working-count comparison figures', () => {
     current: { workingSetCount: now, totalVolume: 0 }, previous: { workingSetCount: previous, totalVolume: 0 },
   }, 'workingSetCount');
   it('shows shares under one set as <1 and ½', () => {
-    expect(figures(2 / 3, 0.5)).toEqual({ now: '<1', previous: '½', change: { text: '0', tone: 'neutral' } });
+    expect(figures(2 / 3, 0.5)).toEqual({ now: '<1', baseline: '½', change: { text: '0', tone: 'neutral' } });
   });
   it('rounds weighted half-counts down to whole, signed sets', () => {
-    expect(figures(2.5, 1)).toEqual({ now: '2', previous: '1', change: { text: '+1', tone: 'positive' } });
+    expect(figures(2.5, 1)).toEqual({ now: '2', baseline: '1', change: { text: '+1', tone: 'positive' } });
   });
   it.each([[Infinity, 1], [.5, NaN], [Infinity, Infinity]])('keeps unavailable current/previous counts neutral (%s, %s)', (now, previous) => {
     const result = figures(now, previous);
     expect(result.now).toBe(Number.isFinite(now) ? formatWholeSetCount(now) : '—');
-    expect(result.previous).toBe(Number.isFinite(previous) ? String(previous) : '—');
+    expect(result.baseline).toBe(Number.isFinite(previous) ? String(previous) : '—');
     expect(result.change).toEqual({ text: '—', tone: 'neutral' });
   });
 });

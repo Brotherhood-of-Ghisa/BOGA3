@@ -1,3 +1,15 @@
+export type MuscleSetTargets = {
+  readonly weeklyTarget: number;
+  readonly weeks: number;
+  readonly weeklyTargets?: Readonly<Record<string, number>>;
+};
+
+/** The shared denominator for Progress figures and shading ([[comparison.window]]). */
+export function musclePeriodTarget(id: string, { weeklyTargets = {}, weeklyTarget, weeks }: MuscleSetTargets): number {
+  const weekly = Object.hasOwn(weeklyTargets, id) ? weeklyTargets[id] : weeklyTarget;
+  return weekly > 0 && weeks > 0 ? weekly * weeks : NaN;
+}
+
 export const muscleTargetAttainment = (count: number, weeklyTarget: number, weeks = 1): number =>
   Math.min(1, Math.max(0, count / weeklyTarget / weeks));
 

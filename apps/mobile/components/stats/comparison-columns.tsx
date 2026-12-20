@@ -6,6 +6,7 @@ import { changeToneColourIn } from '@/components/ui/change-tone';
 import { useUiText } from '@/components/ui/text-roles';
 import { formatVolumeFigure } from '@/src/exercise-calculations/analytics';
 import { formatOneRepMax, formatWholeSetCount } from '@/src/exercise-calculations/format';
+import type { ProgressMuscleComparison } from '@/src/data';
 import type { ProgressExerciseMetric } from '@/src/preferences/model';
 
 import {
@@ -16,12 +17,8 @@ import {
   statsTableColumnWidth, statsTableStyles,
 } from './stats-table';
 
-// The three columns both Progress breakdowns are drawn with — the period in
-// force, the one before it ([[comparison.window]]), and the change between
-// them ([[comparison.change-display]]) — and the layout that decides whether
-// they still fit beside the row's name. Both tables put spoken header
-// labels or shared sort controls over them; neither owns the
-// columns, and a figure means the same thing in both.
+// Shared column positions. Muscle Sets can substitute a target for the
+// middle column without changing the underlying period data ([[comparison.window]]).
 
 /** The figure the columns show. 1RM is a metric only an exercise has. */
 export type ComparisonMetric = ProgressExerciseMetric;
@@ -38,7 +35,10 @@ export type ComparisonPeriodFigures = {
 export type ComparisonRow = {
   current: ComparisonPeriodFigures;
   previous: ComparisonPeriodFigures;
+  setTarget?: number;
 };
+
+export type MuscleComparisonRow = ProgressMuscleComparison & Pick<ComparisonRow, 'setTarget'>;
 
 // The columns, drawn and spoken. `Prev` is abbreviated so three figure columns
 // and the name fit one line on a small phone; the unit belongs to the spoken
@@ -46,6 +46,11 @@ export type ComparisonRow = {
 export const COLUMN_LABELS = ['Now', 'Prev', 'Change'] as const;
 const COMPACT_COLUMN_LABELS = ['Now', 'Prev', 'Δ'] as const;
 export const COLUMN_NAMES = ['Now', 'Previous', 'Change'] as const;
+const TARGET_LABELS = ['Now', 'Target', 'Δ'] as const;
+const TARGET_NAMES = ['Now', 'Target', 'Difference from target'] as const;
+export const columnNames = (target?: boolean) => target ? TARGET_NAMES : COLUMN_NAMES;
+const columnLabels = (compact: boolean, target?: boolean) =>
+  target ? TARGET_LABELS : compact ? COMPACT_COLUMN_LABELS : COLUMN_LABELS;
 export const COLUMN_KEYS = ['now', 'previous', 'change'] as const;
 
 export type ComparisonColumnKey = (typeof COLUMN_KEYS)[number];
@@ -66,24 +71,25 @@ const metricFigure = (period: ComparisonPeriodFigures, metric: ComparisonMetric)
 };
 
 const metricChange = (row: ComparisonRow, metric: ComparisonMetric): DeltaDisplay => {
-  if (metric === 'workingSetCount') return formatCountDelta(row.current.workingSetCount, row.previous.workingSetCount);
+  if (metric === 'workingSetCount') return formatCountDelta(row.current.workingSetCount, row.setTarget ?? row.previous.workingSetCount);
   if (metric === 'totalVolume') return formatVolumeDelta(row.current.totalVolume, row.previous.totalVolume);
   return formatOneRepMaxDelta(row.current.estimatedOneRepMax ?? null, row.previous.estimatedOneRepMax ?? null);
 };
 
 /** The row's three figures: the two periods, then their change with its direction. */
 export const comparisonFigures = (row: ComparisonRow, metric: ComparisonMetric): {
-  now: string; previous: string; change: DeltaDisplay;
+  now: string; baseline: string; change: DeltaDisplay;
 } => ({
   now: metricFigure(row.current, metric),
-  previous: metricFigure(row.previous, metric),
+  baseline: row.setTarget === undefined ? metricFigure(row.previous, metric) : formatWholeSetCount(row.setTarget),
   change: metricChange(row, metric),
 });
 
 /** The same three figures as text, in column order — what a column reserves room for. */
-export const comparisonColumnTexts = (row: ComparisonRow, metric: ComparisonMetric): string[] => {
+const comparisonColumnTexts = (row: ComparisonRow, metric: ComparisonMetric, currentOnly: boolean): string[] => {
+  if (currentOnly) return [metricFigure(row.current, metric), '', ''];
   const figures = comparisonFigures(row, metric);
-  return [figures.now, figures.previous, figures.change.text];
+  return [figures.now, figures.baseline, figures.change.text];
 };
 
 /** True when either period has something to show for the metric. */
@@ -95,6 +101,7 @@ export const hasComparisonMetric = (row: ComparisonRow, metric: ComparisonMetric
 
 // Volume's change sorts by the percentage it shows, 1RM's by the kg it shows.
 const changeSortValue = (row: ComparisonRow, metric: ComparisonMetric): number | null => {
+  if (row.setTarget !== undefined) return Math.floor(row.current.workingSetCount) - row.setTarget;
   if (metric === 'workingSetCount') return row.current.workingSetCount - row.previous.workingSetCount;
   const current = metricValue(row.current, metric);
   const previous = metricValue(row.previous, metric);
@@ -112,7 +119,7 @@ export const comparisonSortValues = (
   row: ComparisonRow, metric: ComparisonMetric,
 ): Record<ComparisonColumnKey, number | null> => ({
   now: metricValue(row.current, metric),
-  previous: metricValue(row.previous, metric),
+  previous: row.setTarget ?? metricValue(row.previous, metric),
   change: changeSortValue(row, metric),
 });
 
@@ -131,7 +138,7 @@ export const compareOptionalNumbers = (
   return validLeft < validRight ? -1 : 1;
 };
 
-export type ComparisonLayout = { columns: number[]; stacked: boolean };
+export type ComparisonLayout = { columns: number[]; stacked: boolean; compareWithTarget?: boolean };
 
 /**
  * The figure columns, and whether they still fit beside the name. A column is
@@ -145,7 +152,7 @@ export type ComparisonLayout = { columns: number[]; stacked: boolean };
  */
 export const resolveComparisonLayout = (
   width: number, rows: ComparisonRow[], metric: ComparisonMetric, axis = true,
-  sortable: boolean | { compact: true; activeSort?: 'name' | ComparisonColumnKey; outerInset?: number } = false,
+  sortable: boolean | { compact: true; activeSort?: 'name' | ComparisonColumnKey; outerInset?: number; compareWithTarget?: boolean } = false,
 ): ComparisonLayout => {
   // A measured card container already excludes the screen's content margins.
   const outerInset = typeof sortable === 'object' ? sortable.outerInset ?? uiSpace.lg * 2 : uiSpace.lg * 2;
@@ -153,18 +160,20 @@ export const resolveComparisonLayout = (
   const gaps = uiSpace.sm * (COLUMN_LABELS.length - 1);
   const axisWidth = axis ? uiGeometry.tapTarget : 0;
   const compact = typeof sortable === 'object';
-  const labels = compact ? COMPACT_COLUMN_LABELS : COLUMN_LABELS;
+  const compareWithTarget = compact && !!sortable.compareWithTarget;
+  const labels = columnLabels(compact, compareWithTarget);
+  const figures = rows.map(row => comparisonColumnTexts(row, metric, compareWithTarget && row.setTarget === undefined));
   const cap = (rowContent - axisWidth - uiSpace.md - gaps) / COLUMN_LABELS.length;
   const columns = labels.map((label, index) => {
     const active = compact ? sortable.activeSort === COLUMN_KEYS[index] : sortable;
     const indicator = active ? uiIconSize.xs + uiSpace.xs : 0;
     const minimum = compact ? uiGeometry.tapTarget : 0;
     return Math.min(cap, Math.max(minimum,
-      statsTableColumnWidth(label, rows.map(row => comparisonColumnTexts(row, metric)[index]), indicator)));
+      statsTableColumnWidth(label, figures.map(texts => texts[index]), indicator)));
   });
   const nameRoom = rowContent - axisWidth - uiSpace.md * 2
     - columns.reduce((sum, value) => sum + value, 0) - gaps;
-  return { columns, stacked: nameRoom < uiGeometry.tapTarget + uiSpace.xl };
+  return { columns, compareWithTarget, stacked: nameRoom < uiGeometry.tapTarget + uiSpace.xl };
 };
 
 export type ComparisonColumnPosition = {
@@ -177,19 +186,21 @@ export type ComparisonColumnPosition = {
  * stays over its column. `column` draws one figure column's header — the plain
  * spoken micro-label by default, a sort control where the table has one.
  */
-export function ComparisonHeaders({ name, layout, metric, axis = true, testID, column, compact = false }: {
-  name: ReactNode; layout: ComparisonLayout; metric: ComparisonMetric; axis?: boolean; testID: string; compact?: boolean;
+export function ComparisonHeaders({ name, layout, metric, axis = true, testID, column, compact = false, currentOnly = false }: {
+  name: ReactNode; layout: ComparisonLayout; metric: ComparisonMetric; axis?: boolean; testID: string; compact?: boolean; currentOnly?: boolean;
   column?: (position: ComparisonColumnPosition, width: number) => ReactNode;
 }) {
   const passive = compact && !column;
-  const labels = compact ? COMPACT_COLUMN_LABELS : COLUMN_LABELS;
+  const labels = columnLabels(compact, layout.compareWithTarget);
+  const names = columnNames(layout.compareWithTarget);
   const columns = <StatsTableFigures style={[layout.stacked && styles.stackedFigures, compact && styles.compactFigures]}>
     {labels.map((label, index) => {
       const width = layout.columns[index];
+      if (currentOnly && index > 0) return <View key={label} style={{ width }} />;
       const header = column
-        ? column({ key: COLUMN_KEYS[index], label, name: COLUMN_NAMES[index], index }, width)
+        ? column({ key: COLUMN_KEYS[index], label, name: names[index], index }, width)
         : <View accessible accessibilityRole="header"
-          accessibilityLabel={`${COLUMN_NAMES[index]}, ${metricUnit(metric)}`}
+          accessibilityLabel={`${names[index]}, ${metricUnit(metric)}`}
           style={[statsTableStyles.headerCell, passive && styles.passiveHeaderCell, statsTableStyles.headerCellNumeric, { width }]}>
           <StatsTableHeaderLabel label={label} />
         </View>;
@@ -213,24 +224,31 @@ export function ComparisonHeaders({ name, layout, metric, axis = true, testID, c
  * itself (the Exercise table): a reader never reaches an element inside a
  * pressable row, so offering one there would only lose the phrase.
  */
-export const comparisonValuesLabel = (row: ComparisonRow, metric: ComparisonMetric): string => {
+export const comparisonValuesLabel = (row: ComparisonRow, metric: ComparisonMetric, currentOnly = false): string => {
+  if (currentOnly) return `Now ${metricFigure(row.current, metric)}. ${metricUnit(metric)}.`;
   const figures = comparisonFigures(row, metric);
-  return `Now ${figures.now}, previous ${figures.previous}, change ${figures.change.text}. ${metricUnit(metric)}.`;
+  if (row.setTarget !== undefined) return `Now ${figures.now}, target ${figures.baseline}, difference ${figures.change.text}. working sets.`;
+  return `Now ${figures.now}, previous ${figures.baseline}, change ${figures.change.text}. ${metricUnit(metric)}.`;
 };
 
 export function ComparisonValues({ row, metric, layout, prefix, speak = true, compact = false }: {
   row: ComparisonRow; metric: ComparisonMetric; layout: ComparisonLayout; prefix: string; speak?: boolean; compact?: boolean;
 }) {
   const roles = useUiRoles();
-  const figures = comparisonFigures(row, metric);
-  const texts = [figures.now, figures.previous, figures.change.text];
-  const changeColour = { color: changeToneColourIn(roles, figures.change.tone) };
+  const currentOnly = !!layout.compareWithTarget && row.setTarget === undefined;
+  const texts = comparisonColumnTexts(row, metric, currentOnly);
+  const changeColour = { color: changeToneColourIn(roles, metricChange(row, metric).tone) };
   return <View accessible={speak || undefined}
-    accessibilityLabel={speak ? comparisonValuesLabel(row, metric) : undefined}
+    accessibilityLabel={speak ? comparisonValuesLabel(row, metric, currentOnly) : undefined}
     style={[layout.stacked && styles.stackedFigures, compact && layout.stacked && styles.compactFigures]} testID={`${prefix}-figures`}>
     <StatsTableFigures style={layout.stacked && styles.stackedValues} testID={`${prefix}-values`}>
-      {texts.map((value, index) => <ComparisonCell key={COLUMN_KEYS[index]} text={value} width={layout.columns[index]}
-        colour={COLUMN_KEYS[index] === 'change' ? changeColour : undefined} testID={`${prefix}-${COLUMN_KEYS[index]}`} />)}
+      {texts.map((value, index) => {
+        const key = index === 1 && layout.compareWithTarget ? 'target' : COLUMN_KEYS[index];
+        const width = layout.columns[index];
+        return value ? <ComparisonCell key={key} text={value} width={width}
+          colour={key === 'change' ? changeColour : undefined} testID={`${prefix}-${key}`} />
+          : <View key={key} style={{ width }} />;
+      })}
     </StatsTableFigures>
   </View>;
 }

@@ -21,12 +21,12 @@ import { useUiText, useUiTextTone } from '@/components/ui/text-roles';
 import { useNovemberAppearance } from '@/components/appearance/use-november-appearance';
 import Svg, { Path } from 'react-native-svg';
 import { InjuryBadge } from '@/components/injuries/injury-badge';
-import type { ProgressMuscleComparison } from '@/src/data';
+import type { MuscleSetTargets } from '@/src/preferences/targets';
 import type { InjuryView } from '@/src/data/injuries';
 import { resolveInjuryMuscleGroupId } from '@/src/injuries/injury-warning-engine';
 import type { MuscleReportAssignment } from '@/src/data/muscle-analytics';
 import type { ProgressMetric } from '@/src/preferences/model';
-import { ComparisonHeaders, ComparisonValues, comparisonFigures, metricUnit, resolveComparisonLayout, type ComparisonLayout } from './comparison-columns';
+import { ComparisonHeaders, ComparisonValues, comparisonFigures, comparisonValuesLabel, metricUnit, type MuscleComparisonRow, resolveComparisonLayout, type ComparisonLayout } from './comparison-columns';
 import { StatsTableRow, StatsTableName } from './stats-table';
 import {
   bodyOrientationForAngle,
@@ -40,7 +40,6 @@ import {
   type ActiveInjuryOverlay,
   type BodyOrientation,
   type MuscleOverlayStyle,
-  type MuscleSetTargets,
   type ProjectedMuscleBody,
 } from './muscle-body-projection';
 import { MuscleBodyCanvas } from './muscle-body-canvas';
@@ -48,7 +47,7 @@ import type { WireframeFrame } from './muscle-wireframe-renderer';
 import { hitWireframe, selectMuscleMeshes, wireframeCamera } from './muscle-wireframe-scene';
 
 type Props = {
-  readonly muscles: readonly ProgressMuscleComparison[];
+  readonly muscles: readonly MuscleComparisonRow[];
   readonly metric: ProgressMetric;
   readonly selectedId: string | null;
   readonly onSelect: (id: string) => void;
@@ -81,7 +80,7 @@ const LEGACY_REVERSE_ALIASES: Readonly<Record<string, readonly string[]>> = {
 
 const resolveDatasetMuscleId = (
   canonicalId: string,
-  muscles: readonly ProgressMuscleComparison[]
+  muscles: readonly MuscleComparisonRow[]
 ): string => {
   if (muscles.some(row => row.muscleGroupId === canonicalId)) {
     return canonicalId;
@@ -97,7 +96,7 @@ type HeaderProps = {
   readonly focus: boolean;
   readonly focusAvailable: boolean;
   readonly onFocusChange: (focus: boolean) => void;
-  readonly selectedMuscle: ProgressMuscleComparison | null;
+  readonly selectedMuscle: MuscleComparisonRow | null;
   readonly onPrev: () => void;
   readonly onNext: () => void;
   readonly onOpenPicker: () => void;
@@ -152,7 +151,7 @@ function MuscleBodyHeader({ orientation, onOrientationChange, focus, focusAvaila
 type PickerSheetProps = {
   readonly visible: boolean;
   readonly onDismiss: () => void;
-  readonly muscles: readonly ProgressMuscleComparison[];
+  readonly muscles: readonly MuscleComparisonRow[];
   readonly metric: ProgressMetric;
   readonly selectedId: string | null;
   readonly onSelectMuscle: (id: string) => void;
@@ -183,7 +182,7 @@ function MusclePickerSheet({
           return (
             <ListRow
               accessibilityHint="Selects this muscle on the 3D model"
-              accessibilityLabel={`${row.displayName}. Now ${figures.now}, previous ${figures.previous}, change ${figures.change.text}. ${unit}.`}
+              accessibilityLabel={`${row.displayName}. ${comparisonValuesLabel(row, metric)}`}
               density="sheet"
               key={row.muscleGroupId}
               onPress={() => onSelectMuscle(row.muscleGroupId)}
@@ -210,14 +209,12 @@ function MusclePickerSheet({
 }
 
 function MuscleAccessibilityTargets({ muscles, metric, selectedId, onSelect, activeInjuries }: Props) {
-  const unit = metricUnit(metric);
   return (
     <View
       pointerEvents="box-none"
       style={styles.srTargets}
       testID="stats-muscle-body-targets">
       {muscles.map(row => {
-        const figures = comparisonFigures(row, metric);
         const selected = row.muscleGroupId === selectedId;
         const matchingInjuries = activeInjuries
           ?.filter(
@@ -240,7 +237,7 @@ function MuscleAccessibilityTargets({ muscles, metric, selectedId, onSelect, act
         return (
           <Pressable
             accessibilityHint="Selects muscle on the 3D body model."
-            accessibilityLabel={`Select ${row.displayName}.${injuryNotice} Now ${figures.now}, previous ${figures.previous}, change ${figures.change.text}. ${unit}.`}
+            accessibilityLabel={`Select ${row.displayName}.${injuryNotice} ${comparisonValuesLabel(row, metric)}`}
             accessibilityRole="button"
             accessibilityState={{ selected, expanded: selected }}
             key={row.muscleGroupId}
@@ -397,7 +394,7 @@ function MuscleBodyViewportArea({
 }
 
 function MuscleBodyComparison({ selectedMuscle, metric, layout }: {
-  selectedMuscle: ProgressMuscleComparison; metric: ProgressMetric; layout: ComparisonLayout;
+  selectedMuscle: MuscleComparisonRow; metric: ProgressMetric; layout: ComparisonLayout;
 }) {
   const roles = useUiRoles();
   const values = <ComparisonValues compact row={selectedMuscle} metric={metric} layout={layout}

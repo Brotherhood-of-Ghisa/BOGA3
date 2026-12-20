@@ -31,7 +31,7 @@ import type { ExerciseAggregate } from '@/src/data/exercise-catalog-stats';
 import { useAuth } from '@/src/auth';
 import { useAccountLocalPreferenceState } from '@/src/preferences/hooks';
 import { effectiveMuscleTargetOverrides } from '@/src/preferences/muscle-targets';
-import type { MuscleSetTargets } from '@/components/stats/muscle-body-projection';
+import type { MuscleSetTargets } from '@/src/preferences/targets';
 import { MuscleViewButton, type MuscleViewControl } from '@/components/stats/muscle-view-sheet';
 import type { HeatmapView, ProgressExerciseMetric, ProgressMetric, ProgressMuscleLayout } from '@/src/preferences/model';
 import {
@@ -69,7 +69,7 @@ import { useDelayedFlag } from '@/components/stats/use-delayed-flag';
 import { ensureExerciseCatalogLoaded, useExerciseCatalog } from '@/src/exercise-catalog/cache';
 import { exerciseSearchTextMatches, normalizeExerciseSearchWords } from '@/src/exercise-catalog/search';
 import { useExerciseCatalogComparison } from '@/src/exercise-catalog/stats-cache';
-import { ProgressFilters } from '@/components/stats/progress-filters';
+import { ProgressFilters, type ProgressFiltersProps } from '@/components/stats/progress-filters';
 import { ProgressSelectionControls, useProgressSelection, type SelectedProgressItem } from '@/components/stats/progress-selection';
 import type { GymScopeOption } from '@/src/utils/gym-scope-route';
 
@@ -140,12 +140,13 @@ const EXERCISE_METRIC_OPTIONS = [
 // Period choices and accessibility wording follow [[comparison.window]].
 // `This week` is the only choice when Settings' Progress period is one week,
 // which leaves the chip inert rather than offering the same span twice.
-const periodOptions = (targetWindowWeeks: number) => {
+const periodOptions = (targetWindowWeeks: number, compareWithTarget: boolean) => {
   const thisWeek = { value: 'this-week' as ProgressPeriod, label: 'This week',
-    accessibilityLabel: `This week, ${formatPeriodComparison(7)}, full previous calendar week` };
+    accessibilityLabel: compareWithTarget ? 'This week, vs weekly target' : `This week, ${formatPeriodComparison(7)}, full previous calendar week` };
   if (targetWindowWeeks === 1) return [thisWeek];
   return [{ value: 'window' as ProgressPeriod, label: `${targetWindowWeeks} weeks`,
-    accessibilityLabel: `${targetWindowWeeks} weeks, ${formatPeriodComparison(targetWindowWeeks * 7)}, full previous calendar weeks` },
+    accessibilityLabel: compareWithTarget ? `${targetWindowWeeks} weeks, vs ${targetWindowWeeks}-week target`
+      : `${targetWindowWeeks} weeks, ${formatPeriodComparison(targetWindowWeeks * 7)}, full previous calendar weeks` },
     thisWeek];
 };
 
@@ -263,9 +264,10 @@ export type StatsScreenShellProps = {
 function ProgressSearchControls({ viewMode, tableVisible, grouped, onToggleGroup, query, onChangeQuery,
   gymId, gymOptions, onSelectGym, countSecondary = true, onChangeCountSecondary, defaultCountSecondary = true,
   countSecondaryVolume = true, onChangeCountSecondaryVolume, defaultCountSecondaryVolume = true, defaultGrouped = true,
-  muscleViewControl }: Pick<StatsScreenShellProps,
+  muscleViewControl, compareWithTarget }: Pick<StatsScreenShellProps,
   'viewMode' | 'gymId' | 'gymOptions' | 'onSelectGym' | 'countSecondary' | 'onChangeCountSecondary' | 'defaultCountSecondary'
   | 'countSecondaryVolume' | 'onChangeCountSecondaryVolume' | 'defaultCountSecondaryVolume' | 'defaultGrouped' | 'muscleViewControl'> & {
+  compareWithTarget?: ProgressFiltersProps['compareWithTarget'];
   tableVisible: boolean; grouped: boolean; onToggleGroup: () => void; query: string; onChangeQuery: (query: string) => void;
 }) {
   const exercise = viewMode === 'exercise';
@@ -274,7 +276,7 @@ function ProgressSearchControls({ viewMode, tableVisible, grouped, onToggleGroup
     autoCapitalize="none" clearLabel="Clear search input" onChangeText={onChangeQuery}
     placeholder={exercise ? 'Search exercises or muscles' : 'Search muscles'}
     testID={exercise ? 'stats-search-input' : 'stats-muscle-search-input'} value={query} />;
-  const filters = <ProgressFilters testID="stats-filters"
+  const filters = <ProgressFilters testID="stats-filters" compareWithTarget={compareWithTarget}
       grouping={tableVisible ? { value: grouped, onChange: onToggleGroup, opening: defaultGrouped } : undefined}
       secondary={!exercise && onChangeCountSecondary
         ? { value: countSecondary, onChange: onChangeCountSecondary, opening: defaultCountSecondary } : undefined}
@@ -306,7 +308,7 @@ function ProgressControls({ viewMode, onSelectViewMode, period, targetWindowWeek
     <View style={styles.filters} testID="stats-view-switch">
       <ToggleChip accessibilityLabel="Stats breakdown" options={VIEW_MODE_OPTIONS}
         value={viewMode} onChange={mode => { selection.cancel(); onSelectViewMode(mode); }} testID="stats-view-mode-chip" />
-      <ToggleChip accessibilityLabel="Stats period" options={periodOptions(targetWindowWeeks)}
+      <ToggleChip accessibilityLabel="Stats period" options={periodOptions(targetWindowWeeks, !!search.compareWithTarget?.value)}
         value={targetWindowWeeks === 1 ? 'this-week' : period} onChange={onSelectPeriod} testID="stats-period-chip" />
       {viewMode === 'muscle' ? (
         <ToggleChip accessibilityLabel="Progress metric" options={METRIC_OPTIONS}
@@ -341,6 +343,12 @@ function defaultProgressMuscleId(muscles: readonly ProgressMuscleComparison[] | 
     }
   }
   return bestId;
+}
+
+function useTargetComparison(view: StatsScreenShellProps['viewMode'], metric: ProgressMetric,
+  targets: StatsScreenShellProps['muscleTargets']): ProgressFiltersProps['compareWithTarget'] {
+  const [value, onChange] = useState(false);
+  return view === 'muscle' && metric === 'workingSetCount' && targets ? { value, onChange } : undefined;
 }
 
 // Exercise lists full exercise figures; Muscle owns the saved List/3D layout and its contributors.
@@ -409,6 +417,7 @@ export function StatsScreenShell({
     setGroupedDefault(defaultGrouped);
     setGrouped({ exercise: defaultGrouped, muscle: defaultGrouped });
   }
+  const compareWithTarget = useTargetComparison(viewMode, tableMetric, muscleTargets);
   const [muscleSearch, setMuscleSearch] = useState('');
   const [contributionId, setContributionId] = useState<string | null>(null);
 
@@ -488,7 +497,7 @@ export function StatsScreenShell({
         onSelectTableMetric={onSelectTableMetric} exerciseMetric={exerciseMetric} onSelectExerciseMetric={onSelectExerciseMetric}
         selection={selection} onShowSelected={() => { if (onOpenSelection && selection.selected) openHistory(
           onOpenSelection, selection.selected.map(item => item.id), selectionLaunchTarget.current); }}
-        search={{ viewMode, tableVisible, grouped: grouped[viewMode],
+        search={{ viewMode, tableVisible, compareWithTarget, grouped: grouped[viewMode],
           muscleViewControl,
           onToggleGroup: () => setGrouped(current => ({ ...current, [viewMode]: !current[viewMode] })),
           query: viewMode === 'exercise' ? searchQuery : muscleSearch,
@@ -508,6 +517,7 @@ export function StatsScreenShell({
           sortMode={exerciseSortMode} onPressSortHeader={handlePressExerciseSortHeader} /> : null : summary ? <ProgressMuscleView muscles={summary.muscles} metric={tableMetric} selectedId={effectiveContributionId} muscleLayout={muscleLayout}
           muscleView={muscleViewControl?.value}
           report={muscleReport}
+          compareWithTarget={compareWithTarget?.value}
           setTargets={muscleTargets && { ...muscleTargets, weeks: period === 'this-week' ? 1 : targetWindowWeeks }}
           grouped={grouped.muscle} searchQuery={muscleSearch}
           sortMode={muscleSortMode} onSort={header => setMuscleSortMode(mode => nextMuscleSortMode(mode, header))}
@@ -661,7 +671,7 @@ function ExerciseListView({
 // stay plain rather than offering a second, unreachable element.
 const exerciseRowLabel = (item: ExerciseListItem, metric: ProgressExerciseMetric): string => {
   const figures = comparisonFigures(item, metric);
-  return `Open ${item.name} heatmap. Now ${figures.now}, previous ${figures.previous}, change ${figures.change.text}. ${metricUnit(metric)}.`;
+  return `Open ${item.name} heatmap. Now ${figures.now}, previous ${figures.baseline}, change ${figures.change.text}. ${metricUnit(metric)}.`;
 };
 
 const exerciseSortHeaderLabel = (header: ExerciseSortHeader): string =>

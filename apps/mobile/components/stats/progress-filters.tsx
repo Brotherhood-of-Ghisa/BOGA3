@@ -17,6 +17,7 @@ const changedToggle = (toggle: Toggle | undefined): toggle is Toggle =>
   toggle !== undefined && toggle.value !== (toggle.opening ?? true);
 
 export type ProgressFiltersProps = {
+  compareWithTarget?: { value: boolean; onChange: (value: boolean) => void };
   /** Family grouping of the table in view; absent where no table shows. */
   grouping?: Toggle;
   /** Secondary work in muscle figures ([[muscle.secondary-filter]]); absent where none shows. */
@@ -33,26 +34,26 @@ export type ProgressFiltersProps = {
 };
 
 /** The offered choices off their opening value, as the button's label names them. */
-export const changedFilters = ({ grouping, secondary, secondaryVolume, gym }: Omit<ProgressFiltersProps, 'testID'>): string[] => [
+export const changedFilters = ({ compareWithTarget, grouping, secondary, secondaryVolume, gym }: Omit<ProgressFiltersProps, 'testID'>): string[] => [
   ...(gym && gym.value !== undefined ? [gymScopeLabel(gym.value, gym.options)] : []),
+  ...(compareWithTarget?.value ? ['comparing with target'] : []),
   ...(changedToggle(grouping) ? [grouping.value ? 'grouped' : 'not grouped'] : []),
   ...(changedToggle(secondary) ? [secondary.value ? 'secondary sets counted' : 'secondary sets not counted'] : []),
   ...(changedToggle(secondaryVolume) ? [secondaryVolume.value ? 'secondary volume counted' : 'secondary volume not counted'] : []),
 ];
 
 /**
- * Progress's view choices behind one button — family grouping, secondary sets
- * and the gym. The button fills while any choice is off its opening value;
+ * Progress's view choices behind one button. The button fills while any choice is off its opening value;
  * the sheet stays open across choices, and holds only the ones the view
  * offers. With none, there is no button.
  */
-export function ProgressFilters({ grouping, secondary, secondaryVolume, gym, testID }: ProgressFiltersProps) {
+export function ProgressFilters({ compareWithTarget, grouping, secondary, secondaryVolume, gym, testID }: ProgressFiltersProps) {
   const text = useUiText();
   const [open, setOpen] = useState(false);
   const origin = useRef<ComponentRef<typeof View> | null>(null);
   const offeredGym = gym && offersGymChoice(gym.value, gym.options) ? gym : undefined;
-  if (!grouping && !secondary && !secondaryVolume && !offeredGym) return null;
-  const changed = changedFilters({ grouping, secondary, secondaryVolume, gym: offeredGym });
+  if (!compareWithTarget && !grouping && !secondary && !secondaryVolume && !offeredGym) return null;
+  const changed = changedFilters({ compareWithTarget, grouping, secondary, secondaryVolume, gym: offeredGym });
   // The button that opened the sheet takes the reader's focus back.
   const restoreFocus = () => {
     if (Platform.OS === 'web') return;
@@ -79,6 +80,8 @@ export function ProgressFilters({ grouping, secondary, secondaryVolume, gym, tes
       <Sheet dismissLabel="Dismiss filters" onDismiss={() => setOpen(false)} onDismissed={restoreFocus}
         testID={`${testID}-sheet`} title="Filters" visible={open}>
         <ScrollView contentContainerStyle={styles.content}>
+          {compareWithTarget ? <SwitchRow label="Compare with Target" onValueChange={compareWithTarget.onChange}
+            testID="stats-compare-target-toggle" value={compareWithTarget.value} /> : null}
           {grouping ? <SwitchRow label="Group by muscle family" onValueChange={grouping.onChange}
             testID="stats-group-toggle" value={grouping.value} /> : null}
           {secondary ? <SwitchRow label="Sets: Primary only"

@@ -5,7 +5,7 @@ import { useUiText } from '@/components/ui/text-roles';
 import { hasComparisonMetric, resolveComparisonLayout } from './comparison-columns';
 import { StatsTable, statsTableStyles } from './stats-table';
 import { MuscleBodyCard } from './muscle-body-card';
-import type { MuscleSetTargets } from './muscle-body-projection';
+import { musclePeriodTarget, type MuscleSetTargets } from '@/src/preferences/targets';
 import type { MuscleView } from './muscle-view-sheet';
 import { HISTORY_VIEW_OPTIONS } from './history-view';
 import { ProgressTables, ProgressContributionRows, type ProgressTablesProps } from './progress-tables';
@@ -30,7 +30,7 @@ type Props = ProgressTablesProps & {
 // In 3D, one measured container and all displayed figures size both surfaces.
 export function ProgressMuscleView(props: Props) {
   const {
-    muscles,
+    muscles: comparisons,
     metric,
     selectedId,
     muscleLayout,
@@ -48,11 +48,17 @@ export function ProgressMuscleView(props: Props) {
   const activeInjuries = propInjuries ?? [];
   const reloadMetrics = useTissueReloadMetrics(activeInjuries, propMetrics);
 
-  if (muscleLayout === 'list') return <ProgressTables {...props} />;
+  const targets = props.compareWithTarget && metric === 'workingSetCount' ? props.setTargets : undefined;
+  const muscles = targets ? comparisons.map(row => ({
+    ...row,
+    setTarget: musclePeriodTarget(row.muscleGroupId, targets),
+    exercises: row.exercises.filter(exercise => exercise.current.workingSetCount > 0),
+  })) : comparisons;
+  if (muscleLayout === 'list') return <ProgressTables {...props} muscles={muscles} compareWithTarget={!!targets} />;
   const selected = muscles.find(row => row.muscleGroupId === selectedId);
   const exercises = selected?.exercises.filter(row => hasComparisonMetric(row, metric)) ?? [];
   const layout = resolveComparisonLayout(containerWidth || width - uiSpace.lg * 2,
-    selected ? [selected, ...exercises] : [], metric, false, { compact: true, outerInset: 0 });
+    selected ? [selected, ...exercises] : [], metric, false, { compact: true, outerInset: 0, compareWithTarget: !!targets });
   return (
     <View style={styles.body} testID="stats-muscle-3d"
       onLayout={event => setContainerWidth(event.nativeEvent.layout.width)}>

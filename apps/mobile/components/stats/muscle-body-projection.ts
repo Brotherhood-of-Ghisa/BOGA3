@@ -4,7 +4,7 @@ import type { ProgressMuscleComparison } from '@/src/data';
 import { isCombinedMuscleKey } from '@/src/data/combined-muscles';
 import type { MuscleReportAssignment } from '@/src/data/muscle-analytics';
 import type { ProgressMetric } from '@/src/preferences/model';
-import { muscleTargetAttainment } from '@/src/preferences/targets';
+import { musclePeriodTarget, muscleTargetAttainment, type MuscleSetTargets } from '@/src/preferences/targets';
 import { resolveInjuryMuscleGroupId } from '@/src/injuries/injury-warning-engine';
 import {
   MUSCLE_BODY_MESH,
@@ -15,12 +15,6 @@ import {
 import { MOUSTACHE_LCH, NOVEMBER_MOUSTACHE_MESH } from './muscle-body-moustache';
 
 export type BodyOrientation = 'front' | 'back';
-
-export type MuscleSetTargets = {
-  readonly weeklyTarget: number;
-  readonly weeks: number;
-  readonly weeklyTargets?: Readonly<Record<string, number>>;
-};
 
 export type ThemeShadeRoles = Pick<
   UiRoles,
@@ -167,12 +161,10 @@ const BODY_MUSCLE_IDS = new Set<string>(MUSCLE_BODY_MESH.materials);
 const muscleSetScore = (row: ProgressMuscleComparison, targets?: MuscleSetTargets): number | null => {
   if (!targets) return null;
   const count = row.current.workingSetCount;
-  const overrides = targets.weeklyTargets ?? {};
-  const weeklyTarget = Object.hasOwn(overrides, row.muscleGroupId) ? overrides[row.muscleGroupId] : targets.weeklyTarget;
-  if (!Number.isFinite(count) || count <= 0 || !Number.isFinite(weeklyTarget) || weeklyTarget <= 0
-    || !Number.isFinite(targets.weeks) || targets.weeks <= 0) return null;
+  const target = musclePeriodTarget(row.muscleGroupId, targets);
+  if (!Number.isFinite(count) || count <= 0 || !Number.isFinite(target)) return null;
   // Reuse the light/middle/dark anchors at 0/50/100% attainment.
-  return 2 * muscleTargetAttainment(count, weeklyTarget, targets.weeks) - 1;
+  return 2 * muscleTargetAttainment(count, target) - 1;
 };
 
 const muscleVolumeChange = (row: ProgressMuscleComparison): number | null => {
