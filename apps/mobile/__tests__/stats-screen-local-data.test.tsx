@@ -149,6 +149,7 @@ const inFilters = <T,>(inside: () => T): T => {
   fireEvent(screen.getByTestId('stats-filters-sheet'), 'accessibilityEscape');
   return result;
 };
+const toggleTarget = () => inFilters(() => fireEvent.press(screen.getByTestId('stats-compare-target-toggle')));
 const toggleGroup = () => inFilters(() => fireEvent.press(screen.getByTestId('stats-group-toggle')));
 const groupChecked = () => inFilters(() => screen.getByTestId('stats-group-toggle').props.accessibilityState.checked);
 const chooseGym = (key: string) => inFilters(() => fireEvent.press(screen.getByTestId(`stats-gym-option-${key}`)));
@@ -257,7 +258,16 @@ describe('Stats over real data', () => {
     await act(async () => updatePreferences({ muscleTargetMode: 'per-muscle',
       muscleTargetOverrides: { back_lats: 1, cm_back: 99 } }));
     expect(scores().get('back_lats')).toBe(0);
+    const graded = scores();
+    toggleTarget();
+    expect(scores()).toEqual(graded);
+    expect(screen.getByTestId('stats-muscle-body-comparison-target')).toHaveTextContent(/^4$/);
+    expect(change()).toHaveTextContent(/^−2$/);
+    expect(screen.getByTestId('stats-muscle-body-target-back_lats').props.accessibilityLabel)
+      .toContain('Now 2, target 4, difference −2');
+    expect(screen.getByTestId('stats-contributions-header')).toHaveTextContent(/^ExerciseNow$/);
     chooseFilter('metric', 'Volume');
+    expect(screen.queryByTestId('stats-muscle-body-comparison-target')).toBeNull();
     expect(change()).toHaveTextContent(/^\+100%$/);
     const before = screen.UNSAFE_getByType(MuscleBodyCard).props.muscles;
     const beforeScores = scores();
@@ -374,6 +384,14 @@ describe('Stats over real data', () => {
     fireEvent.press(screen.getByTestId('stats-muscle-sort-change'));
     expectSorted('change', false);
     expect(screen.getByTestId('stats-muscle-sort-change-indicator-up', { includeHiddenElements: true })).toBeTruthy();
+    await act(async () => updatePreferences({ muscleTargetMode: 'per-muscle', muscleTargetOverrides: { quads: 19, calves: 1 } }));
+    toggleTarget();
+    fireEvent.press(screen.getByTestId('stats-muscle-sort-target'));
+    expectSorted('target', true);
+    fireEvent.press(screen.getByTestId('stats-muscle-sort-target'));
+    expectSorted('target', false);
+    fireEvent.press(screen.getByTestId('stats-muscle-sort-change'));
+    expectSorted('change', true);
     chooseFilter('metric', 'Volume');
     for (const [column, label] of [['now', 'Now'], ['previous', 'Prev'], ['change', 'Δ']]) {
       expect(within(screen.getByTestId(`stats-muscle-sort-${column}`)).getByText(label)).toBeTruthy();
@@ -845,6 +863,50 @@ describe('Stats over real data', () => {
   const previous = (id: string) => String(value(id, 'previous').props.children);
   const contribution = (column: string) => screen.getByTestId(`stats-contribution-${SQUAT}-${column}`);
 
+  it('compares Muscle Sets with each effective weekly target for the selected period on this visit only', async () => {
+    await renderMuscleList();
+    expect(previous('quads')).toBe('2');
+    inFilters(() => {
+      const toggle = screen.getByRole('switch', { name: 'Compare with Target' });
+      expect(toggle).toHaveProp('accessibilityState', { checked: false });
+      fireEvent.press(toggle);
+      expect(toggle).toHaveProp('accessibilityState', { checked: true });
+    });
+    expect(screen.getByTestId('stats-filters').props.accessibilityLabel).toContain('comparing with target');
+    expect(screen.queryByTestId('stats-muscle-sort-previous')).toBeNull();
+    expect(value('quads', 'target')).toHaveTextContent(/^8$/);
+    await act(async () => updatePreferences({ weeklyWorkingSetTarget: 9, muscleTargetMode: 'per-muscle',
+      muscleTargetOverrides: { quads: 5 } }));
+    expect(value('quads', 'now')).toHaveTextContent(/^7$/);
+    expect(value('quads', 'target')).toHaveTextContent(/^5$/);
+    expect(value('quads', 'change')).toHaveTextContent(/^\+2$/);
+    expect(value('calves', 'target')).toHaveTextContent(/^9$/);
+    expect(value('calves', 'change')).toHaveTextContent(/^−9$/);
+    select('quads');
+    expect(contribution('now')).toHaveTextContent(/^7$/);
+    expect(screen.queryAllByTestId(/^stats-contribution-.*-(previous|target|change)$/)).toHaveLength(0);
+    chooseFilter('period', '4 weeks');
+    expect(value('quads', 'target')).toHaveTextContent(/^20$/);
+    expect(value('calves', 'target')).toHaveTextContent(/^36$/);
+    expect(screen.getByTestId('stats-period-chip').props.accessibilityLabel).toContain('vs 4-week target');
+    chooseFilter('period', 'This week');
+    toggleTarget();
+    expect(previous('quads')).toBe('2');
+    expect(value('quads', 'change')).toHaveTextContent(/^\+5$/);
+    toggleTarget();
+    chooseFilter('metric', 'Volume');
+    inFilters(() => expect(screen.queryByTestId('stats-compare-target-toggle')).toBeNull());
+    expect(screen.getByTestId('stats-muscle-sort-previous')).toBeTruthy();
+    chooseFilter('metric', 'Sets');
+    expect(value('quads', 'target')).toHaveTextContent(/^5$/);
+    chooseFilter('view-mode', 'Exercise');
+    inFilters(() => expect(screen.queryByTestId('stats-compare-target-toggle')).toBeNull());
+    screen.unmount();
+    await renderStats();
+    await screen.findByTestId('stats-muscle-row-quads-previous');
+    expect(previous('quads')).toBe('2');
+  });
+
   it('pins every selector and exercise search outside either scroll, with Sessions last even for an empty search', async () => {
     await renderMuscleList();
     const assertPinned = (scrollId: string) => {
@@ -1002,6 +1064,8 @@ describe('Stats over real data', () => {
     for (const column of ['now', 'change']) {
       expect(contribution(column).props.children).toBe(value('quads', column).props.children);
     }
+    toggleTarget();
+    expect(value('quads', 'change')).toHaveTextContent(/^−5$/);
   });
 
   it.each(['workingSetCount', 'totalVolume'])('reconciles multiple %s contributors in both periods without a Total row', async metric => {
@@ -1076,6 +1140,10 @@ describe('Stats over real data', () => {
     select('back_lats');
     expect(screen.getByTestId(`stats-contribution-${PULLDOWN}-previous`)).toHaveTextContent(/^1$/);
     expect(screen.queryByTestId('stats-contributions-empty')).toBeNull();
+    toggleTarget();
+    expect(screen.queryByTestId(`stats-contribution-${PULLDOWN}-now`)).toBeNull();
+    expect(screen.getByTestId('stats-contributions-empty')).toHaveTextContent(/in this period/);
+    toggleTarget();
     select('calves');
     expect(screen.getByTestId('stats-contributions-empty')).toHaveTextContent('No working sets for Calves in either period');
     chooseFilter('metric', 'Volume');

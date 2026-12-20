@@ -52,18 +52,21 @@ Code: `apps/mobile/app/exercise-history.tsx`; `apps/mobile/src/rm-curve/model.ts
 
 ### comparison.window · definition · accepted
 
-Weeks start Monday. Presentation uses local time; CoW uses the authoritative
-group calendar of [[groups.cow-calendar]].
+Weeks start Monday, locally except for [[groups.cow-calendar]].
 
-| Screen | Current period | Compared with |
+| Screen | Current period | Default comparison |
 | --- | --- | --- |
-| Progress, N weeks | the last N calendar weeks, from the Monday N − 1 weeks back until now; N is Settings' `Progress period (weeks)` | the preceding N full calendar weeks |
-| Progress, This week (N = 1) | this calendar week until now; the only choice when N is 1 | the whole previous calendar week |
-| Today, week figures | this calendar week until now | the whole previous calendar week |
-| Groups, At a glance total | the stepper's calendar week (until now when current), every current member | that week's whole previous calendar week, the same members |
+| Progress, N weeks | Settings' N calendar weeks through now, including this week | preceding N full weeks |
+| Progress, This week (only choice when N = 1), and Today, week figures | this week through now | full previous week |
+| Groups, At a glance total | selected week (through now if current), every current member | full previous week, same members |
 
-Why: include the unfinished week; Today's bar targets last week's whole total.
-Code: `calendarWeekBounds`, `shiftCalendarWeeks` in `apps/mobile/src/utils/calendar-weeks.ts`; `computeProgressComparisons` in `apps/mobile/src/data/stats.ts`; the week window in `apps/mobile/src/progress-summary/calculations.ts`; `buildGroupWeekTotals` in `apps/mobile/src/groups/home-view-model.ts`.
+Progress → Muscle → Sets offers Compare with Target, off by default per visit.
+When on, compare against [[muscle.weekly-targets]] × selected weeks, counting
+this week in full. Exercises show current contributions only. 3D colours
+still follow [[comparison.colour-scale]].
+
+Why: compare progress with past work or personal goals.
+Code: `musclePeriodTarget` in `apps/mobile/src/preferences/targets.ts`, `apps/mobile/components/stats/progress-muscle-view.tsx`; `calendarWeekBounds`, `shiftCalendarWeeks` in `apps/mobile/src/utils/calendar-weeks.ts`; `computeProgressComparisons` in `apps/mobile/src/data/stats.ts`; the week window in `apps/mobile/src/progress-summary/calculations.ts`; `buildGroupWeekTotals` in `apps/mobile/src/groups/home-view-model.ts`.
 
 ### comparison.history-window · definition · accepted
 

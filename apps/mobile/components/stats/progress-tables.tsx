@@ -4,7 +4,7 @@ import { Icon, StatePanel, makeStyles, uiBorder } from '@/components/ui';
 import type { ProgressExerciseComparison, ProgressMuscleComparison } from '@/src/data';
 import type { HeatmapView, ProgressMetric } from '@/src/preferences/model';
 import {
-  COLUMN_KEYS, COLUMN_NAMES, ComparisonHeaders, ComparisonValues, compareOptionalNumbers, comparisonSortValues,
+  COLUMN_KEYS, columnNames, type MuscleComparisonRow, ComparisonHeaders, ComparisonValues, compareOptionalNumbers, comparisonSortValues,
   hasComparisonMetric, metricUnit, comparisonValuesLabel, resolveComparisonLayout, type ComparisonColumnKey,
   type ComparisonLayout,
 } from './comparison-columns';
@@ -19,7 +19,8 @@ import type { SelectedProgressItem } from './progress-selection';
 export type ProgressTableMetric = ProgressMetric;
 
 export type ProgressTablesProps = {
-  muscles: ProgressMuscleComparison[]; metric: ProgressTableMetric; selectedId: string | null;
+  compareWithTarget?: boolean;
+  muscles: MuscleComparisonRow[]; metric: ProgressTableMetric; selectedId: string | null;
   grouped?: boolean; searchQuery?: string; sortMode?: MuscleSortMode;
   onSort?: (header: MuscleSortHeader) => void;
   onSelect: (id: string) => void;
@@ -73,8 +74,8 @@ export const familyHasHeader = (family: string, counts?: ReadonlyMap<string, num
 export const compareFamilySections = (left: string, right: string, counts?: ReadonlyMap<string, number>): number =>
   Number(familyHasHeader(left, counts)) - Number(familyHasHeader(right, counts)) || compareProgressFamilies(left, right);
 
-export const sortProgressMuscles = (muscles: ProgressMuscleComparison[], mode: MuscleSortMode,
-  metric: ProgressMetric, grouped: boolean, familyCounts?: ReadonlyMap<string, number>): ProgressMuscleComparison[] => {
+export const sortProgressMuscles = (muscles: MuscleComparisonRow[], mode: MuscleSortMode,
+  metric: ProgressMetric, grouped: boolean, familyCounts?: ReadonlyMap<string, number>): MuscleComparisonRow[] => {
   const descending = mode.endsWith('-desc');
   const key = mode.slice(0, mode.lastIndexOf('-')) as 'name' | ComparisonColumnKey;
   const counts = familyCounts ?? countFamilyMuscles(muscles.map(row => row.familyName));
@@ -92,7 +93,7 @@ export const sortProgressMuscles = (muscles: ProgressMuscleComparison[], mode: M
 // List shares Exercise's separate sortable columns and responsive rows, with
 // history and contribution disclosure kept as separate 44pt targets.
 export function ProgressTables(props: ProgressTablesProps) {
-  const { muscles, metric, selectedId, onSelect, onMuscleHistory, onExerciseHistory,
+  const { muscles, metric, compareWithTarget, selectedId, onSelect, onMuscleHistory, onExerciseHistory,
     grouped = true, searchQuery = '', sortMode = 'now-desc', onSort, selection } = props;
   const styles = useStyles();
   const selecting = selection?.items != null;
@@ -106,11 +107,11 @@ export function ProgressTables(props: ProgressTablesProps) {
   const selected = selecting ? undefined : rows.find(row => row.muscleGroupId === selectedId);
   const exercises = selected?.exercises.filter(row => hasComparisonMetric(row, metric)) ?? [];
   const activeSort = sortMode.slice(0, sortMode.lastIndexOf('-')) as 'name' | ComparisonColumnKey;
-  const layout = resolveComparisonLayout(width, [...rows, ...exercises], metric, true, { compact: true, activeSort });
+  const layout = resolveComparisonLayout(width, [...rows, ...exercises], metric, true, { compact: true, activeSort, compareWithTarget });
   return <View testID="stats-muscle-table-container"><StatsTable testID="stats-muscle-table">
     <ComparisonHeaders compact layout={layout} metric={metric} testID="stats-muscle-table-header"
-      name={<MuscleSortHeaderCell header="muscle" label="Muscle" metric={metric} mode={sortMode} onSort={onSort} />}
-      column={(column, columnWidth) => <MuscleSortHeaderCell header={column.key} label={column.label}
+      name={<MuscleSortHeaderCell header="muscle" label="Muscle" compareWithTarget={compareWithTarget} metric={metric} mode={sortMode} onSort={onSort} />}
+      column={(column, columnWidth) => <MuscleSortHeaderCell header={column.key} label={column.label} compareWithTarget={compareWithTarget}
         metric={metric} mode={sortMode} onSort={onSort} width={columnWidth} />} />
     {rows.length === 0 ? <StatePanel fill={false} body="No muscles match the search query." testID="stats-muscle-list-empty" /> : null}
     {rows.map((row, index) => <Fragment key={row.muscleGroupId}>
@@ -138,7 +139,8 @@ export function ProgressContributionRows({ muscle, metric, layout, onHistory, sp
   return <>
     {header ? <Headers axis={axis} name="Exercise" layout={layout} metric={metric} testID="stats-contributions-header" /> : null}
     {exercises.length === 0 ? <StatePanel fill={false} testID="stats-contributions-empty"
-      body={`No ${metric === 'workingSetCount' ? 'working sets' : 'volume-included sets'} for ${muscle.displayName} in either period`} /> : (splitByEffort ? (['primary', 'secondary'] as const).map(role => {
+      body={layout.compareWithTarget ? `No working sets for ${muscle.displayName} in this period`
+        : `No ${metric === 'workingSetCount' ? 'working sets' : 'volume-included sets'} for ${muscle.displayName} in either period`} /> : (splitByEffort ? (['primary', 'secondary'] as const).map(role => {
         const rows = exercises.filter(row => row.role === role);
         return rows.length > 0 ? <Fragment key={role}>
           <StatsTableFamily compact name={role === 'primary' ? 'Primary effort' : 'Secondary effort'} />
@@ -149,21 +151,22 @@ export function ProgressContributionRows({ muscle, metric, layout, onHistory, sp
   </>;
 }
 
-const describeMuscleSort = (mode: MuscleSortMode) => {
+const describeMuscleSort = (mode: MuscleSortMode, target?: boolean) => {
   if (mode.startsWith('name-')) return mode === 'name-asc' ? 'name A to Z' : 'name Z to A';
   const key = mode.slice(0, mode.lastIndexOf('-')) as ComparisonColumnKey;
-  return `${COLUMN_NAMES[COLUMN_KEYS.indexOf(key)]} — ${mode.endsWith('-asc') ? 'low to high' : 'high to low'}`;
+  return `${columnNames(target)[COLUMN_KEYS.indexOf(key)]} — ${mode.endsWith('-asc') ? 'low to high' : 'high to low'}`;
 };
 
-function MuscleSortHeaderCell({ header, label, metric, mode, onSort, width }: {
+function MuscleSortHeaderCell({ header, label, metric, mode, onSort, width, compareWithTarget }: {
   header: MuscleSortHeader; label: string; metric: ProgressMetric; mode: MuscleSortMode;
-  onSort: ProgressTablesProps['onSort']; width?: number;
+  onSort: ProgressTablesProps['onSort']; width?: number; compareWithTarget?: boolean;
 }) {
   const key = header === 'muscle' ? 'name' : header;
-  const named = header === 'muscle' ? 'Muscle' : `${COLUMN_NAMES[COLUMN_KEYS.indexOf(header)]}, ${metricUnit(metric)}`;
+  const named = header === 'muscle' ? 'Muscle' : `${columnNames(compareWithTarget)[COLUMN_KEYS.indexOf(header)]}, ${metricUnit(metric)}`;
   return <StatsTableSortHeader compact label={label} active={mode.startsWith(`${key}-`)} descending={mode.endsWith('-desc')}
-    description={named} currentSort={describeMuscleSort(mode)} nextSort={describeMuscleSort(nextMuscleSortMode(mode, header))}
-    onPress={() => onSort?.(header)} testID={`stats-muscle-sort-${header}`} numeric={header !== 'muscle'}
+    description={named} currentSort={describeMuscleSort(mode, compareWithTarget)}
+    nextSort={describeMuscleSort(nextMuscleSortMode(mode, header), compareWithTarget)}
+    onPress={() => onSort?.(header)} testID={`stats-muscle-sort-${compareWithTarget && header === 'previous' ? 'target' : header}`} numeric={header !== 'muscle'}
     style={width === undefined ? statsTableStyles.nameCell : { width }} />;
 }
 
@@ -171,12 +174,12 @@ function MuscleSortHeaderCell({ header, label, metric, mode, onSort, width }: {
 function Headers({ name, layout, metric, testID, axis }: {
   name: string; layout: ComparisonLayout; metric: ProgressTableMetric; testID: string; axis: boolean;
 }) {
-  return <ComparisonHeaders compact axis={axis} layout={layout} metric={metric} testID={testID}
+  return <ComparisonHeaders compact currentOnly={layout.compareWithTarget} axis={axis} layout={layout} metric={metric} testID={testID}
     name={<StatsTableHeaderLabel label={name} />} />;
 }
 
 function MuscleRow({ row, metric, layout, expanded, onSelect, onHistory, selection }: {
-  row: ProgressMuscleComparison; metric: ProgressTableMetric; layout: ComparisonLayout; expanded: boolean;
+  row: MuscleComparisonRow; metric: ProgressTableMetric; layout: ComparisonLayout; expanded: boolean;
   onSelect: ProgressTablesProps['onSelect']; onHistory: ProgressTablesProps['onMuscleHistory'];
   selection: ProgressTablesProps['selection'];
 }) {
@@ -215,7 +218,7 @@ function ExerciseRow({ row, metric, layout, onHistory, hideRole, axis }: {
 }) {
   const name = useRef<ComponentRef<typeof View>>(null);
   const role = hideRole ? undefined : row.role === 'primary' ? 'Primary' : 'Secondary';
-  const historyValue = [role, layout.stacked ? comparisonValuesLabel(row, metric) : undefined].filter(Boolean).join('. ');
+  const historyValue = [role, layout.stacked ? comparisonValuesLabel(row, metric, layout.compareWithTarget) : undefined].filter(Boolean).join('. ');
   const prefix = `stats-contribution-${row.exerciseDefinitionId}`;
   const values = <ComparisonValues row={row} metric={metric} layout={layout} prefix={prefix} compact speak={!layout.stacked} />;
   return <StatsTableRow testID={prefix} meta={layout.stacked ? undefined : values} trailing={axis ? null : undefined}
