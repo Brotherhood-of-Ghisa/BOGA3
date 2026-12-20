@@ -4,7 +4,7 @@ import { dumbbell, type equipmentOf } from './raster-held';
 import { DIP_BARS, machineLeg } from './raster-scenery';
 import { capsule, disc, flat } from './raster-shapes';
 import { farPoint, type Keyframe, type Point, type Pose } from './rig';
-import { dipRise, projectedLeg, type Viewpoint } from './view-angle';
+import { dipRise, dumbbellRest, gripsAt, projectedLeg, type Viewpoint } from './view-angle';
 
 type Gear = ReturnType<typeof equipmentOf>;
 type Effects = Keyframe['fx'];
@@ -136,7 +136,13 @@ export function angledEquipment(camera: Viewpoint, pose: Pose, fx: Effects, gear
     case undefined: return gear;
     default: {
       const scene = { parts: furniture(camera, fx.scene) };
-      const farHand = gear.farHand && !fx.dumbbellsDown
+      const rest = (fx.dumbbellsDown || fx.parked) && dumbbellRest(camera.lift, fx.dumbbellsDown);
+      if (rest) {
+        const { near, far } = gripsAt(camera, rest);
+        const held = [dumbbell(near, fx.gold ? 'gold' : 'plate', false)];
+        return { ...gear, scene, held, farHand: gear.farHand && dumbbell(far, 'plate', false) };
+      }
+      const farHand = gear.farHand
         ? dumbbell(farPoint(pose, 'hand'), fx.gold ? 'gold' : 'plate', fx.scene === 'arnold-press' && pose.hand[1] > pose.head[1] + 1)
         : gear.farHand;
       return { ...gear, scene, farHand, between: NOTHING };

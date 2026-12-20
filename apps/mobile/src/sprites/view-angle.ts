@@ -1,6 +1,11 @@
 import type { SpriteAnimation } from './animations';
+import { DIP_GRIP } from './clips-dips';
+import { WP_HANG } from './clips-weighted-pullup';
 import { along } from './raster-body';
-import { farPoint, mixPose, type Keyframe, type Point, type Pose } from './rig';
+import {
+  ARNOLD_DUMBBELL_REST, FLOOR_DUMBBELL_REST, PREACHER_LEDGE, REST_STAND,
+  farPoint, mixPose, type Keyframe, type Point, type Pose,
+} from './rig';
 
 const flat = new Set<SpriteAnimation>(['bench', 'dumbbell-bench-press', 'lying-face-pull']);
 const presses = new Set<SpriteAnimation>(['dumbbell-bench-press', 'incline-dumbbell-bench-press', 'dumbbell-arnold-press']);
@@ -104,6 +109,41 @@ export function viewWeight({ fx, pose, off, viewWeight }: Keyframe) {
   return fx.scene || fx.prop || pose.plate || pose.handle || pose.support ? 1 - (off ?? 0) : 0;
 }
 
+export function dumbbellRest(lift: SpriteAnimation, down?: boolean) {
+  if (lift === 'dumbbell-preacher-curl') return down ? FLOOR_DUMBBELL_REST : PREACHER_LEDGE;
+  if (lift === 'dumbbell-arnold-press') return ARNOLD_DUMBBELL_REST;
+  if (presses.has(lift)) return FLOOR_DUMBBELL_REST;
+}
+
+// Parked dumbbells and the hands setting them down share the same projection,
+// including the stagger of the far dumbbell and the tilt of the bench view.
+export function gripsAt(camera: Viewpoint, hand: Point) {
+  const pose = { ...REST_STAND, hand };
+  const widths = breadth(camera.lift, pose);
+  return {
+    near: projectedArm(camera, pose, false, widths).hand,
+    far: projectedArm(camera, pose, true, widths).hand,
+  };
+}
+
+// The torso can turn away before the hands release. Use the authored
+// distance from contact to blend the wrists independently of that turn.
+function holdContact(camera: Viewpoint, frame: Keyframe, pose: Pose) {
+  if (frame.off === 1 || !frame.fx.scene) return;
+  const { lift } = camera;
+  const anchor = lift === 'parallel-dips' ? DIP_GRIP.hand : lift === 'weighted-pullup' ? WP_HANG.hand
+    : dumbbellRest(lift, frame.fx.dumbbellsDown);
+  if (!anchor) return;
+  const hand = frame.pose.hand;
+  const grip = 1 - Math.hypot(hand[0] - anchor[0], hand[1] - anchor[1]) / 6;
+  if (grip <= 0) return;
+  const { near, far } = gripsAt(camera, hand);
+  pose.hand = along(pose.hand, near, grip);
+  if (lift !== 'dumbbell-preacher-curl') {
+    pose.far = { ...pose.far, hand: along(farPoint(pose, 'hand'), far, grip) };
+  }
+}
+
 export function turnPose(camera: Viewpoint, p: Pose, frame: Keyframe) {
   const { lift, project, s, angle } = camera;
   const weight = viewWeight(frame);
@@ -121,6 +161,7 @@ export function turnPose(camera: Viewpoint, p: Pose, frame: Keyframe) {
   }
   if (angle > 60 && p.face) delete turned.face;
   const pose = weight === 1 ? turned : mixPose(p, turned, weight);
+  holdContact(camera, frame, pose);
   // As the lifter turns away, parked equipment stays in the rack's view.
   if (frame.fx.scene && turned.plate) pose.plate = turned.plate;
   if (frame.fx.scene && turned.handle) pose.handle = turned.handle;

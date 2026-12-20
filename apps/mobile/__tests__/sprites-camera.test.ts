@@ -4,9 +4,10 @@ import { angledEquipment, hangingRack } from '@/src/sprites/angled-equipment';
 import { defaultAngle, SPRITE_ANIMATIONS } from '@/src/sprites/animations';
 import { DEFAULT_SPRITE_CHARACTER, rigPreset, SPRITE_RESOLUTIONS } from '@/src/sprites/character';
 import { cardClipId } from '@/src/sprites/clips';
+import { entryFrames, exitFrames, LIFT_EXITS } from '@/src/sprites/exits';
 import type { Equipment } from '@/src/sprites/raster-equipment';
 import { equipmentOf } from '@/src/sprites/raster-held';
-import { farPoint, type Point } from '@/src/sprites/rig';
+import { ARNOLD_DUMBBELL_REST, FLOOR_DUMBBELL_REST, PREACHER_LEDGE, farPoint, type Point } from '@/src/sprites/rig';
 import { clipSegment } from '@/src/sprites/routine';
 import { unifiedFrame } from '@/src/sprites/unified-art';
 import { unifiedRep, unifiedRoutine } from '@/src/sprites/unified-motion';
@@ -112,6 +113,66 @@ it('keeps the squat bar behind the shoulders and the swing centred on the hands'
     for (const frame of unifiedRep('kettlebell-swing')) {
       const { pose, bell } = solveSkeleton('kettlebell-swing', frame, look);
       expect(bell!.centre[0]).toBeCloseTo((pose.hand[0] + farPoint(pose, 'hand')[0]) / 2);
+    }
+  }
+});
+
+it.each(['parallel-dips', 'weighted-pullup'] as const)('holds both %s grips until release and through remounting', lift => {
+  const exit = LIFT_EXITS[lift]!;
+  const start = unifiedRep(lift)[0].pose.hand;
+  for (const path of [exitFrames(exit), entryFrames(exit)]) {
+    const grips = path.filter(k => k.pose.hand[0] === start[0] && k.pose.hand[1] === start[1]);
+    expect(grips.length).toBeGreaterThan(1);
+    for (const angle of [30, 60, 90]) {
+      const look = { ...rigPreset('exercise'), angle };
+      const held = solveSkeleton(lift, unifiedRep(lift)[0], look).pose;
+      for (const frame of grips) {
+        const { pose } = solveSkeleton(lift, frame, look);
+        expect(pose.hand).toEqual(held.hand);
+        expect(pose.far!.hand).toEqual(held.far!.hand);
+      }
+    }
+  }
+});
+
+function gripCentre(gear: Equipment) {
+  const grip = gear.parts.find(part => part.name === 'dumbbell-grip')?.shapes[0];
+  if (grip?.kind !== 'capsule') throw new Error('Missing dumbbell grip');
+  return [(grip.from[0] + grip.to[0]) / 2, (grip.from[1] + grip.to[1]) / 2];
+}
+
+it.each([
+  ['dumbbell-preacher-curl', PREACHER_LEDGE],
+  ['dumbbell-arnold-press', ARNOLD_DUMBBELL_REST],
+  ['dumbbell-bench-press', FLOOR_DUMBBELL_REST],
+  ['incline-dumbbell-bench-press', FLOOR_DUMBBELL_REST],
+] as const)('leaves %s weights at the point of release until picked back up', (lift, rest) => {
+  const exit = LIFT_EXITS[lift]!;
+  const frames = [unifiedRep(lift)[0], ...exitFrames(exit), ...entryFrames(exit)];
+  const parked = frames.filter(k => k.fx.parked || k.fx.dumbbellsDown);
+  const contact = frames.filter(k => k.pose.hand[0] === rest[0] && k.pose.hand[1] === rest[1]);
+  expect(parked.length).toBeGreaterThan(1);
+  expect(contact.length).toBeGreaterThan(1);
+  for (const angle of [30, 60, 90]) {
+    const look = { ...rigPreset('exercise'), angle };
+    const { camera, pose } = solveSkeleton(lift, parked[0], look);
+    const gear = angledEquipment(camera!, pose, parked[0].fx, equipmentOf(pose, parked[0].fx), 1);
+    const point = gripCentre(gear.held[0]);
+    for (const key of contact) {
+      const held = solveSkeleton(lift, key, look).pose;
+      expect(held.hand[0]).toBeCloseTo(point[0]);
+      expect(held.hand[1]).toBeCloseTo(point[1]);
+      if (gear.farHand) {
+        const far = gripCentre(gear.farHand);
+        expect(held.far!.hand![0]).toBeCloseTo(far[0]);
+        expect(held.far!.hand![1]).toBeCloseTo(far[1]);
+      }
+    }
+    for (const key of parked) {
+      const parkedPose = solveSkeleton(lift, key, look).pose;
+      const weights = angledEquipment(camera!, parkedPose, key.fx, equipmentOf(parkedPose, key.fx), 1);
+      expect(gripCentre(weights.held[0])).toEqual(point);
+      if (gear.farHand) expect(gripCentre(weights.farHand!)).toEqual(gripCentre(gear.farHand));
     }
   }
 });
