@@ -27,6 +27,8 @@ if [[ -n "${ANDROID_HOME:-}" && -d "${ANDROID_HOME}" ]]; then
   fi
 fi
 
+# Both iOS and Android source this file. A stale home install must not
+# shadow the Maestro selected by the caller (including Homebrew on macOS).
 if [[ -d "${HOME}/.maestro/bin" && ":$PATH:" != *":${HOME}/.maestro/bin:"* ]]; then
-  export PATH="${HOME}/.maestro/bin:${PATH}"
+  export PATH="${PATH}:${HOME}/.maestro/bin"
 fi
