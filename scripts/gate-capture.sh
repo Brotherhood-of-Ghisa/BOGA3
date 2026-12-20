@@ -51,6 +51,7 @@ capture_lane_start() {
   unset BOGA_JEST_REPORT BOGA_IOS_REPORT
   case "$1" in
     jest-*|sprites|handles|sync-infra) export BOGA_JEST_REPORT="$capture_reports/$1.xml" ;;
+    groups-api-live) export BOGA_JEST_REPORT="$capture_reports/$1.*.xml" ;;
     ios-*) export BOGA_IOS_REPORT="$capture_reports/$1." ;;
   esac
   if [[ "$1" == jest-coverage ]]; then
@@ -69,7 +70,7 @@ capture_lane_end() {
     [[ -f "$capture_lock/started" && "$lcov" -nt "$capture_lock/started" ]] &&
       cp "$lcov" "$capture_reports/lcov.info" || capture_warn LCOV
   fi
-  if [[ -n "${BOGA_JEST_REPORT:-}" && ! -s "$BOGA_JEST_REPORT" ]]; then
+  if [[ -n "${BOGA_JEST_REPORT:-}" ]] && ! compgen -G "$BOGA_JEST_REPORT" >/dev/null; then
     capture_warn "$lane JUnit"
   elif [[ -n "${BOGA_IOS_REPORT:-}" ]] && ! compgen -G "$BOGA_IOS_REPORT*.xml" >/dev/null; then
     capture_warn "$lane JUnit"

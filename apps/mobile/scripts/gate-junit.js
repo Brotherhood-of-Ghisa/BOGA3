@@ -14,8 +14,13 @@ module.exports = class GateJUnit {
     try {
       for (const [key] of inherited) delete process.env[key];
       const JUnit = require('jest-junit');
+      // A live groups lane launches two separate Jest processes.
+      const output = process.env.BOGA_JEST_REPORT;
+      const outputFile = output.endsWith('.*.xml')
+        ? output.slice(0, -5) + require('node:crypto').randomUUID() + '.xml'
+        : output;
       new JUnit(this.config, {
-        outputFile: process.env.BOGA_JEST_REPORT,
+        outputFile,
         suiteNameTemplate: '{filepath}',
         titleTemplate: '{classname} {title}',
       }).onRunComplete(contexts, results);

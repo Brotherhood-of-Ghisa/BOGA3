@@ -99,3 +99,9 @@ lane = "sync-infra"
 kind = "tests"
 format = "junit-xml"
 path = ".boga-reports/sync-infra.xml"
+
+[[gate.report]]
+lane = "groups-api-live"
+kind = "tests"
+format = "junit-xml"
+path = ".boga-reports/groups-api-live.*.xml"

@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -18,6 +18,10 @@ test('optional JUnit writes a native report and tolerates a blocked output', () 
     process.env.BOGA_JEST_REPORT = join(dir, 'lane.xml');
     reporter.onRunComplete([], result);
     expect(readFileSync(process.env.BOGA_JEST_REPORT, 'utf8')).toContain('<testsuites');
+    process.env.BOGA_JEST_REPORT = join(dir, 'groups-api-live.*.xml');
+    reporter.onRunComplete([], result);
+    reporter.onRunComplete([], result);
+    expect(readdirSync(dir).filter(file => /^groups-api-live\..+\.xml$/.test(file))).toHaveLength(2);
     process.env.BOGA_JEST_REPORT = dir;
     reporter.onRunComplete([], result);
     expect(readFileSync(sentinel, 'utf8')).toBe('untouched');
