@@ -6,7 +6,13 @@ module.exports = class GateJUnit {
   }
 
   onRunComplete(contexts, results) {
+    // jest-junit gives environment options precedence over reporter options.
+    // Isolate just its settings for this synchronous call, including the
+    // output path, identity templates and console-output switches.
+    const inherited = Object.entries(process.env).filter(([key]) =>
+      key.startsWith('JEST_JUNIT_') || key === 'JEST_SUITE_NAME' || key === 'JEST_USE_PATH_FOR_SUITE_NAME');
     try {
+      for (const [key] of inherited) delete process.env[key];
       const JUnit = require('jest-junit');
       new JUnit(this.config, {
         outputFile: process.env.BOGA_JEST_REPORT,
@@ -15,6 +21,8 @@ module.exports = class GateJUnit {
       }).onRunComplete(contexts, results);
     } catch {
       console.warn('[boga] optional Jest JUnit unavailable');
+    } finally {
+      for (const [key, value] of inherited) process.env[key] = value;
     }
   }
 };
