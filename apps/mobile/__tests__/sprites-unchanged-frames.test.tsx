@@ -113,6 +113,6 @@ it('draws Umarell\'s three designs as before', () => {
 const PINNED = {
   timer: { frames: 'c620049918a169d6', choices: 'ff51019f44120a0d' },
   timerSprite: 'c312ef6283e7b807',
-  picker: 'caeee0ec2f90639b',
+  picker: '988001db1c072010',
   umarell: 'c5cfe44ee8764a5f',
 };

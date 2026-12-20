@@ -167,8 +167,7 @@ function pullupRack(view: UnifiedLook['view']): Equipment {
 // The side-view machine uses a pivoting arm and a pad above the shoe.
 // Keep the same knee, release and parked positions as the BoGa exit.
 function extensionMachine(body: Skeleton, fx: Keyframe['fx'], legLength: number, scale: number): Equipment {
-  const legs = machineLeg(body.pose, fx, 'leg-extension');
-  if (fx.parked) legs.ankle = along(legs.knee, legs.ankle, legLength);
+  const legs = machineLeg(body.pose, fx, 'leg-extension', legLength);
   const ankle = along(legs.knee, legs.ankle, 0.77);
   const roller = legRoller({ ...legs, ankle }, 'leg-extension');
   const stack = 22 - (20 + 7 * legLength - legs.ankle[1]) * 0.85;
@@ -285,9 +284,13 @@ export function paintRig(lift: SpriteAnimation | null, key: Keyframe, look: Look
   const { pose, bar } = body;
   const { fx } = key;
   const canvas = new Canvas(scale);
-  const equipment = equipmentOf(pose, fx);
-  const machine = fx.scene === 'leg-extension';
-  const scene = machine ? extensionMachine(body, fx, (look.proportions?.legLength ?? 100) / 100, scale)
+  const legLength = (look.proportions?.legLength ?? 100) / 100;
+  // BoGa's original frame, weight stack and foreground ankle pad are
+  // already drawn by equipmentOf from the live leg pose at 1×.
+  const original = fx.scene === 'leg-extension' && look.build === 'boga' && scale === 1;
+  const equipment = equipmentOf(pose, fx, original ? legLength : 1);
+  const machine = fx.scene === 'leg-extension' && !original;
+  const scene = machine ? extensionMachine(body, fx, legLength, scale)
     : fx.scene === 'pullup' ? pullupRack(look.view) : equipment.scene;
   const held = machine ? [] : equipment.held;
   const { betweenLegs, between, farHand } = equipment;

@@ -125,13 +125,12 @@ const pressDumbbell = (pose: Pose, fx: Effects): Equipment => {
 
 // ---- the leg machines' pads ----
 
-const legPads = (legs: Pose, fx: Effects, scene: LegMachineScene): Equipment => {
-  const pose = machineLeg(legs, fx, scene);
+const legPads = (pose: Pose, fx: Effects, scene: LegMachineScene): Equipment => {
   const roller = legRoller(pose, scene);
   const curl = scene === 'leg-curl';
   return {
     unit: (canvas) => {
-      const pad = paint('bench');
+      const pad = paint(curl ? 'bench' : 'machinePad');
       if (curl) canvas.limb([15, 19], [19, 19], 2, pad);
       canvas.disc(...roller, 1.45, fx.gold ? paint('gold') : pad);
     },
@@ -232,11 +231,15 @@ const ballsAt = (pose: Pose, balls: readonly Ball[], tick: number): Equipment[] 
   balls.map(([dx, y, kind]) => ball(pose.hip[0] + dx, y, kind, tick));
 
 /** A frame's equipment by the layer it is painted in, for a pose as drawn (`drawnPose`). */
-export const equipmentOf = (pose: Pose, fx: Effects & { tick: number }) => ({
-  scene: scenery(pose, fx),
-  betweenLegs: fx.scene === 'weighted-pullup' && pose.plate ? hangingPlate(pose, fx) : null,
-  between: fx.scene === 'dip-bars' ? dipNearBar(!!fx.gold) : null,
-  farHand: fx.scene === 'arnold-press' || fx.scene === 'dumbbell-bench' || fx.scene === 'incline-dumbbells' ? farDumbbell(pose, fx) : null,
-  held: heldEquipment(pose, fx),
-  balls: fx.balls ? ballsAt(pose, fx.balls, fx.tick) : [],
-});
+export function equipmentOf(pose: Pose, fx: Effects & { tick: number }, legLength = 1) {
+  // The lever behind the shin and the pad in front must park together.
+  const legs = fx.scene === 'leg-extension' || fx.scene === 'leg-curl' ? machineLeg(pose, fx, fx.scene, legLength) : pose;
+  return {
+    scene: scenery(legs, fx, legLength),
+    betweenLegs: fx.scene === 'weighted-pullup' && pose.plate ? hangingPlate(pose, fx) : null,
+    between: fx.scene === 'dip-bars' ? dipNearBar(!!fx.gold) : null,
+    farHand: fx.scene === 'arnold-press' || fx.scene === 'dumbbell-bench' || fx.scene === 'incline-dumbbells' ? farDumbbell(pose, fx) : null,
+    held: heldEquipment(legs, fx),
+    balls: fx.balls ? ballsAt(pose, fx.balls, fx.tick) : [],
+  };
+}

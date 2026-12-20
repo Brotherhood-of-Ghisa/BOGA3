@@ -12,9 +12,10 @@ import {
 import { cardClipId, clipById } from '@/src/sprites/clips';
 import { MAX_STEP_PX, poseStep, type Keyframe } from '@/src/sprites/rig';
 import { clipSegment } from '@/src/sprites/routine';
-import { unifiedFrame } from '@/src/sprites/unified-art';
+import { unifiedFrame, unifiedRamps } from '@/src/sprites/unified-art';
 import { UNIFIED_FPS, SPATIAL_LIFTS, unifiedRep, unifiedRoutine, type SpatialLift } from '@/src/sprites/unified-motion';
 import { solveSkeleton } from '@/src/sprites/unified-skeleton';
+import { frameRects } from '../scripts/sprites/gallery/paint';
 
 const classic = DEFAULT_UNIFIED_LOOK;
 const exercise = rigPreset('exercise');
@@ -171,6 +172,62 @@ describe.each(SPATIAL_LIFTS)('%s', lift => {
         expect(renderPart(resizePart(large, part, 100))).toEqual(normal);
       }
     }
+  });
+});
+
+describe('the original BoGa extension machine', () => {
+  const lift = 'seated-leg-extension-machine';
+  const rep = unifiedRep(lift);
+  const draw = (index: number, look = classic) => unifiedFrame(lift, rep[index], character, look);
+
+  it('keeps the tall stack, upholstered seat and long base in the app and gallery for Bogus at 32px', () => {
+    const frame = draw(0);
+    const view = render(<UnifiedArtwork frame={frame} character={character} size={64} />);
+    const fills = view.UNSAFE_getAllByType(Path).map(path => path.props.fill);
+    const rects = frameRects(frame, unifiedRamps(character));
+    for (const piece of [
+      { x: 2, y: 13, w: 4, colour: '#979bbd' }, { x: 6, y: 13, w: 3, colour: '#6b2f3a' },
+      { x: 3, y: 22, w: 4, colour: '#3e4350' }, { x: 7, y: 29, w: 19, colour: '#979bbd' },
+    ]) {
+      expect(fills).toContain(piece.colour);
+      expect(rects).toContainEqual({ ...piece, alpha: 1 });
+    }
+    for (const base of [classic, exercise]) {
+      for (const resolution of SPRITE_RESOLUTIONS) {
+        const pixels = draw(0, { ...base, resolution }).pixels;
+        expect(pixels.some(run => run.m === 'machineFrame')).toBe(base === classic && resolution === 32);
+      }
+    }
+  });
+
+  it('keeps the shoes, belt buckle and mirror colours when the machine sinks out of view', () => {
+    const belted = { ...character, accessory: 'belt' as const };
+    const pose = clipById('ready').keyframes[0].pose;
+    const fx = { tick: 0, mirror: true };
+    const standing = unifiedFrame(lift, { pose, off: 1, fx }, belted, classic);
+    const hidden = unifiedFrame(lift, { pose, off: 1, fx: {
+      ...fx, scene: 'leg-extension', parked: true, sink: 32,
+    } }, belted, classic);
+    expect(standing.pixels.some(run => run.m === 'plate' && run.l === 3)).toBe(true);
+    expect(standing.pixels.some(run => run.m === 'bar' && run.l === 0 && run.x < 20)).toBe(true);
+    const ramps = unifiedRamps(belted);
+    expect(frameRects(hidden, ramps)).toEqual(frameRects(standing, ramps));
+  });
+
+  it.each([85, 90, 95, 100, 105, 110, 115])('lifts and parks the stack and ankle pad with %i%% legs', legLength => {
+    const look = resizePart(classic, 'legLength', legLength);
+    const start = draw(0, look);
+    const peak = draw(28, look);
+    const parked = unifiedFrame(lift, { ...rep[0], fx: { ...rep[0].fx, parked: true } }, character, look);
+    const stack = (frame: typeof start) => frame.pixels.filter(run => run.m === 'weightStack' && run.l !== 3);
+    // The shoe can shade the pad. Compare the occupied pixels across poses.
+    const roller = (frame: typeof start) => frame.pixels.filter(run => run.m === 'machinePad' && run.x > 18 && run.l !== 3)
+      .flatMap(run => Array.from({ length: run.w }, (_, i) => ({ x: run.x + i, y: run.y })));
+    expect(stack(start).map(run => run.y)).toEqual([22, 23, 24, 25, 26, 27]);
+    expect(stack(peak)[0].y).toBe(17);
+    expect(roller(peak)[0].x).toBeGreaterThan(roller(start)[0].x);
+    expect(stack(parked)).toEqual(stack(start));
+    expect(roller(parked)).toEqual(roller(start));
   });
 });
 

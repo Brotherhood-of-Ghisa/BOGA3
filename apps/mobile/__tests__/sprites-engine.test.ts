@@ -332,7 +332,8 @@ describe('sprite clips', () => {
       expect(pose.knee).toEqual(start.knee);
       expect(fx.scene).toBe(scene);
     }
-    const rollerPixels = (frame: ReturnType<typeof drawPose>) => frame.pixels.filter((run) => run.m === 'bench' && run.x > 17 && run.l !== 3);
+    const pad = scene === 'leg-extension' ? 'machinePad' : 'bench';
+    const rollerPixels = (frame: ReturnType<typeof drawPose>) => frame.pixels.filter((run) => run.m === pad && run.x > 17 && run.l !== 3);
     const frames = clipFrames(id, LOOK);
     expect(rollerPixels(frames[0])).not.toEqual(rollerPixels(frames[8]));
   });
@@ -420,7 +421,8 @@ describe('sprite clips', () => {
   });
 
   it('draws the equipment pads under bench press and the seated lifts throughout their clips', () => {
-    const benchMaterial = (id: ClipId) => clipFrames(id, LOOK).map((frame) => materials(frame).has('bench'));
+    const benchMaterial = (id: ClipId) => clipFrames(id, LOOK)
+      .map(frame => frame.pixels.some(({ m }) => m === 'bench' || m === 'machinePad'));
     const paddedLifts = new Set<string>([
       'bench', 'dumbbell-bench-press', 'dumbbell-preacher-curl', 'smith-incline-bench-press-60', 'incline-dumbbell-bench-press', ...SEATED_LIFTS,
     ]);
