@@ -1,7 +1,8 @@
 import { CARD_CLIP_IDS, type ClipId } from '@/src/sprites/clips';
 import { COMPLETION_CLIPS } from '@/src/sprites/completion-clips';
 import { STANDING_CLIPS } from '@/src/sprites/idle-clips';
-import { drawPose, type SpriteFrame } from '@/src/sprites/raster';
+import { drawPose } from './helpers/sprite-primitive-pose';
+import { type SpriteFrame } from '@/src/sprites/raster';
 import { drawnPose } from '@/src/sprites/raster-body';
 import { Canvas } from '@/src/sprites/raster-canvas';
 import { part, STEEL, type Part, type PartName } from '@/src/sprites/raster-equipment';

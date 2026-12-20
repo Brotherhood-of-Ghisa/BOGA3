@@ -1,4 +1,4 @@
-import type { BoGaAnimation } from './animations';
+import type { SpriteAnimation } from './animations';
 import { clipById, type ClipId } from './clips';
 import { atSpot, entryFrames, exitForScene, exitFrames, LIFT_EXITS, placedAtSpot, standingAt, type LiftExit } from './exits';
 import { CROUCH, FLOOR_SIT, MAX_STEP_PX, poseStep, REST_STAND, Timeline, tweenFrames, withoutPlate, type Effects, type Keyframe, type Pose } from './rig';
@@ -33,7 +33,7 @@ export const FLOOR_HIP_Y = 27;
 // Effects a bridge never carries: the flash is one frame, the Zzz belongs to sleep,
 // the thought bubble to thinking, the balls and the arm over the head to their clips,
 // the equipment going through the floor and the puffs to their moments.
-const STATE_ONLY: readonly (keyof Effects)[] = ['flash', 'zzz', 'thought', 'balls', 'armFront', 'sink', 'dust', 'poof'];
+const STATE_ONLY: readonly (keyof Effects)[] = ['medal', 'mirror', 'flash', 'zzz', 'thought', 'balls', 'armFront', 'sink', 'dust', 'poof'];
 
 /** What a routine plays: a clip's keyframes, once or (the last segment only) looping. */
 export type Segment = { clip: ClipId; keyframes: readonly Keyframe[]; loop: boolean; still: number };
@@ -51,7 +51,7 @@ export type Routine = { frames: Keyframe[]; starts: number[]; loopFrom: number |
  * a `lift` that leaves its equipment, a clip that is not the lift's own (an
  * idle clip, a reaction, asleep) plays at the lift's spot.
  */
-export const clipSegment = (id: ClipId, repeat = 1, lift?: BoGaAnimation): Segment => {
+export const clipSegment = (id: ClipId, repeat = 1, lift?: SpriteAnimation): Segment => {
   const clip = clipById(id);
   const exit = lift === undefined ? undefined : LIFT_EXITS[lift];
   const own = exit === undefined || id.startsWith(`${lift}/`);
@@ -61,7 +61,7 @@ export const clipSegment = (id: ClipId, repeat = 1, lift?: BoGaAnimation): Segme
   return { clip: id, keyframes, loop: clip.loop, still: clip.still };
 };
 
-/** A one-shot segment that holds its last frame `frames` frames more (Geezer's pause after the reps). */
+/** A one-shot segment that holds its last frame `frames` frames more (Floating's pause after the reps). */
 export const withHold = (segment: Segment, frames: number): Segment => {
   const last = segment.keyframes[segment.keyframes.length - 1];
   return frames > 0 ? { ...segment, keyframes: [...segment.keyframes, ...Array.from({ length: frames }, () => last)] } : segment;

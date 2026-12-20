@@ -31,8 +31,8 @@ export class PixelGrid<T> {
   readonly grid: (T | null)[][];
 
   constructor(readonly scale: number = 1) {
-    if (!Number.isInteger(scale) || scale < 1 || scale > MAX_SPRITE_SCALE) {
-      throw new RangeError(`Sprite scale must be a whole number from 1 to ${MAX_SPRITE_SCALE}, not ${scale}`);
+    if (scale !== 1.5 && (!Number.isInteger(scale) || scale < 1 || scale > MAX_SPRITE_SCALE)) {
+      throw new RangeError(`Sprite scale must be 1.5 or a whole number from 1 to ${MAX_SPRITE_SCALE}, got ${scale}`);
     }
     this.size = SPRITE_GRID * scale;
     this.grid = Array.from({ length: this.size }, () => Array<T | null>(this.size).fill(null));
@@ -50,10 +50,10 @@ export class PixelGrid<T> {
 
   /** One unit: an s×s block, placed to the nearest pixel. */
   set(x: number, y: number, cell: T) {
-    const left = Math.round(x * this.scale);
-    const top = Math.round(y * this.scale);
-    for (let dy = 0; dy < this.scale; dy += 1) {
-      for (let dx = 0; dx < this.scale; dx += 1) this.dot(left + dx, top + dy, cell);
+    const [left, right] = unitEdges(x, this.scale);
+    const [top, bottom] = unitEdges(y, this.scale);
+    for (let py = top; py < bottom; py++) {
+      for (let px = left; px < right; px++) this.dot(px, py, cell);
     }
   }
 
@@ -96,7 +96,9 @@ export class Canvas extends PixelGrid<Cell> {
   readonly fine: OverlayPixel[] = [];
 
   fx(x: number, y: number, colour: string, alpha = 1) {
-    this.overlay.push({ x: this.snap(x), y: this.snap(y), colour, alpha });
+    // Keep the fractional origin until both edges are placed on a 48px grid.
+    if (this.scale === 1.5) this.overlay.push({ x, y, colour, alpha });
+    else this.overlay.push({ x: this.snap(x), y: this.snap(y), colour, alpha });
   }
 
   at(x: number, y: number): Point {
@@ -104,10 +106,23 @@ export class Canvas extends PixelGrid<Cell> {
   }
 }
 
-/** Overlay pixels placed in units, each as its s×s block on the grid. */
-export const scaleOverlay = (pixels: OverlayPixel[], s: number): OverlayPixel[] => (s === 1 ? pixels : pixels.flatMap((pixel) =>
-  Array.from({ length: s * s }, (_, index) => (
-    { ...pixel, x: Math.round(pixel.x * s) + (index % s), y: Math.round(pixel.y * s) + Math.floor(index / s) }))));
+// On the 48px grid one unit spans either one or two pixels. Adjacent
+// blocks must share a rounded edge, including on translucent overlays.
+const unitEdges = (value: number, scale: number): Point =>
+  [Math.round(value * scale), Math.round((value + 1) * scale)];
+
+export const scaleOverlay = (pixels: OverlayPixel[], scale: number): OverlayPixel[] => {
+  if (scale === 1) return pixels;
+  const result: OverlayPixel[] = [];
+  for (const pixel of pixels) {
+    const [left, right] = unitEdges(pixel.x, scale);
+    const [top, bottom] = unitEdges(pixel.y, scale);
+    for (let y = top; y < bottom; y++) {
+      for (let x = left; x < right; x++) result.push({ ...pixel, x, y });
+    }
+  }
+  return result;
+};
 
 // ---- the ground ----
 
@@ -128,7 +143,7 @@ export const drawGround = (canvas: Canvas, floor: boolean) => {
 /** Drops the shading's spill into the ground, keeping the floor line and the outline off it. */
 export const clearGround = (grid: Grid, floor: boolean, s: number): Grid => {
   const top = FLOOR_ROW * s;
-  const onFloorLine = (x: number) => floor && x >= FLOOR_LINE.from * s && x < (FLOOR_LINE.to + 1) * s;
+  const onFloorLine = (x: number) => floor && x >= Math.round(FLOOR_LINE.from * s) && x < Math.round((FLOOR_LINE.to + 1) * s);
   const kept = (cell: Cell | null, x: number, y: number) => cell !== null && (cell.m === 'floor' || (y === top && !onFloorLine(x)));
   return grid.map((row, y) => (y < top ? row : row.map((cell, x) => (kept(cell, x, y) ? cell : null))));
 };

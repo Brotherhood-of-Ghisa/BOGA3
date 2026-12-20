@@ -1,8 +1,8 @@
-import type { BoGaAnimation } from './animations';
+import type { SpriteAnimation } from './animations';
 import { BENCH_GRIP, BENCH_LOCKOUT, BENCH_RACK, BENCH_SEATED } from './clips-bench';
 import { ARNOLD_PRESS_LIFT } from './clips-arnold-press';
 import { LEG_CURL_LIFT, LEG_EXTENSION_LIFT } from './clips-leg-machines';
-import { DUMBBELL_BENCH_LIFT, SMITH_INCLINE_LIFT } from './clips-press-variants';
+import { INCLINE_DUMBBELL_LIFT, DUMBBELL_BENCH_LIFT, SMITH_INCLINE_LIFT } from './clips-press-variants';
 import { DUMBBELL_PREACHER_LIFT, PREACHER_CURL_LIFT } from './clips-preacher-curl';
 import { DIP_GRIP, DIP_STAND, DIP_TOP } from './clips-dips';
 import { PU_HANG, PU_REACH, PU_UNDER } from './clips-pullup';
@@ -171,7 +171,7 @@ const MACHINE_SPOT = { dx: 2, parked: {}, fx: { parked: true } };
 const DUMBBELL_SPOT = { dx: 3, parked: {}, fx: {} };
 const INCLINE_SPOT = { dx: 4, parked: { plate: SMITH_INCLINE_LIFT.rest.plate }, fx: {} };
 
-export const LIFT_EXITS: Readonly<Partial<Record<BoGaAnimation, LiftExit>>> = {
+export const LIFT_EXITS: Readonly<Partial<Record<SpriteAnimation, LiftExit>>> = {
   bench: BENCH,
   pullup: PULLUP,
   'weighted-pullup': WEIGHTED_PULLUP,
@@ -187,6 +187,7 @@ export const LIFT_EXITS: Readonly<Partial<Record<BoGaAnimation, LiftExit>>> = {
     release: { parked: true }, feet: feetDown(LEG_EXTENSION_LIFT.rest),
   }),
   'dumbbell-arnold-press': dumbbellExit(ARNOLD_PRESS_LIFT, ARNOLD_PRESS_LIFT.rest, ARNOLD_DUMBBELL_REST, DUMBBELL_SPOT),
+  'incline-dumbbell-bench-press': dumbbellExit(INCLINE_DUMBBELL_LIFT, INCLINE_DUMBBELL_LIFT.rest, FLOOR_DUMBBELL_REST, DUMBBELL_SPOT),
   'dumbbell-bench-press': dumbbellExit(DUMBBELL_BENCH_LIFT, DUMBBELL_BENCH_LIFT.rest, FLOOR_DUMBBELL_REST, DUMBBELL_SPOT),
   'smith-incline-bench-press-60': seatedExit(SMITH_INCLINE_LIFT, INCLINE_SPOT, { rest: SMITH_INCLINE_LIFT.rest }),
 };

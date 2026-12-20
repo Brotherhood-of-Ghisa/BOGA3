@@ -18,8 +18,10 @@ export type Pose = {
   plate?: readonly [number, number, number];
   // The cable's handle, on the pushdown's stack.
   handle?: Point;
-  // The head turned a quarter: lying on the back, the face looks up; hung, at the floor.
-  face?: 'up' | 'down';
+  // Hand or forearm support on a fixed arc or the floor. Bridges release it gradually.
+  support?: number;
+  // Quarter turns for floor poses, a half turn for a handstand.
+  face?: 'up' | 'down' | 'inverted';
   // The far limbs where they move on their own. A far leg joint left out is the
   // near one a pixel behind; the far arm is drawn only when it is given.
   far?: Partial<Record<FarJoint, Point>>;
@@ -29,7 +31,11 @@ export type FarJoint = 'knee' | 'ankle' | 'toe' | 'elb' | 'hand';
 export const FAR_JOINTS: readonly FarJoint[] = ['knee', 'ankle', 'toe', 'elb', 'hand'];
 
 export type Effects = {
+  cartwheel?: boolean;
   gold?: boolean;
+  medal?: boolean;
+  mirror?: boolean;
+  prop?: 'bell' | 'plates' | 'dumbbells' | 'landmine' | 'rope';
   flash?: boolean;
   // A number slides the shades down from that many px above the eyes.
   shades?: number;
@@ -74,7 +80,7 @@ export type Thought = { size: 1 | 2 | 3; mark?: 1 | 2 | 3 | 'barbell' };
 export type Ball = readonly [dx: number, y: number, kind: 'football' | 'accent' | 'gold' | 'white'];
 
 export type LegMachineScene = 'leg-curl' | 'leg-extension';
-export type SeatedScene = 'preacher' | LegMachineScene | 'arnold-press' | 'dumbbell-preacher' | 'dumbbell-bench' | 'smith-incline';
+export type SeatedScene = 'preacher' | LegMachineScene | 'arnold-press' | 'dumbbell-preacher' | 'dumbbell-bench' | 'incline-dumbbells' | 'smith-incline';
 export type Scene = 'bench' | 'pullup' | 'weighted-pullup' | 'dip-bars' | 'cable' | 'v-bar-cable' | SeatedScene;
 
 export const FLOOR_DUMBBELL_REST: Point = [25, 28];
@@ -85,7 +91,11 @@ export const PREACHER_LEDGE: Point = [21, 21];
 // `off`: how far along leaving its equipment a lift's frame is, from 0 (on it)
 // to 1 (standing at the lift's spot, `exits.ts`); none is on it. `transit`
 // marks a frame of an exit or an entry.
-export type Keyframe = { pose: Pose; fx: Effects & { tick: number }; off?: number; transit?: 'exit' | 'entry' };
+export type Keyframe = {
+  pose: Pose; fx: Effects & { tick: number }; off?: number; transit?: 'exit' | 'entry';
+  // Fraction of the exercise view during a turn into or out of a free-standing rep.
+  viewWeight?: number;
+};
 
 export const lerp = (from: number, to: number, t: number) => from + (to - from) * t;
 export const easeInOut = (t: number) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
@@ -127,6 +137,9 @@ const mixFar = (from: Pose, to: Pose, t: number): Pose['far'] => {
 export const mixPose = (from: Pose, to: Pose, t: number): Pose => {
   const pose = { ...from };
   for (const joint of JOINTS) pose[joint] = lerpPoint(from[joint], to[joint], t);
+  const support = lerp(from.support ?? 0, to.support ?? 0, t);
+  if (support > 0) pose.support = support;
+  else delete pose.support;
   const plate = mixPlate(from.plate, to.plate, t);
   if (plate) pose.plate = plate;
   else delete pose.plate;

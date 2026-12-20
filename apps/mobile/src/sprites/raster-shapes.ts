@@ -99,6 +99,10 @@ const edgeDepth = (s: number) => Math.max(1, Math.round(s * 0.3));
 type Inside = (px: number, py: number) => boolean;
 
 const stepAt = (inside: Inside, px: number, py: number, s: number, tone: Tone): RampStep => {
+  // A 32px forearm can be just two pixels wide. Keep its fill continuous.
+  // At 48px there is room for a lower shadow, but not a second lit edge.
+  if (s === 1) return tone.core;
+  if (s === 1.5) return inside(px, py + 1) ? tone.core : tone.shade;
   const depth = edgeDepth(s);
   for (let k = 1; k <= depth; k += 1) if (!inside(px, py - k) || !inside(px - k, py)) return tone.lit;
   for (let k = 1; k <= depth; k += 1) if (!inside(px, py + k) || !inside(px + k, py)) return tone.shade;

@@ -23,7 +23,7 @@ import {
   __resetAccountLocalPreferencesForTests, ensureAccountLocalPreferencesLoaded, setAccountLocalPreferenceAccount,
 } from '@/src/preferences/account-local';
 import { updatePreferences } from '@/src/preferences/hooks';
-import { SPRITE_ANIMATION_LABELS, SPRITE_LIBRARIES } from '@/src/sprites/animations';
+import { SPRITE_ANIMATION_LABELS, SPRITE_ANIMATIONS } from '@/src/sprites/animations';
 import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
 import { clipById, isClipId, SPRITE_FPS } from '@/src/sprites/clips';
 import { COMPLETION_CLIPS } from '@/src/sprites/completion-clips';
@@ -61,9 +61,9 @@ afterEach(() => {
 const renderStack = () => renderWithTheme(<><AnimationShowcaseScreen /><ShowcaseLiftPickerScreen /></>);
 
 describe('the showcase model', () => {
-  it('lists the 16 BoGa Sprites lifts and every idle, completion, set reaction and rest state', () => {
-    expect(SHOWCASE_LIFTS).toEqual(SPRITE_LIBRARIES[0].animations);
-    expect(SHOWCASE_LIFTS).toHaveLength(16);
+  it('lists the 24 movements and every idle, completion, set reaction and rest state', () => {
+    expect(SHOWCASE_LIFTS).toEqual(SPRITE_ANIMATIONS);
+    expect(SHOWCASE_LIFTS).toHaveLength(24);
     expect(optionsOf('idle').map(option => option.state)).toEqual(IDLE_CLIP_IDS.map(clip => ({ kind: 'idle', clip })));
     expect(optionsOf('completion').map(option => option.state)).toEqual(
       Object.keys(COMPLETION_CLIPS).map(clip => ({ kind: 'completion', clip })),
@@ -141,8 +141,8 @@ it('the player reports each frame it shows', () => {
     />,
   );
   frames(3);
-  expect(heard.at(-1)).toMatchObject({ clip: 'squat/rep', repeat: 2, frame: 3, bridge: false, transit: null });
-  expect(heard.at(-1)?.frames).toBe(clipById('squat/rep').keyframes.length * 2);
+  expect(heard.at(-1)).toMatchObject({ clip: 'squat/rep', repeat: 2, frame: 6, bridge: false, transit: null });
+  expect(heard.at(-1)?.frames).toBe(clipById('squat/rep').keyframes.length * 4);
 });
 
 describe('the showcase screen', () => {

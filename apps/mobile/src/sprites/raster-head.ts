@@ -4,6 +4,7 @@ import {
   emberOf, FACE_INK, MOUTH_INK, paintCigarShapes, paintFaceShapes, paintHeadShapes, type HeadLook,
 } from './raster-head-shapes';
 import { turnAbout, type Turn } from './raster-ink';
+import { disc, flat, paintLayer } from './raster-shapes';
 import type { Effects, Point, Pose } from './rig';
 
 /**
@@ -14,7 +15,7 @@ import type { Effects, Point, Pose } from './rig';
  */
 
 /** The head's centre in the frame, placed to the nearest pixel, and how it is turned. */
-export type Head = { at: Point; turn: Turn; turned: boolean };
+export type Head = { at: Point; turn: Turn; turned: boolean; size?: number };
 
 export const headOf = (canvas: Canvas, pose: Pose): Head => {
   const at: Point = [canvas.snap(pose.head[0]), canvas.snap(pose.head[1])];
@@ -22,7 +23,7 @@ export const headOf = (canvas: Canvas, pose: Pose): Head => {
 };
 
 /** A point about the head's centre, in the frame. */
-const placer = ({ at: [hx, hy], turn }: Head): Turn => ([x, y]) => turn([hx + x, hy + y]);
+const placer = ({ at: [hx, hy], turn, size = 1 }: Head): Turn => ([x, y]) => turn([hx + x * size, hy + y * size]);
 
 // ---- 1×: the hand pixel maps ----
 
@@ -43,7 +44,7 @@ const HAIR: Readonly<Record<HairStyle, readonly Point[]>> = {
   bald: [],
 };
 
-const drawHeadwear = (canvas: Painter, hx: number, hy: number, accessory: Accessory) => {
+const drawHeadwear = (canvas: Pick<Painter, 'set'>, hx: number, hy: number, accessory: Accessory) => {
   if (accessory === 'headband') for (let x = -2; x <= 2; x += 1) canvas.set(hx + x, hy - 2, paint('acc'));
   if (accessory !== 'cap') return;
   for (let x = -2; x <= 1; x += 1) {
@@ -53,7 +54,7 @@ const drawHeadwear = (canvas: Painter, hx: number, hy: number, accessory: Access
   for (let x = 2; x <= 4; x += 1) canvas.set(hx + x, hy - 2, paint('acc', 2));
 };
 
-const drawHead = (canvas: Painter, [hx, hy]: Point, fx: Effects, look: HeadLook) => {
+const drawHead = (canvas: Pick<Painter, 'set' | 'disc'>, [hx, hy]: Point, fx: Effects, look: HeadLook) => {
   const face = fx.red ? 'flush' : 'skin';
   canvas.disc(hx, hy, 2.5, paint(face));
   canvas.set(hx + 3, hy, paint(face));
@@ -112,9 +113,30 @@ const drawCigar = (canvas: Canvas, face: Painter, hx: number, hy: number, tick: 
 
 // ---- either scale ----
 
+// Place the original pixel details as adjoining blocks around the resized
+// face. Round shared edges once so a cap or band cannot develop gaps.
+function scaledPainter(canvas: Canvas, head: Head, size: number): Pick<Painter, 'set' | 'disc'> {
+  const [hx, hy] = head.at;
+  const edge = (at: number, origin: number) =>
+    Math.round(canvas.scale * (origin + 0.5 + (at - origin - 0.5) * size));
+  return {
+    disc: (x, y, r, cell) => paintLayer(canvas, { shapes: [disc([x, y], r * size)], tone: flat(cell.m, cell.l) }, true),
+    set: (x, y, cell) => {
+      const [ax, ay] = head.turn([x, y]);
+      for (let j = edge(ay, hy); j < edge(ay + 1, hy); j++) {
+        for (let i = edge(ax, hx); i < edge(ax + 1, hx); i++) canvas.dot(i, j, cell);
+      }
+    },
+  };
+}
+
+/** BoGa's original hair, headband and nose, also used on the live rig. */
+export const paintPixelHead = (canvas: Canvas, head: Head, fx: Effects, look: HeadLook) =>
+  drawHead(head.size && head.size !== 1 ? scaledPainter(canvas, head, head.size) : painterOf(canvas, head), head.at, fx, look);
+
 /** The head, its hair and headwear: canvas cells, outlined with the body. */
 export const paintHead = (canvas: Canvas, head: Head, fx: Effects, look: HeadLook) => {
-  if (canvas.scale === 1) drawHead(painterOf(canvas, head), head.at, fx, look);
+  if (canvas.scale === 1) paintPixelHead(canvas, head, fx, look);
   else paintHeadShapes(canvas, placer(head), !!fx.red, look);
 };
 

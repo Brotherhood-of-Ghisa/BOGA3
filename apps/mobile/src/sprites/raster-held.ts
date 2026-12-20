@@ -1,7 +1,7 @@
 import type { Material, RampStep } from './palette';
 import { paint, type Canvas } from './raster-canvas';
 import { along, shifted } from './raster-body';
-import { CHROME, GOLD, NOTHING, PAD, PAD_WIDTH, part, type Equipment, type Part } from './raster-equipment';
+import { CHROME, drawEquipment, GOLD, NOTHING, PAD, PAD_WIDTH, part, type Equipment, type Part } from './raster-equipment';
 import { CABLE_PULLEY, dipNearBar, legRoller, machineLeg, scenery } from './raster-scenery';
 import { capsule, disc, flat, paintLine, polygon, units, type Layer, type Shape } from './raster-shapes';
 import {
@@ -61,7 +61,7 @@ const hangingPlate = (pose: Pose, fx: Effects): Equipment => {
   return {
     unit: (canvas) => {
       canvas.limb(top, bottom, 1, paint(fx.gold ? 'gold' : 'bar', 0, true));
-      discPart.unit(canvas);
+      drawEquipment(canvas, discPart);
     },
     parts: [
       part('handle', fx.gold ? GOLD : CHROME, [capsule(top, bottom, 1)]),
@@ -82,7 +82,7 @@ const dumbbellLines = ([x, y]: Point, material: Material, vertical: boolean) => 
 };
 
 /** A grip between two heads, each two units along the handle and three across, with a groove. */
-const dumbbell = (at: Point, material: 'plate' | 'gold', vertical: boolean): Equipment => {
+export const dumbbell = (at: Point, material: 'plate' | 'gold', vertical: boolean): Equipment => {
   const turned = ([along_, across]: Point): Point => (vertical ? [at[0] + across, at[1] + along_] : [at[0] + along_, at[1] + across]);
   const head = (side: -1 | 1, lit: RampStep, core: RampStep, shade: RampStep): Part => {
     const block = (half: number, across: number, radius: number): Shape => {
@@ -105,7 +105,7 @@ const dumbbell = (at: Point, material: 'plate' | 'gold', vertical: boolean): Equ
 
 export const farWrist = ([x, y]: Point): Point => [x - 6, y - 1];
 const turnedIn = (pose: Pose) => pose.hand[1] > pose.head[1] + 1;
-const pressRest = (scene: Effects['scene']): Point => scene === 'dumbbell-bench' ? FLOOR_DUMBBELL_REST : ARNOLD_DUMBBELL_REST;
+const pressRest = (scene: Effects['scene']): Point => scene === 'dumbbell-bench' || scene === 'incline-dumbbells' ? FLOOR_DUMBBELL_REST : ARNOLD_DUMBBELL_REST;
 
 /** The far hand's dumbbell on the presses, drawn behind the body with its arm. */
 const farDumbbell = (pose: Pose, fx: Effects): Equipment => {
@@ -125,13 +125,12 @@ const pressDumbbell = (pose: Pose, fx: Effects): Equipment => {
 
 // ---- the leg machines' pads ----
 
-const legPads = (legs: Pose, fx: Effects, scene: LegMachineScene): Equipment => {
-  const pose = machineLeg(legs, fx, scene);
+const legPads = (pose: Pose, fx: Effects, scene: LegMachineScene): Equipment => {
   const roller = legRoller(pose, scene);
   const curl = scene === 'leg-curl';
   return {
     unit: (canvas) => {
-      const pad = paint('bench');
+      const pad = paint(curl ? 'bench' : 'machinePad');
       if (curl) canvas.limb([15, 19], [19, 19], 2, pad);
       canvas.disc(...roller, 1.45, fx.gold ? paint('gold') : pad);
     },
@@ -189,7 +188,7 @@ const cableHandle = (pose: Pose, fx: Effects): Equipment => {
 /** Everything held, in the order it is painted. */
 const heldEquipment = (pose: Pose, fx: Effects): Equipment[] => [
   fx.scene === 'dumbbell-preacher' ? preacherDumbbell(pose, fx) : NOTHING,
-  fx.scene === 'arnold-press' || fx.scene === 'dumbbell-bench' ? pressDumbbell(pose, fx) : NOTHING,
+  fx.scene === 'arnold-press' || fx.scene === 'dumbbell-bench' || fx.scene === 'incline-dumbbells' ? pressDumbbell(pose, fx) : NOTHING,
   fx.scene === 'leg-curl' || fx.scene === 'leg-extension' ? legPads(pose, fx, fx.scene) : NOTHING,
   pose.plate && fx.scene !== 'weighted-pullup' ? plate(pose.plate, fx.gold ? 'gold' : 'plate') : NOTHING,
   cableHandle(pose, fx),
@@ -232,11 +231,15 @@ const ballsAt = (pose: Pose, balls: readonly Ball[], tick: number): Equipment[] 
   balls.map(([dx, y, kind]) => ball(pose.hip[0] + dx, y, kind, tick));
 
 /** A frame's equipment by the layer it is painted in, for a pose as drawn (`drawnPose`). */
-export const equipmentOf = (pose: Pose, fx: Effects & { tick: number }) => ({
-  scene: scenery(pose, fx),
-  betweenLegs: fx.scene === 'weighted-pullup' && pose.plate ? hangingPlate(pose, fx) : null,
-  between: fx.scene === 'dip-bars' ? dipNearBar(!!fx.gold) : null,
-  farHand: fx.scene === 'arnold-press' || fx.scene === 'dumbbell-bench' ? farDumbbell(pose, fx) : null,
-  held: heldEquipment(pose, fx),
-  balls: fx.balls ? ballsAt(pose, fx.balls, fx.tick) : [],
-});
+export function equipmentOf(pose: Pose, fx: Effects & { tick: number }, legLength = 1) {
+  // The lever behind the shin and the pad in front must park together.
+  const legs = fx.scene === 'leg-extension' || fx.scene === 'leg-curl' ? machineLeg(pose, fx, fx.scene, legLength) : pose;
+  return {
+    scene: scenery(legs, fx, legLength),
+    betweenLegs: fx.scene === 'weighted-pullup' && pose.plate ? hangingPlate(pose, fx) : null,
+    between: fx.scene === 'dip-bars' ? dipNearBar(!!fx.gold) : null,
+    farHand: fx.scene === 'arnold-press' || fx.scene === 'dumbbell-bench' || fx.scene === 'incline-dumbbells' ? farDumbbell(pose, fx) : null,
+    held: heldEquipment(legs, fx),
+    balls: fx.balls ? ballsAt(pose, fx.balls, fx.tick) : [],
+  };
+}

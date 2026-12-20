@@ -4,18 +4,20 @@ import * as Reanimated from 'react-native-reanimated';
 import { AppState } from 'react-native';
 
 import { BoGaRoutinePlayer, RoutineFrame, type BoGaCue, type BoGaRest } from '@/components/sprites/boga-routine-player';
-import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
+import { DEFAULT_SPRITE_CHARACTER, DEFAULT_UNIFIED_LOOK } from '@/src/sprites/character';
 import { clipById, SPRITE_FPS, type ClipId } from '@/src/sprites/clips';
 import { IDLE_CLIP_IDS, idleRotation, nextIdleClip, type IdleClipId } from '@/src/sprites/idle-clips';
-import { drawPose } from '@/src/sprites/raster';
+import { unifiedFrame } from '@/src/sprites/unified-art';
+import { unifiedRoutine } from '@/src/sprites/unified-motion';
 import type { Keyframe } from '@/src/sprites/rig';
-import { bridge } from '@/src/sprites/routine';
+import { bridge, clipSegment } from '@/src/sprites/routine';
 
 // The BoGa routine player on its own: whatever the surface hands it next
 // starts from the frame on screen.
 
-const LOOK = { hairStyle: DEFAULT_SPRITE_CHARACTER.hairStyle, accessory: DEFAULT_SPRITE_CHARACTER.accessory, floor: false };
-const drawn = (keyframe: Keyframe) => drawPose(keyframe.pose, keyframe.fx, LOOK);
+const drawn = (keyframe: Keyframe) => unifiedFrame('squat', keyframe, DEFAULT_SPRITE_CHARACTER, DEFAULT_UNIFIED_LOOK);
+const bridgeIntoRep = (from: Keyframe) =>
+  unifiedRoutine('squat', DEFAULT_UNIFIED_LOOK, from, [clipSegment('squat/rep')], true).frames[0];
 const keyframes = (id: ClipId) => clipById(id).keyframes;
 const frames = (count: number) => act(() => { jest.advanceTimersByTime((count * 1000) / SPRITE_FPS); });
 
@@ -47,7 +49,7 @@ it('starts a new cue mid-rep from the frame on screen', () => {
   expect(shown().frame).toEqual(drawn(onScreen));
   update({ cue: { ...cue, id: 2 } });
   expect(shown()).toMatchObject({ clip: 'squat/rep', bridge: true, repeat: 3 });
-  expect(shown().frame).toEqual(drawn(bridge(onScreen, keyframes('squat/rep')[0])[0]));
+  expect(shown().frame).toEqual(drawn(bridgeIntoRep(onScreen)));
 });
 
 it('bridges into waiting from mid-reaction when the surface drops the cue', () => {

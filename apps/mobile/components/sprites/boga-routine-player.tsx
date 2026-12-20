@@ -2,22 +2,25 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { View, type ViewStyle } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
-import type { BoGaAnimation } from '@/src/sprites/animations';
-import type { SpriteCharacter } from '@/src/sprites/character';
+import type { SpriteAnimation } from '@/src/sprites/animations';
+import { activeRig, type SpriteCharacter, type UnifiedLook } from '@/src/sprites/character';
 import { cardClipId, clipById, SPRITE_FPS, type ClipId } from '@/src/sprites/clips';
 import { idleRotation, nextIdleClip, pauseFrames, reseeded, STANDING_CLIP_ID, type IdleRotation } from '@/src/sprites/idle-clips';
 import { BORED_CLIP_ID, GETTING_UP_CLIP_ID, SITTING_CLIP_ID } from '@/src/sprites/long-idle';
 import type { LongIdleStage } from '@/src/sprites/mood';
-import { drawPose, type SpriteFrame, type SpriteLook } from '@/src/sprites/raster';
+import type { SpriteFrame } from '@/src/sprites/raster';
 import type { Keyframe } from '@/src/sprites/rig';
 import { clipSegment, routine, withHold, type Routine, type Segment } from '@/src/sprites/routine';
 import { DEFAULT_ON_EQUIPMENT_SEC } from '@/src/sprites/routine-settings';
+import { unifiedFrame } from '@/src/sprites/unified-art';
+import { UNIFIED_FPS, unifiedRep, unifiedRoutine } from '@/src/sprites/unified-motion';
 import {
   anchorOf, bareKeyframes, finishFrames, HOME, isBare, nextWalk, riseFrames, sinkFrames, standingBare, walkFrames, walkRotation, withPoofs,
   type Place, type WalkRange, type WalkRotation,
 } from '@/src/sprites/walk-plan';
 
-import { SpriteArtwork, useSpriteFrame, type SpriteClock } from './sprite-view';
+import { useSpriteFrame, type SpriteClock } from './sprite-view';
+import { UnifiedArtwork } from './unified-artwork';
 import { useSpriteActive } from './use-sprite-active';
 
 /**
@@ -58,15 +61,15 @@ import { useSpriteActive } from './use-sprite-active';
  *   hands the next one (it bridges into that), from that last frame. Without
  *   `onCueEnd` the player goes on into `rest` by itself.
  *
- * It plays at the shared 12 fps (`useSpriteFrame`), stops its clock while the
- * screen is away (`useSpriteActive`) and, under Reduce Motion, shows the
+ * Unified reps play at 24 fps and other clips at 12 fps. The clock
+ * (`useSpriteFrame`) stops while the screen is away (`useSpriteActive`) and, under Reduce Motion, shows the
  * still frame of what it settles into. Decorative: hidden from assistive
  * technology.
  *
  * - `walk`: the span of its button it may walk, in rig units from where it
  *   stands at rest (`src/sprites/walk-plan.ts`). Waiting, it then alternates
  *   walks with the idle clips; its equipment sinks away before it leaves and
- *   a set raises it wherever it stands. Left out (cards, Geezer, the
+ *   a set raises it wherever it stands. Left out (cards, Floating, the
  *   showcase) or under Reduce Motion, it stays where it is.
  * - `wrap`: what holds the frame where it stands (a button that moves with
  *   it, `walk-lane.tsx`); else a plain view.
@@ -115,29 +118,20 @@ type Here = { keyframe: Keyframe; place: Place } | null;
  * `length` cuts it short.
  */
 type Plan = {
-  key: string; lift: BoGaAnimation | null; part: Part; clip: ClipId;
-  repeat?: number; hold?: number; once?: boolean; length?: number; stage?: BoGaRest;
+  key: string; lift: SpriteAnimation | null; part: Part; clip: ClipId;
+  rig: UnifiedLook; repeat?: number; hold?: number; once?: boolean; length?: number; stage?: BoGaRest;
   // Played walking: bare beside sunk equipment when the frame on screen is, and puffing plates.
   walk?: boolean;
   // Segments before the clip's own (standing up bare, the equipment rising), and where it all plays.
   before?: Segment[]; place?: Place; walkNext?: boolean;
 };
 
-const rasterCache = new WeakMap<Keyframe, Map<string, SpriteFrame>>();
-
-/** A keyframe's pixels for a look; clip keyframes are shared objects, so each is drawn once. */
-function rasterise(keyframe: Keyframe, look: SpriteLook): SpriteFrame {
-  const key = `${look.hairStyle}:${look.accessory}`;
-  const looks = rasterCache.get(keyframe) ?? new Map<string, SpriteFrame>();
-  rasterCache.set(keyframe, looks);
-  const cached = looks.get(key);
-  if (cached) return cached;
-  const frame = drawPose(keyframe.pose, keyframe.fx, look);
-  looks.set(key, frame);
-  return frame;
-}
-
-const segmentOf = ({ lift, clip, repeat = 1, hold = 0, once, length }: Plan, bare: boolean): Segment => {
+const segmentOf = ({ lift, clip, part, repeat = 1, hold = 0, once, length }: Plan, bare: boolean): Segment => {
+  if (part === 'reps' && lift) {
+    const rep = unifiedRep(lift);
+    const keyframes = Array.from({ length: Math.max(1, repeat) }, () => rep).flat();
+    return withHold({ clip, keyframes, loop: false, still: keyframes.length - 1 }, hold * 2);
+  }
   const segment = clipSegment(clip, repeat, lift ?? undefined);
   // A standing clip beside sunk equipment plays bare; the lift's own clips keep it.
   const own = lift !== null && clip.startsWith(`${lift}/`);
@@ -167,7 +161,8 @@ function play(previous: Playing | null, here: Here, rotation: IdleRotation, plan
   // Partway down, the equipment finishes its move first (`finishFrames`), so it never cuts.
   const finish = walk && before.length === 0 ? finishFrames(plan.lift, onScreen, own) : [];
   const first = finish.length ? [oneShot(STANDING_CLIP_ID, finish)] : before;
-  const planned = routine(onScreen, [...first, segmentOf(plan, walk && isBare(plan.lift, onScreen))]);
+  const segments = [...first, segmentOf(plan, walk && isBare(plan.lift, onScreen))];
+  const planned = unifiedRoutine(plan.lift, plan.rig, onScreen, segments, part === 'reps');
   const place = plan.place ?? here?.place ?? HOME;
   const path = planned.frames.map(() => place);
   const walkNext = plan.walkNext ?? previous?.walkNext ?? false;
@@ -187,19 +182,19 @@ export function RoutineFrame({ character, frame, size, testID }: {
 }) {
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none">
-      <SpriteArtwork character={character} frame={frame} size={size} testID={testID} />
+      <UnifiedArtwork character={character} frame={frame} size={size} testID={testID} />
     </View>
   );
 }
 
 /** What the props ask for: a cue to perform (a lift's only), else the rest to settle into. */
 type Request = {
-  key: string; cue: BoGaCue | undefined; lift: BoGaAnimation | null; rest: BoGaRest; seed: string; reduced: boolean;
-  reports: boolean; onEquipmentSec: number; walk: WalkRange | null;
+  key: string; cue: BoGaCue | undefined; lift: SpriteAnimation | null; rest: BoGaRest; seed: string; reduced: boolean;
+  rig: UnifiedLook; idle?: ClipId | null; reports: boolean; onEquipmentSec: number; walk: WalkRange | null;
 };
 
 /** What every plan for a request shares. */
-const base = ({ key, lift, walk }: Request) => ({ key, lift, walk: walk !== null });
+const base = ({ key, lift, walk, rig }: Request) => ({ key, lift, rig, walk: walk !== null });
 const lastOf = (playing: Playing): Here => ({ keyframe: playing.frames[playing.frames.length - 1], place: playing.path[playing.path.length - 1] });
 
 // The stages that loop where they are, and the stages a character up and about plays between breaths.
@@ -285,7 +280,7 @@ function nextRest(playing: Playing, request: Request): Playing {
   const walked = request.walk && playing.walkNext && here ? walkOn(playing, here, rotation, request, request.walk) : null;
   if (walked) return walked;
   const drawn = nextIdleClip(rotation);
-  return play(playing, here, drawn.rotation, { ...rest, clip: drawn.clip, walkNext: request.walk !== null });
+  return play(playing, here, drawn.rotation, { ...rest, clip: request.idle ?? drawn.clip, walkNext: request.walk !== null });
 }
 
 /**
@@ -293,7 +288,7 @@ function nextRest(playing: Playing, request: Request): Playing {
  * face right wherever it stands; beside sunk equipment it stands up, the
  * equipment rises there, then the entry and the reps.
  */
-function startCue(playing: Playing | null, here: Here, lift: BoGaAnimation, cue: BoGaCue, request: Request): Playing {
+function startCue(playing: Playing | null, here: Here, lift: SpriteAnimation, cue: BoGaCue, request: Request): Playing {
   const rotation = playing?.rotation ?? idleRotation(request.seed);
   const plan = base(request);
   if (cue.reps === 0 && cue.reaction) return play(playing, here, rotation, { ...plan, part: 'reaction', clip: cue.reaction });
@@ -343,12 +338,13 @@ function afterPart(playing: Playing, request: Request): Playing {
 export type SpriteWrap = (frame: ReactNode, style: ViewStyle) => ReactNode;
 
 export function BoGaRoutinePlayer({
-  character, clock, cue: given, lift, onCueEnd, onEquipmentSec = DEFAULT_ON_EQUIPMENT_SEC, onShown, rest, seed, size, testID, walk, wrap,
+  character, clock, cue: given, idle, lift, onCueEnd, onEquipmentSec = DEFAULT_ON_EQUIPMENT_SEC, onShown, rest, seed, size, testID, walk, wrap,
 }: {
   character: SpriteCharacter;
   clock?: SpriteClock;
   cue?: BoGaCue;
-  lift: BoGaAnimation | null;
+  idle?: ClipId | null;
+  lift: SpriteAnimation | null;
   onCueEnd?: (id: number, onEquipment: boolean) => void;
   onEquipmentSec?: number;
   onShown?: (shown: BoGaShown) => void;
@@ -363,12 +359,14 @@ export function BoGaRoutinePlayer({
   const cue = lift ? given : undefined;
   const key = cue ? `cue:${cue.id}` : `rest:${rest}`;
   const request: Request = {
-    key, cue, lift, rest, seed, reduced, reports: onCueEnd !== undefined, onEquipmentSec, walk: reduced ? null : walk ?? null,
+    key, cue, idle, lift, rest, seed, reduced, rig: activeRig(character), reports: onCueEnd !== undefined, onEquipmentSec, walk: reduced ? null : walk ?? null,
   };
   const [playing, setPlaying] = useState<Playing>(() => (cue && lift ? startCue(null, null, lift, cue, request) : settle(null, null, request)));
   const active = useSpriteActive();
+  const rate = playing.part === 'reps' ? UNIFIED_FPS / SPRITE_FPS : 1;
   const index = useSpriteFrame(
-    playing.frames.length, playing.loopFrom, playing.still, String(playing.id), clock ? { ...clock, paused: clock.paused || !active } : !active,
+    playing.frames.length, playing.loopFrom, playing.still, String(playing.id),
+    { step: clock?.step ?? 0, speed: (clock?.speed ?? 1) * rate, paused: !!clock?.paused || !active },
   );
   const last = playing.frames.length - 1;
   const atEnd = active && playing.loopFrom === null && index >= last;
@@ -391,11 +389,11 @@ export function BoGaRoutinePlayer({
     onShown?.({ clip: playing.clip, bridge, transit, repeat: playing.repeat, frame: shown, frames: playing.frames.length });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playing.id, shown]);
-  const look = { hairStyle: character.hairStyle, accessory: character.accessory, floor: false };
   const frame = (
     <RoutineFrame
       bridge={bridge} character={character} clip={playing.clip}
-      frame={rasterise(playing.frames[shown], look)} keyframe={playing.frames[shown]} paused={!active} repeat={playing.repeat}
+      frame={unifiedFrame(lift, here.keyframe, character, request.rig)}
+      keyframe={playing.frames[shown]} paused={!active} repeat={playing.repeat}
       size={size} testID={testID}
       transit={transit}
     />

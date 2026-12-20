@@ -3,7 +3,7 @@ import { Canvas, MAX_SPRITE_SCALE, scaleOverlay } from '@/src/sprites/raster-can
 import { drawHeadEffects, drawSceneEffects, drawThought } from '@/src/sprites/raster-effects';
 import { FACE_INK } from '@/src/sprites/raster-head-shapes';
 import { headOf, paintFace, paintHead } from '@/src/sprites/raster-head';
-import { drawPose } from '@/src/sprites/raster';
+import { drawPose } from './helpers/sprite-primitive-pose';
 import { REST_STAND, type Effects, type Point, type Pose } from '@/src/sprites/rig';
 
 // Above 1× the head, hair, face and the effects about it are shapes; at 1× they

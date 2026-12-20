@@ -1,7 +1,7 @@
 import { CARD_CLIP_IDS, clipById, type ClipId } from '@/src/sprites/clips';
 import { COMPLETION_CLIPS } from '@/src/sprites/completion-clips';
 import { STANDING_CLIPS } from '@/src/sprites/idle-clips';
-import { drawPose } from '@/src/sprites/raster';
+import { drawPose } from './helpers/sprite-primitive-pose';
 import { FLOOR_SIT, PINNED, REST_ASLEEP, type Pose } from '@/src/sprites/rig';
 import { FLOOR_HIP_Y, LYING_HEAD_Y } from '@/src/sprites/routine';
 import { paintedFrames } from './helpers/sprite-frames';

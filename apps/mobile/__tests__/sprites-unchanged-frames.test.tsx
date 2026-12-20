@@ -8,31 +8,19 @@ import { AppState } from 'react-native';
 import * as Reanimated from 'react-native-reanimated';
 
 import { AnimationRow } from '@/components/sprites/animation-picker';
-import { CardSprite } from '@/components/sprites/card-sprite';
-import { ReactionSprite } from '@/components/sprites/reaction-sprite';
 import { ActiveTimerSprite } from '@/components/sprites/timer-sprite';
 import { UmarellSprite } from '@/components/sprites/umarell-sprite';
 import {
   __resetAccountLocalPreferencesForTests, ensureAccountLocalPreferencesLoaded, setAccountLocalPreferenceAccount,
 } from '@/src/preferences/account-local';
-import type { SessionViewExerciseCard } from '@/src/session-recorder/session-view-model';
-import { SPRITE_LIBRARIES, type SpriteAnimation } from '@/src/sprites/animations';
 import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
-import { clipFrames, SPRITE_FPS, type TimerClipId } from '@/src/sprites/clips';
+import { clipFrames } from './helpers/sprite-primitive-pose';
+import { SPRITE_FPS, type TimerClipId } from '@/src/sprites/clips';
 import { timerClip, type TimerSpriteInput } from '@/src/sprites/mood';
-import { REACTION_ARTWORK, type ImportedReaction } from '@/src/sprites/reaction-artwork';
 import { UMARELL_OPTIONS } from '@/src/sprites/umarell';
 import { renderWithTheme } from './helpers/theme';
 
-// What the BoGa routine leaves alone ([[sprites.settings]], [[sprites.placement]],
-// [[sprites.sleep]]): the animation picker's previews (both libraries), the
-// Exercise Sprites artwork on a card and as a reaction, Umarell, and the rest
-// timer's sprite and its clip rule draw what they drew before the routine.
-// Each digest was taken on the commit before the routine's first change and
-// matches this code, except where a new picker entry or a deliberate redraw has moved it (the
-// timer's asleep pose, the feet on the ground, the body drawn as one shape);
-// Platform's frames are pinned in sprites-clip-pins.
-
+// Pin shared rendering for placement, pickers and the timer.
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 16);
 const hidden = { includeHiddenElements: true };
 // Frames each rendered sprite is followed through, a few at a time.
@@ -58,12 +46,6 @@ const played = (tree: () => unknown) => digest(Array.from({ length: STEPS }, () 
   expect(drawn.length).toBeGreaterThan(1);
   return digest(drawn);
 }));
-
-const EXERCISE_SPRITES = SPRITE_LIBRARIES[1].animations as readonly SpriteAnimation[];
-const card = (doneCount: number): SessionViewExerciseCard => ({
-  id: 'se-1', name: 'Exercise', doneCount, totalCount: 3, rows: [], record: [],
-  exerciseDefinitionId: 'def-1', oneRepMaxRecord: false, sessionBestE1rmKg: null, recordOneRepMaxKg: null,
-});
 
 beforeEach(async () => {
   __resetAccountLocalPreferencesForTests();
@@ -111,7 +93,7 @@ it('draws the rest timer\'s sprite as before, running, over and repeating', () =
   expect(digest(drawn)).toBe(PINNED.timerSprite);
 });
 
-it('shows the animation picker\'s previews as before, for both libraries', () => {
+it('shows the animation picker\'s previews with each movement once', () => {
   const shown = renderWithTheme(<AnimationRow onChange={() => {}} value={null} />);
   fireEvent.press(screen.getByTestId('exercise-editor-animation'));
   expect(screen.getByTestId('exercise-editor-animation-squat-preview', hidden)).toBeTruthy();
@@ -128,36 +110,9 @@ it('draws Umarell\'s three designs as before', () => {
   expect(digest(drawn)).toBe(PINNED.umarell);
 });
 
-it('plays the Exercise Sprites reactions as before', () => {
-  const drawn = (Object.keys(REACTION_ARTWORK) as ImportedReaction[]).map((clip) => {
-    const shown = renderWithTheme(<ReactionSprite character={DEFAULT_SPRITE_CHARACTER} clip={clip} preview size={64} testID="reaction" />);
-    const frames = played(() => shown.toJSON());
-    shown.unmount();
-    return frames;
-  });
-  expect(digest(drawn)).toBe(PINNED.reactions);
-});
-
-it('plays an Exercise Sprites lift on a session card as before, waiting and for a done set', () => {
-  const drawn = EXERCISE_SPRITES.map((lift) => {
-    const sprite = (done: number) => (
-      <CardSprite card={card(done)} character={DEFAULT_SPRITE_CHARACTER} lift={lift} sessionId="s" size={48} />
-    );
-    const shown = renderWithTheme(sprite(0));
-    const waiting = played(() => shown.toJSON());
-    shown.rerender(sprite(1));
-    const set = played(() => shown.toJSON());
-    shown.unmount();
-    return [waiting, set];
-  });
-  expect(digest(drawn)).toBe(PINNED.exerciseSpritesCards);
-});
-
 const PINNED = {
   timer: { frames: 'c620049918a169d6', choices: 'ff51019f44120a0d' },
-  timerSprite: '5bd91257f6bd45d5',
-  picker: '03089ed4b36128b5',
+  timerSprite: 'c312ef6283e7b807',
+  picker: '988001db1c072010',
   umarell: 'c5cfe44ee8764a5f',
-  reactions: 'a97ec8b191bca16d',
-  exerciseSpritesCards: 'e59294ab9611ee39',
 };

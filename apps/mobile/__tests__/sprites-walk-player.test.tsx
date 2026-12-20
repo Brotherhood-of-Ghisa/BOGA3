@@ -4,7 +4,7 @@ import * as Reanimated from 'react-native-reanimated';
 
 import { BoGaRoutinePlayer, placeTransform, RoutineFrame, type BoGaCue, type BoGaRest } from '@/components/sprites/boga-routine-player';
 import { pressableSprite } from '@/components/sprites/walk-lane';
-import type { BoGaAnimation } from '@/src/sprites/animations';
+import type { SpriteAnimation } from '@/src/sprites/animations';
 import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
 import { SPRITE_FPS } from '@/src/sprites/clips';
 import type { Keyframe } from '@/src/sprites/rig';
@@ -17,11 +17,11 @@ import { anchorOf } from '@/src/sprites/walk-plan';
 const RANGE = { min: -60, max: 10 };
 const frames = (count: number) => act(() => { jest.advanceTimersByTime((count * 1000) / SPRITE_FPS); });
 // How far a mirrored frame shifts so the hip stays put, in points at 64 pt.
-const mirrorShift = (lift: BoGaAnimation) => (2 * anchorOf(lift) - 32) * 2;
+const mirrorShift = (lift: SpriteAnimation) => (2 * anchorOf(lift) - 32) * 2;
 
 type Props = { cue?: BoGaCue; rest?: BoGaRest; walk?: typeof RANGE | null };
 
-function renderPlayer(lift: BoGaAnimation, props: Props = {}) {
+function renderPlayer(lift: SpriteAnimation, props: Props = {}) {
   const onPress = jest.fn();
   const player = (next: Props) => (
     <BoGaRoutinePlayer
@@ -201,7 +201,7 @@ it('takes a tap wherever it walks', () => {
 });
 
 it.each([
-  ['with no span to walk (cards, Geezer)', { walk: null }, false],
+  ['with no span to walk (cards, Floating)', { walk: null }, false],
   ['under Reduce Motion', {}, true],
 ])('stays where it rests %s', (_, props, reduced) => {
   jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(reduced);

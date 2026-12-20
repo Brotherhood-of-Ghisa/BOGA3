@@ -14,8 +14,9 @@ export type Turn = (point: Point) => Point;
 /** No turn: the head faces right, or a shape is already placed in the frame. */
 export const SAME: Turn = (point) => point;
 
-/** The quarter turn about the head's centre: face up, right becomes up; face down, right becomes down. */
+/** Turn the face and its accessories together about the head's centre. */
 export const turnAbout = ([hx, hy]: Point, face: Pose['face']): Turn => {
+  if (face === 'inverted') return ([x, y]) => [2 * hx - x, 2 * hy - y];
   if (face === 'up') return ([x, y]) => [hx + (y - hy), hy - (x - hx)];
   if (face === 'down') return ([x, y]) => [hx - (y - hy), hy + (x - hx)];
   return SAME;

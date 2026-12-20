@@ -1,4 +1,4 @@
-import type { BoGaAnimation } from './animations';
+import type { SpriteAnimation } from './animations';
 import { clipById } from './clips';
 import { atSpot, LIFT_EXITS, shiftPose, type LiftExit } from './exits';
 import { hash, random, type IdleClipId } from './idle-clips';
@@ -66,11 +66,11 @@ export const nextWalk = (rotation: WalkRotation, from: number, range: WalkRange)
   return { walk: { to: Math.min(hi, Math.max(lo, to)), gait, layered }, rotation: { state: d, gait } };
 };
 
-const spotOf = (lift: BoGaAnimation | null): LiftExit | undefined => (lift ? LIFT_EXITS[lift] : undefined);
-const dxOf = (lift: BoGaAnimation | null) => spotOf(lift)?.spot.dx ?? 0;
+const spotOf = (lift: SpriteAnimation | null): LiftExit | undefined => (lift ? LIFT_EXITS[lift] : undefined);
+const dxOf = (lift: SpriteAnimation | null) => spotOf(lift)?.spot.dx ?? 0;
 
 /** The hip's place across the frame at rest: what a mirrored frame turns about. */
-export const anchorOf = (lift: BoGaAnimation | null): number => REST_STAND.hip[0] + dxOf(lift);
+export const anchorOf = (lift: SpriteAnimation | null): number => REST_STAND.hip[0] + dxOf(lift);
 
 const shifted = (keyframe: Keyframe, dx: number): Keyframe => {
   const fx = { ...keyframe.fx };
@@ -81,7 +81,7 @@ const shifted = (keyframe: Keyframe, dx: number): Keyframe => {
 const bareCache = new WeakMap<readonly Keyframe[], Map<number, Keyframe[]>>();
 
 /** A standing clip's keyframes beside where the equipment was: at the spot, nothing drawn. */
-export const bareKeyframes = (keyframes: readonly Keyframe[], lift: BoGaAnimation | null): Keyframe[] => {
+export const bareKeyframes = (keyframes: readonly Keyframe[], lift: SpriteAnimation | null): Keyframe[] => {
   const dx = dxOf(lift);
   const byDx = bareCache.get(keyframes) ?? new Map<number, Keyframe[]>();
   bareCache.set(keyframes, byDx);
@@ -91,7 +91,7 @@ export const bareKeyframes = (keyframes: readonly Keyframe[], lift: BoGaAnimatio
 };
 
 /** Whether a frame shows the lift's equipment gone (sunk, or sinking or rising). */
-export const isBare = (lift: BoGaAnimation | null, keyframe: Keyframe | null): boolean =>
+export const isBare = (lift: SpriteAnimation | null, keyframe: Keyframe | null): boolean =>
   spotOf(lift) !== undefined && keyframe !== null && (!keyframe.fx.scene || (keyframe.fx.sink ?? 0) > 0);
 
 const SUNK = 32;
@@ -123,7 +123,7 @@ const sinkCache = new WeakMap<LiftExit, Keyframe[]>();
 const riseCache = new WeakMap<LiftExit, Keyframe[]>();
 
 /** The lift's equipment sinking away, or none for a lift without equipment. */
-export const sinkFrames = (lift: BoGaAnimation | null): Keyframe[] => {
+export const sinkFrames = (lift: SpriteAnimation | null): Keyframe[] => {
   const exit = spotOf(lift);
   if (!exit) return [];
   const frames = sinkCache.get(exit) ?? sinking(exit);
@@ -135,7 +135,7 @@ export const sinkFrames = (lift: BoGaAnimation | null): Keyframe[] => {
  * The lift's equipment rising, from how far down it is on screen (a rise or
  * sink cut short carries on from there); none for a lift without equipment.
  */
-export const riseFrames = (lift: BoGaAnimation | null, onScreen: Keyframe | null): Keyframe[] => {
+export const riseFrames = (lift: SpriteAnimation | null, onScreen: Keyframe | null): Keyframe[] => {
   const exit = spotOf(lift);
   if (!exit) return [];
   const frames = riseCache.get(exit) ?? rising(exit);
@@ -154,7 +154,7 @@ export const midway = (keyframe: Keyframe | null): boolean => Boolean(keyframe?.
  * whatever plays next: the equipment back up for the lift's own clips (`own`),
  * else on down out of sight. None from a frame not partway down, so nothing cuts.
  */
-export const finishFrames = (lift: BoGaAnimation | null, onScreen: Keyframe | null, own: boolean): Keyframe[] => {
+export const finishFrames = (lift: SpriteAnimation | null, onScreen: Keyframe | null, own: boolean): Keyframe[] => {
   if (!midway(onScreen)) return [];
   if (own) return riseFrames(lift, onScreen);
   const down = onScreen?.fx.sink ?? 0;
@@ -162,9 +162,9 @@ export const finishFrames = (lift: BoGaAnimation | null, onScreen: Keyframe | nu
 };
 
 /** Standing at the spot, the equipment gone: where a set starts when the sprite is bare. */
-export const standingBare = (lift: BoGaAnimation | null): Keyframe => bareKeyframes([{ pose: REST_STAND, fx: { tick: 0 } }], lift)[0];
+export const standingBare = (lift: SpriteAnimation | null): Keyframe => bareKeyframes([{ pose: REST_STAND, fx: { tick: 0 } }], lift)[0];
 
-const layeredFrames = (lift: BoGaAnimation | null, { clip, active }: Layered) => {
+const layeredFrames = (lift: SpriteAnimation | null, { clip, active }: Layered) => {
   const frames = bareKeyframes(clipById(clip).keyframes, lift);
   const start = frames.findIndex((frame) => active(frame.fx));
   const end = frames.findLastIndex((frame) => active(frame.fx)) + 1;
@@ -172,7 +172,7 @@ const layeredFrames = (lift: BoGaAnimation | null, { clip, active }: Layered) =>
 };
 
 /** The frames of `walk` from `from`, each with its place along the button. */
-export const walkFrames = (walk: Walk, from: Place, lift: BoGaAnimation | null): WalkFrame[] => {
+export const walkFrames = (walk: Walk, from: Place, lift: SpriteAnimation | null): WalkFrame[] => {
   const hipX = anchorOf(lift);
   const rest = standingBare(lift).pose;
   const left = walk.to < from.along;

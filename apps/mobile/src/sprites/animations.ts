@@ -1,72 +1,73 @@
-/** The animations an exercise can play ([[sprites.settings]]), stored on its definition. */
-
-export const BACK_SQUAT_ANIMATION = 'barbell-back-squat';
+/** One entry per movement. Only the picker writes IDs. Older saves resolve on read. */
 export const KETTLEBELL_SWING_ANIMATION = 'kettlebell-swing';
-export const LYING_FACE_PULL_ANIMATION = 'lying-face-pull';
-export const SPRITE_LIBRARIES = [
-  {
-    id: 'boga', label: 'BoGa Sprites', animations: [
-      'squat', 'deadlift', 'bench', 'pullup', 'weighted-pullup', 'parallel-dips', 'curl', 'pushdown', 'preacher-curl',
-      'dumbbell-bench-press', 'dumbbell-preacher-curl', 'smith-incline-bench-press-60', 'triceps-pushdown-v-bar',
-      'seated-leg-curl-machine', 'seated-leg-extension-machine', 'dumbbell-arnold-press',
-    ],
-  },
-  {
-    id: 'exercise-sprites', label: 'Exercise Sprites', animations: [
-      BACK_SQUAT_ANIMATION, KETTLEBELL_SWING_ANIMATION, LYING_FACE_PULL_ANIMATION,
-      'barbell-deadlift', 'dumbbell-bench-press-exercise-sprites', 'dumbbell-preacher-curl-exercise-sprites',
-      'smith-incline-bench-press-60-exercise-sprites', 'pull-up', 'triceps-pushdown-v-bar-exercise-sprites',
-      'dumbbell-biceps-curl', 'incline-dumbbell-bench-press',
-      'preacher-curl-exercise-sprites', 'seated-leg-curl-machine-exercise-sprites',
-      'seated-leg-extension-machine-exercise-sprites', 'dumbbell-arnold-press-exercise-sprites',
-      'lu-raise', 'plank', 'side-plank', 'landmine-press',
-    ],
-  },
-] as const;
-export const SPRITE_ANIMATIONS = SPRITE_LIBRARIES.flatMap(({ animations }) => [...animations]);
-export type BoGaAnimation = (typeof SPRITE_LIBRARIES)[0]['animations'][number];
-export type ExerciseSpriteAnimation = (typeof SPRITE_LIBRARIES)[1]['animations'][number];
-export type SpriteLibrary = (typeof SPRITE_LIBRARIES)[number]['id'];
-export type SpriteAnimation = (typeof SPRITE_ANIMATIONS)[number];
-
-export const isBoGaAnimation = (animation: SpriteAnimation): animation is BoGaAnimation =>
-  (SPRITE_LIBRARIES[0].animations as readonly SpriteAnimation[]).includes(animation);
-
-export const isExerciseSpriteAnimation = (value: unknown): value is ExerciseSpriteAnimation =>
-  (SPRITE_LIBRARIES[1].animations as readonly unknown[]).includes(value);
-
-export const SPRITE_ANIMATION_LABELS: Readonly<Record<SpriteAnimation, string>> = {
-  squat: 'Squat', deadlift: 'Barbell Deadlift', bench: 'Bench press',
-  [KETTLEBELL_SWING_ANIMATION]: 'Kettlebell Swing',
-  [BACK_SQUAT_ANIMATION]: 'Barbell Back Squat',
-  [LYING_FACE_PULL_ANIMATION]: 'Lying Face Pull',
-  'barbell-deadlift': 'Barbell Deadlift',
+export const SPRITE_ANIMATION_LABELS = {
+  squat: 'Barbell Back Squat', deadlift: 'Barbell Deadlift', bench: 'Bench press',
+  pullup: 'Pull-up', 'weighted-pullup': 'Weighted Pull-up', 'parallel-dips': 'Parallel Dips',
+  curl: 'Barbell Biceps Curl', pushdown: 'Tricep pushdown', 'preacher-curl': 'Preacher Curl',
   'dumbbell-bench-press': 'Dumbbell Bench Press',
-  'dumbbell-bench-press-exercise-sprites': 'Dumbbell Bench Press',
   'dumbbell-preacher-curl': 'Dumbbell Preacher Curl',
-  'dumbbell-preacher-curl-exercise-sprites': 'Dumbbell Preacher Curl',
   'smith-incline-bench-press-60': 'Smith Machine Incline Bench Press (60°)',
-  'smith-incline-bench-press-60-exercise-sprites': 'Smith Machine Incline Bench Press (60°)',
-  'pull-up': 'Pull-up',
   'triceps-pushdown-v-bar': 'Triceps Pushdown (V-Bar)',
-  'triceps-pushdown-v-bar-exercise-sprites': 'Triceps Pushdown (V-Bar)',
-  'preacher-curl': 'Preacher Curl',
   'seated-leg-curl-machine': 'Seated Leg Curl Machine',
   'seated-leg-extension-machine': 'Seated Leg Extension Machine',
   'dumbbell-arnold-press': 'Dumbbell Arnold Press',
+  'kettlebell-swing': 'Kettlebell Swing',
+  'lying-face-pull': 'Lying Face Pull',
   'dumbbell-biceps-curl': 'Dumbbell Biceps Curl',
   'incline-dumbbell-bench-press': 'Incline Dumbbell Bench Press',
-  'preacher-curl-exercise-sprites': 'Preacher Curl',
-  'seated-leg-curl-machine-exercise-sprites': 'Seated Leg Curl Machine',
-  'seated-leg-extension-machine-exercise-sprites': 'Seated Leg Extension Machine',
-  'dumbbell-arnold-press-exercise-sprites': 'Dumbbell Arnold Press',
-  'lu-raise': 'Lu Raise',
-  plank: 'Plank',
-  'side-plank': 'Side Plank',
-  'landmine-press': 'Landmine Press',
-  pullup: 'Pull-up', 'weighted-pullup': 'Weighted Pull-up', 'parallel-dips': 'Parallel Dips', curl: 'Bicep curl', pushdown: 'Tricep pushdown',
+  'lu-raise': 'Lu Raise', plank: 'Plank', 'side-plank': 'Side Plank', 'landmine-press': 'Landmine Press',
+} as const;
+export type SpriteAnimation = keyof typeof SPRITE_ANIMATION_LABELS;
+export const SPRITE_ANIMATIONS = Object.keys(SPRITE_ANIMATION_LABELS) as SpriteAnimation[];
+
+const previousIds: Readonly<Record<string, SpriteAnimation>> = {
+  'barbell-back-squat': 'squat',
+  'barbell-deadlift': 'deadlift',
+  'pull-up': 'pullup',
+  'dumbbell-bench-press-exercise-sprites': 'dumbbell-bench-press',
+  'dumbbell-preacher-curl-exercise-sprites': 'dumbbell-preacher-curl',
+  'smith-incline-bench-press-60-exercise-sprites': 'smith-incline-bench-press-60',
+  'triceps-pushdown-v-bar-exercise-sprites': 'triceps-pushdown-v-bar',
+  'preacher-curl-exercise-sprites': 'preacher-curl',
+  'seated-leg-curl-machine-exercise-sprites': 'seated-leg-curl-machine',
+  'seated-leg-extension-machine-exercise-sprites': 'seated-leg-extension-machine',
+  'dumbbell-arnold-press-exercise-sprites': 'dumbbell-arnold-press',
 };
 
-/** True for an animation this app lists; a stored value it does not know (a newer app's) plays nothing. */
 export const isSpriteAnimation = (value: unknown): value is SpriteAnimation =>
-  typeof value === 'string' && (SPRITE_ANIMATIONS as readonly string[]).includes(value);
+  typeof value === 'string' && Object.hasOwn(SPRITE_ANIMATION_LABELS, value);
+
+function animationId(value: unknown): SpriteAnimation | null {
+  if (isSpriteAnimation(value)) return value;
+  return typeof value === 'string' && Object.hasOwn(previousIds, value) ? previousIds[value] : null;
+}
+
+export type SpriteAssignment = { lift: SpriteAnimation; angle?: number };
+
+// The catalogue syncs the assignment as opaque text. Keep zero distinct
+// from a missing angle for [[sprites.character]].
+export function readAssignment(value: unknown): SpriteAssignment | null {
+  if (typeof value !== 'string') return null;
+  const match = /^([a-z0-9-]+)@(0|[1-9]\d?)$/.exec(value);
+  const lift = animationId(match ? match[1] : value);
+  if (!lift) return null;
+  if (!match) return { lift };
+  const angle = Number(match[2]);
+  return angle <= 90 ? { lift, angle } : null;
+}
+
+export function resolveAnimation(value: unknown): SpriteAnimation | null {
+  return readAssignment(value)?.lift ?? null;
+}
+
+export function writeAssignment(lift: SpriteAnimation, angle: number): string {
+  if (!Number.isInteger(angle) || angle < 0 || angle > 90) throw new RangeError('Invalid sprite angle');
+  return `${lift}@${angle}`;
+}
+
+export function defaultAngle(lift: SpriteAnimation, view: 'auto' | 'side') {
+  if (lift === 'lu-raise') return 90;
+  if (view === 'side') return 0;
+  if (lift === 'pullup') return 90;
+  return lift === 'deadlift' ? 30 : 0;
+}

@@ -33,7 +33,7 @@ import {
 } from '@/src/preferences/account-local';
 import { updatePreferences } from '@/src/preferences/hooks';
 import type { SessionViewExerciseCard } from '@/src/session-recorder/session-view-model';
-import type { BoGaAnimation } from '@/src/sprites/animations';
+import type { SpriteAnimation } from '@/src/sprites/animations';
 import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
 import type { CompletionOutcome } from '@/src/sprites/reactions';
 import { SPRITE_FPS, type ClipId } from '@/src/sprites/clips';
@@ -79,14 +79,14 @@ type Surface = {
   settle?: (lift: 'squat' | 'bench', rerender: (element: React.JSX.Element) => void) => void;
 };
 const logger: { confirm?: (set: { reps: number; outcome: CompletionOutcome | null }) => void } = {};
-function Logger({ lift }: { lift: BoGaAnimation }) {
+function Logger({ lift }: { lift: SpriteAnimation }) {
   const playback = useExercisePageSpritePlayback(lift, DEFINITION[lift as 'squat' | 'bench'], 's');
   useEffect(() => { logger.confirm = playback.confirm; });
   return <ExercisePageSprite lift={lift} playback={playback} />;
 }
-const geezer = (lift: BoGaAnimation, cue: WorkoutMiniCue | null) => (
+const floating = (lift: SpriteAnimation, cue: WorkoutMiniCue | null) => (
   <WorkoutMiniOverlay
-    animation={lift} character={DEFAULT_SPRITE_CHARACTER} cue={cue} exerciseName={lift} kind="geezer"
+    animation={lift} character={DEFAULT_SPRITE_CHARACTER} cue={cue} exerciseName={lift} kind="floating"
     seed={DEFINITION[lift as 'squat' | 'bench']} sessionId="s" size={64} visible
   />
 );
@@ -101,12 +101,12 @@ const SURFACES: Record<string, Surface> = {
     set: () => act(() => logger.confirm!({ reps: 2, outcome: 'celebration' })),
     tap: () => fireEvent.press(screen.getByLabelText('Play a demo rep')),
   },
-  geezer: {
-    render: lift => geezer(lift, null),
+  floating: {
+    render: lift => floating(lift, null),
     // Reps, then a reaction: a new cue id cuts short whatever plays.
-    set: (lift, done, rerender) => rerender(geezer(lift, { kind: 'rep', animation: lift, id: done, reps: 2, clip: 'fist-pump' as never })),
-    // The logger hands Geezer no cue once it ends.
-    settle: (lift, rerender) => rerender(geezer(lift, null)),
+    set: (lift, done, rerender) => rerender(floating(lift, { kind: 'rep', animation: lift, id: done, reps: 2, clip: 'fist-pump' as never })),
+    // The logger hands Floating no cue once it ends.
+    settle: (lift, rerender) => rerender(floating(lift, null)),
   },
   bottom: {
     render: (lift, done) => <SessionBottomSprite cards={[card(lift, done)]} sessionId="s" />,
@@ -208,7 +208,7 @@ describe.each(Object.keys(SURFACES))('the %s', (name) => {
 });
 
 // [[sprites.placement]]: under Reduce Motion each surface shows still frames
-// only. Cards, the logger and Bottom keep one through sets and taps; Geezer
+// only. Cards, the logger and Bottom keep one through sets and taps; Floating
 // shows a set's reaction as its still, as it shows a completion's.
 describe.each(Object.keys(SURFACES))('the %s under Reduce Motion', (name) => {
   it.each(['squat', 'bench'] as const)('never moves the %s frame on screen', async (lift) => {
@@ -230,6 +230,6 @@ describe.each(Object.keys(SURFACES))('the %s under Reduce Motion', (name) => {
       frames(CHUNK * 4);
       expect([name, drawn() === still]).toEqual([name, true]);
     }
-    expect([name, stills.size]).toEqual([name, name === 'geezer' ? 2 : 1]);
+    expect([name, stills.size]).toEqual([name, name === 'floating' ? 2 : 1]);
   });
 });

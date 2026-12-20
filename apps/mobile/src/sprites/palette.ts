@@ -10,7 +10,7 @@ export type Ramp = readonly [string, string, string, string];
 
 export type CharacterMaterial = 'hair' | 'skin' | 'top' | 'bottoms' | 'acc';
 export type FixedMaterial = 'plate' | 'gold' | 'bar' | 'shoe' | 'phone' | 'paper' | 'floor' | 'bench';
-export type Material = CharacterMaterial | FixedMaterial | 'flush';
+export type Material = CharacterMaterial | FixedMaterial | 'flush' | keyof typeof MACHINE_RAMPS;
 export type Ramps = Readonly<Record<Material, Ramp>>;
 
 const FIXED_COLOURS: Readonly<Record<FixedMaterial, string>> = {
@@ -96,15 +96,24 @@ export const mixHex = (from: string, to: string, amount: number): string => {
 
 export type CharacterColours = Readonly<Record<CharacterMaterial, string>>;
 
+// Keep BoGa's machine colours independent of the rig's bar and plate
+// colours, which also draw the mirror, belt buckle and shoe outlines.
+const MACHINE_RAMPS = {
+  machineFrame: buildRamp(FIXED_COLOURS.bar),
+  weightStack: buildRamp(FIXED_COLOURS.plate),
+  machinePad: buildRamp(FIXED_COLOURS.bench),
+};
+
 export const buildRamps = (colours: CharacterColours): Ramps => ({
-  plate: buildRamp(FIXED_COLOURS.plate),
+  ...MACHINE_RAMPS,
+  plate: MACHINE_RAMPS.weightStack,
   gold: buildRamp(FIXED_COLOURS.gold),
-  bar: buildRamp(FIXED_COLOURS.bar),
+  bar: MACHINE_RAMPS.machineFrame,
   shoe: buildRamp(FIXED_COLOURS.shoe),
   phone: buildRamp(FIXED_COLOURS.phone),
   paper: buildRamp(FIXED_COLOURS.paper),
   floor: buildRamp(FIXED_COLOURS.floor),
-  bench: buildRamp(FIXED_COLOURS.bench),
+  bench: MACHINE_RAMPS.machinePad,
   hair: buildRamp(colours.hair),
   skin: buildRamp(colours.skin),
   top: buildRamp(colours.top),

@@ -1,4 +1,4 @@
-import { SPRITE_LIBRARIES, type BoGaAnimation } from '@/src/sprites/animations';
+import { SPRITE_ANIMATIONS, type SpriteAnimation } from '@/src/sprites/animations';
 import { cardClipId, clipById, isClipId, SPRITE_FPS, type ClipId } from '@/src/sprites/clips';
 import { ACCESSORIES, DEFAULT_SPRITE_CHARACTER, HAIR_STYLES } from '@/src/sprites/character';
 import { LIFT_EXITS, placedAtSpot, shiftPose } from '@/src/sprites/exits';
@@ -7,13 +7,14 @@ import {
   IDLE_CLIP_IDS, idleRotation, MAX_PAUSE_FRAMES, MIN_PAUSE_FRAMES, nextIdleClip, PAUSE_FRAMES, pauseFrames, reseeded, type IdleRotation,
 } from '@/src/sprites/idle-clips';
 import { BORED_CLIP_ID, GETTING_UP_CLIP_ID, LONG_IDLE_CLIPS, SITTING_CLIP_ID } from '@/src/sprites/long-idle';
-import { drawPose, SPRITE_GRID } from '@/src/sprites/raster';
+import { drawPose } from './helpers/sprite-primitive-pose';
+import { SPRITE_GRID } from '@/src/sprites/raster';
 import { FAR_JOINTS, farPoint, MAX_STEP_PX, mixPose, poseStep, REST_STAND, type Ball, type Keyframe, type Pose, type Thought } from '@/src/sprites/rig';
 import { bridge, clipSegment } from '@/src/sprites/routine';
 
 // BoGa's idle clips and the seeded order it plays them in.
 
-const LIFTS = SPRITE_LIBRARIES[0].animations as readonly BoGaAnimation[];
+const LIFTS = SPRITE_ANIMATIONS as readonly SpriteAnimation[];
 const keyframes = (id: ClipId) => clipById(id).keyframes;
 
 const order = (seed: string, count: number) => {
@@ -31,10 +32,10 @@ describe('the seeded rotation', () => {
     expect(order('bench-id', 50)).not.toEqual(order('squat-id', 50));
   });
 
-  it('draws from all seven clips', () => {
+  it('draws from all eight clips', () => {
     expect(IDLE_CLIP_IDS).toEqual([
       'idle/phone-scroll', 'idle/fidget', 'idle/thinking',
-      'idle/keepy-uppies', 'idle/juggling', 'idle/dancing', 'idle/scratching',
+      'idle/keepy-uppies', 'idle/juggling', 'idle/dancing', 'idle/scratching', 'idle/mirror-check',
     ]);
   });
 

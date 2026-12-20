@@ -1,4 +1,4 @@
-import { SPRITE_ANIMATION_LABELS, SPRITE_LIBRARIES, type BoGaAnimation } from './animations';
+import { SPRITE_ANIMATION_LABELS, SPRITE_ANIMATIONS, type SpriteAnimation } from './animations';
 import { cardClipId, type ClipId } from './clips';
 import { COMPLETION_CLIPS, type CompletionClipId } from './completion-clips';
 import { IDLE_CLIP_IDS, type IdleClipId } from './idle-clips';
@@ -6,16 +6,16 @@ import type { CardMood } from './lift-clips';
 import type { LongIdleStage } from './mood';
 
 /**
- * The animation showcase ([[sprites.showcase]]): pick a BoGa Sprites lift and
+ * The animation showcase ([[sprites.showcase]]): pick a lift and
  * trigger any state the routine player can play, from the frame on screen.
  * A state is a rest stage the player settles into, or a cue it performs
  * (reps, a set reaction, a completion reaction, an idle clip) before it
  * settles into Waiting.
  */
 
-export const SHOWCASE_LIFTS: readonly BoGaAnimation[] = SPRITE_LIBRARIES[0].animations;
+export const SHOWCASE_LIFTS: readonly SpriteAnimation[] = SPRITE_ANIMATIONS;
 
-export const showcaseLiftLabel = (lift: BoGaAnimation): string => SPRITE_ANIMATION_LABELS[lift];
+export const showcaseLiftLabel = (lift: SpriteAnimation): string => SPRITE_ANIMATION_LABELS[lift];
 
 export const SHOWCASE_MAX_REPS = 10;
 export const SHOWCASE_DEFAULT_REPS = 3;
@@ -40,12 +40,12 @@ const SET_REACTION_LABELS: Readonly<Record<SetReaction, string>> = {
 };
 const COMPLETION_LABELS: Readonly<Record<CompletionClipId, string>> = {
   'fist-pump': 'Fist pump', slump: 'Slump', sunglasses: 'Sunglasses', 'victory-selfie': 'Victory selfie',
-  'seeing-ghosts': 'Seeing ghosts', wipeout: 'Wipeout',
+  'seeing-ghosts': 'Seeing ghosts', wipeout: 'Wipeout', medal: 'Medal', celebration: 'Cheer', defeat: 'Defeat',
 };
 const IDLE_LABELS: Readonly<Record<IdleClipId, string>> = {
   'idle/phone-scroll': 'Phone scroll', 'idle/fidget': 'Fidget', 'idle/thinking': 'Thinking',
   'idle/keepy-uppies': 'Keepy-uppies', 'idle/juggling': 'Juggling', 'idle/dancing': 'Dancing',
-  'idle/scratching': 'Scratching',
+  'idle/scratching': 'Scratching', 'idle/mirror-check': 'Mirror check',
 };
 
 const optionsOf = <K extends string>(labels: Readonly<Record<K, string>>, keys: readonly K[], state: (key: K) => ShowcaseState, prefix: string) =>
@@ -80,7 +80,7 @@ export type ShowcaseRequest = { rest: LongIdleStage; cue?: ShowcaseCue };
 
 export const INITIAL_SHOWCASE: ShowcaseRequest = { rest: 'waiting' };
 
-const reactionClip = (lift: BoGaAnimation, state: Exclude<ShowcaseState, { kind: 'rest' | 'reps' }>): ClipId => {
+const reactionClip = (lift: SpriteAnimation, state: Exclude<ShowcaseState, { kind: 'rest' | 'reps' }>): ClipId => {
   if (state.kind === 'set-reaction') return cardClipId(lift, state.mood);
   return state.clip;
 };
@@ -90,7 +90,7 @@ const reactionClip = (lift: BoGaAnimation, state: Exclude<ShowcaseState, { kind:
  * new cue (a fresh id, so the same state triggers again from the frame on
  * screen), after which the character waits.
  */
-export function triggerShowcase(previous: ShowcaseRequest, lift: BoGaAnimation, state: ShowcaseState, reps: number): ShowcaseRequest {
+export function triggerShowcase(previous: ShowcaseRequest, lift: SpriteAnimation, state: ShowcaseState, reps: number): ShowcaseRequest {
   if (state.kind === 'rest') return { rest: state.stage };
   const id = (previous.cue?.id ?? 0) + 1;
   if (state.kind === 'reps') return { rest: 'waiting', cue: { id, reps, reaction: null } };

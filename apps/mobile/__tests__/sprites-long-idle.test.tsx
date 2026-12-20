@@ -328,16 +328,16 @@ function Logger() {
   const playback = useExercisePageSpritePlayback('squat', 'def-squat', 's');
   return <ExercisePageSprite lift="squat" playback={playback} />;
 }
-const geezer = (cue: WorkoutMiniCue | null) => (
+const floating = (cue: WorkoutMiniCue | null) => (
   <WorkoutMiniOverlay
-    animation="squat" character={DEFAULT_SPRITE_CHARACTER} cue={cue} exerciseName="Squat" kind="geezer"
+    animation="squat" character={DEFAULT_SPRITE_CHARACTER} cue={cue} exerciseName="Squat" kind="floating"
     seed="def-squat" sessionId="s" size={64} visible
   />
 );
 const SURFACES = {
   card: () => <CardSprite card={card()} character={DEFAULT_SPRITE_CHARACTER} lift="squat" sessionId="s" size={48} />,
   logger: () => <Logger />,
-  geezer: () => geezer(null),
+  floating: () => floating(null),
   // A set done before this run: the lift stands there without playing it.
   bottom: () => <SessionBottomSprite cards={[card({ rows: [row('set-1')] })]} sessionId="s" />,
 };
@@ -405,7 +405,7 @@ describe.each(Object.keys(SURFACES) as Surface[])('long idle on the %s', (surfac
     expect(shown().clip).toBe('asleep');
     act(() => recordLoggedSet('s', { setId: 'set-2', outcome: null }));
     if (surface === 'card') view.rerender(<CardSprite card={card({ doneCount: 2 })} character={DEFAULT_SPRITE_CHARACTER} lift="squat" sessionId="s" size={48} />);
-    if (surface === 'geezer') view.rerender(geezer({ kind: 'rep', animation: 'squat', id: 1, reps: 2, clip: null }));
+    if (surface === 'floating') view.rerender(floating({ kind: 'rep', animation: 'squat', id: 1, reps: 2, clip: null }));
     if (surface === 'bottom') view.rerender(<SessionBottomSprite cards={[card({ rows: [row('set-1'), row('set-2')] })]} sessionId="s" />);
     if (surface === 'logger') {
       // The logger plays a set it is handed; the clock alone wakes it to standing.
@@ -450,7 +450,8 @@ it('wakes a bench card from asleep through its entry before the rep', async () =
   const tops: number[] = [];
   for (let frame = 0; frame < 200 && !(shown().clip === 'bench/rep' && !shown().bridge); frame += 1) {
     expect(shown()).toMatchObject({ clip: 'bench/rep', transit: 'entry' });
-    tops.push(Math.min(...(shown().frame as SpriteFrame).pixels.filter(pixel => pixel.m === 'skin' || pixel.m === 'hair').map(pixel => pixel.y)));
+    const frame = shown().frame as SpriteFrame;
+    tops.push(Math.min(...frame.pixels.filter(pixel => pixel.m === 'skin' || pixel.m === 'hair').map(pixel => pixel.y)) * 32 / (frame.grid ?? 32));
     frames(1);
   }
   expect(shown()).toMatchObject({ clip: 'bench/rep', bridge: false });
@@ -464,7 +465,7 @@ it('wakes a bench card from asleep through its entry before the rep', async () =
   tops.slice(1).forEach((top, index) => expect(Math.abs(top - tops[index])).toBeLessThanOrEqual(3));
 });
 
-// [[sprites.settings]]: Reps is the Default logger's and Geezer's; a card plays
+// [[sprites.settings]]: Reps is the Default logger's and Floating's; a card plays
 // one rep a set and three on completion, the Bottom sprite three, whatever it says.
 it('ignores the Reps setting on cards and the Bottom sprite', async () => {
   jest.useFakeTimers({ now: T0 });
@@ -495,7 +496,7 @@ it('ignores the Reps setting on cards and the Bottom sprite', async () => {
 const PLAYS: Record<Surface, (view: ReturnType<typeof renderWithTheme>) => void> = {
   card: () => fireEvent.press(screen.getByTestId('session-view-exercise-se-1-sprite-replay', hidden)),
   logger: () => fireEvent.press(screen.getByLabelText('Play a demo rep')),
-  geezer: (view) => view.rerender(geezer({ kind: 'rep', animation: 'squat', id: 1, reps: 1, clip: null })),
+  floating: (view) => view.rerender(floating({ kind: 'rep', animation: 'squat', id: 1, reps: 1, clip: null })),
   bottom: () => fireEvent.press(screen.getByLabelText('Replay last exercise')),
 };
 describe.each(Object.keys(SURFACES) as Surface[])('On equipment on the %s', (surface) => {
@@ -514,8 +515,8 @@ describe.each(Object.keys(SURFACES) as Surface[])('On equipment on the %s', (sur
     stop();
     expect(ended).toBe(true);
     const repEnd = Date.now();
-    // The logger hands Geezer no cue once it ends.
-    if (surface === 'geezer') view.rerender(geezer(null));
+    // The logger hands Floating no cue once it ends.
+    if (surface === 'floating') view.rerender(floating(null));
     frames(onEquipmentSec === 0 ? 3 : 12 * 50);
     expect(shown().clip === 'squat/waiting').toBe(onEquipmentSec > 0);
     // The clock starts its Idle time when it steps off.
@@ -524,18 +525,18 @@ describe.each(Object.keys(SURFACES) as Surface[])('On equipment on the %s', (sur
   });
 });
 
-// Geezer has no tap to play: a touch on it, or on the logger page under it, wakes it.
+// Floating has no tap to play: a touch on it, or on the logger page under it, wakes it.
 it.each([
-  ['Geezer', () => fireEvent(screen.getByTestId('workout-mini-wake'), 'touchStart')],
-  ['the logger page, whose own sprite is off in Geezer mode', () => fireEvent(screen.getByTestId('page'), 'touchStart')],
-])('wakes Geezer on a touch on %s', async (_, touch) => {
+  ['Floating', () => fireEvent(screen.getByTestId('workout-mini-wake'), 'touchStart')],
+  ['the logger page, whose own sprite is off in Floating mode', () => fireEvent(screen.getByTestId('page'), 'touchStart')],
+])('wakes Floating on a touch on %s', async (_, touch) => {
   jest.useFakeTimers({ now: T0 });
   updatePreferences({ spriteIdleMin: 3 });
   recordActivity('s', T0);
   function Page() {
-    // The page's own sprite is off in Geezer mode (no lift), as on the logger.
+    // The page's own sprite is off in Floating mode (no lift), as on the logger.
     const playback = useExercisePageSpritePlayback(null, 'def-squat', 's');
-    return <View onTouchStart={playback.wake} testID="page">{geezer(null)}</View>;
+    return <View onTouchStart={playback.wake} testID="page">{floating(null)}</View>;
   }
   const view = renderWithTheme(<Page />);
   await act(async () => {});
@@ -550,7 +551,7 @@ it('wakes every surface of the session when one is touched, and shows them the s
   jest.useFakeTimers({ now: T0 });
   updatePreferences({ spriteIdleMin: 3 });
   recordActivity('s', T0);
-  const view = renderWithTheme(<>{SURFACES.card()}{SURFACES.logger()}{geezer(null)}</>);
+  const view = renderWithTheme(<>{SURFACES.card()}{SURFACES.logger()}{floating(null)}</>);
   await act(async () => {});
   const clips = () => view.UNSAFE_getAllByType(RoutineFrame).map(frame => frame.props.clip);
   advanceTo(T0 + 3 * MIN);

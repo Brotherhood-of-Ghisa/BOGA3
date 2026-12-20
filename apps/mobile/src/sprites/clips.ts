@@ -1,7 +1,8 @@
-import type { BoGaAnimation } from './animations';
+import type { SpriteAnimation } from './animations';
 import { ARNOLD_PRESS_CLIPS } from './clips-arnold-press';
 import { BENCH_CLIPS } from './clips-bench';
-import { DUMBBELL_BENCH_CLIPS, SMITH_INCLINE_CLIPS } from './clips-press-variants';
+import { FREE_LIFTS } from './clips-free';
+import { INCLINE_DUMBBELL_CLIPS, DUMBBELL_BENCH_CLIPS, SMITH_INCLINE_CLIPS } from './clips-press-variants';
 import { COMPLETION_CLIPS, type CompletionClipId } from './completion-clips';
 import { idleLoop } from './idle';
 import { LOOPING_STANDING_CLIPS, STANDING_CLIPS, type StandingClipId } from './idle-clips';
@@ -15,7 +16,6 @@ import { DUMBBELL_PREACHER_CLIPS, PREACHER_CURL_CLIPS } from './clips-preacher-c
 import { PUSHDOWN_CLIPS, V_BAR_PUSHDOWN_CLIPS } from './clips-pushdown';
 import { SQUAT_CLIPS } from './clips-squat';
 import { CARD_MOODS, type CardMood, type LiftClips } from './lift-clips';
-import { drawPose, type SpriteFrame, type SpriteLook } from './raster';
 import {
   BOTTOM, REST_ASLEEP, REST_CHALK, REST_CHALK_LOW, REST_PHONE, REST_STAND, REST_TAP, REST_WATCH, Timeline,
   withoutPlate, type Keyframe,
@@ -32,14 +32,14 @@ import {
 
 export const SPRITE_FPS = 12;
 
-export type CardClipId = `${BoGaAnimation}/${CardMood}`;
+export type CardClipId = `${SpriteAnimation}/${CardMood}`;
 export type TimerClipId = 'resting' | 'ready' | 'over' | 'asleep' | 'round';
 export type ClipId = CardClipId | TimerClipId | CompletionClipId | StandingClipId;
 
 // `keyframes` play first; then `loop` repeats them, else a `tail` repeats, else the clip stops.
 export type Clip = { id: ClipId; keyframes: Keyframe[]; loop: boolean; tail: Keyframe[]; still: number };
 
-const LIFTS: Readonly<Record<BoGaAnimation, LiftClips>> = {
+const LIFTS: Readonly<Record<SpriteAnimation, LiftClips>> = {
   squat: SQUAT_CLIPS, deadlift: DEADLIFT_CLIPS, bench: BENCH_CLIPS,
   pullup: PULLUP_CLIPS, 'weighted-pullup': WEIGHTED_PULLUP_CLIPS, 'parallel-dips': DIPS_CLIPS, curl: CURL_CLIPS, pushdown: PUSHDOWN_CLIPS,
   'preacher-curl': PREACHER_CURL_CLIPS,
@@ -50,23 +50,25 @@ const LIFTS: Readonly<Record<BoGaAnimation, LiftClips>> = {
   'seated-leg-curl-machine': LEG_CURL_CLIPS,
   'seated-leg-extension-machine': LEG_EXTENSION_CLIPS,
   'dumbbell-arnold-press': ARNOLD_PRESS_CLIPS,
+  ...FREE_LIFTS,
+  'incline-dumbbell-bench-press': INCLINE_DUMBBELL_CLIPS,
 };
 
-export const cardClipId = (lift: BoGaAnimation, mood: CardMood): CardClipId => `${lift}/${mood}`;
+export const cardClipId = (lift: SpriteAnimation, mood: CardMood): CardClipId => `${lift}/${mood}`;
 
-export const CARD_CLIP_IDS: readonly CardClipId[] = (Object.keys(LIFTS) as BoGaAnimation[])
+export const CARD_CLIP_IDS: readonly CardClipId[] = (Object.keys(LIFTS) as SpriteAnimation[])
   .flatMap((lift) => CARD_MOODS.map((mood) => cardClipId(lift, mood)));
 
 const lastIndex = (keyframes: Keyframe[]) => keyframes.length - 1;
 
-const cardTail = (lift: BoGaAnimation, mood: CardMood, keyframes: Keyframe[]): Keyframe[] => {
+const cardTail = (lift: SpriteAnimation, mood: CardMood, keyframes: Keyframe[]): Keyframe[] => {
   if (mood === 'waiting') return [];
   if (mood === 'rep') return LIFTS[lift].waiting();
   return idleLoop(keyframes[lastIndex(keyframes)], mood);
 };
 
 const card = (id: CardClipId): Clip => {
-  const [lift, mood] = id.split('/') as [BoGaAnimation, CardMood];
+  const [lift, mood] = id.split('/') as [SpriteAnimation, CardMood];
   const keyframes = LIFTS[lift][mood]();
   return { id, keyframes, loop: mood === 'waiting', tail: cardTail(lift, mood, keyframes), still: lastIndex(keyframes) };
 };
@@ -101,7 +103,7 @@ const TIMERS: Readonly<Record<TimerClipId, () => Clip>> = {
 const isTimerClip = (id: ClipId): id is TimerClipId => id in TIMERS;
 const isCompletionClip = (id: ClipId): id is CompletionClipId => id in COMPLETION_CLIPS;
 
-/** True for a clip this app draws with the BoGa rig (a reaction choice may name an imported one). */
+/** True for a known motion on the rig. */
 export const isClipId = (value: string): value is ClipId =>
   Object.hasOwn(TIMERS, value) || Object.hasOwn(COMPLETION_CLIPS, value) || Object.hasOwn(STANDING_CLIPS, value) || (CARD_CLIP_IDS as readonly string[]).includes(value);
 
@@ -124,17 +126,4 @@ export const clipById = (id: ClipId): Clip => {
   const clip = isTimerClip(id) ? TIMERS[id]() : isCompletionClip(id) ? completion(id) : isStandingClip(id) ? standingClip(id) : card(id);
   clipCache.set(id, clip);
   return clip;
-};
-
-const frameCache = new Map<string, SpriteFrame[]>();
-
-/** A clip's rasterised frames, its tail after them, for one look; colours are applied at paint time. */
-export const clipFrames = (id: ClipId, look: SpriteLook): SpriteFrame[] => {
-  const key = `${id}:${look.hairStyle}:${look.accessory}:${look.floor ? 'floor' : 'bare'}`;
-  const cached = frameCache.get(key);
-  if (cached) return cached;
-  const clip = clipById(id);
-  const frames = [...clip.keyframes, ...clip.tail].map((keyframe) => drawPose(keyframe.pose, keyframe.fx, look));
-  frameCache.set(key, frames);
-  return frames;
 };

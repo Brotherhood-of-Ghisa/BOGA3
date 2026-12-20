@@ -25,3 +25,12 @@ export const SMITH_INCLINE_LIFT: SeatedLift = {
   rest: { ...INCLINE, elb: [13, 17], hand: [17, 20] },
 };
 export const SMITH_INCLINE_CLIPS = seatedLiftClips(SMITH_INCLINE_LIFT);
+
+// The free weights move inward at lockout and are left beside the bench.
+export const INCLINE_DUMBBELL_LIFT: SeatedLift = {
+  scene: 'incline-dumbbells', start: withoutPlate(INCLINE),
+  midpoint: { ...withoutPlate(MID), hand: [14, 8] }, peak: { ...withoutPlate(PEAK), hand: [14, 4] },
+  rack: { ...withoutPlate(BENCH_SEATED), elb: [19, 23], hand: FLOOR_DUMBBELL_REST },
+  rest: withoutPlate(BENCH_SEATED), unloaded: { dumbbellsDown: true },
+};
+export const INCLINE_DUMBBELL_CLIPS = seatedLiftClips(INCLINE_DUMBBELL_LIFT);

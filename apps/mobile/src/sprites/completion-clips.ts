@@ -9,7 +9,16 @@ const down = REST_ASLEEP;
 // Shoulders rounded forward, arms hanging straight down, the head hung towards the floor.
 const slumped: Pose = { ...REST_STAND, neck: [15, 10.5], head: [19, 11.5], elb: [17.5, 14.5], hand: [18.5, 19], face: 'down' };
 
+const cheer: Pose = { ...REST_STAND, elb: [18, 8], hand: [21, 4], far: { elb: [10, 8], hand: [7, 4] } };
+const bowed: Pose = { ...slumped, elb: [16, 14], hand: [19, 11], far: { elb: [13, 14], hand: [17, 11] } };
+
 export const COMPLETION_CLIPS = {
+  medal: () => standing().to(cheer, 8, { medal: true }).hold(cheer, 12, { medal: true, sparkle: true })
+    .to(REST_STAND, 6, { medal: true }).hold(REST_STAND, 8, { medal: true, mouth: 'smirk' }).frames,
+  celebration: () => standing().to(stumble, 4).to(cheer, 6, { sparkle: true })
+    .hold(cheer, 10, { mouth: 'open', sparkle: true }).to(REST_STAND, 6).frames,
+  defeat: () => standing().to(slumped, 10).to(bowed, 7, { eyes: 'closed' })
+    .hold(bowed, 17, { eyes: 'closed', sweat: true }).frames,
   'fist-pump': () => standing()
     .to(REST_STAND, 4, { mouth: 'grit' })
     .to({ ...REST_STAND, elb: [19, 12], hand: [21, 7.5] }, 4, { mouth: 'smirk' })

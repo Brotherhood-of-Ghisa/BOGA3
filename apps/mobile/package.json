@@ -15,7 +15,6 @@
     "lint:deps:prune": "depcruise -c dependency-cruiser.config.cjs --baseline dependency-cruiser-known-violations.json --baseline-mode shrink-only app components src",
     "router:types": "node ./scripts/generate-router-types.js",
     "typecheck": "npm run router:types && tsc --noEmit",
-    "sprites:build": "node scripts/sprites/build.mjs",
     "sprites:gallery": "tsx scripts/sprites/gallery/cli.ts",
     "test": "BOGA_JEST_SPRITES=skip jest",
     "test:sprites": "BOGA_JEST_SPRITES=only jest",

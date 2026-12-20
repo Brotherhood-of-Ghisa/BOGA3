@@ -1,4 +1,7 @@
-import { CARTWHEEL_FRAME_COUNT, platformCartwheelFrame } from '@/src/sprites/platform-cartwheel';
+import {
+  CARTWHEEL_FRAME_COUNT, CARTWHEEL_LAUNCH, CARTWHEEL_START, CARTWHEEL_TURN, platformCartwheelFrame,
+} from '@/src/sprites/platform-cartwheel';
+import { REST_STAND } from '@/src/sprites/rig';
 import { FLOOR_JUMP_LAST_FRAME, floorJumpFrame, pickFloorJumpVariant } from '@/src/sprites/floor-jump';
 import { advancePlatformMotion, reconcilePlatformMotion, startPlatformMotion } from '@/src/sprites/platform-motion';
 
@@ -23,26 +26,39 @@ describe('workout floor jump', () => {
 
 describe('exercise-card cartwheels', () => {
   it.each([
-    [{ x: 290, y: 234 }, { x: 113, y: 117 }, false],
-    [{ x: 113, y: 117 }, { x: 290, y: 234 }, true],
-    [{ x: 290, y: 234 }, { x: 113, y: 312 }, false],
+    [{ x: 290, y: 234 }, { x: 113, y: 117 }, true],
+    [{ x: 113, y: 117 }, { x: 290, y: 234 }, false],
+    [{ x: 290, y: 234 }, { x: 113, y: 312 }, true],
+    // A 288pt card on a compact phone, anchored at 74% and 26%.
+    [{ x: 213.12, y: 234 }, { x: 74.88, y: 312 }, true],
   ])('travels from %j to the measured edge %j', (from, to, mirrored) => {
     const jump = { from, to, variant: 0 };
     const sequence = Array.from({ length: CARTWHEEL_FRAME_COUNT }, (_, i) => platformCartwheelFrame(jump, i));
-    const inversions = sequence.filter(({ frame }, i) => {
-      const inverted = (angle: number) => Math.cos(angle * Math.PI / 180) < -0.9;
-      return i > 0 && inverted(frame.headTilt) && !inverted(sequence[i - 1].frame.headTilt);
-    });
-
-    expect(inversions).toHaveLength(4);
-    for (const { at, frame } of inversions.slice(0, 3)) {
-      expect(at.y + (54 - frame.y) * 0.72).toBeCloseTo(from.y);
+    const direction = mirrored ? -1 : 1;
+    const rolls = sequence.slice(0, CARTWHEEL_LAUNCH + 1);
+    expect(rolls.every(frame => frame.at.y === from.y)).toBe(true);
+    expect(sequence.every(({ at }, i) => !i || (at.x - sequence[i - 1].at.x) * direction >= 0)).toBe(true);
+    for (const pass of [0, 1, 2]) {
+      const start = CARTWHEEL_START + pass * CARTWHEEL_TURN;
+      const turn = rolls.slice(start, start + CARTWHEEL_TURN);
+      const middle = turn[CARTWHEEL_TURN / 2].pose;
+      expect(middle.face).toBe('inverted');
+      expect(middle.ankle[1]).toBeLessThan(middle.hip[1]);
+      expect(middle.far!.ankle![0] - middle.ankle[0]).toBeGreaterThan(12);
+      for (const far of [false, true]) {
+        const contacts = turn.flatMap(({ pose, at }) => {
+          const [x, y] = far ? pose.far!.hand! : pose.hand;
+          return y === 29 ? [at.x + direction * (x - 16)] : [];
+        });
+        expect(contacts.length).toBeGreaterThan(5);
+        expect(Math.max(...contacts) - Math.min(...contacts)).toBeCloseTo(0);
+      }
+      expect((rolls[start + CARTWHEEL_TURN].at.x - rolls[start].at.x) * direction).toBeGreaterThan(25);
     }
-    expect(Math.abs(inversions[3].at.x - to.x)).toBeLessThan(Math.abs(inversions[2].at.x - to.x));
-    const last = sequence.at(-1)!;
-    expect(last.mirrored).toBe(mirrored);
-    expect(last.at.x).toBeCloseTo(to.x);
-    expect(last.at.y + (60 - last.frame.y) * 0.72).toBeCloseTo(to.y);
+    const air = sequence.slice(CARTWHEEL_LAUNCH + 1);
+    expect(air.some(({ pose }) => pose.face === 'inverted')).toBe(true);
+    expect(Math.min(...air.map(frame => frame.at.y))).toBeLessThan(Math.min(from.y, to.y) - 20);
+    expect(sequence.at(-1)).toMatchObject({ at: to, mirrored, pose: REST_STAND });
   });
 });
 

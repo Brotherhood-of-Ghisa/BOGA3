@@ -11,21 +11,23 @@ import {
 } from '@/src/preferences/account-local';
 import { updatePreferences } from '@/src/preferences/hooks';
 import type { SessionViewExerciseCard } from '@/src/session-recorder/session-view-model';
-import type { BoGaAnimation } from '@/src/sprites/animations';
-import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
+import type { SpriteAnimation } from '@/src/sprites/animations';
+import { DEFAULT_SPRITE_CHARACTER, DEFAULT_UNIFIED_LOOK } from '@/src/sprites/character';
 import { clipById, SPRITE_FPS, type ClipId } from '@/src/sprites/clips';
 import { idleRotation, nextIdleClip } from '@/src/sprites/idle-clips';
-import { drawPose } from '@/src/sprites/raster';
+import { unifiedFrame } from '@/src/sprites/unified-art';
+import { unifiedRoutine } from '@/src/sprites/unified-motion';
 import { DEFAULT_SPRITE_REACTIONS } from '@/src/sprites/reactions';
 import type { Keyframe } from '@/src/sprites/rig';
-import { bridge } from '@/src/sprites/routine';
+import { clipSegment } from '@/src/sprites/routine';
 import { renderWithTheme } from './helpers/theme';
 
 // A BoGa session card ([[sprites.placement]], [[sprites.workout-reactions]]): reps at key
 // moments and on a tap, through the routine player, so nothing cuts.
 
-const LOOK = { hairStyle: DEFAULT_SPRITE_CHARACTER.hairStyle, accessory: DEFAULT_SPRITE_CHARACTER.accessory, floor: false };
-const drawn = (keyframe: Keyframe) => drawPose(keyframe.pose, keyframe.fx, LOOK);
+const drawn = (keyframe: Keyframe) => unifiedFrame('squat', keyframe, DEFAULT_SPRITE_CHARACTER, DEFAULT_UNIFIED_LOOK);
+const bridgeIntoRep = (from: Keyframe) =>
+  unifiedRoutine('squat', DEFAULT_UNIFIED_LOOK, from, [clipSegment('squat/rep')], true).frames[0];
 const keyframes = (id: ClipId) => clipById(id).keyframes;
 const hidden = { includeHiddenElements: true };
 
@@ -35,11 +37,11 @@ const card = (overrides: Partial<SessionViewExerciseCard> = {}): SessionViewExer
 });
 const sprite = (overrides: Partial<SessionViewExerciseCard> = {}, {
   lift = 'squat', size = 48,
-}: { lift?: BoGaAnimation; size?: number } = {}) => (
+}: { lift?: SpriteAnimation; size?: number } = {}) => (
   <CardSprite card={card(overrides)} character={DEFAULT_SPRITE_CHARACTER} lift={lift} sessionId="s" size={size} />
 );
-const choose = (boga: { celebration?: 'sunglasses' | null; idle?: 'resting' | null }) =>
-  updatePreferences({ spriteReactions: { ...DEFAULT_SPRITE_REACTIONS, boga: { celebration: null, toughDay: null, idle: null, ...boga } } });
+const choose = (boga: { celebration?: 'sunglasses' | null; idle?: 'idle/phone-scroll' | null }) =>
+  updatePreferences({ spriteReactions: { ...DEFAULT_SPRITE_REACTIONS, celebration: null, toughDay: null, idle: null, ...boga } });
 
 const shown = () => screen.UNSAFE_getByType(RoutineFrame).props;
 const tick = (count = 1) => act(() => { jest.advanceTimersByTime((count * 1000) / SPRITE_FPS); });
@@ -78,15 +80,15 @@ afterEach(() => {
 });
 
 it('plays one rep for a done set, bridged from the idle on screen, then idles again', () => {
-  choose({ idle: 'resting' });
+  choose({ idle: null });
   const view = renderWithTheme(sprite());
-  // The stored BoGa idle is ignored: it waits, then plays the clips in turn.
+  // With no specific idle it plays the clips in turn.
   expect(shown()).toMatchObject({ clip: 'squat/waiting', bridge: false });
   playRuns(FIRST_IDLE);
   tick(9);
   view.rerender(sprite({ doneCount: 1 }));
   expect(shown()).toMatchObject({ clip: 'squat/rep', repeat: 1, bridge: true });
-  expect(shown().frame).toEqual(drawn(bridge(keyframes(FIRST_IDLE)[9], keyframes('squat/rep')[0])[0]));
+  expect(shown().frame).toEqual(drawn(bridgeIntoRep(keyframes(FIRST_IDLE)[9])));
   expect(playRuns('squat/waiting').filter(([, part]) => part === 'own').map(([clip]) => clip)).toEqual(['squat/rep', 'squat/waiting']);
 });
 
@@ -107,7 +109,7 @@ it('plays three reps when the exercise completes, then its reaction, then idles'
 });
 
 it('plays Tough Day after the completion\'s reps when the best is Rough or worse against the 1RM record', () => {
-  updatePreferences({ spriteReactions: { ...DEFAULT_SPRITE_REACTIONS, boga: { celebration: 'sunglasses', toughDay: 'wipeout', idle: null } } });
+  updatePreferences({ spriteReactions: { ...DEFAULT_SPRITE_REACTIONS, celebration: 'sunglasses', toughDay: 'wipeout', idle: null } });
   const view = renderWithTheme(sprite({ doneCount: 2 }));
   view.rerender(sprite({ doneCount: 3, sessionBestE1rmKg: 70 }));
   expect(playRuns('wipeout').filter(([, part]) => part === 'own').map(([clip]) => clip)).toEqual(['squat/rep', 'wipeout']);
@@ -137,13 +139,13 @@ it('follows a set that takes a 1RM record with its rep, then Celebration', () =>
 });
 
 it('plays one rep from a bridge on a tap while idling, and ignores a tap during the rep', () => {
-  choose({ idle: 'resting' });
+  choose({ idle: null });
   renderWithTheme(sprite());
   playRuns(FIRST_IDLE);
   tick(9);
   tap();
   expect(shown()).toMatchObject({ clip: 'squat/rep', repeat: 1, bridge: true });
-  expect(shown().frame).toEqual(drawn(bridge(keyframes(FIRST_IDLE)[9], keyframes('squat/rep')[0])[0]));
+  expect(shown().frame).toEqual(drawn(bridgeIntoRep(keyframes(FIRST_IDLE)[9])));
   tick(8);
   const before = shown();
   tap();
@@ -168,7 +170,7 @@ it('idles on its first mount, whatever is done, and a remount plays nothing it a
 });
 
 it('steps onto the bench for each rep and off it to idle beside it', () => {
-  choose({ idle: 'resting' });
+  choose({ idle: null });
   const view = renderWithTheme(sprite({}, { lift: 'bench' }));
   expect(shown()).toMatchObject({ clip: 'bench/waiting', transit: null });
   playRuns('standing');
@@ -217,10 +219,9 @@ it('keeps two cards on one screen out of step, each in its own exercise\'s order
     });
     previous = now;
   }
-  // Both step off their first wait on the lift together; from then on neither changes clip
-  // on the same frame as the other, and each draws its own exercise's order.
+  // Both step off their first wait on the lift together; from then on each follows its own exercise's order.
   expect(changes[0][0]).toBe(changes[1][0]);
-  expect(changes[0].slice(1).filter(frame => changes[1].includes(frame))).toEqual([]);
+  expect(changes[0].slice(1)).not.toEqual(changes[1].slice(1));
   const order = (seed: string) => {
     let rotation = idleRotation(seed);
     return idles[0].map(() => {

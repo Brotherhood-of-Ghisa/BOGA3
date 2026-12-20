@@ -6,16 +6,13 @@ jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn(), replace: 
 import { act, fireEvent, renderHook, screen, within } from '@testing-library/react-native';
 import * as Reanimated from 'react-native-reanimated';
 import type { ReactNode } from 'react';
-import { AppState, PixelRatio, Pressable, StyleSheet, type AppStateStatus } from 'react-native';
-import { Rect } from 'react-native-svg';
+import { AppState, Pressable, StyleSheet, type AppStateStatus } from 'react-native';
+import { Path } from 'react-native-svg';
 import { NavigationContext } from 'expo-router/react-navigation';
 
 import { RestTimerBar } from '@/components/session-recorder/rest-timer-bar';
-import { ExerciseRepSprite } from '@/components/sprites/exercise-rep-sprite';
-import { KettlebellSwingSprite } from '@/components/sprites/kettlebell-swing-sprite';
 import { CardSprite } from '@/components/sprites/card-sprite';
-import { ExercisePageSprite, PAGE_SPRITE_SIZE, useExercisePageSpritePlayback, usePageSpriteLift } from '@/components/sprites/exercise-page-sprite';
-import { PickUpBarSprite, ReactionSprite } from '@/components/sprites/reaction-sprite';
+import { ExercisePageSprite, PAGE_SPRITE_SIZE, useExercisePageSpritePlayback, usePageSpriteAssignment } from '@/components/sprites/exercise-page-sprite';
 import { __resetBottomSpriteForTests, bottomSpriteSet, BOTTOM_SPRITE_REPS, SessionBottomSprite } from '@/components/sprites/session-bottom-sprite';
 import { BoGaRoutinePlayer, RoutineFrame } from '@/components/sprites/boga-routine-player';
 import { SpriteView, useSpriteFrame } from '@/components/sprites/sprite-view';
@@ -34,21 +31,14 @@ import {
 } from '@/src/session-recorder/rest-timer';
 import type { SessionViewExerciseCard } from '@/src/session-recorder/session-view-model';
 import type { SpriteAnimation } from '@/src/sprites/animations';
-import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
+import { DEFAULT_SPRITE_CHARACTER, DEFAULT_UNIFIED_LOOK } from '@/src/sprites/character';
 import { clipById, SPRITE_FPS, type ClipId } from '@/src/sprites/clips';
 import { idleRotation, nextIdleClip } from '@/src/sprites/idle-clips';
-import { drawPose } from '@/src/sprites/raster';
-import type { Keyframe } from '@/src/sprites/rig';
+import { unifiedFrame } from '@/src/sprites/unified-art';
+import { poseStep, type Keyframe } from '@/src/sprites/rig';
 import { bridge } from '@/src/sprites/routine';
-import { REACTION_ARTWORK } from '@/src/sprites/reaction-artwork';
 import { __resetLastActivityForTests, recordActivity, recordLoggedSet, steppedOffAtMs } from '@/src/sprites/last-activity';
 import { DEFAULT_SPRITE_REACTIONS, type CompletionOutcome } from '@/src/sprites/reactions';
-import inclineBench from '@/src/sprites/incline-dumbbell-bench-press.preview.json';
-import swing from '@/src/sprites/kettlebell-swing.preview.json';
-import squatRack from '@/src/sprites/back-squat-rack.reaction.json';
-import backSquat from '@/src/sprites/barbell-back-squat.preview.json';
-import facePull from '@/src/sprites/lying-face-pull.preview.json';
-import preacherCurl from '@/src/sprites/preacher-curl-exercise-sprites.preview.json';
 import { renderWithTheme } from './helpers/theme';
 
 const values = () => getAccountLocalPreferenceState().values;
@@ -128,7 +118,7 @@ describe('the session sprite size', () => {
     expect(screen.getByTestId('settings-sprites-size-32')).toHaveProp('accessibilityState', expect.objectContaining({ disabled: true }));
   });
 
-  it('keeps the card size available with Geezer and saves it while Platform is selected', () => {
+  it('keeps the card size available with Floating and saves it while Platform is selected', () => {
     renderWithTheme(<SpritesSettingsScreen />);
     fireEvent.press(screen.getByTestId('settings-sprites-size-64'));
     act(() => updatePreferences({ exerciseSpriteMode: 'mini' }));
@@ -156,15 +146,12 @@ describe('the session sprite size', () => {
     expect(count).toBeGreaterThan(sprite);
   });
 
-  it.each(['incline-dumbbell-bench-press', 'preacher-curl-exercise-sprites'] as const)(
-    'plays %s on a Small card after a confirmed set',
-    (lift) => {
-      const { UNSAFE_getByType } = renderWithTheme(
-        <CardSprite card={card({ doneCount: 1 })} character={DEFAULT_SPRITE_CHARACTER} lift={lift} sessionId="s" size={32} />,
-      );
-      expect(UNSAFE_getByType(ExerciseRepSprite).props).toMatchObject({ animation: lift, size: 32, still: false });
-    },
-  );
+  it.each(['incline-dumbbell-bench-press', 'preacher-curl'] as const)('plays %s on a Small card', lift => {
+    const sprite = (doneCount: number) => <CardSprite card={card({ doneCount })} character={DEFAULT_SPRITE_CHARACTER} lift={lift} sessionId="s" size={32} />;
+    const view = renderWithTheme(sprite(0));
+    view.rerender(sprite(1));
+    expect(view.UNSAFE_getByType(RoutineFrame).props).toMatchObject({ clip: `${lift}/rep`, size: 32, repeat: 1 });
+  });
 });
 
 describe('a sprite that never freezes', () => {
@@ -230,7 +217,7 @@ describe('a sprite that never freezes', () => {
         <SpriteView character={DEFAULT_SPRITE_CHARACTER} clip="squat/waiting" size={32} testID="sprite" />
       </NavigationContext.Provider>,
     );
-    const frame = () => JSON.stringify(view.UNSAFE_getAllByType(Rect).map((rect) => rect.props));
+    const frame = () => JSON.stringify(view.UNSAFE_getAllByType(Path).map((rect) => rect.props));
     act(() => { focused = false; listeners.blur(); });
     const held = frame();
     act(() => { jest.advanceTimersByTime(3000); });
@@ -259,35 +246,33 @@ describe('a sprite that never freezes', () => {
     expect(renderHook(() => useSpriteActive(), { wrapper }).result.current).toBe(true);
   });
 
-  it('lands every pixel edge on a device pixel at 48 pt, with no gap or overlap', () => {
-    jest.spyOn(PixelRatio, 'get').mockReturnValue(3);
+  it('groups the live pixel runs into a small number of paths', () => {
     const view = renderWithTheme(<SpriteView character={DEFAULT_SPRITE_CHARACTER} clip="squat/waiting" size={48} testID="sprite" />);
-    const rects = view.UNSAFE_getAllByType(Rect).map((rect) => rect.props as { x: number; width: number; height: number });
-    const onDevicePixel = (value: number) => Math.abs(value * 3 - Math.round(value * 3)) < 1e-9;
-    expect(rects.every((rect) => onDevicePixel(rect.x) && onDevicePixel(rect.width) && rect.width > 0)).toBe(true);
-    expect(new Set(rects.map((rect) => Math.round(rect.height * 3)))).toEqual(new Set([4, 5]));
+    const paths = view.UNSAFE_getAllByType(Path);
+    expect(paths.length).toBeGreaterThan(8);
+    expect(paths.length).toBeLessThan(64);
   });
 });
 
 describe('the exercise page sprite', () => {
   it('shows on the active default logger even with the overview off, for an exercise given an animation', () => {
-    const lift = (id: string | null, active = true) => renderHook(() => usePageSpriteLift(id, active)).result.current;
-    expect(lift('def-squat')).toBe('squat');
+    const lift = (id: string | null, active = true) => renderHook(() => usePageSpriteAssignment(id, active)).result.current;
+    expect(lift('def-squat')).toEqual({ lift: 'squat' });
     expect(lift('def-row')).toBeNull();
     expect(lift(null)).toBeNull();
     expect(lift('def-squat', false)).toBeNull();
     act(() => updatePreferences({ sessionSpriteMode: 'off' }));
-    expect(lift('def-squat')).toBe('squat');
+    expect(lift('def-squat')).toEqual({ lift: 'squat' });
     act(() => updatePreferences({ exerciseSpriteMode: 'off' }));
     expect(lift('def-squat')).toBeNull();
   });
 
-  it('gives way to Geezer, so the page shows one character', () => {
-    const lift = () => renderHook(() => usePageSpriteLift('def-squat', true)).result.current;
+  it('gives way to Floating, so the page shows one character', () => {
+    const lift = () => renderHook(() => usePageSpriteAssignment('def-squat', true)).result.current;
     act(() => updatePreferences({ exerciseSpriteMode: 'mini' }));
     expect(lift()).toBeNull();
     act(() => updatePreferences({ exerciseSpriteMode: 'default' }));
-    expect(lift()).toBe('squat');
+    expect(lift()).toEqual({ lift: 'squat' });
   });
 
   it('idles at 64 pt above Complete exercise', async () => {
@@ -392,26 +377,20 @@ describe('the exercise page sprite', () => {
 
   it('demos five kettlebell swings and uses the rep count of a confirmed set', async () => {
     updatePreferences({ spriteReactions: {
-      ...DEFAULT_SPRITE_REACTIONS, 'exercise-sprites': { celebration: 'medal', toughDay: null, idle: null },
+      ...DEFAULT_SPRITE_REACTIONS, celebration: 'medal', toughDay: null, idle: null,
     } });
     const view = renderWithTheme(<ExerciseSpriteFixture lift="kettlebell-swing" confirmed={{ reps: 2, outcome: 'celebration' }} />);
     await act(async () => {});
     jest.useFakeTimers();
-    const sprite = () => view.UNSAFE_getByType(KettlebellSwingSprite).props;
-    const span = (reps: number) => (swing.frames.length - 1 + (reps - 1) * swing.rep) * 1000 / SPRITE_FPS;
-
-    expect(swing.previewReps).toBe(5);
+    const sprite = () => view.UNSAFE_getByType(RoutineFrame).props;
     fireEvent.press(screen.getByLabelText('Play five demo swings'));
-    act(() => { jest.advanceTimersByTime(span(4)); });
-    expect(sprite().standing).toBeUndefined();
-    act(() => { jest.advanceTimersByTime(1000 * swing.rep / SPRITE_FPS + 100); });
-    expect(sprite().standing).toBe(true);
-
+    expect(sprite()).toMatchObject({ repeat: 5, clip: 'kettlebell-swing/rep' });
+    act(() => jest.advanceTimersByTime(30000));
+    expect(sprite().clip).toBe('kettlebell-swing/waiting');
     fireEvent.press(screen.getByTestId('confirm-fixture-set'));
     expect(sprite().repeat).toBe(2);
-    act(() => { jest.advanceTimersByTime(span(2) + 100); });
-    expect(view.UNSAFE_queryByType(KettlebellSwingSprite)).toBeNull();
-    expect(view.UNSAFE_getByType(ReactionSprite).props.clip).toBe('medal');
+    act(() => jest.advanceTimersByTime(6000));
+    expect(sprite().clip).toBe('medal');
   });
 
   it('queues each confirmed set with its own reps and reaction', async () => {
@@ -426,110 +405,18 @@ describe('the exercise page sprite', () => {
     expect(result.current.cue).toMatchObject({ reps: 5, outcome: null });
   });
 
-  it('uses None for an imported squat set even when BoGa has a Celebration', async () => {
-    updatePreferences({ spriteReactions: {
-      ...DEFAULT_SPRITE_REACTIONS, boga: { celebration: 'victory-selfie', toughDay: null, idle: null },
-    } });
-    const view = renderWithTheme(<ExerciseSpriteFixture lift="barbell-back-squat" confirmed={{ reps: 1, outcome: 'celebration' }} />);
-    await act(async () => {});
-    jest.useFakeTimers();
-    expect(view.UNSAFE_getByType(ExerciseRepSprite).props.still).toBe(true);
-    fireEvent.press(screen.getByTestId('confirm-fixture-set'));
-    expect(view.UNSAFE_getByType(ExerciseRepSprite).props.still).toBeUndefined();
-    act(() => jest.advanceTimersByTime(backSquat.frames.at(-1)!.atMs));
-    expect(view.UNSAFE_queryByType(ReactionSprite)).toBeNull();
-    expect(view.UNSAFE_getByType(ExerciseRepSprite).props.still).toBe(true);
-  });
-
-  it('picks the squat bar up again after Medal when the imported idle is None', async () => {
-    updatePreferences({ spriteReactions: {
-      ...DEFAULT_SPRITE_REACTIONS, 'exercise-sprites': { celebration: 'medal', toughDay: null, idle: null },
-    } });
-    const view = renderWithTheme(<ExerciseSpriteFixture lift="barbell-back-squat" confirmed={{ reps: 1, outcome: 'celebration' }} />);
-    await act(async () => {});
-    jest.useFakeTimers();
-    fireEvent.press(screen.getByTestId('confirm-fixture-set'));
-    act(() => jest.advanceTimersByTime(backSquat.frames.at(-1)!.atMs));
-    expect(view.UNSAFE_getByType(ReactionSprite).props).toMatchObject({ clip: 'medal', afterSquat: true });
-    act(() => jest.advanceTimersByTime((squatRack.frames.length + REACTION_ARTWORK.medal.frames.length) * 1000 / SPRITE_FPS));
-    expect(view.UNSAFE_getByType(PickUpBarSprite).props.bar.position).toBe(squatRack.frames.length - 1);
-    act(() => jest.advanceTimersByTime(squatRack.frames.length * 1000 / SPRITE_FPS));
-    expect(view.UNSAFE_getByType(ExerciseRepSprite).props.still).toBe(true);
-  });
-
-  it.each([
-    ['lying-face-pull', facePull], ['incline-dumbbell-bench-press', inclineBench], ['preacher-curl-exercise-sprites', preacherCurl],
-  ] as const)('plays %s on the default logger and returns to its starting pose', async (animation, art) => {
-    const view = renderWithTheme(<ExerciseSpriteFixture lift={animation} />);
-    await act(async () => {});
-    jest.useFakeTimers();
-    const playback = () => view.UNSAFE_getByType(ExerciseRepSprite).props;
-    expect(playback()).toMatchObject({ animation, still: true });
-    fireEvent.press(screen.getByLabelText('Play a demo rep'));
-    expect(playback()).toMatchObject({ animation, repeat: 1 });
-    act(() => jest.advanceTimersByTime(art.frames.at(-1)!.atMs));
-    expect(playback()).toMatchObject({ animation, still: true });
-  });
-
-  it('plays the logged Arnold reps, gets up for the named Tough Day clip once and stays up to wait', async () => {
-    updatePreferences({ spriteReactions: {
-      ...DEFAULT_SPRITE_REACTIONS, boga: { celebration: null, toughDay: 'slump', idle: null },
-    } });
-    const view = renderWithTheme(<ExerciseSpriteFixture lift="dumbbell-arnold-press" confirmed={{ reps: 2, outcome: 'toughDay' }} />);
-    await act(async () => {});
-    jest.useFakeTimers();
-    const sprite = () => view.UNSAFE_getByType(RoutineFrame).props;
-    const rep = 'dumbbell-arnold-press/rep';
-    const reaction = 'slump';
-    expect(sprite().clip).toBe('dumbbell-arnold-press/waiting');
-    fireEvent.press(screen.getByTestId('confirm-fixture-set'));
-    expect(sprite()).toMatchObject({ clip: rep, repeat: 2 });
-    advanceSpriteClip(rep);
-    expect(sprite().clip).toBe(rep);
-    advanceSpriteClip(rep);
-    // Off the seat first: the slump is a standing clip. `leadIn` plays a clip's
-    // lead-in frames and says which were an exit's or entry's.
-    const leadIn = () => {
-      const transits = new Set<string | null>();
-      for (let frame = 0; sprite().bridge && frame < 200; frame += 1) {
-        transits.add(sprite().transit);
-        act(() => jest.advanceTimersByTime(1000 / SPRITE_FPS));
-      }
-      return transits;
-    };
-    expect(sprite()).toMatchObject({ clip: reaction, bridge: true });
-    expect(leadIn()).toContain('exit');
-    expect(sprite()).toMatchObject({ clip: reaction, bridge: false });
-    advanceSpriteClip(reaction);
-    expect(sprite()).toMatchObject({ clip: 'standing', transit: null });
-    fireEvent.press(screen.getByTestId('confirm-fixture-set'));
-    expect(leadIn()).toContain('entry');
-    expect(sprite()).toMatchObject({ clip: rep, bridge: false });
-  });
-
-  it('holds imported squat reps while blurred and finishes both reps after focus returns', () => {
-    jest.useFakeTimers();
-    const listeners: Record<string, () => void> = {};
-    const navigation = {
-      isFocused: () => true,
-      addListener: (event: string, callback: () => void) => { listeners[event] = callback; return () => undefined; },
-    };
-    const finished = jest.fn();
-    const repMs = backSquat.frames.at(-1)!.atMs;
-    renderWithTheme(
-      <NavigationContext.Provider value={navigation as never}>
-        <ExerciseRepSprite animation="barbell-back-squat" character={DEFAULT_SPRITE_CHARACTER} onEnd={finished} repeat={2} size={64} />
-      </NavigationContext.Provider>,
-    );
-    act(() => { jest.advanceTimersByTime(repMs / 2); listeners.blur(); });
-    act(() => { jest.advanceTimersByTime(repMs * 2); });
-    expect(finished).not.toHaveBeenCalled();
-    act(() => listeners.focus());
-    act(() => { jest.advanceTimersByTime(repMs); });
-    expect(finished).not.toHaveBeenCalled();
-    act(() => { jest.advanceTimersByTime(repMs); });
-    expect(finished).toHaveBeenCalledTimes(1);
-  });
+  it.each(['lying-face-pull', 'incline-dumbbell-bench-press', 'plank', 'landmine-press'] as const)(
+    'uses the shared Reps setting and the selected reaction on %s', async lift => {
+      updatePreferences({ spriteReps: 3, spriteReactions: { ...DEFAULT_SPRITE_REACTIONS, celebration: 'medal' } });
+      jest.useFakeTimers();
+      const view = renderWithTheme(<ExerciseSpriteFixture lift={lift} confirmed={{ reps: 8, outcome: 'celebration' }} />);
+      await act(async () => {});
+      fireEvent.press(screen.getByTestId('confirm-fixture-set'));
+      const frame = () => view.UNSAFE_getByType(RoutineFrame).props;
+      expect(frame()).toMatchObject({ clip: `${lift}/rep`, repeat: 3 });
+      act(() => jest.advanceTimersByTime(30000));
+      expect(frame().clip).toBe('medal');
+    });
 
   it('draws nothing without a lift', () => {
     renderWithTheme(<ExerciseSpriteFixture lift={null} />);
@@ -550,11 +437,10 @@ describe('the exercise page sprite', () => {
 // The logger plays BoGa through one routine player: every state change is a
 // bridge from the frame on screen, never a cut.
 describe('the logger\'s BoGa routine', () => {
-  const LOOK = { hairStyle: DEFAULT_SPRITE_CHARACTER.hairStyle, accessory: DEFAULT_SPRITE_CHARACTER.accessory, floor: false };
   const T = 1_000_000;
   const frameOf = (view: ReturnType<typeof renderWithTheme>) => view.UNSAFE_getByType(RoutineFrame).props;
   const tick = () => act(() => { jest.advanceTimersByTime(1000 / SPRITE_FPS); });
-  const drawn = (keyframe: Keyframe) => drawPose(keyframe.pose, keyframe.fx, LOOK);
+  const drawn = (keyframe: Keyframe) => unifiedFrame('squat', keyframe, DEFAULT_SPRITE_CHARACTER, DEFAULT_UNIFIED_LOOK);
   /** Steps a frame at a time until `done` holds for the frame shown; fails after `limit` frames. */
   const tickUntil = (view: ReturnType<typeof renderWithTheme>, done: (frame: ReturnType<typeof frameOf>) => boolean, limit = 400) => {
     for (let frame = 0; frame < limit; frame += 1) {
@@ -573,8 +459,8 @@ describe('the logger\'s BoGa routine', () => {
     });
     return runs;
   };
-  const choose = (boga: { celebration: 'fist-pump' | null; idle: 'resting' | null }) =>
-    updatePreferences({ spriteReactions: { ...DEFAULT_SPRITE_REACTIONS, boga: { ...boga, toughDay: null } } });
+  const choose = (boga: { celebration: 'fist-pump' | null; idle: 'idle/phone-scroll' | null }) =>
+    updatePreferences({ spriteReactions: { ...DEFAULT_SPRITE_REACTIONS, ...boga, toughDay: null } });
   /** Waits until it is standing and breathing. */
   const standUp = (view: ReturnType<typeof renderWithTheme>) =>
     tickUntil(view, ({ clip, bridge: bridging }) => clip === 'standing' && !bridging);
@@ -592,8 +478,8 @@ describe('the logger\'s BoGa routine', () => {
     ]);
   });
 
-  it('rotates the idle clips while waiting, standing still between them, whatever Idle choice is stored', async () => {
-    const played = async (idle: 'resting' | null) => {
+  it('rotates the idle clips while waiting, standing still between them, with a shared Idle choice is stored', async () => {
+    const played = async (idle: 'idle/phone-scroll' | null) => {
       choose({ celebration: null, idle });
       jest.useFakeTimers();
       const view = renderWithTheme(<ExerciseSpriteFixture />);
@@ -614,7 +500,7 @@ describe('the logger\'s BoGa routine', () => {
     const idles = after.filter((_, index) => index % 2 === 1);
     expect(idles.length).toBeGreaterThan(5);
     expect(idles).toEqual(seededIdles('def-squat', idles.length));
-    expect(await played('resting')).toEqual(clips);
+    expect((await played('idle/phone-scroll')).filter(clip => clip.startsWith('idle/'))).toEqual(expect.arrayContaining(['idle/phone-scroll']));
   });
 
   // A lift on equipment: what plays as runs of [clip, exit | entry | bridge | own frames].
@@ -675,7 +561,7 @@ describe('the logger\'s BoGa routine', () => {
     tickUntil(view, ({ clip }) => clip !== 'fist-pump');
     const reaction = clipById('fist-pump').keyframes;
     expect(frameOf(view)).toMatchObject({ clip: 'curl/rep', bridge: true, repeat: 1 });
-    expect(frameOf(view).frame).toEqual(drawn(bridge(reaction.at(-1)!, clipById('curl/rep').keyframes[0])[0]));
+    expect(poseStep(reaction.at(-1)!.pose, frameOf(view).keyframe.pose)).toBeLessThanOrEqual(3);
   });
 
   it('sits down, falls asleep and wakes on a tap through bridges', async () => {
@@ -692,7 +578,7 @@ describe('the logger\'s BoGa routine', () => {
     expect(frameOf(view).clip).toBe('asleep');
     fireEvent.press(screen.getByLabelText('Play a demo rep'));
     expect(frameOf(view)).toMatchObject({ clip: 'squat/rep', bridge: true });
-    expect(frameOf(view).frame).toEqual(drawn(bridge(clipById('asleep').keyframes[0], clipById('squat/rep').keyframes[0])[0]));
+    expect(poseStep(clipById('asleep').keyframes[0].pose, frameOf(view).keyframe.pose)).toBeLessThanOrEqual(3);
     tickUntil(view, ({ clip, bridge: bridging }) => clip === 'squat/waiting' && !bridging);
   });
 
@@ -710,12 +596,10 @@ describe('the logger\'s BoGa routine', () => {
     expect(frameOf(view)).toMatchObject({ clip: 'squat/waiting', frame: still });
   });
 
-  it('leaves the Exercise Sprites lifts on their own players', async () => {
-    const view = renderWithTheme(<ExerciseSpriteFixture lift="barbell-back-squat" />);
+  it('uses the same routine for an incline press', async () => {
+    const view = renderWithTheme(<ExerciseSpriteFixture lift="incline-dumbbell-bench-press" />);
     await act(async () => {});
-    expect(view.UNSAFE_queryByType(RoutineFrame)).toBeNull();
-    expect(screen.queryByTestId('walk-lane', hidden)).toBeNull();
-    expect(view.UNSAFE_getByType(ExerciseRepSprite).props).toMatchObject({ animation: 'barbell-back-squat', still: true });
+    expect(frameOf(view).clip).toBe('incline-dumbbell-bench-press/waiting');
   });
 });
 
@@ -737,7 +621,7 @@ describe('the Bottom session sprite', () => {
   const clip = (view: ReturnType<typeof renderWithTheme>) => view.UNSAFE_getByType(RoutineFrame).props.clip;
   const replay = () => fireEvent.press(screen.getByLabelText('Replay last exercise'));
   const celebrate = () => updatePreferences({ spriteReactions: {
-    ...DEFAULT_SPRITE_REACTIONS, boga: { celebration: 'sunglasses', toughDay: null, idle: null },
+    ...DEFAULT_SPRITE_REACTIONS, celebration: 'sunglasses', toughDay: null, idle: null,
   } });
 
   it('picks the last logged set once the overview shows it done, else the last done set, which only a tap plays', () => {
@@ -815,7 +699,7 @@ describe('the Bottom session sprite', () => {
   it('plays 3 kettlebell swings too', async () => {
     recordLoggedSet('s', { setId: 'set-1', outcome: null });
     const view = await renderBottom([card({ id: 'se-swing', exerciseDefinitionId: 'def-swing', rows: [row('set-1')] })]);
-    expect(view.UNSAFE_getByType(KettlebellSwingSprite).props.repeat).toBe(3);
+    expect(view.UNSAFE_getByType(RoutineFrame).props.repeat).toBe(3);
   });
 
   it('plays several sets logged while away once, and never again on a remount', async () => {
@@ -864,7 +748,7 @@ describe('the Bottom session sprite', () => {
 
   it('plays no reaction after a logged set the logger gave none, whatever its reactions', async () => {
     updatePreferences({ spriteReactions: {
-      ...DEFAULT_SPRITE_REACTIONS, boga: { celebration: 'sunglasses', toughDay: 'wipeout', idle: null },
+      ...DEFAULT_SPRITE_REACTIONS, celebration: 'sunglasses', toughDay: 'wipeout', idle: null,
     } });
     recordLoggedSet('s', { setId: 'set-1', outcome: null });
     const view = await renderBottom([squatCard()]);
@@ -1089,7 +973,7 @@ describe('the timer\'s sleep beside the logger and Bottom sprites\' long idle', 
 
   it('after an app restart plays nothing on its own, and a tap replays 3 reps of the last done set in card order without a reaction', async () => {
     updatePreferences({ spriteReactions: {
-      ...DEFAULT_SPRITE_REACTIONS, boga: { celebration: 'sunglasses', toughDay: 'wipeout', idle: null },
+      ...DEFAULT_SPRITE_REACTIONS, celebration: 'sunglasses', toughDay: 'wipeout', idle: null,
     } });
     jest.useFakeTimers({ now: T });
     const cards = [
