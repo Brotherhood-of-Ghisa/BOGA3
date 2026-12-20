@@ -345,6 +345,30 @@ describe('ExercisePageScreen', () => {
     expect(screen.queryByTestId('workout-umarell')).toBeNull();
   });
 
+  it('does not carry an interrupted keyboard show into the next visit to the logger', async () => {
+    jest.replaceProperty(AppState, 'currentState', 'active');
+    jest.spyOn(Keyboard, 'isVisible').mockReturnValue(false);
+    await seedMiniBench();
+    act(() => updatePreferences({
+      spritesEnabled: true, sessionSpriteMode: 'platform', exerciseSpriteMode: 'mini', spritesInUmarell: true, spritesInTimer: false,
+    }));
+    const page = () => <><ExercisePageScreen sessionId={SESSION} sessionExerciseId={BENCH} /><WorkoutMiniHost /></>;
+    mockPathname = loggerPath();
+    const { rerender } = renderWithTheme(page());
+    await screen.findByTestId('workout-mini');
+    expect(screen.getByTestId('workout-umarell')).toBeTruthy();
+    miniKeyboard(true);
+    expect(screen.queryByTestId('workout-mini')).toBeNull();
+    // The native transition cancels the keyboard before it finishes opening.
+    // The app-level overlay stays mounted when the exercise page loses focus.
+    mockPathname = '/train';
+    rerender(page());
+    mockPathname = loggerPath();
+    rerender(page());
+    expect(screen.getByTestId('workout-umarell')).toBeTruthy();
+    expect(screen.getByTestId('workout-mini')).toBeTruthy();
+  });
+
   it('plays the logged reps when the keyboard closes and holds the finish pose before the saved reaction', async () => {
     jest.replaceProperty(AppState, 'currentState', 'active');
     jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(false);

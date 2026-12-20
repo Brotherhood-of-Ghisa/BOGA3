@@ -15,6 +15,7 @@ import { FLOOR_JUMP_LAST_FRAME, FLOOR_SPRITE_SIZE, floorJumpFrame } from '@/src/
 import { CARTWHEEL_FRAME_COUNT, CARTWHEEL_SIZE, platformCartwheelFrame } from '@/src/sprites/platform-cartwheel';
 import { advancePlatformMotion, reconcilePlatformMotion, startPlatformMotion } from '@/src/sprites/platform-motion';
 import { unifiedFrame } from '@/src/sprites/unified-art';
+import { UNIFIED_FPS } from '@/src/sprites/unified-motion';
 import { REST_STAND } from '@/src/sprites/rig';
 
 type AnchorId = string | null;
@@ -69,16 +70,19 @@ export function SessionPlatform({ cards, character, anchors }: {
   const active = focused && !covered;
   const cartwheel = motion.from > 0 && motion.from !== motion.to ? jump : null;
   const lastFrame = cartwheel ? CARTWHEEL_FRAME_COUNT - 1 : FLOOR_JUMP_LAST_FRAME;
-  const frame = useSpriteFrame(lastFrame + 1, null, lastFrame, String(motion.step), !active || !canJump);
+  const fps = cartwheel ? UNIFIED_FPS : SPRITE_FPS;
+  const frame = useSpriteFrame(lastFrame + 1, null, lastFrame, String(motion.step), {
+    paused: !active || !canJump, speed: fps / SPRITE_FPS, step: 0,
+  });
   const next = useCallback(() => {
     const moved = advancePlatformMotion(stored);
     setMotion(current => current === stored ? moved : current);
   }, [stored]);
   useEffect(() => {
     if (!active || !canJump || frame !== lastFrame) return;
-    const landed = setTimeout(next, 1000 / SPRITE_FPS);
+    const landed = setTimeout(next, 1000 / fps);
     return () => clearTimeout(landed);
-  }, [active, canJump, frame, lastFrame, next]);
+  }, [active, canJump, frame, lastFrame, next, fps]);
 
   const still = performing || reduced ? to ?? from : from;
   const aerial = cartwheel ? platformCartwheelFrame(cartwheel, frame) : null;
@@ -108,16 +112,16 @@ export function SessionPlatform({ cards, character, anchors }: {
   );
 }
 
-function CartwheelFigure({ at, pose, character, angle }: ReturnType<typeof platformCartwheelFrame> & {
+function CartwheelFigure({ at, pose, character, mirrored }: ReturnType<typeof platformCartwheelFrame> & {
   character: SpriteCharacter;
 }) {
   return (
     <View style={[styles.character, {
       left: at.x - CARTWHEEL_SIZE / 2,
-      top: at.y - CARTWHEEL_SIZE / 2,
-      transform: [{ rotate: `${angle}rad` }],
+      top: at.y - 30,
+      transform: [{ scaleX: mirrored ? -1 : 1 }],
     }]} testID="session-platform-position">
-      <UnifiedArtwork character={character} frame={unifiedFrame(null, { pose, fx: { tick: 0 } }, character, activeRig(character))}
+      <UnifiedArtwork character={character} frame={unifiedFrame(null, { pose, fx: { tick: 0, cartwheel: true } }, character, activeRig(character))}
         size={CARTWHEEL_SIZE} testID="session-platform-character" />
     </View>
   );

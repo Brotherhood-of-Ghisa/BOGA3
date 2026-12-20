@@ -385,7 +385,10 @@ describe('the workout platform', () => {
     act(() => { jest.advanceTimersByTime(repMs); });
     expect(view.UNSAFE_queryByType(SpriteView)).toBeNull();
     expect(StyleSheet.flatten(screen.getByTestId('session-platform-position', hidden).props.style).transform)
-      .toEqual([{ rotate: '0rad' }]);
+      .toEqual([{ scaleX: -1 }]);
+    const start = top();
+    act(() => { jest.advanceTimersByTime(1500); });
+    expect(top()).toBe(start);
     act(() => { jest.advanceTimersByTime(8000); });
     act(() => { jest.advanceTimersByTime(100); });
     expect(view.UNSAFE_getByType(SpriteView).props).toMatchObject({ size: 32, paused: false });
@@ -517,7 +520,7 @@ describe('Settings → Sprites', () => {
     const { rerender } = renderWithTheme(<SpritesSettingsScreen />);
     const toggle = () => screen.getByRole('switch', { name: 'Umarell' });
     expect(toggle()).toHaveProp('accessibilityState', expect.objectContaining({ checked: false, disabled: true }));
-    fireEvent.press(screen.getByRole('switch', { name: 'Sprites' }));
+    fireEvent.press(screen.getByRole('switch', { name: 'Show Sprites' }));
     fireEvent.press(toggle());
     expect(values()).toMatchObject({ spritesInUmarell: true, exerciseSpriteMode: 'default' });
     fireEvent.press(screen.getByTestId('settings-sprites-session-platform'));
@@ -619,6 +622,8 @@ describe('Settings → Sprites', () => {
 
   it('saves Platform, the exercise logger and timer independently', () => {
     renderWithTheme(<SpritesSettingsScreen />);
+    expect(screen.getByRole('header', { name: 'Sprites settings' })).toBeTruthy();
+    const master = screen.getByRole('switch', { name: 'Show Sprites' });
     const platform = () => screen.getByTestId('settings-sprites-session-platform');
     const mini = () => screen.getByTestId('settings-sprites-logger-mini');
     const timer = () => screen.getByTestId('settings-sprites-in-timer');
@@ -633,6 +638,10 @@ describe('Settings → Sprites', () => {
     expect(timer()).toHaveProp('accessibilityState', expect.objectContaining({ checked: true }));
     fireEvent.press(timer());
     expect(values()).toMatchObject({ sessionSpriteMode: 'platform', exerciseSpriteMode: 'mini', spritesInTimer: false });
+    fireEvent.press(master);
+    expect(mini()).toHaveProp('accessibilityState', expect.objectContaining({ disabled: true }));
+    fireEvent.press(master);
+    expect(values()).toMatchObject({ spritesEnabled: true, sessionSpriteMode: 'platform', exerciseSpriteMode: 'mini', spritesInTimer: false });
     fireEvent.press(screen.getByTestId('settings-sprites-session-off'));
     expect(values()).toMatchObject({ sessionSpriteMode: 'off', exerciseSpriteMode: 'mini' });
     fireEvent.press(screen.getByTestId('settings-sprites-character-row'));

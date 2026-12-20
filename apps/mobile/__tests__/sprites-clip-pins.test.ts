@@ -80,7 +80,7 @@ const PINNED = {
   'dumbbell-preacher-curl/waiting': 'e474eebfc8a36ed3',
   'parallel-dips/rep': 'a70e0e01d93a7dd6',
   'parallel-dips/waiting': '7e05925c899c1ae6',
-  'platform cartwheel': '64618c6509928135',
+  'platform cartwheel': 'f556157c691078cf',
   'platform jumps': 'f022ac57c9e3f6ed',
   'platform rep frames': 'dee631a0e499ed82',
   'platform round': 'fc72a5fd5bac5653',

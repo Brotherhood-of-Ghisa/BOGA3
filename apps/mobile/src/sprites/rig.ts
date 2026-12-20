@@ -20,8 +20,8 @@ export type Pose = {
   handle?: Point;
   // Hand or forearm support on a fixed arc or the floor. Bridges release it gradually.
   support?: number;
-  // The head turned a quarter: lying on the back, the face looks up; hung, at the floor.
-  face?: 'up' | 'down';
+  // Quarter turns for floor poses, a half turn for a handstand.
+  face?: 'up' | 'down' | 'inverted';
   // The far limbs where they move on their own. A far leg joint left out is the
   // near one a pixel behind; the far arm is drawn only when it is given.
   far?: Partial<Record<FarJoint, Point>>;
@@ -31,6 +31,7 @@ export type FarJoint = 'knee' | 'ankle' | 'toe' | 'elb' | 'hand';
 export const FAR_JOINTS: readonly FarJoint[] = ['knee', 'ankle', 'toe', 'elb', 'hand'];
 
 export type Effects = {
+  cartwheel?: boolean;
   gold?: boolean;
   medal?: boolean;
   mirror?: boolean;

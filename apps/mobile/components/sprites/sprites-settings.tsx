@@ -108,10 +108,10 @@ export function SpritesSettingsScreen() {
       <FormSection>
         <SpritePreview character={current.spriteCharacter} clips={PREVIEW_CLIPS} testID="settings-sprites-preview" />
       </FormSection>
-      <FormSection footnote="Off by default while we try it" title="Show sprites">
+      <FormSection title="Sprites settings">
         <SwitchRow
           density="list"
-          label="Sprites"
+          label="Show Sprites"
           onValueChange={(spritesEnabled) => updatePreferences({ spritesEnabled })}
           testID="settings-sprites-enabled"
           value={current.spritesEnabled}

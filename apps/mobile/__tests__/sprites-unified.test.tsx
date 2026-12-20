@@ -10,6 +10,7 @@ import {
   isSpriteCharacter, resizePart, rigPreset, rigResolution, SPRITE_RESOLUTIONS, type UnifiedLook,
 } from '@/src/sprites/character';
 import { cardClipId, clipById } from '@/src/sprites/clips';
+import { CARTWHEEL_START, CARTWHEEL_TURN, platformCartwheelFrame } from '@/src/sprites/platform-cartwheel';
 import { MAX_STEP_PX, poseStep, type Keyframe } from '@/src/sprites/rig';
 import { clipSegment } from '@/src/sprites/routine';
 import { unifiedFrame, unifiedRamps } from '@/src/sprites/unified-art';
@@ -24,6 +25,25 @@ const looks: UnifiedLook[] = [classic, exercise, { ...classic, view: 'auto' }, {
 const scaled = (base: UnifiedLook, bound: 'min' | 'max') =>
   PROPORTIONS.reduce((look, key) => resizePart(look, key, PROPORTION_RANGES[key][bound]), base);
 const sizes = looks.flatMap(look => [look, scaled(look, 'min'), scaled(look, 'max')]);
+
+it.each(SPRITE_RESOLUTIONS)('plants both palms without clipping the inverted head on a %ipx grid', resolution => {
+  const jump = { from: { x: 40, y: 120 }, to: { x: 210, y: 200 }, variant: 0 };
+  const { pose } = platformCartwheelFrame(jump, CARTWHEEL_START + CARTWHEEL_TURN / 2);
+  const key = { pose, fx: { tick: 0, cartwheel: true } };
+  for (const base of [classic, exercise]) {
+    for (const variant of [base, scaled(base, 'min'), scaled(base, 'max')]) {
+      const look = { ...variant, resolution };
+      const body = solveSkeleton(null, key, look);
+      expect(body.pose.hand).toEqual(pose.hand);
+      expect(body.pose.far?.hand).toEqual(pose.far?.hand);
+      const { pixels } = unifiedFrame(null, key, character, look);
+      const hands = pixels.filter(p => p.y === 30 * resolution / 32 - 1 && p.m === 'skin');
+      expect(hands.some(p => p.x < resolution / 2)).toBe(true);
+      expect(hands.some(p => p.x > resolution / 2)).toBe(true);
+      expect(pixels.some(p => p.m === 'hair' && p.y > body.pose.head[1] * resolution / 32)).toBe(true);
+    }
+  }
+});
 
 // [[sprites.character]] Read existing profiles without a renderer switch.
 it('accepts existing profiles and strictly validates the optional settings', () => {

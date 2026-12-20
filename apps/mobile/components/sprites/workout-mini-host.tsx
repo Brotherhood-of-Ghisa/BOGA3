@@ -1,5 +1,5 @@
 import { usePathname } from 'expo-router';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { AppState, Keyboard, StyleSheet, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
@@ -22,17 +22,30 @@ const subscribeAppState = (listener: () => void) => {
 };
 const isForeground = () => AppState.currentState === 'active';
 
-function useKeyboardVisible() {
-  const [visible, setVisible] = useState(() => Keyboard.isVisible());
-  useEffect(() => {
+// The host outlives screens. Scope WillShow to one visit so an interrupted
+// opening without DidHide cannot hide both sprites on the next visit.
+function keyboardStore(logger: string | null) {
+  let visible = !!logger && Keyboard.isVisible();
+  const subscribe = (notify: () => void) => {
+    if (!logger) return () => {};
+    const setVisible = (value: boolean) => {
+      visible = value;
+      notify();
+    };
+    visible = Keyboard.isVisible();
     const subscriptions = [
       Keyboard.addListener('keyboardWillShow', () => setVisible(true)),
       Keyboard.addListener('keyboardDidShow', () => setVisible(true)),
       Keyboard.addListener('keyboardDidHide', () => setVisible(false)),
     ];
     return () => subscriptions.forEach(subscription => subscription.remove());
-  }, []);
-  return visible;
+  };
+  return { subscribe, read: () => visible };
+}
+
+function useKeyboardVisible(logger: string | null) {
+  const store = useMemo(() => keyboardStore(logger), [logger]);
+  return useSyncExternalStore(store.subscribe, store.read, store.read);
 }
 
 /** A workout can finish or disappear while its logger is out of view. */
@@ -87,7 +100,6 @@ function SelectedWorkoutMini({ selection, settings }: {
   const pathname = usePathname();
   const access = useRootRouteAccess();
   const foreground = useSyncExternalStore(subscribeAppState, isForeground);
-  const keyboard = useKeyboardVisible();
   const covered = useTechniqueVideo()?.coversOverlays;
   const reduced = useReducedMotion();
   const { exercises } = useExerciseCatalog();
@@ -97,6 +109,7 @@ function SelectedWorkoutMini({ selection, settings }: {
   const animation = exercises.find(item => item.id === exercise?.definitionId)?.spriteAnimation;
   const inLogger = !!exercise && pathname === `/session/${sessionId}/exercise/${exercise.id}`;
   const available = access === 'app' && inLogger && foreground && !covered;
+  const keyboard = useKeyboardVisible(available ? pathname : null);
   const floating = settings.exerciseMode === 'mini';
   const floatingAnimation = resolveAnimation(animation);
   const floatingAvailable = floating && available && floatingAnimation !== null;

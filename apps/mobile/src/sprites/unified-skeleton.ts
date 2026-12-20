@@ -7,7 +7,7 @@ import { PU_HANG } from './clips-pullup';
 import { deadliftBody, pullUpBody, type Point as Joint, type SpacePoint } from './lift-geometry';
 import { along, drawnPose } from './raster-body';
 import { farPoint, mixPose, type Keyframe, type Point, type Pose } from './rig';
-import { boneScales, freePose, hangingPose, liftingPose, seatedPose } from './unified-proportions';
+import { boneScales, cartwheelPose, freePose, hangingPose, liftingPose, seatedPose } from './unified-proportions';
 
 export type Skeleton = {
   pose: Pose;
@@ -132,6 +132,7 @@ function attachBar(lift: SpriteAnimation | null, pose: Pose, moved: Pose, scene:
 function retarget(lift: SpriteAnimation | null, frame: Keyframe, pose: Pose, look: UnifiedLook): Pose {
   const scale = boneScales(look);
   if (!scale) return pose;
+  if (frame.fx.cartwheel) return cartwheelPose(pose, scale);
   const { scene } = frame.fx;
   const moved = freePose(pose, scale);
   if (scene === 'leg-curl' && !frame.fx.parked) return seatedPose(pose, scale);

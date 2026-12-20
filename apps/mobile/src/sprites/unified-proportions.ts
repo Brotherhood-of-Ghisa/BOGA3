@@ -44,6 +44,23 @@ export function freePose(p: Pose, scale: Scales): Pose {
   return { ...body, knee: knee(p.knee, p.ankle), ankle: foot(p.ankle), toe: foot(p.toe) };
 }
 
+// During a cartwheel the palms become the support. Blend into the fixed
+// contact before planting and let the elbows absorb differences in reach.
+export function cartwheelPose(pose: Pose, scale: Scales): Pose {
+  const moved = freePose(pose, scale);
+  const arm = (base: Point, wrist: Point, elbow: Point) => {
+    const grip = Math.max(0, Math.min(1, (base[1] - 23) / 6));
+    const [x, y] = along(wrist, base, grip);
+    const hand: Point = [Math.max(1, Math.min(30, x)), Math.max(1, y)];
+    return { hand, elb: relative(elbow, wrist, along(wrist, hand, 0.5)) };
+  };
+  Object.assign(moved, arm(pose.hand, moved.hand, moved.elb));
+  if (pose.far?.hand && moved.far?.hand && moved.far.elb) {
+    Object.assign(moved.far, arm(pose.far.hand, moved.far.hand, moved.far.elb));
+  }
+  return moved;
+}
+
 // The knee is the fixed pivot. Adjust seat position along the thigh and
 // rotate the shin and its roller about that same knee.
 export function seatedPose(p: Pose, scale: Scales): Pose {
