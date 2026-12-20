@@ -1,0 +1,109 @@
+import type { UnifiedLift } from './animations';
+import type { UnifiedLook } from './character';
+import { DL_SETUP } from './clips-deadlift';
+import { LEG_EXTENSION_LIFT } from './clips-leg-machines';
+import { PU_HANG } from './clips-pullup';
+import { deadliftBody, pullUpBody, type Point as Joint, type SpacePoint } from './lift-geometry';
+import { along, drawnPose } from './raster-body';
+import { farPoint, mixPose, type Keyframe, type Point, type Pose } from './rig';
+
+export type Skeleton = {
+  pose: Pose;
+  // Horizontal offsets from spine centre to the near shoulder and hip.
+  shoulder: number;
+  pelvis: number;
+  turn: number;
+  bar?: { centre: Point; span: number; radius: number };
+};
+
+const unit = (x: number) => Math.max(0, Math.min(1, x));
+const distance = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const shift = ([x, y]: Point, dx: number, dy = 0): Point => [x + dx, y + dy];
+
+// Exercise artwork is designed in 320 × 260 world coordinates. Place the
+// soles on BoGa's floor, allowing a little extra clearance for the larger head.
+function camera(lift: 'deadlift' | 'pullup', look: UnifiedLook) {
+  const pull = lift === 'pullup';
+  const angle = look.view === 'side' ? 0 : pull ? 90 : 30;
+  const across = angle === 90 ? 1 : angle === 30 ? -0.5 : -0.12;
+  const forward = Math.cos(angle * Math.PI / 180);
+  const compact = look.build === 'boga';
+  const scale = pull ? (compact ? 0.121 : 0.125) : (compact ? 0.136 : 0.132);
+  const x = pull ? 15.5 : 14;
+  const y = pull ? 6 - 47 * scale : 28.3 - 218 * scale;
+  const project = (p: Joint, z = 0): Point => [x + ((p.x - 160) * forward + z * across) * scale, y + p.y * scale];
+  return { project, across, scale, angle };
+}
+
+function spatial(lift: 'deadlift' | 'pullup', progress: number, look: UnifiedLook): Skeleton {
+  const { figure, arm } = lift === 'pullup' ? pullUpBody(progress) : deadliftBody(progress);
+  const { project, scale, angle, across } = camera(lift, look);
+  const joint = (p: SpacePoint) => project(p, p.depth);
+  const near = arm(1);
+  const far = arm(-1);
+  const leg = (depth: number) => {
+    const ankle = project(figure.ankle, depth);
+    const toe = angle === 90 ? shift(ankle, Math.sign(depth) * 0.65, 0.75) : shift(ankle, lift === 'pullup' ? -2 : 2.15, 0.7);
+    return { knee: project(figure.knee, depth), ankle, toe };
+  };
+  const head = project(figure.head);
+  // In profile the gripping hand must clear the face.
+  const wrist = (p: SpacePoint) => shift(joint(p), angle === 0 && lift === 'pullup' ? 1.6 : 0);
+  const pose: Pose = {
+    head: [head[0] - (angle === 0 && lift === 'pullup' ? 0.8 : 0), Math.max(look.build === 'boga' ? 4 : 3, head[1])],
+    neck: project(figure.shoulder), hip: project(figure.hip), ...leg(17),
+    elb: joint(near.elbow), hand: wrist(near.wrist),
+    far: { ...leg(-17), elb: joint(far.elbow), hand: wrist(far.wrist) },
+  };
+  return { pose, shoulder: near.shoulder.depth * across * scale, pelvis: 12 * across * scale, turn: angle };
+}
+
+// Blend back to the live gesture as the hands leave their grip. The extra
+// joints collapse at the shoulder, rather than jumping across the torso.
+function attach(source: Pose, target: Skeleton, grip: number): Skeleton {
+  if (grip === 1) return target;
+  if (!grip) return { pose: source, shoulder: 0, pelvis: 0, turn: 0 };
+  const pose = mixPose(source, target.pose, grip);
+  return { pose, shoulder: target.shoulder * grip, pelvis: target.pelvis * grip, turn: target.turn * grip };
+}
+
+function deadlift(pose: Pose, look: UnifiedLook): Skeleton {
+  const progress = unit((26 - (pose.plate?.[1] ?? 26)) / 7);
+  const grip = unit(1 - distance(pose.hand, shift(DL_SETUP.hand, -2 * progress, -6 * progress)) / 6);
+  const target = spatial('deadlift', progress, look);
+  const body = attach(pose, target, grip);
+  if (!pose.plate) return body;
+  const centre = along(target.pose.hand, farPoint(target.pose, 'hand'), 0.5);
+  const span = look.view === 'auto' ? 4.6 : 0.95;
+  // Park the bar on the floor when released. A failed attempt can roll it away.
+  const radius = 29.5 - spatial('deadlift', 0, look).pose.hand[1];
+  body.bar = { centre: shift(centre, (pose.plate[0] - 18) * (1 - grip)), span, radius };
+  return body;
+}
+
+function pullup(pose: Pose, look: UnifiedLook): Skeleton {
+  const progress = unit((PU_HANG.neck[1] - pose.neck[1]) / 6);
+  const grip = unit(1 - distance(pose.hand, PU_HANG.hand) / 9);
+  return attach(pose, spatial('pullup', progress, look), grip);
+}
+
+// The old seated reference has pixels only. Swing a constant length shin
+// around the fixed axle, with the toe and roller turning with the lower leg.
+function extension(pose: Pose, parked: boolean): Skeleton {
+  const { start, peak } = LEG_EXTENSION_LIFT;
+  const t = unit((pose.ankle[0] - start.ankle[0]) / (peak.ankle[0] - start.ankle[0]));
+  const angle = 0.14 + t * 1.32;
+  const x = Math.sin(angle);
+  const y = Math.cos(angle);
+  const ankle = shift(pose.knee, x * Math.sqrt(50), y * Math.sqrt(50));
+  const raised = { ...pose, ankle, toe: shift(ankle, 2.1 * y + 0.6 * x, -2.1 * x + 0.6 * y) };
+  return { pose: parked ? pose : raised, shoulder: 0, pelvis: 0, turn: 0 };
+}
+
+export function solveSkeleton(lift: UnifiedLift, frame: Keyframe, look: UnifiedLook): Skeleton {
+  const pose = drawnPose(frame.pose, frame.fx);
+  if (lift === 'deadlift' && pose.plate) return deadlift(pose, look);
+  if (frame.fx.scene === 'pullup' && frame.off !== 1) return pullup(pose, look);
+  if (frame.fx.scene === 'leg-extension') return extension(pose, !!frame.fx.parked);
+  return { pose, shoulder: 0, pelvis: 0, turn: 0 };
+}

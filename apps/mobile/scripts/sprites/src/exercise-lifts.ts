@@ -1,3 +1,4 @@
+import { armTo, deadliftBody, pullUpBody } from '../../../src/sprites/lift-geometry.ts';
 import {
   bone, box, circle, drawArm, drawJersey, dumbbell, face, flatBench, floorY, frontShoe, lengths, line, lyingHead,
   pixelSize, point, polygon, projectView, rotateArtwork, shift, shoe, shortsLeg, turnedHeads, validateArmLengths, validateDrawing, weightPlate,
@@ -24,24 +25,6 @@ const leftFoot = point(160, 218);
 const across = (view: Project, at: Point, width: number, role: PaletteRole, weight = 8) =>
   line(view(at, -width), view(at, width), weight, role);
 
-// Intersect the two limb-length spheres in the plane defined by the grip and
-// the elbow's bend direction. The grip stays on the equipment through the tween.
-function armTo(shoulder: SpacePoint, wrist: SpacePoint, side: Side, elbowDown = false): SpatialArm {
-  const dx = wrist.x - shoulder.x;
-  const dy = wrist.y - shoulder.y;
-  const dz = wrist.depth - shoulder.depth;
-  const reach = Math.hypot(dx, dy, dz);
-  const along = (lengths.upperArm ** 2 - lengths.forearm ** 2 + reach ** 2) / (2 * reach);
-  const out = Math.sqrt(lengths.upperArm ** 2 - along ** 2);
-  const axis = [dx / reach, dy / reach, dz / reach];
-  const bend = elbowDown ? [-0.25, 1, side * 0.4] : [-0.25, 0, side];
-  const projection = bend.reduce((sum, component, index) => sum + component * axis[index], 0);
-  const perpendicular = bend.map((component, index) => component - projection * axis[index]);
-  const scale = out / Math.hypot(...perpendicular);
-  const offset = axis.map((component, index) => component * along + perpendicular[index] * scale);
-  return { shoulder, wrist, elbow: space(shift(shoulder, offset[0], offset[1]), shoulder.depth + offset[2]) };
-}
-
 function barbell(view: Project, center: Point, span: number, radius: number): Shape[] {
   return [
     across(view, center, span, 'outline', 8),
@@ -52,18 +35,8 @@ function barbell(view: Project, center: Point, span: number, radius: number): Sh
 }
 
 function deadlift(progress: number): Lift {
-  const knee = bone(leftFoot, lengths.shin, 20 * (1 - progress));
-  const hip = bone(knee, lengths.thigh, -70 + 63 * progress);
-  const tilt = 82 - 73 * progress;
-  const shoulder = bone(hip, lengths.torso, tilt);
-  const head = bone(shoulder, lengths.head, tilt * 0.65);
-  const gripX = 185;
-  const wrist = point(gripX, shoulder.y + Math.sqrt(60.96 ** 2 - (gripX - shoulder.x) ** 2));
-  return {
-    figure: { hip, shoulder, head, knee, ankle: leftFoot },
-    arm: side => armTo(space(shoulder, side * 20), space(wrist, side * 20), side),
-    held: view => barbell(view, wrist, 71, 22),
-  };
+  const { figure, arm, wrist } = deadliftBody(progress);
+  return { figure, arm, held: view => barbell(view, wrist, 71, 22) };
 }
 
 function pressBench(view: Project, hip: Point, rack: boolean): Shape[] {
@@ -131,15 +104,9 @@ function preacher(progress: number): Lift {
 }
 
 function pullUp(progress: number): Lift {
-  const beam = point(171, 47);
-  const shoulder = point(161 - 11 * progress, 105 - 56 * progress);
-  const hip = bone(shoulder, lengths.torso, 174);
-  const knee = bone(hip, lengths.thigh, 145);
-  const ankle = bone(knee, lengths.shin, -80);
-  const head = bone(shoulder, lengths.head, 8);
+  const { figure, arm, beam } = pullUpBody(progress);
   return {
-    figure: { hip, shoulder, head, knee, ankle },
-    arm: side => armTo(space(shoulder, 19 * side), space(beam, 34 * side), side, true),
+    figure, arm,
     scene: view => [
       ...([-1, 1] as const).flatMap(side => {
         const top = view(point(229, 47), side * 69);

@@ -8,7 +8,12 @@ export type HairStyle = (typeof HAIR_STYLES)[number];
 export const ACCESSORIES = ['headband', 'cap', 'belt', 'wraps', 'none'] as const;
 export type Accessory = (typeof ACCESSORIES)[number];
 
+export type UnifiedLook = { build: 'boga' | 'exercise'; view: 'side' | 'auto' };
+export const DEFAULT_UNIFIED_LOOK: UnifiedLook = { build: 'exercise', view: 'auto' };
+
 export type SpriteCharacter = {
+  // Absent in existing profiles. The two original libraries keep their own defaults.
+  unified?: UnifiedLook;
   hair: string;
   skin: string;
   top: string;
@@ -62,7 +67,15 @@ const isColour = (value: unknown): boolean => typeof value === 'string' && /^#[0
 const isOneOf = <T extends string>(options: readonly T[], value: unknown): value is T =>
   typeof value === 'string' && (options as readonly string[]).includes(value);
 
-/** A stored character: five `#rrggbb` colours, a listed hair style and accessory, nothing else. */
+function validRig(record: Record<string, unknown>) {
+  if (!Object.hasOwn(record, 'unified')) return Object.keys(record).length === 7;
+  const rig = record.unified;
+  return Object.keys(record).length === 8 && !!rig && typeof rig === 'object' &&
+    Object.keys(rig).length === 2 && 'build' in rig && 'view' in rig &&
+    (rig.build === 'boga' || rig.build === 'exercise') && (rig.view === 'side' || rig.view === 'auto');
+}
+
+/** A stored character: five `#rrggbb` colours, a listed hair style and accessory, and optionally the unified rig. */
 export const isSpriteCharacter = (value: unknown): value is SpriteCharacter => {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
   const record = value as Record<string, unknown>;
@@ -70,7 +83,7 @@ export const isSpriteCharacter = (value: unknown): value is SpriteCharacter => {
   return materials.every((material) => isColour(record[material])) &&
     isOneOf(HAIR_STYLES, record.hairStyle) &&
     isOneOf(ACCESSORIES, record.accessory) &&
-    Object.keys(record).length === 7;
+    validRig(record);
 };
 
 /** The swatch's name for a part's colour, for labels; `Custom` when it is not a swatch. */

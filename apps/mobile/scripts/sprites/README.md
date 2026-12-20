@@ -12,6 +12,17 @@ Open a chat in the BoGa repo or use this brief when authoring a clip yourself.
 
 Pick BoGa Sprites for the app's 32 × 32 character rig at 12 fps. Pick Exercise Sprites for the 64 × 52 pixel artwork and four viewing angles available in the browser player.
 
+## Unified rig pilot
+
+In Sprites → Customise, enable Unified rig to compare Barbell Deadlift, Pull-up
+and Seated Leg Extension on both originals and the live 64 × 64 rig. The build
+and camera affect those BoGa assignments. Test the transitions in Animation
+showcase. Keep [joint geometry](../../src/sprites/lift-geometry.ts) and
+[portraits](../../src/sprites/portraits.ts) shared with the exporter. The
+[live reps](../../src/sprites/unified-motion.ts) run at 24 fps between BoGa
+anchors. Check projected grips, exits and both builds in
+[the pilot suite](../../__tests__/sprites-unified.test.tsx).
+
 ## BoGa Sprites style
 
 **Units and pixels.** Poses and equipment are placed in the rig's 32 units. `drawPose(pose, fx, look, scale)` paints a unit as `scale` pixels (1–8; the app draws 1) on a 32·scale grid; [the canvas](../../src/sprites/raster-canvas.ts) alone converts. The shading outline stays 1 px. Everything is placed to the nearest pixel. Discs keep their 1× width with a rounder edge; the sparkles, chalk, fly and flash scale as blocks. The ground starts at pixel row 30·scale: soles sit just above it, and it holds only the floor line, one unit thick, or else a 1 px outline. Check a part at 1×, 2× and 4×.

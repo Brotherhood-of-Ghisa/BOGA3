@@ -30,14 +30,18 @@ Code: `apps/mobile/src/preferences/model.ts`;
 
 ### sprites.libraries · definition · accepted
 
-BoGa Sprites and Exercise Sprites are separate sprite systems, each with its
-own artwork, player and behaviour. A behaviour decided for one never extends to
-the other: a fact, setting or test that means both says so, and one naming a
-single library covers only that library.
+BoGa Sprites and Exercise Sprites keep separate players and behaviours.
+A rule applies to both only when it names both.
+Customise → Unified rig (off by default) replaces the artwork and rep motion
+for BoGa Sprites’ Barbell Deadlift, Pull-up and Seated Leg Extension Machine.
+Changing build sets its starting camera. Both are adjustable per character.
+The comparison keeps both originals. Assignments and reactions stay with
+their library.
 
-Why: the two libraries are built to behave differently; treating them as one
-system spreads one library's rules to the other.
-Code: `apps/mobile/src/sprites/animations.ts`.
+Why: try either character on BoGa's routine without rewriting saved choices.
+Code: `apps/mobile/src/sprites/animations.ts`;
+`apps/mobile/components/sprites/unified-settings.tsx`;
+`apps/mobile/src/sprites/unified-motion.ts`.
 
 ### sprites.showcase · definition · accepted
 

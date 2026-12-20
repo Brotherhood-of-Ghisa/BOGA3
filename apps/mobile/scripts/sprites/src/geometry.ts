@@ -1,3 +1,6 @@
+import { turnedHeads } from '../../../src/sprites/portraits.ts';
+import { bone, lengths, point, shift, type Point, type SpacePoint, type SpatialArm } from '../../../src/sprites/lift-geometry.ts';
+export { bone, lengths, point, shift, type Point, type SpacePoint, type SpatialArm };
 import type { PaletteRole } from './palette.ts';
 import type { ClipSource, Joint, Motion, ReactionEquipment } from './source.ts';
 
@@ -8,10 +11,8 @@ export const viewAngles = [0, 30, 60, 90] as const;
 export type ViewAngle = typeof viewAngles[number];
 export const floorY = 230;
 const ankle = { x: 160, y: 218 };
-export const lengths = { shin: 49, thigh: 53, torso: 58, upperArm: 31, forearm: 30, head: 26 };
 const tolerance = 0.01;
 
-export type Point = { x: number; y: number };
 type Line = { kind: 'line'; a: Point; b: Point; width: number; role: PaletteRole };
 type Circle = { kind: 'circle'; center: Point; radius: number; role: PaletteRole };
 type Polygon = { kind: 'polygon'; points: Point[]; role: PaletteRole };
@@ -23,18 +24,6 @@ type Pose = {
   ankle: Point; knee: Point; hip: Point; shoulder: Point; elbow: Point; wrist: Point; head: Point;
   prop: Point; backSupport: Point; torsoAngle: number;
 };
-
-export const point = (x: number, y: number): Point => ({
-  x: Math.round(x * 1000) / 1000,
-  y: Math.round(y * 1000) / 1000,
-});
-
-export const shift = (p: Point, x: number, y = 0): Point => point(p.x + x, p.y + y);
-
-export function bone(start: Point, length: number, angle: number): Point {
-  const radians = angle * Math.PI / 180;
-  return shift(start, length * Math.sin(radians), -length * Math.cos(radians));
-}
 
 export function resolvePose(angles: Angles, equipment: Equipment | 'none', liftPx = 0): Pose {
   const thighAngle = angles.shin + angles.knee;
@@ -88,41 +77,7 @@ const headPixels = [
   '...####..',
 ];
 
-export const turnedHeads = {
-  30: [
-    '..#####..',
-    '.#hHHhh#.',
-    '#hhHHhh#.',
-    '#bbBBBB#.',
-    '#hSSLLL#.',
-    '#hS#L#L##',
-    '.#sSSSLL#',
-    '..#SSSS#.',
-    '...####..',
-  ],
-  60: [
-    '..#####..',
-    '.#hHHHh#.',
-    '#hhHHhh#.',
-    '#bBBBBB#.',
-    '#hSSLLL#.',
-    '#h#SL#L##',
-    '.#sSSSLL#',
-    '..#sSSS#.',
-    '...####..',
-  ],
-  90: [
-    '..#####..',
-    '.#hHHHh#.',
-    '#hhHHHhh#',
-    '#bBBBBBb#',
-    '#sSLLLSs#',
-    '#s#SLS#s#',
-    '.#sSLSS#.',
-    '.#sSSSs#.',
-    '..#####..',
-  ],
-} as const;
+export { turnedHeads };
 
 export function faceOrigin(at: Point): Point {
   return point(Math.round((at.x - 20) / pixelSize) * pixelSize, Math.round((at.y - 22) / pixelSize) * pixelSize);
@@ -419,8 +374,6 @@ function turnedPoseLayers(pose: Pose, equipment: Equipment | 'none', angle: View
   return { back, front: foreground, head: project(head) };
 }
 
-export type SpacePoint = Point & { depth: number };
-export type SpatialArm = Record<keyof Arm, SpacePoint>;
 
 const benchTilt = -60;
 const benchAnkle = point(208, 218);

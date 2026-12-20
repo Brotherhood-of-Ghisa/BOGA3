@@ -1,24 +1,13 @@
+import { hair, headwear, portraitRows } from '../../../src/sprites/portraits.ts';
 import squat from '../clips/barbell-back-squat.ts';
 import { compileClip, samplePose } from './compiler.ts';
-import { face, faceOrigin, resolvePose, sidePoseLayers, turnedHeads } from './geometry.ts';
+import { face, faceOrigin, resolvePose, sidePoseLayers } from './geometry.ts';
 import type { Point, Shape, ViewAngle } from './geometry.ts';
 import type { Palette, PaletteRole } from './palette.ts';
 import { toPixelPaths } from './pixels.ts';
 
-const hair = {
-  short: ['.#hHHhh#.', '#hHHhhh#.', '#hhhHhh#.', '#hhhSLL#.', '#hSsL#L##'],
-  ponytail: ['.#hHHhh#.', '#hHHhhh#.', '#hhhHhh#.', '#hhhSLL#.', '#hSsL#L##'],
-  buzz: ['.#hhHhh#.', '#hSSLLh#.', '#sSSLLL#.', '#sSSSLL#.', '#sSsL#L##'],
-  bald: ['.#sSLLs#.', '#sSSLLL#.', '#sSSLLL#.', '#sSSSLL#.', '#sSsL#L##'],
-} as const;
-
 const template = { x: 60, y: 62 };
 const origin = faceOrigin(template);
-const headwear = {
-  headband: ['.........', '.........', '.........', '.bbbBBB..'],
-  cap: ['..#####..', '.#BBbbb#.', '#BBBBbbb#', '.#BBBBBBB#'],
-} as const;
-
 const garmentColours: Partial<Record<PaletteRole, string>> = {
   jerseyHighlight: 'topHighlight', jerseyBase: 'topBase', jerseyShadow: 'topShadow',
   skinHighlight: 'skinHighlight', skinBase: 'skinBase', skinShadow: 'skinShadow',
@@ -41,15 +30,11 @@ export function compileAdornments(palette: Palette, angle: ViewAngle = 0) {
     if (role === 'headbandShadow') return 'accessoryShadow';
     return palette[role];
   };
-  const heads = Object.fromEntries(Object.entries(hair).map(([style, rows]) => {
+  const heads = Object.fromEntries(Object.entries(hair).map(([style]) => {
     const tail = style === 'ponytail'
       ? face({ x: template.x - 15, y: template.y + 10 }, ['..###', '.#Hh#', '#Hhh#', '#hh#.', '.##..'])
       : [];
-    const turned = angle === 0 ? undefined : turnedHeads[angle];
-    const sideburn = style === 'buzz' || style === 'bald' ? 's' : 'h';
-    const pixels = turned
-      ? [turned[0], ...rows.slice(0, 3), ...turned.slice(4).map(row => row.replaceAll('h', sideburn))]
-      : ['..#####..', ...rows, '.#sSSSLL#', '..#SSSS#.', '...####..'];
+    const pixels = portraitRows(style as keyof typeof hair, angle);
     return [style, toPixelPaths([...tail, ...face(template, pixels)], ink)];
   }));
   const hats = Object.fromEntries(Object.entries(headwear).map(([style, rows]) =>

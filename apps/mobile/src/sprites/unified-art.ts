@@ -1,0 +1,215 @@
+import type { SpriteCharacter, UnifiedLook } from './character';
+import { buildRamps, type Material, type Ramps } from './palette';
+import { headwear, portraitRows } from './portraits';
+import { drawSunk, finishPose, type SpriteFrame, type SpriteLook } from './raster';
+import { along, shifted } from './raster-body';
+import { Canvas, paint, type Cell } from './raster-canvas';
+import { bolts, CHROME, drawEquipment, part, STEEL, type Equipment } from './raster-equipment';
+import { headOf, paintPixelHead } from './raster-head';
+import { equipmentOf } from './raster-held';
+import { legRoller, machineLeg } from './raster-scenery';
+import { capsule, disc, flat, paintLayer, type Shape, type Tone } from './raster-shapes';
+import { farPoint, type Keyframe, type Point } from './rig';
+import type { UnifiedLift } from './unified-motion';
+import { solveSkeleton, type Skeleton } from './unified-skeleton';
+
+type Look = SpriteLook & UnifiedLook;
+
+export function unifiedRamps(character: SpriteCharacter): Ramps {
+  const ramps = buildRamps(character);
+  return {
+    ...ramps,
+    bar: ['#bec7da', '#7986ab', '#555b84', '#242337'],
+    plate: ['#7986ab', '#555b84', '#383856', '#242337'],
+    bench: ['#e58d66', '#d36850', '#843f4c', '#242337'],
+    shoe: ['#f1e0ba', '#555b84', '#383856', '#242337'],
+    floor: ['#bfc9c1', '#bfc9c1', '#bfc9c1', '#bfc9c1'],
+  };
+}
+
+const ink = flat('plate', 3);
+const material = (m: Material, far = false): Tone => far ? flat(m, 2) : { m, lit: 0, core: 1, shade: 2 };
+const layer = (canvas: Canvas, tone: Tone, ...shapes: Shape[]) => paintLayer(canvas, { shapes, tone });
+const offset = ([x, y]: Point, dx: number, dy: number): Point => [x + dx, y + dy];
+
+function leg(canvas: Canvas, body: Skeleton, compact: boolean, far: boolean) {
+  const { pose, pelvis } = body;
+  const hip = shifted(pose.hip, far ? -pelvis : pelvis);
+  const knee = far ? farPoint(pose, 'knee') : pose.knee;
+  const ankle = far ? farPoint(pose, 'ankle') : pose.ankle;
+  const toe = far ? farPoint(pose, 'toe') : pose.toe;
+  const hem = along(hip, knee, compact ? 0.94 : 0.54);
+  const sock = along(knee, ankle, 0.78);
+  const width = compact ? 3.2 : 2.4;
+  layer(canvas, ink, capsule(hip, knee, width + 0.8), capsule(knee, ankle, width + 0.15));
+  layer(canvas, material('skin', far), capsule(hem, knee, width), capsule(knee, ankle, width - 0.65));
+  layer(canvas, material('bottoms', far), capsule(hip, hem, width + 0.1));
+  if (!compact) layer(canvas, flat('shoe', far ? 1 : 0), capsule(sock, ankle, width - 0.6));
+  layer(canvas, ink, capsule(ankle, toe, 2.3));
+  layer(canvas, material('shoe', far), capsule(ankle, toe, 1.4));
+  if (!compact) layer(canvas, flat('shoe', far ? 1 : 0), capsule(offset(ankle, 0, 0.5), offset(toe, 0, 0.5), 0.55));
+}
+
+function arm(canvas: Canvas, body: Skeleton, look: Look, far: boolean) {
+  const { pose, shoulder, turn } = body;
+  if (far && !pose.far?.hand && !pose.far?.elb) return;
+  const joint = shifted(pose.neck, far ? -shoulder : shoulder);
+  const elbow = far ? farPoint(pose, 'elb') : pose.elb;
+  const hand = far ? farPoint(pose, 'hand') : pose.hand;
+  const sleeve = along(joint, elbow, 0.36);
+  const shaded = far && turn < 70;
+  const width = look.build === 'boga' ? 2.35 : 1.45;
+  layer(canvas, ink, capsule(joint, elbow, width + 0.9), capsule(elbow, hand, width + 0.8));
+  layer(canvas, material('skin', shaded), capsule(sleeve, elbow, width), capsule(elbow, hand, width - 0.2));
+  layer(canvas, material('top', shaded), capsule(joint, sleeve, width + 0.45));
+  if (far && look.accessory === 'wraps') layer(canvas, material('acc'), capsule(along(elbow, hand, 0.75), hand, width));
+  layer(canvas, material('skin', shaded), disc(hand, 0.82));
+}
+
+function torso(canvas: Canvas, body: Skeleton, look: Look) {
+  const { neck, hip, head } = body.pose;
+  const width = (look.build === 'boga' ? 4.8 : 3.6) + Math.abs(body.shoulder) * 0.6;
+  layer(canvas, flat('skin', 2), capsule(neck, head, 1.65));
+  const seam = along(hip, neck, 0.18);
+  layer(canvas, ink, capsule(seam, neck, width + 0.95));
+  layer(canvas, material('top'), capsule(seam, neck, width));
+  const span = width * 0.36;
+  const angle = Math.atan2(neck[0] - hip[0], hip[1] - neck[1]);
+  const across = (at: Point, t: number) => offset(at, t * Math.cos(angle), t * Math.sin(angle));
+  layer(canvas, material('bottoms'), capsule(across(hip, -span), across(hip, span), 2.1));
+  if (look.accessory === 'belt') {
+    const waist = along(hip, neck, 0.19);
+    layer(canvas, material('acc'), capsule(across(waist, -span), across(waist, span), 1.65));
+    layer(canvas, flat('bar', 0), disc(across(waist, span * 0.65), 0.57));
+  }
+}
+
+const marks: Record<string, Cell> = {
+  '#': paint('plate', 3, true), h: paint('hair', 1, true), H: paint('hair', 0, true),
+  b: paint('acc', 2, true), B: paint('acc', 1, true),
+  L: paint('skin', 0, true), S: paint('skin', 1, true), s: paint('skin', 2, true),
+};
+
+function portrait(canvas: Canvas, body: Skeleton, look: Look, fx: Keyframe['fx']) {
+  const head = headOf(canvas, body.pose);
+  if (look.build === 'boga' && body.turn < 20) {
+    paintPixelHead(canvas, head, fx, look);
+    return false;
+  }
+  const rows = portraitRows(look.hairStyle, body.turn > 65 ? 90 : body.turn > 20 ? 30 : 0);
+  const hat = look.accessory === 'cap' || look.accessory === 'headband' ? headwear[look.accessory] : [];
+  const step = look.build === 'boga' ? 1.55 : 1.23;
+  const stamp = (pixels: readonly string[], dx: number, dy: number) => pixels.forEach((row, y) => {
+    [...row].forEach((key, x) => {
+      let cell = marks[key];
+      if (!cell) return;
+      if (fx.red && cell.m === 'skin') cell = paint('flush', cell.l, true);
+      const [hx, hy] = head.at;
+      const dot = (col: number, line: number) => head.turn([hx + (col + dx) * step / 2, hy + (line + dy) * step / 2]);
+      const a = dot(x, y);
+      const b = dot(x + 1, y + 1);
+      for (let j = Math.round(Math.min(a[1], b[1]) * 2); j < Math.round(Math.max(a[1], b[1]) * 2); j++) {
+        for (let i = Math.round(Math.min(a[0], b[0]) * 2); i < Math.round(Math.max(a[0], b[0]) * 2); i++) canvas.dot(i, j, cell);
+      }
+    });
+  });
+  if (look.hairStyle === 'ponytail') stamp(['..###', '.#Hh#', '#Hhh#', '#hh#.', '.##..'], -7, -1);
+  if (fx.eyes === 'closed' || fx.eyes === 'flat') {
+    rows[5] = body.turn > 65 ? '#s##L##s#' : body.turn > 20 ? '#h##L####' : '#hSs###L#';
+  }
+  stamp(rows, -4, -4);
+  stamp(hat, -4, -4);
+  return true;
+}
+
+function pullupRack(view: UnifiedLook['view']): Equipment {
+  const posts = view === 'auto' ? [4, 27] : [25];
+  const beam = view === 'auto' ? posts[0] : 15.5;
+  return {
+    unit: () => {},
+    parts: [
+      ...posts.map(x => part('upright', STEEL, [capsule([x, 6], [x, 29], 1.35), capsule([x - 2, 29], [x + 2, 29], 1.4)],
+        bolts([x, 27.5]))),
+      part('pullup-bar', CHROME, [capsule([beam, 6], [posts.at(-1)!, 6], 1.15)], bolts(...posts.map((x): Point => [x, 6]))),
+    ],
+  };
+}
+
+// The side-view machine uses a pivoting arm and a pad above the shoe.
+// Keep the same knee, release and parked positions as the BoGa exit.
+function extensionMachine(body: Skeleton, fx: Keyframe['fx']): Equipment {
+  const legs = machineLeg(body.pose, fx, 'leg-extension');
+  const ankle = along(legs.knee, legs.ankle, 0.77);
+  const roller = legRoller({ ...legs, ankle }, 'leg-extension');
+  const stack = 22 - (27 - legs.ankle[1]) * 0.85;
+  const frame = material('plate');
+  return {
+    unit: () => {},
+    parts: [
+      part('upright', STEEL, [capsule([4, 12], [4, 29], 1.6), capsule([4, 12], [8, 12], 1.3)], bolts([4, 12])),
+      part('guide-rod', CHROME, [capsule([6, 13], [6, 28], 0.85)]),
+      ...Array.from({ length: 5 }, (_, i) => part('stack-plate', frame,
+        [capsule([4.5, stack + i * 1.25], [7.5, stack + i * 1.25], 1.1)])),
+      part('rail', STEEL, [capsule([4, 29], [20, 29], 1.2)]),
+      part('bench-leg', STEEL, [capsule([8, 29], [17, 22], 1.25), capsule([17, 29], [10, 22], 1.25)], bolts([13, 25])),
+      part('bench-pad', frame, [capsule([8, 12], [9, 22], 2.1), capsule([9, 22], [18, 22], 2.1)]),
+      part('machine-arm', STEEL, [capsule(legs.knee, roller, 1.5)], bolts(legs.knee)),
+      part('roller', material(fx.gold ? 'gold' : 'plate'), [disc(roller, 1.35)], bolts(roller)),
+    ],
+  };
+}
+
+function barbell(canvas: Canvas, bar: NonNullable<Skeleton['bar']>, gold: boolean) {
+  const { centre, radius, span } = bar;
+  const left = shifted(centre, -span);
+  const right = shifted(centre, span);
+  layer(canvas, ink, capsule(left, right, 1.5));
+  layer(canvas, CHROME, capsule(left, right, 0.7));
+  for (const end of [right, left]) {
+    const m = gold ? 'gold' : end === left ? 'bench' : 'plate';
+    layer(canvas, ink, disc(end, radius));
+    layer(canvas, material(m), disc(end, radius - 0.55));
+    layer(canvas, flat(m, 2), disc(end, radius - 1.3));
+    layer(canvas, flat(m, 1), disc(end, radius - 1.75));
+    layer(canvas, flat('gold', 0), disc(end, 0.55));
+  }
+}
+
+function paintRig(lift: UnifiedLift, key: Keyframe, look: Look): SpriteFrame {
+  const body = solveSkeleton(lift, key, look);
+  const { pose, bar } = body;
+  const { fx } = key;
+  const canvas = new Canvas(2);
+  const equipment = equipmentOf(pose, fx);
+  const machine = fx.scene === 'leg-extension';
+  const scene = machine ? extensionMachine(body, fx) : fx.scene === 'pullup' ? pullupRack(look.view) : equipment.scene;
+  const held = machine ? [] : equipment.held;
+  const span = fx.sink === undefined ? null : drawSunk(canvas, [scene, ...held], fx.sink);
+  if (fx.sink === undefined) drawEquipment(canvas, scene);
+  const compact = look.build === 'boga';
+  leg(canvas, body, compact, true);
+  leg(canvas, body, compact, false);
+  arm(canvas, body, look, true);
+  torso(canvas, body, look);
+  arm(canvas, body, look, false);
+  if (bar) barbell(canvas, bar, !!fx.gold);
+  else if (fx.sink === undefined) held.forEach(item => drawEquipment(canvas, item));
+  const face = portrait(canvas, body, look, fx);
+  return finishPose(canvas, pose, fx, look, { span, balls: equipment.balls, portrait: face });
+}
+
+const cache = new WeakMap<Keyframe, Map<string, SpriteFrame>>();
+
+/** Colour-independent frames, shared across cards. Transient bridges can be collected. */
+export function unifiedFrame(lift: UnifiedLift, frame: Keyframe, character: SpriteCharacter, rig: UnifiedLook, floor = false): SpriteFrame {
+  const { hairStyle, accessory } = character;
+  const key = [lift, hairStyle, accessory, rig.view, rig.build, floor].join('/');
+  const looks = cache.get(frame) ?? new Map<string, SpriteFrame>();
+  if (!looks.has(key)) {
+    // Settings can try every combination in one session. Keep recent looks only.
+    if (looks.size >= 4) looks.delete(looks.keys().next().value!);
+    looks.set(key, paintRig(lift, frame, { ...rig, hairStyle, accessory, floor }));
+    cache.set(frame, looks);
+  }
+  return looks.get(key)!;
+}

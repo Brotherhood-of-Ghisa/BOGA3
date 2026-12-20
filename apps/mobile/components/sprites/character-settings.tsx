@@ -12,6 +12,7 @@ import { UMARELL_OPTIONS, type UmarellStyle } from '@/src/sprites/umarell';
 
 import { SpritePreview, useSpriteLibrary } from './sprite-preview';
 import { UmarellSprite } from './umarell-sprite';
+import { UnifiedSettings } from './unified-settings';
 
 const PREVIEW_CLIPS = ['squat/pr', 'squat/above'] as const;
 
@@ -49,6 +50,7 @@ export function CharacterSettingsScreen() {
       <FormSection>
         <SpritePreview character={character} clips={PREVIEW_CLIPS} libraryLabel="Library" testID="settings-sprites-character-preview" />
       </FormSection>
+      <UnifiedSettings character={character} save={(spriteCharacter) => updatePreferences({ spriteCharacter })} />
       <FormSection title="Workout reactions">
         {reactionPickers(library).map(({ key, label, options }, index) => (
           <ChoiceRow

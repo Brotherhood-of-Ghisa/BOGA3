@@ -838,6 +838,40 @@ describe('Settings → Sprites', () => {
     fireEvent.press(screen.getByTestId('settings-sprites-character-preview-library-exercise-sprites'));
   });
 
+  it('opts into a three-way comparison, saves each look and leaves both originals available', () => {
+    jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
+    const view = renderWithTheme(<CharacterSettingsScreen />);
+    const tap = (id: string) => fireEvent.press(screen.getByTestId(id));
+    const stored = () => readScopedPreferences('account:A').values.spriteCharacter;
+    expect(screen.queryByTestId('rig-build-exercise')).toBeNull();
+    tap('settings-sprites-unified');
+    expect(stored().unified).toEqual({ build: 'exercise', view: 'auto' });
+    for (const [lift, reference] of [
+      ['deadlift', 'barbell-deadlift'], ['pullup', 'pull-up'],
+      ['seated-leg-extension-machine', 'seated-leg-extension-machine-exercise-sprites'],
+    ]) {
+      tap(`rig-lift-${lift}`);
+      const samples = view.UNSAFE_getAllByType(SpriteView);
+      const find = (id: string) => samples.find(sample => sample.props.testID === id)!.props;
+      expect(find('rig-original').character.unified).toBeUndefined();
+      expect(find('rig-original').clip).toBe(`${lift}/rep`);
+      expect(find('rig-unified').clip).toBe(`${lift}/rep`);
+      expect(find('rig-unified').character.unified).toEqual(stored().unified);
+      const original = view.UNSAFE_getAllByType(ExerciseRepSprite).find(node => node.props.testID === 'rig-exercise');
+      expect(original!.props.animation).toBe(reference);
+      expect(original!.props.character.unified).toBeUndefined();
+    }
+    tap('rig-build-boga');
+    expect(stored().unified).toEqual({ build: 'boga', view: 'side' });
+    tap('rig-view-auto');
+    tap('settings-sprites-hair-buzz');
+    expect(stored()).toMatchObject({ hairStyle: 'buzz', unified: { build: 'boga', view: 'auto' } });
+    tap('rig-build-exercise');
+    expect(stored().unified).toEqual({ build: 'exercise', view: 'auto' });
+    tap('settings-sprites-unified');
+    expect(stored()).toEqual({ ...DEFAULT_SPRITE_CHARACTER, hairStyle: 'buzz' });
+  });
+
   it('picks swatches in place, opens a custom colour, and chooses hair and the extra by segment', () => {
     renderWithTheme(<CharacterSettingsScreen />);
     const chip = (id: string) => screen.getByTestId(id);

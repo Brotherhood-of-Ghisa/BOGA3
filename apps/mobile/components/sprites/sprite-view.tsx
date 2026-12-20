@@ -7,7 +7,10 @@ import type { SpriteCharacter } from '@/src/sprites/character';
 import { clipById, clipFrames, SPRITE_FPS, type ClipId } from '@/src/sprites/clips';
 import { buildRamps } from '@/src/sprites/palette';
 import { SPRITE_GRID, type SpriteFrame } from '@/src/sprites/raster';
+import { unifiedFrame } from '@/src/sprites/unified-art';
+import { UNIFIED_FPS, UNIFIED_LIFTS, unifiedRep } from '@/src/sprites/unified-motion';
 
+import { UnifiedArtwork } from './unified-artwork';
 import { useSpriteActive } from './use-sprite-active';
 
 type SpriteViewProps = {
@@ -123,7 +126,34 @@ export function SpriteArtwork({ frame, character, size, testID }: {
  * after it; the clock stops while its screen is away. Decorative — hidden from
  * assistive technology; the screen's words carry the meaning.
  */
-export function SpriteView({
+export function SpriteView(props: SpriteViewProps) {
+  const rig = props.character.unified;
+  const lift = rig && UNIFIED_LIFTS.find(value => props.clip === `${value}/rep`);
+  if (!lift || !rig) return <OriginalSprite {...props} />;
+  return <UnifiedRep {...props} lift={lift} rig={rig} />;
+}
+
+function UnifiedRep({ lift, rig, character, floor, size, testID, repeat = 1, playKey, paused, loop, onEnd }: SpriteViewProps & {
+  lift: typeof UNIFIED_LIFTS[number]; rig: NonNullable<SpriteCharacter['unified']>;
+}) {
+  const frames = unifiedRep(lift);
+  const length = frames.length * Math.max(1, repeat);
+  const active = useSpriteActive() && !paused;
+  const index = useSpriteFrame(length, loop ? 0 : null, length - 1, `${lift}:${playKey}`, {
+    paused: !active, speed: UNIFIED_FPS / SPRITE_FPS, step: 0,
+  });
+  useEffect(() => {
+    if (active && index === length - 1) onEnd?.();
+  }, [active, index, length, onEnd]);
+  const frame = unifiedFrame(lift, frames[index % frames.length], character, rig, floor);
+  return (
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none">
+      <UnifiedArtwork character={character} frame={frame} size={size} testID={testID} />
+    </View>
+  );
+}
+
+function OriginalSprite({
   clip, character, size, playKey = '', floor = false, loop, onEnd, repeat = 1, paused = false, testID,
 }: SpriteViewProps) {
   const definition = clipById(clip);

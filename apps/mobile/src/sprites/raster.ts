@@ -86,7 +86,7 @@ const DUST = '#c9c1b4';
  * the floor, behind the character; returns its span in units across, so the
  * dust can cover it.
  */
-const drawSunk = (canvas: Canvas, layers: readonly Equipment[], sink: number): [number, number] | null => {
+export const drawSunk = (canvas: Canvas, layers: readonly Equipment[], sink: number): [number, number] | null => {
   const below = new Canvas(canvas.scale);
   layers.forEach((layer) => drawEquipment(below, layer));
   const shift = Math.round(sink * canvas.scale);
@@ -186,16 +186,26 @@ export const drawPose = (source: Pose, fx: Effects & { tick: number }, look: Spr
   if (!sinking) equipment.held.forEach((held) => drawEquipment(canvas, held));
   const head = headOf(canvas, pose);
   paintHead(canvas, head, fx, look);
+  return finishPose(canvas, pose, fx, look, { balls: equipment.balls, span });
+};
+
+/** Shared foreground, occlusion, effects and floor for either skeleton. */
+export function finishPose(canvas: Canvas, pose: Pose, fx: Effects & { tick: number }, look: SpriteLook, details: {
+  balls: Equipment[]; span: [number, number] | null; portrait?: boolean;
+}): SpriteFrame {
+  const { scale } = canvas;
+  const { balls, span } = details;
+  const head = headOf(canvas, pose);
   if (fx.armFront) {
     canvas.limb(pose.elb, pose.hand, 2, paint('skin'));
     canvas.disc(pose.hand[0], pose.hand[1], 1, paint('skin', 0, true));
   }
   drawProps(canvas, pose, fx, look);
-  equipment.balls.forEach((ball) => drawEquipment(canvas, ball));
+  balls.forEach((ball) => drawEquipment(canvas, ball));
   if (fx.thought) drawThought(canvas, head.at, fx.thought);
   drawGround(canvas, look.floor);
   const pixels = toRuns(clearGround(shadeGrid(canvas.grid), look.floor, scale));
-  drawHeadEffects(canvas, head, fx);
+  drawHeadEffects(canvas, head, fx, details.portrait);
   drawSceneEffects(canvas, pose, fx);
   if (span && fx.dust) drawDust(canvas, span, fx.dust);
   if (fx.poof) drawPuff(canvas, fx.poof.x, fx.poof.y, fx.poof.t, 1.6);
@@ -203,4 +213,4 @@ export const drawPose = (source: Pose, fx: Effects & { tick: number }, look: Spr
   const frame = { pixels, overlay: [...canvas.fine, ...scaleOverlay(canvas.overlay.filter(inside), scale)] };
   // Left off at scale 1, so those frames are exactly what they always were.
   return scale === 1 ? frame : { ...frame, grid: canvas.size };
-};
+}

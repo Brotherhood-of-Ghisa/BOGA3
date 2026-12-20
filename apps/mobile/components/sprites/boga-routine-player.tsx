@@ -3,7 +3,7 @@ import { View, type ViewStyle } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
 import type { BoGaAnimation } from '@/src/sprites/animations';
-import type { SpriteCharacter } from '@/src/sprites/character';
+import type { SpriteCharacter, UnifiedLook } from '@/src/sprites/character';
 import { cardClipId, clipById, SPRITE_FPS, type ClipId } from '@/src/sprites/clips';
 import { idleRotation, nextIdleClip, pauseFrames, reseeded, STANDING_CLIP_ID, type IdleRotation } from '@/src/sprites/idle-clips';
 import { BORED_CLIP_ID, GETTING_UP_CLIP_ID, SITTING_CLIP_ID } from '@/src/sprites/long-idle';
@@ -12,12 +12,15 @@ import { drawPose, type SpriteFrame, type SpriteLook } from '@/src/sprites/raste
 import type { Keyframe } from '@/src/sprites/rig';
 import { clipSegment, routine, withHold, type Routine, type Segment } from '@/src/sprites/routine';
 import { DEFAULT_ON_EQUIPMENT_SEC } from '@/src/sprites/routine-settings';
+import { unifiedFrame } from '@/src/sprites/unified-art';
+import { isUnifiedLift, UNIFIED_FPS, unifiedRep, unifiedRoutine } from '@/src/sprites/unified-motion';
 import {
   anchorOf, bareKeyframes, finishFrames, HOME, isBare, nextWalk, riseFrames, sinkFrames, standingBare, walkFrames, walkRotation, withPoofs,
   type Place, type WalkRange, type WalkRotation,
 } from '@/src/sprites/walk-plan';
 
 import { SpriteArtwork, useSpriteFrame, type SpriteClock } from './sprite-view';
+import { UnifiedArtwork } from './unified-artwork';
 import { useSpriteActive } from './use-sprite-active';
 
 /**
@@ -58,8 +61,8 @@ import { useSpriteActive } from './use-sprite-active';
  *   hands the next one (it bridges into that), from that last frame. Without
  *   `onCueEnd` the player goes on into `rest` by itself.
  *
- * It plays at the shared 12 fps (`useSpriteFrame`), stops its clock while the
- * screen is away (`useSpriteActive`) and, under Reduce Motion, shows the
+ * Unified reps play at 24 fps and other clips at 12 fps. The clock
+ * (`useSpriteFrame`) stops while the screen is away (`useSpriteActive`) and, under Reduce Motion, shows the
  * still frame of what it settles into. Decorative: hidden from assistive
  * technology.
  *
@@ -90,6 +93,8 @@ type Playing = Routine & {
   // What the props asked for when it started: `cue:<id>` or `rest:<rest>`.
   key: string;
   part: Part;
+  // A set keeps its renderer and timebase when Settings changes while away.
+  rig?: UnifiedLook;
   // The rest stage it plays (a cue's parts: waiting).
   stage: BoGaRest;
   clip: ClipId;
@@ -116,7 +121,7 @@ type Here = { keyframe: Keyframe; place: Place } | null;
  */
 type Plan = {
   key: string; lift: BoGaAnimation | null; part: Part; clip: ClipId;
-  repeat?: number; hold?: number; once?: boolean; length?: number; stage?: BoGaRest;
+  rig?: UnifiedLook; repeat?: number; hold?: number; once?: boolean; length?: number; stage?: BoGaRest;
   // Played walking: bare beside sunk equipment when the frame on screen is, and puffing plates.
   walk?: boolean;
   // Segments before the clip's own (standing up bare, the equipment rising), and where it all plays.
@@ -137,7 +142,12 @@ function rasterise(keyframe: Keyframe, look: SpriteLook): SpriteFrame {
   return frame;
 }
 
-const segmentOf = ({ lift, clip, repeat = 1, hold = 0, once, length }: Plan, bare: boolean): Segment => {
+const segmentOf = ({ lift, clip, part, rig, repeat = 1, hold = 0, once, length }: Plan, bare: boolean): Segment => {
+  if (part === 'reps' && rig && isUnifiedLift(lift)) {
+    const rep = unifiedRep(lift);
+    const keyframes = Array.from({ length: Math.max(1, repeat) }, () => rep).flat();
+    return withHold({ clip, keyframes, loop: false, still: keyframes.length - 1 }, hold * 2);
+  }
   const segment = clipSegment(clip, repeat, lift ?? undefined);
   // A standing clip beside sunk equipment plays bare; the lift's own clips keep it.
   const own = lift !== null && clip.startsWith(`${lift}/`);
@@ -167,11 +177,14 @@ function play(previous: Playing | null, here: Here, rotation: IdleRotation, plan
   // Partway down, the equipment finishes its move first (`finishFrames`), so it never cuts.
   const finish = walk && before.length === 0 ? finishFrames(plan.lift, onScreen, own) : [];
   const first = finish.length ? [oneShot(STANDING_CLIP_ID, finish)] : before;
-  const planned = routine(onScreen, [...first, segmentOf(plan, walk && isBare(plan.lift, onScreen))]);
+  const segments = [...first, segmentOf(plan, walk && isBare(plan.lift, onScreen))];
+  const planned = plan.rig && isUnifiedLift(plan.lift)
+    ? unifiedRoutine(plan.lift, plan.rig, onScreen, segments, part === 'reps')
+    : routine(onScreen, segments);
   const place = plan.place ?? here?.place ?? HOME;
   const path = planned.frames.map(() => place);
   const walkNext = plan.walkNext ?? previous?.walkNext ?? false;
-  return built(previous, rotation, planned, walk, { key, part, stage, clip, repeat, path, walkNext });
+  return built(previous, rotation, planned, walk, { key, part, stage, clip, repeat, path, walkNext, rig: plan.rig });
 }
 
 /**
@@ -181,13 +194,14 @@ function play(previous: Playing | null, here: Here, rotation: IdleRotation, plan
  * `repeat` the reps of a set and `keyframe` the pose and effects drawn: they
  * say what is playing, for tests and the inspector.
  */
-export function RoutineFrame({ character, frame, size, testID }: {
-  bridge: boolean; character: SpriteCharacter; clip: ClipId; frame: SpriteFrame; keyframe: Keyframe;
+export function RoutineFrame({ character, frame, size, testID, unified }: {
+  unified?: boolean; bridge: boolean; character: SpriteCharacter; clip: ClipId; frame: SpriteFrame; keyframe: Keyframe;
   paused: boolean; repeat: number; size: number; testID?: string; transit: 'exit' | 'entry' | null;
 }) {
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none">
-      <SpriteArtwork character={character} frame={frame} size={size} testID={testID} />
+      {unified ? <UnifiedArtwork character={character} frame={frame} size={size} testID={testID} />
+        : <SpriteArtwork character={character} frame={frame} size={size} testID={testID} />}
     </View>
   );
 }
@@ -195,11 +209,11 @@ export function RoutineFrame({ character, frame, size, testID }: {
 /** What the props ask for: a cue to perform (a lift's only), else the rest to settle into. */
 type Request = {
   key: string; cue: BoGaCue | undefined; lift: BoGaAnimation | null; rest: BoGaRest; seed: string; reduced: boolean;
-  reports: boolean; onEquipmentSec: number; walk: WalkRange | null;
+  rig?: UnifiedLook; reports: boolean; onEquipmentSec: number; walk: WalkRange | null;
 };
 
 /** What every plan for a request shares. */
-const base = ({ key, lift, walk }: Request) => ({ key, lift, walk: walk !== null });
+const base = ({ key, lift, walk, rig }: Request) => ({ key, lift, rig, walk: walk !== null });
 const lastOf = (playing: Playing): Here => ({ keyframe: playing.frames[playing.frames.length - 1], place: playing.path[playing.path.length - 1] });
 
 // The stages that loop where they are, and the stages a character up and about plays between breaths.
@@ -363,12 +377,16 @@ export function BoGaRoutinePlayer({
   const cue = lift ? given : undefined;
   const key = cue ? `cue:${cue.id}` : `rest:${rest}`;
   const request: Request = {
-    key, cue, lift, rest, seed, reduced, reports: onCueEnd !== undefined, onEquipmentSec, walk: reduced ? null : walk ?? null,
+    key, cue, lift, rest, seed, reduced, rig: character.unified, reports: onCueEnd !== undefined, onEquipmentSec, walk: reduced ? null : walk ?? null,
   };
   const [playing, setPlaying] = useState<Playing>(() => (cue && lift ? startCue(null, null, lift, cue, request) : settle(null, null, request)));
   const active = useSpriteActive();
+  const rig = playing.part === 'reps' ? playing.rig : character.unified;
+  const unified = !!rig && isUnifiedLift(lift);
+  const rate = unified && playing.part === 'reps' ? UNIFIED_FPS / SPRITE_FPS : 1;
   const index = useSpriteFrame(
-    playing.frames.length, playing.loopFrom, playing.still, String(playing.id), clock ? { ...clock, paused: clock.paused || !active } : !active,
+    playing.frames.length, playing.loopFrom, playing.still, String(playing.id),
+    { step: clock?.step ?? 0, speed: (clock?.speed ?? 1) * rate, paused: !!clock?.paused || !active },
   );
   const last = playing.frames.length - 1;
   const atEnd = active && playing.loopFrom === null && index >= last;
@@ -395,7 +413,9 @@ export function BoGaRoutinePlayer({
   const frame = (
     <RoutineFrame
       bridge={bridge} character={character} clip={playing.clip}
-      frame={rasterise(playing.frames[shown], look)} keyframe={playing.frames[shown]} paused={!active} repeat={playing.repeat}
+      unified={unified}
+      frame={unified && rig ? unifiedFrame(lift, here.keyframe, character, rig) : rasterise(here.keyframe, look)}
+      keyframe={playing.frames[shown]} paused={!active} repeat={playing.repeat}
       size={size} testID={testID}
       transit={transit}
     />

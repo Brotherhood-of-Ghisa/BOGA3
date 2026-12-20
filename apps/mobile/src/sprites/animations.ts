@@ -25,6 +25,8 @@ export const SPRITE_LIBRARIES = [
 ] as const;
 export const SPRITE_ANIMATIONS = SPRITE_LIBRARIES.flatMap(({ animations }) => [...animations]);
 export type BoGaAnimation = (typeof SPRITE_LIBRARIES)[0]['animations'][number];
+export const UNIFIED_LIFTS = ['deadlift', 'pullup', 'seated-leg-extension-machine'] as const satisfies readonly BoGaAnimation[];
+export type UnifiedLift = typeof UNIFIED_LIFTS[number];
 export type ExerciseSpriteAnimation = (typeof SPRITE_LIBRARIES)[1]['animations'][number];
 export type SpriteLibrary = (typeof SPRITE_LIBRARIES)[number]['id'];
 export type SpriteAnimation = (typeof SPRITE_ANIMATIONS)[number];

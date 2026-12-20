@@ -156,9 +156,9 @@ const drawFlash = (canvas: Canvas) => {
 };
 
 /** The face turns with the head; sweat, the question mark, the fly and the ghost stay upright. */
-export const drawHeadEffects = (canvas: Canvas, head: Head, fx: Effects & { tick: number }) => {
+export const drawHeadEffects = (canvas: Canvas, head: Head, fx: Effects & { tick: number }, portrait = false) => {
   const [hx, hy] = head.at;
-  paintFace(canvas, head, fx);
+  if (!portrait || fx.eyes === 'wide' || fx.eyes === 'x' || fx.shades !== undefined || fx.mouth || fx.cigar) paintFace(canvas, head, fx);
   if (fx.sweat) drawSweat(canvas, hx, hy, fx.tick);
   if (fx.qmark) drawQuestion(canvas, hx, hy);
   if (fx.fly !== undefined) drawFly(canvas, hx, hy, fx.fly);

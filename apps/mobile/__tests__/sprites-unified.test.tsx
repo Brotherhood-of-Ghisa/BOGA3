@@ -1,0 +1,191 @@
+import { act, render, screen } from '@testing-library/react-native';
+import * as Reanimated from 'react-native-reanimated';
+import { Path } from 'react-native-svg';
+
+import { BoGaRoutinePlayer, RoutineFrame, type BoGaCue, type BoGaRest } from '@/components/sprites/boga-routine-player';
+import { SpriteArtwork, SpriteView } from '@/components/sprites/sprite-view';
+import { UnifiedArtwork } from '@/components/sprites/unified-artwork';
+import { DEFAULT_SPRITE_CHARACTER, DEFAULT_UNIFIED_LOOK, isSpriteCharacter, type UnifiedLook } from '@/src/sprites/character';
+import { cardClipId, clipById } from '@/src/sprites/clips';
+import { MAX_STEP_PX, poseStep, type Keyframe } from '@/src/sprites/rig';
+import { clipSegment } from '@/src/sprites/routine';
+import { unifiedFrame } from '@/src/sprites/unified-art';
+import { UNIFIED_FPS, UNIFIED_LIFTS, unifiedRep, unifiedRoutine, type UnifiedLift } from '@/src/sprites/unified-motion';
+import { solveSkeleton } from '@/src/sprites/unified-skeleton';
+
+const classic: UnifiedLook = { build: 'boga', view: 'side' };
+const exercise = DEFAULT_UNIFIED_LOOK;
+const character = { ...DEFAULT_SPRITE_CHARACTER, unified: exercise };
+const looks: UnifiedLook[] = [classic, exercise, { ...classic, view: 'auto' }, { ...exercise, view: 'side' }];
+
+// [[sprites.libraries]] The two originals remain independently addressable.
+it('accepts existing profiles and strictly validates the optional settings', () => {
+  expect(isSpriteCharacter(DEFAULT_SPRITE_CHARACTER)).toBe(true);
+  for (const unified of looks) expect(isSpriteCharacter({ ...character, unified })).toBe(true);
+  for (const unified of [null, {}, { ...classic, view: 'back' }, { ...classic, build: 'other' }, { ...exercise, extra: true }]) {
+    expect(isSpriteCharacter({ ...character, unified })).toBe(false);
+  }
+});
+
+describe.each(UNIFIED_LIFTS)('%s', lift => {
+  const rep = unifiedRep(lift);
+  const clip = cardClipId(lift, 'rep');
+  const project = (look: UnifiedLook) => (frame: Keyframe) => solveSkeleton(lift, frame, look).pose;
+
+  it('loops through both authored anchors with smooth, finite steps in either view', () => {
+    const original = clipById(clip).keyframes;
+    expect(rep[0].pose).toEqual(original[0].pose);
+    expect(rep.at(-1)?.pose).toEqual(rep[0].pose);
+    expect(rep.length).toBeGreaterThan(2 * original.length);
+    for (const look of looks) {
+      const poses = rep.map(project(look));
+      const steps = poses.slice(1).map((pose, i) => poseStep(poses[i], pose));
+      expect(Math.max(...steps)).toBeLessThan(MAX_STEP_PX);
+      expect(steps.filter(step => step > 0).length).toBeGreaterThan(30);
+    }
+  });
+
+  it('keeps projected joints within the bridge limit when interrupted, leaving and returning', () => {
+    const asleep = clipSegment('asleep', 1, lift);
+    const start = rep[Math.floor(rep.length * 0.45)];
+    for (const look of looks) {
+      const exit = unifiedRoutine(lift, look, start, [asleep], false);
+      const entry = unifiedRoutine(lift, look, asleep.keyframes[0], [{ ...clipSegment(clip), keyframes: rep }], true);
+      const steps = [exit, entry].flatMap((plan, i) => {
+        const poses = [i ? asleep.keyframes[0] : start, ...plan.frames.slice(0, plan.starts.at(-1)! + 1)].map(project(look));
+        return poses.slice(1).map((pose, j) => poseStep(poses[j], pose));
+      });
+      expect(Math.max(...steps)).toBeLessThanOrEqual(MAX_STEP_PX + 1e-6);
+      expect(exit.frames[exit.loopFrom!]).toBe(asleep.keyframes[0]);
+      expect(entry.frames[entry.starts.at(-1)!]).toBe(rep[0]);
+      if (lift !== 'deadlift') {
+        expect(exit.frames.some(k => k.transit === 'exit')).toBe(true);
+        expect(entry.frames.some(k => k.transit === 'entry')).toBe(true);
+      }
+    }
+  });
+
+  it('draws distinct silhouettes on one grid, caching the shape independently of clothing colour', () => {
+    const frame = unifiedFrame(lift, rep[0], character, exercise);
+    expect(frame.grid).toBe(64);
+    expect(frame.pixels.some(run => run.m === 'floor')).toBe(false);
+    expect(unifiedFrame(lift, rep[0], { ...character, top: '#ffffff' }, exercise)).toBe(frame);
+    expect(unifiedFrame(lift, rep[0], character, classic).pixels).not.toEqual(frame.pixels);
+    expect(unifiedFrame(lift, rep[0], { ...character, hairStyle: 'ponytail', accessory: 'cap' }, exercise).pixels).not.toEqual(frame.pixels);
+    expect(unifiedFrame(lift, rep[0], character, exercise, true).pixels.some(run => run.m === 'floor')).toBe(true);
+  });
+});
+
+it('plants the feet, locks both grips and swings the roller around a fixed knee', () => {
+  for (const look of looks) {
+    const bodies = (lift: UnifiedLift) => unifiedRep(lift).map(frame => solveSkeleton(lift, frame, look));
+    const pulls = bodies('pullup');
+    const lifts = bodies('deadlift');
+    expect(pulls[0].turn).toBe(look.view === 'side' ? 0 : 90);
+    expect(lifts[0].turn).toBe(look.view === 'side' ? 0 : 30);
+    expect(pulls.every(({ pose }) => pose.hand[1] === 6 && pose.far?.hand?.[1] === 6)).toBe(true);
+    for (const { pose, bar } of lifts) {
+      expect(pose.ankle).toEqual(lifts[0].pose.ankle);
+      expect(pose.hand[1]).toBeCloseTo(bar!.centre[1]);
+      expect(pose.far!.hand![1]).toBeCloseTo(bar!.centre[1]);
+    }
+    for (const { pose: { knee, ankle } } of bodies('seated-leg-extension-machine')) {
+      expect(knee).toEqual([19, 20]);
+      expect(Math.hypot(ankle[0] - knee[0], ankle[1] - knee[1])).toBeCloseTo(Math.sqrt(50));
+    }
+  }
+});
+
+describe('live playback', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(false);
+  });
+  afterEach(() => { jest.useRealTimers(); jest.restoreAllMocks(); });
+
+  const tick = (ms: number) => act(() => { jest.advanceTimersByTime(ms); });
+  const shown = () => screen.UNSAFE_getByType(RoutineFrame).props;
+
+  it('uses 24 fps for repeated reps and hands off once to the original reaction and cue callback', () => {
+    const done = jest.fn();
+    const cue: BoGaCue = { id: 10, reps: 2, reaction: 'deadlift/pr', hold: 3 };
+    render(<BoGaRoutinePlayer character={character} cue={cue} lift="deadlift" rest="waiting" seed="a" size={64} onCueEnd={done} />);
+    expect(UNIFIED_FPS).toBe(24);
+    tick(500);
+    expect(shown().keyframe).toBe(unifiedRep('deadlift')[12]);
+    tick(1500);
+    expect(shown().keyframe).toBe(unifiedRep('deadlift')[48 % unifiedRep('deadlift').length]);
+    tick(2000);
+    expect(shown().clip).toBe('deadlift/rep');
+    tick(250);
+    expect(shown()).toMatchObject({ clip: 'deadlift/pr', unified: true });
+    expect(done).not.toHaveBeenCalled();
+    tick(10000);
+    expect(done).toHaveBeenCalledWith(10, false);
+    tick(10000);
+    expect(done).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([false, true])('keeps the active rep clock when flipping the setting from %s while paused', enabled => {
+    const player = (on: boolean, paused: boolean, id: number) => <BoGaRoutinePlayer
+      character={on ? character : DEFAULT_SPRITE_CHARACTER} cue={{ id, reps: 2, reaction: null }}
+      clock={{ paused, step: 0, speed: 1 }} lift="pullup" rest="waiting" seed="a" size={64}
+    />;
+    const view = render(player(enabled, false, 1));
+    tick(500);
+    const frozen = shown().keyframe;
+    view.rerender(player(!enabled, true, 1));
+    tick(500);
+    expect(shown().keyframe).toBe(frozen);
+    view.rerender(player(!enabled, false, 1));
+    tick(500);
+    expect(shown().unified).toBe(enabled);
+    const expected = enabled ? unifiedRep('pullup')[24] : clipById('pullup/rep').keyframes[12];
+    expect(shown().keyframe).toBe(expected);
+    view.rerender(player(!enabled, false, 2));
+    expect(shown().unified).toBe(!enabled);
+  });
+
+  it('keeps the same character through idle, walking, sleep, waking and a new set', () => {
+    const player = (rest: BoGaRest, cue?: BoGaCue) => <BoGaRoutinePlayer character={character} cue={cue}
+      lift="pullup" rest={rest} seed="a" size={64} walk={{ min: -60, max: 10 }} />;
+    const view = render(player('waiting'));
+    for (let i = 0; i < 4; i++) tick(30000);
+    for (let i = 0; i < 36 && !shown().keyframe.fx.sink; i++) tick(84);
+    expect(shown().keyframe.fx.sink).toBeGreaterThan(0);
+    tick(30000);
+    expect(shown().keyframe.fx.scene).toBeUndefined();
+    view.rerender(player('asleep'));
+    tick(30000);
+    expect(shown()).toMatchObject({ clip: 'asleep', unified: true });
+    view.rerender(player('getting-up'));
+    expect(shown().clip).toBe('long-idle/getting-up');
+    view.rerender(player('waiting', { id: 2, reaction: null, reps: 1 }));
+    expect(shown()).toMatchObject({ clip: 'pullup/rep', bridge: true, unified: true });
+  });
+
+  it('keeps the originals and unsupported lifts, and updates the live preview on a settings change', () => {
+    const view = render(<SpriteView character={DEFAULT_SPRITE_CHARACTER} clip="deadlift/rep" size={80} loop />);
+    expect(view.UNSAFE_getByType(SpriteArtwork)).toBeTruthy();
+    view.rerender(<SpriteView character={character} clip="squat/rep" size={80} loop />);
+    expect(view.UNSAFE_getByType(SpriteArtwork)).toBeTruthy();
+    view.rerender(<SpriteView character={character} clip="deadlift/rep" size={80} loop />);
+    tick(500);
+    const first = view.UNSAFE_getByType(UnifiedArtwork).props.frame;
+    view.rerender(<SpriteView character={{ ...character, top: '#ff0022', unified: classic }} clip="deadlift/rep" size={80} loop />);
+    expect(view.UNSAFE_getByType(UnifiedArtwork).props.frame).not.toBe(first);
+    expect(view.UNSAFE_getAllByType(Path).some(p => p.props.fill === '#ff0022')).toBe(true);
+  });
+
+  it('honours Reduce Motion for a preview and still reports a finished set', () => {
+    jest.spyOn(Reanimated, 'useReducedMotion').mockReturnValue(true);
+    const done = jest.fn();
+    const view = render(<SpriteView character={character} clip="pullup/rep" size={80} loop />);
+    const first = view.UNSAFE_getByType(UnifiedArtwork).props.frame;
+    tick(500);
+    expect(view.UNSAFE_getByType(UnifiedArtwork).props.frame).toBe(first);
+    view.rerender(<BoGaRoutinePlayer character={character} cue={{ id: 5, reps: 1, reaction: null }}
+      lift="pullup" rest="waiting" seed="a" size={64} onCueEnd={done} />);
+    expect(done).toHaveBeenCalledWith(5, true);
+  });
+});

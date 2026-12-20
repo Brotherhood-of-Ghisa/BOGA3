@@ -112,9 +112,13 @@ const drawCigar = (canvas: Canvas, face: Painter, hx: number, hy: number, tick: 
 
 // ---- either scale ----
 
+/** BoGa's original hair, headband and nose, also used on the live rig. */
+export const paintPixelHead = (canvas: Canvas, head: Head, fx: Effects, look: HeadLook) =>
+  drawHead(painterOf(canvas, head), head.at, fx, look);
+
 /** The head, its hair and headwear: canvas cells, outlined with the body. */
 export const paintHead = (canvas: Canvas, head: Head, fx: Effects, look: HeadLook) => {
-  if (canvas.scale === 1) drawHead(painterOf(canvas, head), head.at, fx, look);
+  if (canvas.scale === 1) paintPixelHead(canvas, head, fx, look);
   else paintHeadShapes(canvas, placer(head), !!fx.red, look);
 };
 
