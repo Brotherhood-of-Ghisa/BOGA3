@@ -251,9 +251,9 @@ insets. Passive one/two-line rows take nominally 28/48pt plus their
 `uiBorder.width` / `ruleSoft` separator; native font metrics round to pixels.
 Independent actions keep `tapTarget` without another inset around them.
 Content actions and disclosures remain separate; wrapped content grows and
-figures never shrink. StatsTableRow shares this foundation. Muscle tables use
-Now / Prev / Δ columns, spoken as Now / Previous / Change; only the active sort
-reserves an arrow. Numeric sort columns retain full targets. Nested contributors
+figures never shrink. StatsTableRow shares this foundation. Muscle table headers
+and spoken labels follow [[comparison.window]]. Only the active sort reserves
+an arrow. Numeric sort columns retain full targets. Nested contributors
 inherit the parent header; standalone contributors keep a passive header.
 Family headings use compact insets. Existing sheet/list option densities and
 the Exercise table keep their recipes.
