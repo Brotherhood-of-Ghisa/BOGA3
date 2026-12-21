@@ -1,24 +1,22 @@
 import { useContext, useMemo } from 'react';
 
-import type { SpriteCharacter } from '@/src/sprites/character';
-import { buildRamps } from '@/src/sprites/palette';
-import { drawPose, type SpriteFrame } from '@/src/sprites/raster';
+import { activeRig, type SpriteCharacter } from '@/src/sprites/character';
+import { paintRig, unifiedRamps } from '@/src/sprites/unified-art';
 
 import { DisplayContext } from './display';
 import { FrameCanvas } from './frame-canvas';
-import type { SourcedFrame } from './player-raster';
+import type { unifiedFrame } from './player-raster';
 
-export { useSpriteFrame } from '@/components/sprites/sprite-view';
-
-/** In place of the app's `SpriteArtwork`: the same frame, painted at each scale shown. */
-export function SpriteArtwork({ frame, character, size }: { frame: SpriteFrame; character: SpriteCharacter; size: number }) {
+export function UnifiedArtwork({ frame, character, size }: {
+  frame: ReturnType<typeof unifiedFrame>; character: SpriteCharacter; size: number;
+}) {
   const { scales, floor } = useContext(DisplayContext);
-  const ramps = useMemo(() => buildRamps(character), [character]);
-  const { pose, fx, look } = (frame as SourcedFrame).source;
+  const ramps = useMemo(() => unifiedRamps(character), [character]);
+  const look = { ...character, ...activeRig(character), floor };
   return (
     <div className="frames">
       {scales.map((scale) => (
-        <FrameCanvas frame={drawPose(pose, fx, { ...look, floor }, scale)} key={scale} ramps={ramps} scale={scale} size={size} />
+        <FrameCanvas frame={paintRig(frame.lift, frame.key, look, scale)} key={scale} ramps={ramps} scale={scale} size={size} />
       ))}
     </div>
   );

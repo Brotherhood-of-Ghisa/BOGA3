@@ -7,7 +7,7 @@ import { ActionRow, ChoiceRow, FigureText, FormSection, RadioRow, Screen, Screen
 import { SubPage } from '@/components/settings/sub-page';
 import { SETTINGS_SUB_PAGES } from '@/src/navigation/routes';
 import { useAccountLocalPreferenceState } from '@/src/preferences/hooks';
-import type { BoGaAnimation } from '@/src/sprites/animations';
+import type { SpriteAnimation } from '@/src/sprites/animations';
 import type { SpriteCharacter } from '@/src/sprites/character';
 import {
   describeShown, INITIAL_SHOWCASE, SHOWCASE_DEFAULT_REPS, SHOWCASE_GROUPS, SHOWCASE_LIFTS, SHOWCASE_MAX_REPS, SHOWCASE_SPEEDS,
@@ -22,7 +22,7 @@ const SIZE = 128;
 
 // The showcase and its lift picker page share the chosen lift for this app run;
 // `choice` counts the choices, so each one (even of a lift chosen before) starts over.
-type Chosen = { lift: BoGaAnimation; choice: number };
+type Chosen = { lift: SpriteAnimation; choice: number };
 let chosen: Chosen = { lift: SHOWCASE_LIFTS[0], choice: 0 };
 const liftListeners = new Set<() => void>();
 const readLift = () => chosen;
@@ -30,7 +30,7 @@ const subscribeLift = (listener: () => void) => {
   liftListeners.add(listener);
   return () => { liftListeners.delete(listener); };
 };
-const chooseLift = (lift: BoGaAnimation) => {
+const chooseLift = (lift: SpriteAnimation) => {
   chosen = { lift, choice: chosen.choice + 1 };
   liftListeners.forEach((listener) => listener());
 };
@@ -38,7 +38,7 @@ const useShowcaseLift = () => useSyncExternalStore(subscribeLift, readLift, read
 export const __resetShowcaseLiftForTests = () => chooseLift(SHOWCASE_LIFTS[0]);
 export const SHOWCASE_LIFT_PICKER = `${SETTINGS_SUB_PAGES.spritesShowcase}?pick=lift`;
 
-/** Animation showcase → Lift: the 14 BoGa Sprites lifts; a choice goes back to the showcase. */
+/** Animation showcase → Lift: all lifts; a choice goes back to the showcase. */
 export function ShowcaseLiftPickerScreen() {
   const router = useRouter();
   const { lift } = useShowcaseLift();
@@ -64,7 +64,7 @@ const repsLabel = (reps: number) => `${reps} rep${reps === 1 ? '' : 's'}`;
 
 /** The player, the inspector's line, the speed and the step: fixed above the triggers, so it stays in view. */
 function ShowcaseStage({ character, lift, request, onEquipmentSec }: {
-  character: SpriteCharacter; lift: BoGaAnimation; request: ShowcaseRequest; onEquipmentSec: number;
+  character: SpriteCharacter; lift: SpriteAnimation; request: ShowcaseRequest; onEquipmentSec: number;
 }) {
   const textRoles = useUiText();
   const reduced = useReducedMotion();
@@ -99,8 +99,8 @@ function ShowcaseStage({ character, lift, request, onEquipmentSec }: {
 }
 
 /**
- * Settings → Sprites → Animation showcase ([[sprites.showcase]]): one BoGa
- * Sprites lift, any state of its routine triggered from the frame on screen,
+ * Settings → Sprites → Animation showcase ([[sprites.showcase]]): one
+ * lift, any state of its routine triggered from the frame on screen,
  * paused, stepped or slowed.
  */
 export function AnimationShowcaseScreen() {

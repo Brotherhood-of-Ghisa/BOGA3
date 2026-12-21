@@ -1,13 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
-import { PixelRatio, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
-import Svg, { Rect } from 'react-native-svg';
 
-import type { SpriteCharacter } from '@/src/sprites/character';
-import { clipById, clipFrames, SPRITE_FPS, type ClipId } from '@/src/sprites/clips';
-import { buildRamps } from '@/src/sprites/palette';
-import { SPRITE_GRID, type SpriteFrame } from '@/src/sprites/raster';
+import { activeRig, type SpriteCharacter } from '@/src/sprites/character';
+import { clipById, SPRITE_FPS, type ClipId } from '@/src/sprites/clips';
+import { unifiedFrame } from '@/src/sprites/unified-art';
+import { clipLift, UNIFIED_FPS, unifiedRep } from '@/src/sprites/unified-motion';
 
+import { UnifiedArtwork } from './unified-artwork';
 import { useSpriteActive } from './use-sprite-active';
 
 type SpriteViewProps = {
@@ -78,70 +78,31 @@ export function useSpriteFrame(
   return Math.min(current, frameCount - 1);
 }
 
-/** Where an edge of a pixel on a `grid`-wide frame lands, in points on a device pixel. */
-const snapper = (size: number, grid: number) => {
-  const ratio = PixelRatio.get();
-  return (value: number) => Math.round((value * size * ratio) / grid) / ratio;
-};
-
-function FramePixels({ frame, ramps, size }: { frame: SpriteFrame; ramps: ReturnType<typeof buildRamps>; size: number }) {
-  const at = snapper(size, frame.grid ?? SPRITE_GRID);
-  const box = (x: number, y: number, w: number) => ({ x: at(x), y: at(y), width: at(x + w) - at(x), height: at(y + 1) - at(y) });
-  return (
-    <>
-      {frame.pixels.map((run) => (
-        <Rect fill={ramps[run.m][run.l]} key={`p${run.x}-${run.y}`} {...box(run.x, run.y, run.w)} />
-      ))}
-      {frame.overlay.map((pixel, index) => (
-        <Rect fill={pixel.colour} key={`o${index}`} opacity={pixel.alpha} {...box(pixel.x, pixel.y, 1)} />
-      ))}
-    </>
-  );
-}
-
-/** Where a clip goes after its last frame: its start, its tail's start, or nowhere. */
-const loopStart = (clip: ClipId, forceLoop: boolean | undefined): number | null => {
-  const definition = clipById(clip);
-  if (forceLoop || definition.loop) return 0;
-  return definition.tail.length > 0 ? definition.keyframes.length : null;
-};
-
-/** One frame of the character as square pixels, edges snapped to device pixels. */
-export function SpriteArtwork({ frame, character, size, testID }: {
-  frame: SpriteFrame; character: SpriteCharacter; size: number; testID?: string;
-}) {
-  const ramps = useMemo(() => buildRamps(character), [character]);
-  return (
-    <Svg height={size} testID={testID} width={size}>
-      <FramePixels frame={frame} ramps={ramps} size={size} />
-    </Svg>
-  );
-}
-
-/**
- * One sprite: the character playing a clip as square pixels, its tail looping
- * after it; the clock stops while its screen is away. Decorative — hidden from
- * assistive technology; the screen's words carry the meaning.
- */
+/** All clips share the same painter, including timer stills and the picker. */
 export function SpriteView({
   clip, character, size, playKey = '', floor = false, loop, onEnd, repeat = 1, paused = false, testID,
 }: SpriteViewProps) {
+  const lift = clipLift(clip);
   const definition = clipById(clip);
-  const all = useMemo(
-    () => clipFrames(clip, { hairStyle: character.hairStyle, accessory: character.accessory, floor }),
-    [clip, character.hairStyle, character.accessory, floor],
-  );
-  const clipLength = loop || onEnd ? definition.keyframes.length : all.length;
-  const frameCount = clipLength * repeat;
+  const rep = lift && clip.endsWith('/rep') ? unifiedRep(lift) : null;
+  const action = rep ?? definition.keyframes;
+  const tail = loop || onEnd ? [] : definition.tail;
+  const length = action.length * Math.max(1, repeat);
+  const count = length + tail.length;
+  const loopFrom = loop || definition.loop ? 0 : tail.length ? length : null;
   const active = useSpriteActive() && !paused;
-  const last = frameCount - 1;
-  const index = useSpriteFrame(frameCount, onEnd ? null : loopStart(clip, loop), onEnd ? last : definition.still, `${clip}:${playKey}`, !active);
+  const still = onEnd ? count - 1 : rep ? rep.length - 1 : definition.still;
+  const index = useSpriteFrame(count, onEnd ? null : loopFrom, still, `${clip}:${playKey}`, {
+    paused: !active, speed: rep ? UNIFIED_FPS / SPRITE_FPS : 1, step: 0,
+  });
   useEffect(() => {
-    if (active && index === last) onEnd?.();
-  }, [active, index, last, onEnd]);
+    if (active && index === count - 1) onEnd?.();
+  }, [active, index, count, onEnd]);
+  const key = index < length ? action[index % action.length] : tail[index - length];
+  const frame = unifiedFrame(lift, key, character, activeRig(character), floor);
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none">
-      <SpriteArtwork character={character} frame={all[index % clipLength]} size={size} testID={testID} />
+      <UnifiedArtwork character={character} frame={frame} size={size} testID={testID} />
     </View>
   );
 }

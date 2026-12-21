@@ -1,7 +1,8 @@
 import { CARD_CLIP_IDS, clipById, type ClipId } from '@/src/sprites/clips';
 import { COMPLETION_CLIPS } from '@/src/sprites/completion-clips';
 import { STANDING_CLIPS } from '@/src/sprites/idle-clips';
-import { drawPose, type PixelRun, type SpriteFrame, type SpriteLook } from '@/src/sprites/raster';
+import { drawPose } from './helpers/sprite-primitive-pose';
+import { type PixelRun, type SpriteFrame, type SpriteLook } from '@/src/sprites/raster';
 import { REST_STAND } from '@/src/sprites/rig';
 import { OVERLAY_ONLY, paintedFrames } from './helpers/sprite-frames';
 

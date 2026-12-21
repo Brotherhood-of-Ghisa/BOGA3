@@ -704,16 +704,13 @@ describe('Session view', () => {
     expect(await screen.findByLabelText('Lat Pulldown, 0 of 1 sets done')).toBeTruthy();
   });
 
-  it('adds a ledge after a committed picker add, with Geezer also selected', async () => {
+  it('adds a ledge after a committed picker add, with Floating also selected', async () => {
     await openSession();
     const hidden = { includeHiddenElements: true };
     const platform = () => screen.getByTestId('session-platform', hidden);
     act(() => updatePreferences({
       spritesEnabled: true, sessionSpriteMode: 'platform', exerciseSpriteMode: 'mini',
-      spriteReactions: {
-        boga: { idle: 'resting', celebration: null, toughDay: null },
-        'exercise-sprites': { idle: null, celebration: null, toughDay: null },
-      },
+      spriteReactions: { idle: null, celebration: null, toughDay: null },
     }));
     const anchor = (id: string) => screen.getByTestId(`session-platform-card-anchor-${id}`);
     fireEvent(screen.getByTestId('session-platform-gym-anchor'), 'layout', {

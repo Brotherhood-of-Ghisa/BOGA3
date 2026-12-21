@@ -65,7 +65,7 @@ import { recordBaselineOf } from '@/src/session-recorder/exercise-records';
 import { buildExerciseSwitcherRows } from '@/src/session-recorder/exercise-switcher';
 import { useSessionRestTimer } from '@/src/session-recorder/rest-timer';
 import { recordLoggedSet } from '@/src/sprites/last-activity';
-import { ExercisePageSprite, useExercisePageSpritePlayback, usePageSpriteLift } from '@/components/sprites/exercise-page-sprite';
+import { ExercisePageSprite, useExercisePageSpritePlayback, usePageSpriteAssignment } from '@/components/sprites/exercise-page-sprite';
 import type { SessionDraftExerciseSnapshot } from '@/src/data/session-drafts';
 import type { SessionExerciseDraftClient } from '@/src/session-recorder/session-exercise-draft';
 import { useExerciseRecords, type LoadExerciseRecords } from '@/src/session-recorder/use-exercise-records';
@@ -327,7 +327,8 @@ export function ExercisePageScreen({
     isActiveSession: !isCompletedSession,
   });
   const timerHost = useTitleBarTimer(restTimer, trainingPreferences.timerInTitleBar);
-  const spriteLift = usePageSpriteLift(exercise?.exerciseDefinitionId ?? null, !isCompletedSession);
+  const spriteAssignment = usePageSpriteAssignment(exercise?.exerciseDefinitionId ?? null, !isCompletedSession);
+  const spriteLift = spriteAssignment?.lift ?? null;
   const spritePlayback = useExercisePageSpritePlayback(
     spriteLift, exercise?.exerciseDefinitionId ?? null, sessionId,
   );
@@ -814,7 +815,7 @@ export function ExercisePageScreen({
           ) : null}
           {/* In the scroll, after the set list — not a pinned footer, which
               cost a row of screen above the keyboard on every set. */}
-          <ExercisePageSprite key={spriteLift} lift={spriteLift} playback={spritePlayback} />
+          <ExercisePageSprite angle={spriteAssignment?.angle} key={spriteLift} lift={spriteLift} playback={spritePlayback} />
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ busy: isCompleting }}

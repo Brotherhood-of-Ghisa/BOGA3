@@ -1,3 +1,4 @@
+import { along } from './raster-body';
 import { paint, type Canvas } from './raster-canvas';
 import {
   bolts, CHROME, GOLD, NOTHING, PAD, PAD_WIDTH, part, STEEL, TUBE, type Equipment, type Part,
@@ -6,8 +7,8 @@ import { capsule, disc, flat, polygon, rect, units } from './raster-shapes';
 import type { Effects, LegMachineScene, Point, Pose } from './rig';
 
 /**
- * The benches, bars and machines behind the character, each with its 1× lines
- * (`unit`) and its shapes above 1× (`parts`). Both stand on the same points.
+ * The benches, bars and machines behind the character. Optional 1× lines
+ * (`unit`) stand on the same points as the full shapes (`parts`).
  */
 
 const steel = paint('bar', 2, true);
@@ -221,11 +222,11 @@ const smithIncline: Equipment = {
 
 // ---- the upright seat ----
 
-const seatLines = (canvas: Canvas) => {
-  canvas.limb([7, 29], [18, 29], 1, steel);
-  canvas.limb([11, 22], [11, 29], 1, steel);
-  canvas.limb([8, 22], [17, 22], 2, pad);
-  canvas.limb([7, 12], [8, 21], 2, pad);
+const seatLines = (canvas: Canvas, frame = steel, upholstery = pad) => {
+  canvas.limb([7, 29], [18, 29], 1, frame);
+  canvas.limb([11, 22], [11, 29], 1, frame);
+  canvas.limb([8, 22], [17, 22], 2, upholstery);
+  canvas.limb([7, 12], [8, 21], 2, upholstery);
 };
 
 const uprightSeat: Equipment = {
@@ -254,24 +255,29 @@ const PARKED_LEG: Readonly<Record<LegMachineScene, Pick<Pose, 'knee' | 'ankle'>>
   'leg-curl': { knee: [19, 20], ankle: [26, 21] },
   'leg-extension': { knee: [19, 20], ankle: [20, 27] },
 };
-export const machineLeg = (pose: Pose, fx: Effects, scene: LegMachineScene): Pose => (fx.parked ? { ...pose, ...PARKED_LEG[scene] } : pose);
+export function machineLeg(pose: Pose, fx: Effects, scene: LegMachineScene, length = 1): Pose {
+  if (!fx.parked) return pose;
+  const { knee, ankle } = PARKED_LEG[scene];
+  return { ...pose, knee, ankle: along(knee, ankle, length) };
+}
 
 const legLines = (pose: Pose, scene: LegMachineScene, stack: number) => (canvas: Canvas) => {
-  canvas.limb([2, 13], [2, 29], 1, steel);
-  canvas.limb([2, 13], [7, 13], 1, steel);
-  canvas.limb([5, 14], [5, stack], 1, steel);
+  const extension = scene === 'leg-extension';
+  const frame = extension ? paint('machineFrame', 2, true) : steel;
+  canvas.limb([2, 13], [2, 29], 1, frame);
+  canvas.limb([2, 13], [7, 13], 1, frame);
+  canvas.limb([5, 14], [5, stack], 1, frame);
   for (let y = stack; y < stack + 6; y += 1) {
-    canvas.limb([3, y], [6, y], 1, paint('plate', y % 2 ? 2 : 1, true));
+    canvas.limb([3, y], [6, y], 1, paint(extension ? 'weightStack' : 'plate', y % 2 ? 2 : 1, true));
   }
-  seatLines(canvas);
-  canvas.limb([17, 29], [25, 29], 1, steel);
-  canvas.limb([17, 28], pose.knee, 1, steel);
-  canvas.limb(pose.knee, legRoller(pose, scene), 1, steel);
+  seatLines(canvas, frame, extension ? paint('machinePad') : pad);
+  canvas.limb([17, 29], [25, 29], 1, frame);
+  canvas.limb([17, 28], pose.knee, 1, frame);
+  canvas.limb(pose.knee, legRoller(pose, scene), 1, frame);
 };
 
-const legMachine = (legs: Pose, fx: Effects, scene: LegMachineScene): Equipment => {
-  const pose = machineLeg(legs, fx, scene);
-  const travel = scene === 'leg-curl' ? pose.ankle[1] - 21 : 27 - pose.ankle[1];
+const legMachine = (pose: Pose, scene: LegMachineScene, length: number): Equipment => {
+  const travel = scene === 'leg-curl' ? pose.ankle[1] - 21 : 20 + 7 * length - pose.ankle[1];
   const stack = 22 - Math.min(5, Math.round(travel));
   const roller = legRoller(pose, scene);
   return {
@@ -287,10 +293,11 @@ const legMachine = (legs: Pose, fx: Effects, scene: LegMachineScene): Equipment 
   };
 };
 
-export const scenery = (pose: Pose, fx: Effects): Equipment => {
+export const scenery = (pose: Pose, fx: Effects, legLength = 1): Equipment => {
   switch (fx.scene) {
     case 'bench': return bench(true);
     case 'dumbbell-bench': return bench(false);
+    case 'incline-dumbbells': return { parts: smithIncline.parts.slice(2) };
     case 'smith-incline': return smithIncline;
     case 'pullup':
     case 'weighted-pullup': return pullupBar(!!fx.gold);
@@ -300,7 +307,7 @@ export const scenery = (pose: Pose, fx: Effects): Equipment => {
     case 'preacher': return preacherBench(true);
     case 'dumbbell-preacher': return preacherBench(false);
     case 'leg-curl':
-    case 'leg-extension': return legMachine(pose, fx, fx.scene);
+    case 'leg-extension': return legMachine(pose, fx.scene, legLength);
     case 'arnold-press': return uprightSeat;
     default: return NOTHING;
   }

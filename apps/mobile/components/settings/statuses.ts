@@ -21,7 +21,7 @@ export const spritesStatus = (values: AccountLocalPreferences): string => {
   if (!values.spritesEnabled) return 'Off';
   const places = [
     SESSION_SPRITE_STATUS[values.sessionSpriteMode],
-    values.exerciseSpriteMode === 'mini' ? 'Geezer' : values.exerciseSpriteMode === 'default' ? 'Logger' : null,
+    values.exerciseSpriteMode === 'mini' ? 'Floating' : values.exerciseSpriteMode === 'default' ? 'Logger' : null,
     values.spritesInTimer ? 'Timer' : null,
     values.spritesInUmarell ? 'Umarell' : null,
   ].filter(Boolean);

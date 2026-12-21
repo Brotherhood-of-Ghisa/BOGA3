@@ -1,9 +1,11 @@
 import { PixelRatio } from 'react-native';
-import { Rect } from 'react-native-svg';
+import { Path } from 'react-native-svg';
 
-import { SpriteArtwork } from '@/components/sprites/sprite-view';
+import { UnifiedArtwork } from '@/components/sprites/unified-artwork';
 import { DEFAULT_SPRITE_CHARACTER } from '@/src/sprites/character';
-import { drawPose, type PixelRun, type SpriteFrame } from '@/src/sprites/raster';
+import { drawPose } from './helpers/sprite-primitive-pose';
+import { type PixelRun, type SpriteFrame } from '@/src/sprites/raster';
+import { Canvas, scaleOverlay } from '@/src/sprites/raster-canvas';
 import { FACE_INK } from '@/src/sprites/raster-head-shapes';
 import { REST_STAND, STAND } from '@/src/sprites/rig';
 import { renderWithTheme } from './helpers/theme';
@@ -45,8 +47,16 @@ describe('drawing at a scale', () => {
     expect(draw(1)).not.toHaveProperty('grid');
   });
 
-  it.each([0, 9, -1, 1.5, Number.NaN])('rejects a scale of %p', (scale) => {
+  it.each([0, 9, -1, 1.25, 2.5, Number.NaN])('rejects a scale of %p', (scale) => {
     expect(() => draw(scale)).toThrow(RangeError);
+  });
+
+  it('rounds shared unit edges on the 48px grid, including translucent overlays', () => {
+    const canvas = new Canvas(1.5);
+    for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) canvas.fx(x + 1, y + 1, '#ff0000', 0.5);
+    const pixels = scaleOverlay(canvas.overlay, canvas.scale);
+    expect(pixels).toHaveLength(9);
+    expect(new Set(pixels.map(p => p.y * 48 + p.x))).toEqual(new Set([98, 99, 100, 146, 147, 148, 194, 195, 196]));
   });
 
   it.each(SCALES)('keeps the character\'s size and place at scale %i', (scale) => {
@@ -106,8 +116,11 @@ describe('drawing at a scale', () => {
 describe('a finer frame on screen', () => {
   const RATIO = 3;
   const rects = (frame: SpriteFrame, size: number) => {
-    const view = renderWithTheme(<SpriteArtwork character={DEFAULT_SPRITE_CHARACTER} frame={frame} size={size} />);
-    const found = view.UNSAFE_getAllByType(Rect).map(rect => rect.props as { x: number; y: number; width: number; height: number });
+    const view = renderWithTheme(<UnifiedArtwork character={DEFAULT_SPRITE_CHARACTER} frame={frame} size={size} />);
+    const found = view.UNSAFE_getAllByType(Path).flatMap(path =>
+      Array.from((path.props.d as string).matchAll(/M(\d+) (\d+)h(\d+)v(\d+)h-/g), ([, x, y, w, h]) =>
+        ({ x: +x / RATIO, y: +y / RATIO, width: +w / RATIO, height: +h / RATIO })));
+    expect(found.length).toBeGreaterThan(10);
     view.unmount();
     return found;
   };

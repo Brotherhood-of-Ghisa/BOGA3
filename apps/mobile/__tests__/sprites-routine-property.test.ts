@@ -1,4 +1,4 @@
-import { SPRITE_LIBRARIES, type BoGaAnimation } from '@/src/sprites/animations';
+import { SPRITE_ANIMATIONS, type SpriteAnimation } from '@/src/sprites/animations';
 import { cardClipId, type ClipId } from '@/src/sprites/clips';
 import { COMPLETION_CLIPS } from '@/src/sprites/completion-clips';
 import { entryFrames, exitFrames, LIFT_EXITS } from '@/src/sprites/exits';
@@ -9,7 +9,7 @@ import { clipSegment, routine, type Segment } from '@/src/sprites/routine';
 
 // The property the BoGa routine promises every surface that plays it
 // ([[sprites.workout-reactions]], [[sprites.sleep]]). Session cards, the
-// Default logger, Geezer and the Bottom sprite all play BoGa through one
+// Default logger, Floating and the Bottom sprite all play BoGa through one
 // routine player, which starts every part, whenever a set, tap, cue or stage
 // arrives, with `routine(frame on screen, [the part's segment])`. So for each
 // BoGa lift, every state it can play (waiting, rep, each reaction, each idle
@@ -29,9 +29,9 @@ const REACTIONS = Object.keys(COMPLETION_CLIPS) as ClipId[];
 // The long-idle stages: bored, sitting and getting up, and asleep (the timer's clip).
 const LONG_IDLE: ClipId[] = [...(Object.keys(LONG_IDLE_CLIPS) as ClipId[]), 'asleep'];
 const STANDING_STATES: ClipId[] = [...IDLE_CLIP_IDS, STANDING_CLIP_ID, ...LONG_IDLE];
-const LIFTS = SPRITE_LIBRARIES[0].animations as readonly BoGaAnimation[];
+const LIFTS = SPRITE_ANIMATIONS as readonly SpriteAnimation[];
 
-const statesOf = (lift: BoGaAnimation | null): ClipId[] => (lift
+const statesOf = (lift: SpriteAnimation | null): ClipId[] => (lift
   ? [cardClipId(lift, 'waiting'), cardClipId(lift, 'rep'), ...REACTIONS, ...STANDING_STATES]
   // The Bottom sprite with no lift: standing and sleeping only.
   : STANDING_STATES);
@@ -113,12 +113,13 @@ describe.each([...LIFTS, null])('the BoGa routine for %s', (lift) => {
   }
 });
 
-it('walks the ten original BoGa lifts and the newer ones, six reactions, seven idle clips and four long-idle stages', () => {
+it('walks every movement, nine reactions, eight idle clips and four long-idle stages', () => {
   expect(LIFTS).toEqual(expect.arrayContaining([
     'squat', 'deadlift', 'bench', 'pullup', 'curl', 'pushdown', 'preacher-curl',
     'seated-leg-curl-machine', 'seated-leg-extension-machine', 'dumbbell-arnold-press',
   ]));
-  expect(REACTIONS).toHaveLength(6);
-  expect(IDLE_CLIP_IDS).toHaveLength(7);
+  expect(LIFTS).toHaveLength(24);
+  expect(REACTIONS).toHaveLength(9);
+  expect(IDLE_CLIP_IDS).toHaveLength(8);
   expect(LONG_IDLE).toHaveLength(4);
 });

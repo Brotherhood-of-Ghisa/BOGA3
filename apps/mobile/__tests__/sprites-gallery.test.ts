@@ -14,16 +14,16 @@ import { DEFAULT_CLIP_IDS } from '../scripts/sprites/gallery/catalogue';
 import { stripName } from '../scripts/sprites/gallery/export';
 import { runGallery } from '../scripts/sprites/gallery/run';
 import { galleryUrls, startGallery } from '../scripts/sprites/gallery/server';
-import { SPRITE_LIBRARIES } from '@/src/sprites/animations';
-import { DEFAULT_SPRITE_CHARACTER, type SpriteCharacter } from '@/src/sprites/character';
+import { SPRITE_ANIMATIONS } from '@/src/sprites/animations';
+import { activeRig, DEFAULT_SPRITE_CHARACTER, type SpriteCharacter } from '@/src/sprites/character';
 import { cardClipId, clipById } from '@/src/sprites/clips';
 import { COMPLETION_CLIPS } from '@/src/sprites/completion-clips';
 import { IDLE_CLIP_IDS, STANDING_CLIP_ID } from '@/src/sprites/idle-clips';
 import { CARD_MOODS } from '@/src/sprites/lift-clips';
 import { LONG_IDLE_CLIPS } from '@/src/sprites/long-idle';
-import { buildRamps } from '@/src/sprites/palette';
-import { drawPose } from '@/src/sprites/raster';
-import { reactionPickers } from '@/src/sprites/reactions';
+import { paintRig, unifiedRamps } from '@/src/sprites/unified-art';
+import { unifiedRep } from '@/src/sprites/unified-motion';
+import { SPRITE_REACTION_PICKERS } from '@/src/sprites/reactions';
 import type { Keyframe } from '@/src/sprites/rig';
 import { clipSegment, routine } from '@/src/sprites/routine';
 import { SHOWCASE_LIFTS } from '@/src/sprites/showcase';
@@ -32,8 +32,8 @@ const lookOf = ({ hairStyle, accessory }: SpriteCharacter, floor: boolean) => ({
 
 /** What a canvas should be given to paint a keyframe at a scale: the frame's runs, then its overlay. */
 function expected({ pose, fx }: Keyframe, scale: number, character = DEFAULT_SPRITE_CHARACTER, floor = false): string[] {
-  const ramps = buildRamps(character);
-  const frame = drawPose(pose, fx, lookOf(character, floor), scale);
+  const ramps = unifiedRamps(character);
+  const frame = paintRig(null, { pose, fx }, { ...activeRig(character), ...lookOf(character, floor) }, scale);
   return [
     ...frame.pixels.map(({ x, y, w, m, l }) => `${x},${y},${w},${ramps[m][l]},1`),
     ...frame.overlay.map(({ x, y, colour, alpha }) => `${x},${y},1,${colour},${alpha}`),
@@ -83,8 +83,7 @@ describe('the built player', () => {
     gallery.press('speed-0');
     gallery.press('scale-0');
     gallery.press('play-reps');
-    const waiting = clipSegment(cardClipId(lift, 'waiting'), 1, lift).keyframes[0];
-    const reps = routine(waiting, [clipSegment(cardClipId(lift, 'rep'), 3, lift)]).frames;
+    const reps = unifiedRep(lift);
     for (let step = 0; step < 5; step += 1) gallery.press('step');
     expect(gallery.painted(4)).toEqual(expected(reps[5], 4));
     expect(gallery.painted(1)).toEqual(expected(reps[5], 1));
@@ -166,10 +165,10 @@ const rgb = (hex: string) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2
 /** A strip's pixels, painted here from the frames' runs and overlay over the background. */
 function composed(keyframes: readonly Keyframe[], scale: number, background: string) {
   const size = 32 * scale;
-  const ramps = buildRamps(DEFAULT_SPRITE_CHARACTER);
+  const ramps = unifiedRamps(DEFAULT_SPRITE_CHARACTER);
   const pixels = Array.from({ length: size }, () => Array.from({ length: size * keyframes.length }, () => rgb(background)));
   keyframes.forEach(({ pose, fx }, index) => {
-    const frame = drawPose(pose, fx, lookOf(DEFAULT_SPRITE_CHARACTER, false), scale);
+    const frame = paintRig(null, { pose, fx }, { ...activeRig(DEFAULT_SPRITE_CHARACTER), ...lookOf(DEFAULT_SPRITE_CHARACTER, false) }, scale);
     for (const { x, y, w, m, l } of frame.pixels) {
       for (let column = x; column < x + w; column += 1) pixels[y][index * size + column] = rgb(ramps[m][l]);
     }
@@ -207,7 +206,7 @@ describe('the strip export', () => {
 
   it('writes what the routine plays between two clips, through a lift\'s exit', async () => {
     await run('--transition', 'bench/rep@12..fist-pump', '--scales', '2', '--background', '#102030');
-    const from = clipById('bench/rep').keyframes[11];
+    const from = unifiedRep('bench')[11];
     const played = routine(from, [clipSegment('fist-pump', 1, 'bench')]).frames;
     expect(played.some((frame) => frame.transit === 'exit')).toBe(true);
     checkStrip('bench-rep-12-to-fist-pump@2x.png', played, 2, '#102030');
@@ -215,15 +214,15 @@ describe('the strip export', () => {
 
   it('starts a transition from the last frame unless told otherwise', async () => {
     await run('--transition', 'squat/rep..squat/pr', '--scales', '1');
-    const from = clipById('squat/rep').keyframes;
+    const from = unifiedRep('squat');
     checkStrip('squat-rep-to-squat-pr@1x.png', routine(from[from.length - 1], [clipSegment('squat/pr', 1, 'squat')]).frames, 1);
   });
 
   it('by default draws every lift, reaction and long-idle stage once', async () => {
     // Read from the registries, so a default that leaves out a registered lift, reaction or stage fails here.
-    const lifts = SPRITE_LIBRARIES[0].animations.map((lift) => cardClipId(lift, 'rep'));
-    const reactions = reactionPickers('boga').flatMap(({ options }) =>
-      options.flatMap((option) => (option.library === 'boga' ? [option.value] : [])));
+    const lifts = SPRITE_ANIMATIONS.map((lift) => cardClipId(lift, 'rep'));
+    const reactions = SPRITE_REACTION_PICKERS.flatMap(({ options }) =>
+      options.map(option => option.value));
     const setReactions = CARD_MOODS.filter((mood) => mood !== 'rep' && mood !== 'waiting').map((mood) => cardClipId(SHOWCASE_LIFTS[0], mood));
     // Waiting plays standing and the idle clips; then bored, sitting, asleep and getting up.
     const stages = [STANDING_CLIP_ID, ...IDLE_CLIP_IDS, ...Object.keys(LONG_IDLE_CLIPS), 'asleep'];

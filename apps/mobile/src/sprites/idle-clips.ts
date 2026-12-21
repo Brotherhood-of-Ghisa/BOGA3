@@ -59,6 +59,12 @@ const thinking = () => new Timeline()
   .hold(CHIN, 2, bubble({ size: 2 })).hold(CHIN, 2, bubble({ size: 1 }))
   .hold(CHIN, 3).to(REST_STAND, 6).hold(REST_STAND, 2).frames;
 
+const flex: Pose = { ...REST_STAND, elb: [19, 11], hand: [20, 6], far: { elb: [9, 11], hand: [8, 6] } };
+const mirrorCheck = () => new Timeline()
+  .hold(REST_STAND, 4).to(flex, 9, { mirror: true }).hold(flex, 12, { mirror: true, mouth: 'smirk' })
+  .to({ ...flex, head: [16, 6] }, 4, { mirror: true }).to(flex, 4, { mirror: true, sparkle: true })
+  .to(REST_STAND, 9, { mirror: true }).hold(REST_STAND, 4).frames;
+
 /** The clips the rotation draws from. */
 export const IDLE_CLIPS = {
   'idle/phone-scroll': phoneScroll,
@@ -68,6 +74,7 @@ export const IDLE_CLIPS = {
   'idle/juggling': threeBallJuggling,
   'idle/dancing': dancing,
   'idle/scratching': scratching,
+  'idle/mirror-check': mirrorCheck,
 } as const satisfies Record<string, () => Keyframe[]>;
 
 export type IdleClipId = keyof typeof IDLE_CLIPS;

@@ -7,11 +7,12 @@ import { SETTINGS_SUB_PAGES, spritesColourHref } from '@/src/navigation/routes';
 import { updatePreferences, useAccountLocalPreferenceState } from '@/src/preferences/hooks';
 import { CHARACTER_SWATCHES, type Accessory, type HairStyle, type SpriteCharacter } from '@/src/sprites/character';
 import { hexToHsl, hslToHex, type CharacterMaterial } from '@/src/sprites/palette';
-import { reactionPickers } from '@/src/sprites/reactions';
+import { SPRITE_REACTION_PICKERS } from '@/src/sprites/reactions';
 import { UMARELL_OPTIONS, type UmarellStyle } from '@/src/sprites/umarell';
 
-import { SpritePreview, useSpriteLibrary } from './sprite-preview';
+import { SpritePreview } from './sprite-preview';
 import { UmarellSprite } from './umarell-sprite';
+import { UnifiedSettings } from './unified-settings';
 
 const PREVIEW_CLIPS = ['squat/pr', 'squat/above'] as const;
 
@@ -42,22 +43,19 @@ export function CharacterSettingsScreen() {
   const router = useRouter();
   const { values, pending } = useAccountLocalPreferenceState();
   const character = pending.spriteCharacter ?? values.spriteCharacter;
-  const library = useSpriteLibrary();
-  const reactions = (pending.spriteReactions ?? values.spriteReactions)[library];
+  const reactions = pending.spriteReactions ?? values.spriteReactions;
   return (
     <SubPage testID="settings-sprites-character-screen">
-      <FormSection>
-        <SpritePreview character={character} clips={PREVIEW_CLIPS} libraryLabel="Library" testID="settings-sprites-character-preview" />
-      </FormSection>
+      <UnifiedSettings character={character} save={(spriteCharacter) => updatePreferences({ spriteCharacter })} />
       <FormSection title="Workout reactions">
-        {reactionPickers(library).map(({ key, label, options }, index) => (
+        {SPRITE_REACTION_PICKERS.map(({ key, label, options }, index) => (
           <ChoiceRow
             divider={index > 0}
             key={key}
             label={label}
             onPress={() => router.push({ pathname: SETTINGS_SUB_PAGES.sprites, params: { reaction: key } })}
             testID={`settings-sprites-${key}`}
-            value={options.find(option => option.library === library && option.value === reactions[key])?.label ?? 'None'}
+            value={options.find(option => option.value === reactions[key])?.label ?? (key === 'idle' ? 'Rotate' : 'None')}
           />
         ))}
       </FormSection>

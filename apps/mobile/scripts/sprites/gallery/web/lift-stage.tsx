@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 
 import { BoGaRoutinePlayer, type BoGaShown } from '@/components/sprites/boga-routine-player';
 import type { SpriteClock } from '@/components/sprites/sprite-view';
-import type { BoGaAnimation } from '@/src/sprites/animations';
+import type { SpriteAnimation } from '@/src/sprites/animations';
 import type { SpriteCharacter } from '@/src/sprites/character';
 import {
   describeShown, INITIAL_SHOWCASE, SHOWCASE_DEFAULT_REPS, SHOWCASE_GROUPS, SHOWCASE_MAX_REPS, triggerShowcase,
@@ -17,7 +17,7 @@ type StageProps = { character: SpriteCharacter; clock: SpriteClock; size: number
  * The app's Animation showcase for one lift: its routine player, and every
  * state it can be sent into from the frame on screen. `children` sit under the frame.
  */
-export function LiftStage({ lift, character, clock, size, children }: StageProps & { lift: BoGaAnimation }) {
+export function LiftStage({ lift, character, clock, size, children }: StageProps & { lift: SpriteAnimation }) {
   const [request, setRequest] = useState(INITIAL_SHOWCASE);
   const [reps, setReps] = useState(SHOWCASE_DEFAULT_REPS);
   const [shown, setShown] = useState<BoGaShown | null>(null);

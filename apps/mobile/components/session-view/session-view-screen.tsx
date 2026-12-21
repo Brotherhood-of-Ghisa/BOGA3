@@ -157,13 +157,13 @@ function SessionExerciseCards({ cards, active, challengeExerciseIds, onOpen, mea
   measure?: MeasurePlatformAnchor;
   sessionId: string;
 }) {
-  const { settings, liftOf } = useCardSprites();
+  const { settings, liftOf, characterOf } = useCardSprites();
   const spriteOf = (card: SessionViewExerciseCard) => {
     const lift = active ? liftOf(card) : null;
     if (!lift) return null;
     return (
       <CardSprite
-        card={card} character={settings.character} lift={lift}
+        card={card} character={characterOf(card)} lift={lift}
         sessionId={sessionId} size={settings.sessionSize}
       />
     );
