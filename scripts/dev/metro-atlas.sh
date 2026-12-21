@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Executed on Atlas via ssh. Keep the existing gateway and database independent.
 set -euo pipefail
+# This control script stays exclusively behind the existing atlas-root SSH login.
+[[ "$EUID" = 0 ]] || { echo "Atlas owner required." >&2; exit 1; }
 umask 077
 exec 9>/run/lock/boga-preview-metro.lock
 flock -n 9 || { echo "Another Metro deployment is active." >&2; exit 1; }
@@ -109,7 +111,9 @@ fi
 [[ "$(docker port "$target" 8082/tcp)" = "127.0.0.1:$next" ]] || { echo "Metro needs a loopback port." >&2; exit 1; }
 probe "$next" deploy
 [[ "$(active_port)" = "$current" ]]
-tailscale serve --bg --https=9443 "http://127.0.0.1:$next"
+# Apply the same Serve configuration to deployments and rollbacks. Older
+# images ignore the capability and remain owner-only.
+tailscale serve --bg --https=9443 --accept-app-caps="$host/cap/atlas-metro" "http://127.0.0.1:$next"
 [[ "$(active_port)" = "$next" ]]
 trap - EXIT
 if [[ "$current" != none ]]; then docker stop "boga-preview-metro-$current"; fi
