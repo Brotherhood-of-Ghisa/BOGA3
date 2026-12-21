@@ -27,6 +27,23 @@ workspace and installs deps itself, so never invoke the raw `npm run …` script
 lifecycle and the slot lease every lane requires:
 `01-worktree-and-environment.md`.
 
+### Optional Mac gate records
+
+For a coordinated capture, run `sh <build-skill-dir>/capture.sh ./boga test fast`
+(or another lane). The helper sets a fresh `ENGINE_GATE_CAPTURE` ID, then calls
+`engine gate record --capture <id>` once after exit, including failures.
+Keep the worktree free until that finishes. Use `engine gate check` to
+inspect the latest reports. CI, Android, ordinary shells and
+`BOGA_LANE_TIMING=0` skip capture. Local timings remain authoritative.
+
+The first executed lane locks capture per worktree and invalidates the
+previous summary. Jest adds JUnit, coverage reuses LCOV with repository-relative
+sources and iOS copies native flow JUnit into `.boga-reports`.
+Other lanes report seconds only. The dispatcher atomically publishes
+`.test-ai-results/summary.md` at exit. Missing detail or a busy lock warns
+without changing the verdict. After a hard kill, remove `.boga-capture.lock`
+only after confirming the writer has stopped. Tests and docs need no Engine.
+
 ## Why a lane sits where it does
 
 **A lane's *infrastructure dependency* decides everything — how fast it is, which

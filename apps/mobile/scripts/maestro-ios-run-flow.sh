@@ -131,6 +131,7 @@ do
 done
 
 set +e
+maestro_report_start
 maestro test "$MAESTRO_FLOW_FILE" \
   --udid "$IOS_SIM_UDID" \
   --format junit \
@@ -140,6 +141,8 @@ maestro test "$MAESTRO_FLOW_FILE" \
   ${maestro_env_flags[@]+"${maestro_env_flags[@]}"}
 maestro_exit_code=$?
 set -e
+
+maestro_report_finish "$MAESTRO_JUNIT_FILE"
 
 # Maestro 2.x exits 0 even when flows fail; fall back to JUnit inspection so quality-slow gates fail correctly.
 if (( maestro_exit_code == 0 )) && [[ -f "$MAESTRO_JUNIT_FILE" ]]; then

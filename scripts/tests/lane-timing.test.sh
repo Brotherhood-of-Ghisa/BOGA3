@@ -14,6 +14,9 @@ TIMINGS="${SRC_ROOT}/scripts/test-timings.sh"
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "${TMP}"' EXIT
+printf '#!/bin/sh\ntouch "%s/called"; exit 99\n' "$TMP" > "$TMP/engine"
+chmod +x "$TMP/engine"
+export PATH="$TMP:$PATH"
 export BOGA_CONFIG_ROOT="${TMP}/config"
 unset BOGA_TIMINGS_DIR BOGA_LANE_TIMING
 STORE="${BOGA_CONFIG_ROOT}/timings/records"
@@ -75,6 +78,11 @@ printf '%s' "${out}" | grep -q "old-os-lane" || fail "an older OS version must s
 printf '%s' "${out}" | grep -q "other-lane" && fail "another machine's record must not count as this machine's"
 "${TIMINGS}" --all-machines | grep -q "other-lane" || fail "--all-machines must include other machines"
 
+now=20000101T000000Z
+write_rec "${STORE}/old.json" old-lane "${hw}" "${os}"
+out="$("${TIMINGS}" --all-machines --days 1)"
+[[ "$out" == *other-lane* && "$out" != *old-lane* ]] || fail "recency filter"
+
 # 4. import copies new files, skips existing ones, never overwrites.
 SRC="${TMP}/legacy"
 mkdir -p "${SRC}"
@@ -86,4 +94,5 @@ grep -q '"lane": "old-os-lane"' "${STORE}/old-os.json" || fail "import must neve
 out="$("${TIMINGS}" import "${SRC}")"
 printf '%s' "${out}" | grep -q "0 added, 2 already present" || fail "import must be idempotent: ${out}"
 
+[[ ! -e "$TMP/called" ]] || fail "unexpected Engine call"
 echo "  lane-timing: all assertions passed"

@@ -17,3 +17,6 @@ artifacts/builds/
 
 # PAT for Github
 .env.github
+/.test-ai-results/
+/.boga-reports/
+/.boga-capture.lock/

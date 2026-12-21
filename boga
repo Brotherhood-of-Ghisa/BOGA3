@@ -105,6 +105,12 @@ run_lane_row() {
     fail "lane '${name}' requires iOS infrastructure (macOS / Darwin only)"
   fi
 
+  if [[ -n "$capture_id" && -z "${capture_attempted:-}" && "$infra" != android &&
+        -z "${CI:-}" && "${BOGA_LANE_TIMING:-1}" != 0 &&
+        "$capture_id" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$ && "$(uname -s)" == Darwin ]]; then
+    capture_attempted=1
+    source "$REPO_ROOT/scripts/gate-capture.sh" && capture_begin || echo "[boga] capture unavailable" >&2
+  fi
   [[ "${cwd}" == "apps/mobile" ]] && ensure_mobile_deps
 
   echo "[boga] lane: ${name}  (cd ${cwd} && ${cmd})"
@@ -155,6 +161,8 @@ cmd_test() {
     exec "${REPO_ROOT}/scripts/test-for.sh" "$@"
   fi
   local target="" dry=0
+  capture_id=${ENGINE_GATE_CAPTURE:-}
+  unset ENGINE_GATE_CAPTURE BOGA_JEST_REPORT BOGA_IOS_REPORT capture_start capture_stamp capture_attempted
   for arg in "$@"; do
     case "${arg}" in
       --dry-run) dry=1 ;;

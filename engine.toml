@@ -1,0 +1,107 @@
+[[gate.report]]
+lane = "jest-full"
+kind = "tests"
+format = "junit-xml"
+path = ".boga-reports/jest-full.xml"
+
+[[gate.report]]
+lane = "ios-smoke"
+kind = "tests"
+format = "junit-xml"
+path = ".boga-reports/ios-smoke.*.xml"
+
+[[gate.report]]
+lane = "ios-data-smoke"
+kind = "tests"
+format = "junit-xml"
+path = ".boga-reports/ios-data-smoke.*.xml"
+
+[[gate.report]]
+lane = "ios-exercise-page"
+kind = "tests"
+format = "junit-xml"
+path = ".boga-reports/ios-exercise-page.*.xml"
+
+[[gate.report]]
+lane = "ios-rm-curve"
+kind = "tests"
+format = "junit-xml"
+path = ".boga-reports/ios-rm-curve.*.xml"
+
+[[gate.report]]
+lane = "ios-session-view"
+kind = "tests"
+format = "junit-xml"
+path = ".boga-reports/ios-session-view.*.xml"
+
+[[gate.report]]
+lane = "ios-auth-profile"
+kind = "tests"
+format = "junit-xml"
+path = ".boga-reports/ios-auth-profile.*.xml"
+
+[[gate.report]]
+lane = "ios-sync-e2e"
+kind = "tests"
+format = "junit-xml"
+path = ".boga-reports/ios-sync-e2e.*.xml"
+
+[[gate.report]]
+lane = "ios-groups-e2e"
+kind = "tests"
+format = "junit-xml"
+path = ".boga-reports/ios-groups-e2e.*.xml"
+
+[[gate.report]]
+lane = "handles"
+kind = "tests"
+format = "junit-xml"
+path = ".boga-reports/handles.xml"
+
+[[gate.report]]
+lane = "ios-gates"
+kind = "tests"
+format = "junit-xml"
+path = ".boga-reports/ios-gates.*.xml"
+
+[[gate.report]]
+lane = "ios-combined-progress"
+kind = "tests"
+format = "junit-xml"
+path = ".boga-reports/ios-combined-progress.*.xml"
+
+[[gate.report]]
+lane = "jest-sync"
+kind = "tests"
+format = "junit-xml"
+path = ".boga-reports/jest-sync.xml"
+
+[[gate.report]]
+lane = "sprites"
+kind = "tests"
+format = "junit-xml"
+path = ".boga-reports/sprites.xml"
+
+[[gate.report]]
+lane = "jest-coverage"
+kind = "tests"
+format = "junit-xml"
+path = ".boga-reports/jest-coverage.xml"
+
+[[gate.report]]
+lane = "jest-coverage"
+kind = "coverage"
+format = "lcov"
+path = ".boga-reports/lcov.info"
+
+[[gate.report]]
+lane = "sync-infra"
+kind = "tests"
+format = "junit-xml"
+path = ".boga-reports/sync-infra.xml"
+
+[[gate.report]]
+lane = "groups-api-live"
+kind = "tests"
+format = "junit-xml"
+path = ".boga-reports/groups-api-live.*.xml"
