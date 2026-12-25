@@ -179,6 +179,7 @@ Reuse rows, cards and sheets from their owning area.
 | `notifications/` | Settings' Notifications page and the group mute row; server-confirmed state comes from `src/notifications` |
 | `preferences/` | Settings editors (rest timer, effort, Progress); full muscle setup/target pages and their numeric fields |
 | `profile/` | the Profile cards and their panel and form hooks |
+| `year-in-review/` | Seasonal Year in Review banner, entry row, summary cards, sprites and PNG share sheet (`src/year-in-review/`) |
 
 ## Where a new component belongs
 

@@ -90,6 +90,7 @@ export type AccountLocalPreferences = {
   spriteOnEquipmentSec: number;
   spriteIdleMin: number;
   spriteSleepMin: number;
+  yearInReviewDismissedYear: number | null;
 };
 export type ExerciseListPreferences = Pick<AccountLocalPreferences, 'sort' | 'showNeverDone' | 'dateFormat' | 'pastRecordsGymScope'>;
 
@@ -142,6 +143,7 @@ export const DEFAULT_ACCOUNT_LOCAL_PREFERENCES: AccountLocalPreferences = {
   spriteOnEquipmentSec: DEFAULT_ON_EQUIPMENT_SEC,
   spriteIdleMin: DEFAULT_IDLE_MIN,
   spriteSleepMin: DEFAULT_SLEEP_MIN,
+  yearInReviewDismissedYear: null,
 };
 
 export const browsingPreferenceFields = Object.keys(DEFAULT_EXERCISE_LIST_PREFERENCES) as (keyof ExerciseListPreferences)[];
@@ -205,6 +207,7 @@ export const preferenceValidationMessages: Record<keyof AccountLocalPreferences,
   spriteIdleMin: 'Choose 1 to 15 minutes idle.',
   spriteSleepMin: 'Choose 1 to 30 minutes asleep, or Until woken.',
   repeatingTimerIntervalSec: `Repeating interval must be a whole number of seconds from ${MIN_REPEATING_TIMER_INTERVAL_SECONDS} to ${MAX_REPEATING_TIMER_INTERVAL_SECONDS}.`,
+  yearInReviewDismissedYear: 'Choose a valid dismissed Year in Review year.',
 };
 
 export function isPreferenceValue<K extends keyof AccountLocalPreferences>(
@@ -257,6 +260,8 @@ export function isPreferenceValue<K extends keyof AccountLocalPreferences>(
     case 'restTimerDurationSec': return isRestTimerSec(value);
     case 'repeatingTimerIntervalSec':
       return isPositiveSafeInteger(value) && value >= MIN_REPEATING_TIMER_INTERVAL_SECONDS && value <= MAX_REPEATING_TIMER_INTERVAL_SECONDS;
+    case 'yearInReviewDismissedYear':
+      return value === null || (isPositiveSafeInteger(value) && value >= 2000 && value <= 2100);
   }
   return false;
 }

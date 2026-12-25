@@ -45,8 +45,8 @@ Code: `apps/mobile/components/heatmaps/calendar-tile.tsx`; `apps/mobile/componen
 While kg is the sole weight unit, visible/spoken labels omit kg/kilograms,
 including compound volume units. Retain `per side` and `%BW`. Stored
 values, wire units and coaching/import payloads stay unchanged.
-Today's weekly box and pace chart may show Volume in metric tonnes: `Tons`
-in the weekly heading, `t` beside chart figures, spoken as tonnes. Display
+Today's weekly box, pace chart and Year in Review may show Volume in metric tonnes: `Tons`
+in the weekly heading, `t` beside chart and Year in Review figures, spoken as tonnes. Display
 tonnes rounded to one decimal place with trailing zeros removed.
 Exercise names carry no generated unit suffix. Group percentage figures retain
 small `%BW` units beside the value or in its column heading, including Volume. Shared-session set rows

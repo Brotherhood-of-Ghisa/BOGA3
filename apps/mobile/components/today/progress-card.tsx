@@ -7,6 +7,7 @@ import { makeStyles } from '@/components/ui/theme-context';
 import { uiSpace } from '@/components/ui/tokens';
 import type { TodayProgress } from '@/src/progress-summary';
 import { updatePreferences, useAccountLocalPreferenceState } from '@/src/preferences/hooks';
+import { YearInReviewBanner, type YearInReviewBannerProps } from '@/components/year-in-review/year-in-review-banner';
 
 import { PeriodPace } from './period-pace';
 import { TodaySessionCard } from './session-card';
@@ -22,6 +23,8 @@ export type TodayProgressCardProps = {
   onShowCompared?: (periodsBack: number) => void;
   /** Shows the completed session this many places before the latest. */
   onShowSession?: (offset: number) => void;
+  /** Seasonal Year in Review banner shown during December and January. */
+  yearInReview?: YearInReviewBannerProps | null;
 };
 
 // Today's You page stacks the weekly summary, the period chart and the session card.
@@ -33,6 +36,7 @@ export function TodayProgressCard({
   onOpenSessions,
   onShowCompared,
   onShowSession,
+  yearInReview,
 }: TodayProgressCardProps) {
   const styles = useStyles();
   const { values: { todayProgressMetric: metric }, error, retry } = useAccountLocalPreferenceState();
@@ -41,6 +45,7 @@ export function TodayProgressCard({
   });
   return (
     <View style={[styles.stack, styles.fill]}>
+      {yearInReview ? <YearInReviewBanner {...yearInReview} /> : null}
       <Card style={styles.card} testID="today-progress-week-card">
         <WeekFigures metric={metric} onToggleMetric={onToggleMetric} week={progress.week} />
         {error ? (

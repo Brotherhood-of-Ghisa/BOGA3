@@ -63,7 +63,9 @@ import {
   statsTableStyles,
 } from '@/components/stats/stats-table';
 import { type ProgressPeriod, useProgressFilters } from '@/components/stats/use-progress-filters';
-import { progressHistoryHref } from '@/src/navigation/routes';
+import { progressHistoryHref, yearInReviewHref } from '@/src/navigation/routes';
+import { useYearInReviewAvailability } from '@/components/year-in-review/use-year-in-review-entry';
+import { YearInReviewEntryRow } from '@/components/year-in-review/year-in-review-banner';
 import { useStatsSummary } from '@/components/stats/use-summary';
 import { useDelayedFlag } from '@/components/stats/use-delayed-flag';
 import { ensureExerciseCatalogLoaded, useExerciseCatalog } from '@/src/exercise-catalog/cache';
@@ -258,6 +260,7 @@ export type StatsScreenShellProps = {
   defaultCountSecondaryVolume?: boolean;
   defaultGrouped?: boolean;
   activeInjuries?: readonly InjuryView[];
+  yearInReview?: { reviewYear: number; onOpen: () => void } | null;
 };
 
 // Both Muscle layouts share the View and Filters row. List adds full-width search above it.
@@ -351,6 +354,34 @@ function useTargetComparison(view: StatsScreenShellProps['viewMode'], metric: Pr
   return view === 'muscle' && metric === 'workingSetCount' && targets ? { value, onChange } : undefined;
 }
 
+function ProgressFooterLinks({
+  yearInReview,
+  onPressSessionsCard,
+}: {
+  yearInReview?: { reviewYear: number; onOpen: () => void } | null;
+  onPressSessionsCard: () => void;
+}) {
+  const text = useUiText();
+  return (
+    <>
+      {yearInReview ? (
+        <YearInReviewEntryRow
+          onPress={yearInReview.onOpen}
+          reviewYear={yearInReview.reviewYear}
+          testID="stats-year-in-review-link"
+        />
+      ) : null}
+      <ListRow
+        onPress={onPressSessionsCard}
+        accessibilityLabel="Open sessions list"
+        testID="stats-sessions-link"
+        meta={<Icon name="chevron-right" size="sm" />}>
+        <Text allowFontScaling={false} style={[text.bodyStrong, statsTableStyles.name]}>Sessions</Text>
+      </ListRow>
+    </>
+  );
+}
+
 // Exercise lists full exercise figures; Muscle owns the saved List/3D layout and its contributors.
 export function StatsScreenShell({
   summary,
@@ -395,8 +426,8 @@ export function StatsScreenShell({
   defaultCountSecondaryVolume = true,
   defaultGrouped = true,
   activeInjuries,
+  yearInReview,
 }: StatsScreenShellProps) {
-  const text = useUiText();
   const contentLayout = viewMode === 'exercise' ? 'exercise' : muscleLayout;
   const tableVisible = contentLayout !== '3d';
   const selection = useProgressSelection(tableVisible ? viewMode : null);
@@ -528,8 +559,7 @@ export function StatsScreenShell({
           onExerciseHistory={(row, target) => openHistory(onOpenExerciseHistory, { exerciseDefinitionId: row.exerciseDefinitionId }, target)}
           activeInjuries={activeInjuries}
           /> : null}
-        <ListRow onPress={onPressSessionsCard} accessibilityLabel="Open sessions list" testID="stats-sessions-link"
-          meta={<Icon name="chevron-right" size="sm" />}><Text allowFontScaling={false} style={[text.bodyStrong, statsTableStyles.name]}>Sessions</Text></ListRow>
+        <ProgressFooterLinks onPressSessionsCard={onPressSessionsCard} yearInReview={yearInReview} />
       </ScreenScroll>
 
     </Screen>
@@ -737,6 +767,10 @@ function StatsContent() {
   // Search matches the user's muscles, as every exercise search does.
   const exerciseSearchIndex = useMemo(
     () => new Map(catalog.exercises.map(item => [item.id, item.searchText])), [catalog.exercises]);
+  const yearEntry = useYearInReviewAvailability({ isFocused });
+  const yearInReview = yearEntry.available && yearEntry.reviewYear !== null
+    ? { reviewYear: yearEntry.reviewYear, onOpen: () => router.push(yearInReviewHref()) }
+    : null;
   return <StatsScreenShell {...summary} onRetry={() => { summary.onRetry(); void ensureExerciseCatalogLoaded(); }}
     exerciseFamilies={exerciseFamilies} muscleReport={muscleReport} muscleFamilyCounts={muscleFamilyCounts} exerciseSearchIndex={exerciseSearchIndex} exerciseDataReady={catalog.status === 'ready' && exerciseSnapshot}
     exerciseDataError={catalog.lastError ?? exerciseError} period={filters.period} targetWindowWeeks={values.targetWindowWeeks}
@@ -763,7 +797,8 @@ function StatsContent() {
     countSecondaryVolume={countSecondaryVolume} onChangeCountSecondaryVolume={filters.selectCountSecondaryVolume}
     defaultCountSecondary={values.progressCountSecondary} defaultCountSecondaryVolume={!values.muscleVolumePrimaryOnly}
     defaultGrouped={values.progressGrouped}
-    activeInjuries={activeInjuries} />;
+    activeInjuries={activeInjuries}
+    yearInReview={yearInReview} />;
 }
 
 // A period the exercise has no aggregate for is a genuine nothing: zero sets,

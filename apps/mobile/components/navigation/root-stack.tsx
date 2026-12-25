@@ -68,6 +68,7 @@ export function RootStack() {
         {/* The subject's name replaces this title once it resolves. */}
         <Stack.Screen name="progress-history" options={{ title: 'History' }} />
         <Stack.Screen name="rm-curve" options={{ title: 'RM curve' }} />
+        <Stack.Screen name="year-in-review" options={{ title: 'Year in review' }} />
         {/* Draws its own top bar (`Stack.Screen` options in the screen). */}
         <Stack.Screen name="completed-session/[sessionId]" options={completedSessionOptions} />
         <Stack.Screen name="sessions" options={{ title: 'Sessions' }} />

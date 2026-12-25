@@ -5,6 +5,8 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { useConnectedAgentNames } from '@/components/more/use-connected-agent-names';
+import { useYearInReviewAvailability } from '@/components/year-in-review/use-year-in-review-entry';
+import { YearInReviewEntryRow } from '@/components/year-in-review/year-in-review-banner';
 import {
   Card,
   FormError,
@@ -15,6 +17,7 @@ import {
 } from '@/components/ui';
 import { useAuth } from '@/src/auth';
 import { MORE_GROUPS, type MoreDestination } from '@/src/navigation/more-destinations';
+import { yearInReviewHref } from '@/src/navigation/routes';
 import { getAgentConnectUrl } from '@/src/utils/agent-connect';
 
 // Like the other tabs, More has no title: two untitled cards of destinations.
@@ -22,6 +25,7 @@ export default function MoreScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const agentNames = useConnectedAgentNames(user?.id ?? null);
+  const yearEntry = useYearInReviewAvailability();
   const [connectError, setConnectError] = useState<string | null>(null);
   // Connect an AI leaves the app for the setup instructions only when there is
   // no agent to show: signed out, or signed in with none connected.
@@ -56,10 +60,18 @@ export default function MoreScreen() {
       testID="more-screen">
       {groups.map((destinations, groupIndex) => (
         <Card key={groupIndex} testID={`more-group-${groupIndex + 1}`}>
+          {groupIndex === 0 && yearEntry.available && yearEntry.reviewYear !== null ? (
+            <YearInReviewEntryRow
+              onPress={() => router.push(yearInReviewHref())}
+              reviewYear={yearEntry.reviewYear}
+              testID="more-year-in-review-row"
+            />
+          ) : null}
           {destinations.map((destination, index) => {
             const isConnect = destination.action.type === 'connect-ai';
             const external = isConnect && connectsExternally;
             const description = isConnect && agentNames?.length ? agentNames.join(', ') : undefined;
+            const showDivider = index > 0 || (groupIndex === 0 && yearEntry.available && yearEntry.reviewYear !== null);
             return (
               <View key={destination.key}>
                 <ListRow
@@ -67,7 +79,7 @@ export default function MoreScreen() {
                   accessibilityRole={external ? 'link' : 'button'}
                   density="list"
                   description={description}
-                  divider={index > 0}
+                  divider={showDivider}
                   label={destination.label}
                   leading={<Icon colorRole="inkMuted" name={destination.icon} />}
                   onPress={() => {
