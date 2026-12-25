@@ -16,7 +16,9 @@ import {
   type TodayProgressState,
 } from '@/components/today';
 import { groupsStreamPath } from '@/src/groups';
-import { SIGN_IN_ROUTE, progressHistoryHref } from '@/src/navigation/routes';
+import { SIGN_IN_ROUTE, progressHistoryHref, yearInReviewHref } from '@/src/navigation/routes';
+import { useYearInReviewEntry } from '@/components/year-in-review/use-year-in-review-entry';
+import type { YearInReviewBannerProps } from '@/components/year-in-review/year-in-review-banner';
 
 export type TodayScreenProps = {
   isFocused?: boolean;
@@ -36,6 +38,7 @@ const systemNow = () => new Date();
 // opening on You.
 export function TodayScreen({ isFocused = true, loadProgress, loadPlan, now = systemNow, groupState, onSelectPage }: TodayScreenProps) {
   const router = useRouter();
+  const yearEntry = useYearInReviewEntry({ isFocused, now });
   const { state: planState, retry: retryPlan, setCountSecondary } = useTodayPlan({ isFocused, load: loadPlan, now });
   const planHandlers = {
     now: now(),
@@ -54,6 +57,15 @@ export function TodayScreen({ isFocused = true, loadProgress, loadPlan, now = sy
     load: loadProgress,
     now,
   });
+  const yearInReview: YearInReviewBannerProps | null =
+    yearEntry.available && !yearEntry.dismissed && yearEntry.reviewYear !== null
+      ? {
+          reviewYear: yearEntry.reviewYear,
+          isPartial: yearEntry.isPartial,
+          onOpen: () => router.push(yearInReviewHref()),
+          onDismiss: yearEntry.dismiss,
+        }
+      : null;
   const progressHandlers = {
     onOpenSession: (sessionId: string) => router.push(`/completed-session/${sessionId}`),
     onOpenTrain: () => router.push('/train'),
@@ -63,6 +75,7 @@ export function TodayScreen({ isFocused = true, loadProgress, loadPlan, now = sy
     onOpenSessions: () => router.push('/sessions'),
     onShowCompared: showCompared,
     onShowSession: showSession,
+    yearInReview,
   };
   const openGroupHome = (groupId: string) => router.push(`${groupsStreamPath(groupId)}&section=glance`);
   const groupHandlers = {
@@ -159,6 +172,7 @@ function TodayProgressSection({
   onShowCompared,
   onShowSession,
   state,
+  yearInReview,
 }: {
   onOpenSession: (sessionId: string) => void;
   onOpenSessions: () => void;
@@ -167,6 +181,7 @@ function TodayProgressSection({
   onShowCompared: (periodsBack: number) => void;
   onShowSession: (offset: number) => void;
   state: TodayProgressState;
+  yearInReview?: YearInReviewBannerProps | null;
 }) {
   if (state.status === 'loading') {
     return <TodayPanel kind="loading" testID="today-progress-loading" title="Loading your progress…" />;
@@ -202,6 +217,7 @@ function TodayProgressSection({
       onShowCompared={onShowCompared}
       onShowSession={onShowSession}
       progress={state.progress}
+      yearInReview={yearInReview}
     />
   );
 }

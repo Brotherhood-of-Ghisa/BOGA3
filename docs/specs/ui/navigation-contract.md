@@ -88,6 +88,7 @@ one access level. Screens never redirect to gate themselves:
 | | `gymId` | either subject’s scope via `src/utils/gym-scope-route.ts` ([[gym.view-filter]]) |
 | | `day`, `week` | Muscle/exercise detail: one valid local day/week within History look-back. Invalid/ambiguous links render unavailable |
 | `/rm-curve` | `exerciseDefinitionId` | required; trimmed first value when repeated. A changed id remounts chart scope; invalid targets stay unavailable in route. The window anchors on focus |
+| `/year-in-review` | `year` | dev-only (`isDevMode()`) override; otherwise active only in December (current year) and January (previous year), else renders unavailable in-route |
 | `/sessions` | `week`, `day` | where the list opens; malformed: the top |
 | session exercise | `setId` | optional initial row; invalid: first unfinished |
 | `/exercise-history` | `exerciseDefinitionId` \| `exerciseDefinitionIds` | one scope; plural follows Progress's bounded JSON encoding |
@@ -145,7 +146,7 @@ Only the transitions below navigate; other routes never navigate on their own.
 | `/progress-history` (exercise scope) | `/exercise-history` | ⋮ `History` preserves ids/gym; plural opens chronological labelled cards without combined bests |
 | `/exercise-catalog` | `/exercise-history?exerciseDefinitionId=<id>` | exercise actions `History` (`exerciseHistoryHref`, `push`), no pre-applied filters |
 | `/progress`, `/stats-history` | `/progress-history` | Lists use saved view; 3D passes its view; contributors use Timeline. Hold/accessibility selects 2–5 muscles or exercises. Show progress carries the scope. Back restores state/scroll/focus |
-| `/progress`, `/stats-history` | `/sessions` | the Sessions link row |
+| `/progress`, `/stats-history` | `/sessions`, `/year-in-review` | the Sessions link row; seasonal Year in Review row during Dec–Jan (`push`) |
 | `/progress-history` | `/progress-history` with `day` or `week` | `historyDetailHref` preserves scope/filters. Plural scopes encode JSON (`muscleGroupIds`, `exerciseDefinitionIds`). Back restores chart |
 | `/progress-history` | `/train`, `/completed-session/<id>` | Set card → its workout; active → Train, completed → full session. Muscle card progress action carries metric/gym |
 | `/progress-history` | `/rm-curve?exerciseDefinitionId=<id>` | live exercise Options → RM curve (`rmCurveHref`, `push`); chart scope stays local |
@@ -161,13 +162,13 @@ Only the transitions below navigate; other routes never navigate on their own.
 | `/programme/<id>` | `/session-plan/<planId>` | a child session plan row (`push`) |
 | `/programme/<id>` | `/programme/new?edit=`, `?from=` | the detail's `Edit` and duplicate actions (`push`) |
 | `/programme/<id>` | Back to `/planner` | confirmed `Delete` (detaches child plans without deleting workouts), returns `back()` |
-| `/today` | `/planner`, `/sessions`, `/completed-session/<id>`, `/train` | Plan card's `Planner`, Progress `Sessions`, latest-session row, empty panel's `Open Train` (`push`) |
+| `/today` | `/planner`, `/sessions`, `/completed-session/<id>`, `/train`, `/year-in-review` | Plan card's `Planner`, Progress `Sessions`, latest-session row, empty panel's `Open Train`, seasonal Year in Review banner (`push`) |
 | `/exercise-history` | `/completed-session/<id>` | a session card or an all-time-best row |
 | `/completed-session/<id>` | `/session/<id>` | `Edit` in either section (`push`); a deleted session offers no `Edit`, because the session view edits only a live session |
 | `/completed-session/<id>` | `/train` | ⋮ `Resume session` in either section, after reopening the same workout; another active workout blocks it and offers `Open current session`. Deleted/missing targets cannot resume |
 | `/completed-session/<id>?presentation=completion` | `/progress` | Done, Android system back, or an unavailable target (`dismissTo`) |
 | `/completed-session/<id>` | its originating screen | Back pops once, else `replace('/progress')` with no history. `Summary` / `Sets` switch locally, legacy `presentation=summary` included |
-| `/more` | `/planner`, `/exercise-catalog`, `/gyms`, `/notes`, `/injuries`, `/tools`, `/connected-agents`, `/settings` | hub rows (`push`); `Connect an AI` only with an agent connected |
+| `/more` | `/planner`, `/exercise-catalog`, `/gyms`, `/notes`, `/injuries`, `/tools`, `/connected-agents`, `/settings`, `/year-in-review` | hub rows (`push`); `Connect an AI` only with an agent connected; Year in Review during Dec–Jan |
 | `/tools` | `/bench-angle`; timer modals | Bench angle pushes. Dismissing a timer returns to Tools |
 | `/exercise-catalog`, `/settings`, `/tools`, `/bench-angle`, `/injuries`, `/notes` (all notes), `/exercise-history`, `/session/<id>` | a tab | `MainTabBar` (unanimated `dismissTo`, reusing the tabs) |
 | `/more` | the first-party `/connect` page, system browser | `Connect an AI` with no agent connected (or signed out); launch failure stays inline. OAuth begins later, in the user's own MCP client |

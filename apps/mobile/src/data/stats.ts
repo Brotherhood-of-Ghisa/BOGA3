@@ -131,6 +131,15 @@ export type ComputeSelectedMuscleDailyEffortOptions =
   };
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
+const SQLITE_IN_CHUNK = 400;
+
+function queryInChunks<TId, TRow>(ids: readonly TId[], run: (chunk: TId[]) => TRow[]): TRow[] {
+  const rows: TRow[] = [];
+  for (let i = 0; i < ids.length; i += SQLITE_IN_CHUNK) {
+    rows.push(...run(ids.slice(i, i + SQLITE_IN_CHUNK)));
+  }
+  return rows;
+}
 
 const isValidDate = (value: Date) => !Number.isNaN(value.getTime());
 
@@ -334,22 +343,24 @@ export const createDrizzleStatsStore = (): StatsStore => ({
       const sessionIds = sessionsInPeriod.map((session) => session.id);
       const sessionExerciseRows =
         sessionIds.length > 0
-          ? database
-              .select({
-                id: sessionExercises.id,
-                sessionId: sessionExercises.sessionId,
-                exerciseDefinitionId: sessionExercises.exerciseDefinitionId,
-                exerciseName: sessionExercises.name,
-              })
-              .from(sessionExercises)
-              .where(
-                and(
-                  inArray(sessionExercises.sessionId, sessionIds),
-                  // Exclude exercises the user removed (kept as tombstones).
-                  isNull(sessionExercises.deletedAt)
+          ? queryInChunks(sessionIds, (chunk) =>
+              database
+                .select({
+                  id: sessionExercises.id,
+                  sessionId: sessionExercises.sessionId,
+                  exerciseDefinitionId: sessionExercises.exerciseDefinitionId,
+                  exerciseName: sessionExercises.name,
+                })
+                .from(sessionExercises)
+                .where(
+                  and(
+                    inArray(sessionExercises.sessionId, chunk),
+                    // Exclude exercises the user removed (kept as tombstones).
+                    isNull(sessionExercises.deletedAt)
+                  )
                 )
-              )
-              .all()
+                .all()
+            )
           : [];
 
       const exerciseDefinitionIds = Array.from(
@@ -363,46 +374,50 @@ export const createDrizzleStatsStore = (): StatsStore => ({
       const sessionExerciseIds = sessionExerciseRows.map((row) => row.id);
       const exerciseSetRows =
         sessionExerciseIds.length > 0
-          ? database
-              .select({
-                id: exerciseSets.id,
-                sessionExerciseId: exerciseSets.sessionExerciseId,
-                orderIndex: exerciseSets.orderIndex,
-                setType: exerciseSets.setType,
-                weightValue: exerciseSets.weightValue,
-                recordingMode: exerciseSets.recordingMode,
-                durationSec: exerciseSets.durationSec,
-                repsValue: exerciseSets.repsValue,
-                performanceStatus: exerciseSets.performanceStatus,
-              })
-              .from(exerciseSets)
-              .where(
-                and(
-                  inArray(exerciseSets.sessionExerciseId, sessionExerciseIds),
-                  // Exclude sets the user removed (kept as tombstones).
-                  isNull(exerciseSets.deletedAt)
+          ? queryInChunks(sessionExerciseIds, (chunk) =>
+              database
+                .select({
+                  id: exerciseSets.id,
+                  sessionExerciseId: exerciseSets.sessionExerciseId,
+                  orderIndex: exerciseSets.orderIndex,
+                  setType: exerciseSets.setType,
+                  weightValue: exerciseSets.weightValue,
+                  recordingMode: exerciseSets.recordingMode,
+                  durationSec: exerciseSets.durationSec,
+                  repsValue: exerciseSets.repsValue,
+                  performanceStatus: exerciseSets.performanceStatus,
+                })
+                .from(exerciseSets)
+                .where(
+                  and(
+                    inArray(exerciseSets.sessionExerciseId, chunk),
+                    // Exclude sets the user removed (kept as tombstones).
+                    isNull(exerciseSets.deletedAt)
+                  )
                 )
-              )
-              .all()
+                .all()
+            )
           : [];
 
       const muscleMappingRows =
         exerciseDefinitionIds.length > 0
-          ? database
-              .select({
-                exerciseDefinitionId: exerciseMuscleMappings.exerciseDefinitionId,
-                muscleGroupId: exerciseMuscleMappings.muscleGroupId,
-                role: exerciseMuscleMappings.role,
-              })
-              .from(exerciseMuscleMappings)
-              .where(
-                and(
-                  inArray(exerciseMuscleMappings.exerciseDefinitionId, exerciseDefinitionIds),
-                  // Exclude muscle links the user removed (kept as tombstones).
-                  isNull(exerciseMuscleMappings.deletedAt)
+          ? queryInChunks(exerciseDefinitionIds, (chunk) =>
+              database
+                .select({
+                  exerciseDefinitionId: exerciseMuscleMappings.exerciseDefinitionId,
+                  muscleGroupId: exerciseMuscleMappings.muscleGroupId,
+                  role: exerciseMuscleMappings.role,
+                })
+                .from(exerciseMuscleMappings)
+                .where(
+                  and(
+                    inArray(exerciseMuscleMappings.exerciseDefinitionId, chunk),
+                    // Exclude muscle links the user removed (kept as tombstones).
+                    isNull(exerciseMuscleMappings.deletedAt)
+                  )
                 )
-              )
-              .all()
+                .all()
+            )
           : [];
 
       const muscleGroupRows = database
@@ -420,16 +435,18 @@ export const createDrizzleStatsStore = (): StatsStore => ({
 
       const exerciseDefinitionRows =
         exerciseDefinitionIds.length > 0
-          ? database
-              .select({
-                id: exerciseDefinitions.id,
-                name: exerciseDefinitions.name,
-                loadInputMode: exerciseDefinitions.loadInputMode,
-                bodyweightContribution: exerciseDefinitions.bodyweightContribution,
-              })
-              .from(exerciseDefinitions)
-              .where(inArray(exerciseDefinitions.id, exerciseDefinitionIds))
-              .all()
+          ? queryInChunks(exerciseDefinitionIds, (chunk) =>
+              database
+                .select({
+                  id: exerciseDefinitions.id,
+                  name: exerciseDefinitions.name,
+                  loadInputMode: exerciseDefinitions.loadInputMode,
+                  bodyweightContribution: exerciseDefinitions.bodyweightContribution,
+                })
+                .from(exerciseDefinitions)
+                .where(inArray(exerciseDefinitions.id, chunk))
+                .all()
+            )
           : [];
 
       return {

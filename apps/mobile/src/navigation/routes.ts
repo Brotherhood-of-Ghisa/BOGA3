@@ -6,6 +6,9 @@ import { encodeGymRouteParam } from '@/src/utils/gym-scope-route';
 import { exerciseScopeIds, normalizeProgressSelection, type ExerciseReadScope } from '@/src/utils/progress-selection';
 
 export const SIGN_IN_ROUTE = '/sign-in';
+export const YEAR_IN_REVIEW_ROUTE = '/year-in-review';
+export const yearInReviewHref = (year?: number): Href =>
+  (year !== undefined ? `${YEAR_IN_REVIEW_ROUTE}?year=${encodeURIComponent(String(year))}` : YEAR_IN_REVIEW_ROUTE) as Href;
 export const EXERCISE_LINK_ROUTE = '/exercise-link';
 export const PLANNER_ROUTE = '/planner';
 // The Gyms screen, from the session view's gym sheet (`Manage gyms`) and More.
