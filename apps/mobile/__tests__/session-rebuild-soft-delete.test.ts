@@ -456,4 +456,127 @@ describe('session-graph rebuild reconcile + tombstone', () => {
     expect(revived?.orderIndex).toBe(0);
     expect(liveSetsForExercise(mockActiveDatabase!, 'ex-1').map((row) => row.id).sort()).toEqual(['s0', 's1']);
   });
+
+  it('allows subsequent saves after deleting an exercise without colliding with its parked tombstone', async () => {
+    const store = createDrizzleSessionDraftStore();
+    await store.saveDraftGraph({
+      sessionId: SESSION_ID,
+      gymId: null,
+      status: 'active',
+      startedAt: new Date('2026-05-30T10:00:00.000Z'),
+      exercises: [
+        draftExercise({ id: 'ex-deleted', name: 'Bench Press', sets: [{ id: 's-del', repsValue: '5', weightValue: '100' }] }),
+        draftExercise({
+          id: 'ex-survivor',
+          exerciseDefinitionId: SECOND_EXERCISE_DEFINITION_ID,
+          name: 'Dumbbell Pullovers',
+          sets: [{ id: 's-keep', repsValue: '12', weightValue: '16' }],
+        }),
+      ],
+      now: new Date('2026-05-30T10:01:00.000Z'),
+    });
+
+    // Save 1: delete the first exercise so the survivor shifts into order_index 0.
+    await store.saveDraftGraph({
+      sessionId: SESSION_ID,
+      gymId: null,
+      status: 'active',
+      startedAt: new Date('2026-05-30T10:00:00.000Z'),
+      exercises: [
+        draftExercise({
+          id: 'ex-survivor',
+          exerciseDefinitionId: SECOND_EXERCISE_DEFINITION_ID,
+          name: 'Dumbbell Pullovers',
+          sets: [{ id: 's-keep', repsValue: '12', weightValue: '16' }],
+        }),
+      ],
+      now: new Date('2026-05-30T10:02:00.000Z'),
+    });
+
+    const firstTombstone = allExercises(mockActiveDatabase!).find((row) => row.id === 'ex-deleted');
+    expect(firstTombstone?.deletedAt).not.toBeNull();
+    expect(firstTombstone?.orderIndex).toBeGreaterThanOrEqual(2_000_000);
+
+    // Save 2: edit a set on the surviving exercise — must not collide on (session_id, order_index).
+    await store.saveDraftGraph({
+      sessionId: SESSION_ID,
+      gymId: null,
+      status: 'active',
+      startedAt: new Date('2026-05-30T10:00:00.000Z'),
+      exercises: [
+        draftExercise({
+          id: 'ex-survivor',
+          exerciseDefinitionId: SECOND_EXERCISE_DEFINITION_ID,
+          name: 'Dumbbell Pullovers',
+          sets: [
+            { id: 's-keep', repsValue: '12', weightValue: '16' },
+            { id: 's-added', repsValue: '10', weightValue: '18' },
+          ],
+        }),
+      ],
+      now: new Date('2026-05-30T10:03:00.000Z'),
+    });
+
+    expect(liveExercises(mockActiveDatabase!).map((row) => ({ id: row.id, orderIndex: row.orderIndex }))).toEqual([
+      { id: 'ex-survivor', orderIndex: 0 },
+    ]);
+    const parkedAfterSecondSave = allExercises(mockActiveDatabase!).find((row) => row.id === 'ex-deleted');
+    expect(parkedAfterSecondSave?.deletedAt).not.toBeNull();
+    expect(parkedAfterSecondSave?.orderIndex).toBe(2_000_000);
+  });
+
+  it('heals a legacy exercise tombstone parked at 1_000_000 on the next save', async () => {
+    const store = createDrizzleSessionDraftStore();
+    await store.saveDraftGraph({
+      sessionId: SESSION_ID,
+      gymId: null,
+      status: 'active',
+      startedAt: new Date('2026-05-30T10:00:00.000Z'),
+      exercises: [
+        draftExercise({
+          id: 'ex-live',
+          exerciseDefinitionId: SECOND_EXERCISE_DEFINITION_ID,
+          name: 'Dumbbell Pullovers',
+          sets: [{ id: 's-live', repsValue: '12', weightValue: '16' }],
+        }),
+      ],
+      now: new Date('2026-05-30T10:01:00.000Z'),
+    });
+
+    // Simulate a device left with a pre-fix tombstone parked at SCRATCH_OFFSET (1_000_000).
+    mockActiveDatabase!
+      .insert(sessionExercises)
+      .values({
+        id: 'ex-legacy-tombstone',
+        sessionId: SESSION_ID,
+        exerciseDefinitionId: EXERCISE_DEFINITION_ID,
+        orderIndex: 1_000_000,
+        name: 'Bench Press',
+        deletedAt: new Date('2026-05-30T10:01:30.000Z'),
+      })
+      .run();
+
+    await store.saveDraftGraph({
+      sessionId: SESSION_ID,
+      gymId: null,
+      status: 'active',
+      startedAt: new Date('2026-05-30T10:00:00.000Z'),
+      exercises: [
+        draftExercise({
+          id: 'ex-live',
+          exerciseDefinitionId: SECOND_EXERCISE_DEFINITION_ID,
+          name: 'Dumbbell Pullovers',
+          sets: [{ id: 's-live', repsValue: '12', weightValue: '18' }],
+        }),
+      ],
+      now: new Date('2026-05-30T10:02:00.000Z'),
+    });
+
+    expect(liveExercises(mockActiveDatabase!).map((row) => ({ id: row.id, orderIndex: row.orderIndex }))).toEqual([
+      { id: 'ex-live', orderIndex: 0 },
+    ]);
+    const healed = allExercises(mockActiveDatabase!).find((row) => row.id === 'ex-legacy-tombstone');
+    expect(healed?.deletedAt).not.toBeNull();
+    expect(healed?.orderIndex).toBe(2_000_000);
+  });
 });

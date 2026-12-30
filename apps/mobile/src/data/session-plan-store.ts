@@ -84,8 +84,7 @@ export type PlanBlockGraph = {
   sets: PlanSetRow[];
 };
 
-const ORDER_INDEX_SCRATCH_OFFSET = 1_000_000;
-const ORDER_INDEX_TOMBSTONE_BASE = 2 * ORDER_INDEX_SCRATCH_OFFSET;
+const ORDER_INDEX_TOMBSTONE_BASE = 2_000_000;
 
 const mintPlanEntityId = (prefix: string) =>
   `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
@@ -123,6 +122,59 @@ const redensifyRowsInTransaction = (
 /** First slot above every row's `order_index` for one parent, tombstones included. */
 const liftBaseForRows = (rows: { orderIndex: number | null }[]): number =>
   rows.reduce((max, row) => Math.max(max, row.orderIndex ?? -1), -1) + 1;
+
+/** Scratch base strictly above both the tombstone band and every existing row. */
+const scratchBaseForRows = (rows: { orderIndex: number | null }[]): number =>
+  Math.max(ORDER_INDEX_TOMBSTONE_BASE + 1, liftBaseForRows(rows));
+
+const tombstoneDroppedPlanChildrenInTransaction = (
+  tx: Transaction,
+  input: {
+    existingExerciseRows: { id: string }[];
+    existingSetsByExerciseId: Map<string, { id: string }[]>;
+    keptExerciseIds: ReadonlySet<string>;
+    keptSetIdsByExerciseId: Map<string, Set<string>>;
+    now: Date;
+    localUpdatedAtMs: number;
+  },
+): void => {
+  let exerciseTombstoneCursor = ORDER_INDEX_TOMBSTONE_BASE;
+  input.existingExerciseRows.forEach((row) => {
+    if (input.keptExerciseIds.has(row.id)) return;
+    tx.update(sessionPlanExercises)
+      .set({
+        orderIndex: exerciseTombstoneCursor,
+        deletedAt: input.now,
+        lastModifiedBy: 'human',
+        localDirty: true,
+        localUpdatedAtMs: input.localUpdatedAtMs,
+        updatedAt: input.now,
+      })
+      .where(eq(sessionPlanExercises.id, row.id))
+      .run();
+    exerciseTombstoneCursor += 1;
+  });
+
+  for (const [exerciseId, sets] of input.existingSetsByExerciseId) {
+    const keptSetIds = input.keptSetIdsByExerciseId.get(exerciseId) ?? new Set<string>();
+    let setTombstoneCursor = ORDER_INDEX_TOMBSTONE_BASE;
+    sets.forEach((set) => {
+      if (keptSetIds.has(set.id)) return;
+      tx.update(sessionPlanSets)
+        .set({
+          orderIndex: setTombstoneCursor,
+          lastModifiedBy: 'human',
+          deletedAt: input.now,
+          localDirty: true,
+          localUpdatedAtMs: input.localUpdatedAtMs,
+          updatedAt: input.now,
+        })
+        .where(eq(sessionPlanSets.id, set.id))
+        .run();
+      setTombstoneCursor += 1;
+    });
+  }
+};
 
 /**
  * Writes one plan's exercise/set graph (create or whole-plan edit) inside the
@@ -212,16 +264,18 @@ const savePlanGraphInTransaction = (
     }
   }
 
-  existingExerciseRows.forEach((row) => {
+  const exerciseScratchBase = scratchBaseForRows(existingExerciseRows);
+  existingExerciseRows.forEach((row, index) => {
     tx.update(sessionPlanExercises)
-      .set({ orderIndex: row.orderIndex + ORDER_INDEX_SCRATCH_OFFSET })
+      .set({ orderIndex: exerciseScratchBase + index })
       .where(eq(sessionPlanExercises.id, row.id))
       .run();
   });
   for (const sets of existingSetsByExerciseId.values()) {
-    sets.forEach((set) => {
+    const setScratchBase = scratchBaseForRows(sets);
+    sets.forEach((set, index) => {
       tx.update(sessionPlanSets)
-        .set({ orderIndex: set.orderIndex + ORDER_INDEX_SCRATCH_OFFSET })
+        .set({ orderIndex: setScratchBase + index })
         .where(eq(sessionPlanSets.id, set.id))
         .run();
     });
@@ -229,10 +283,6 @@ const savePlanGraphInTransaction = (
 
   const keptExerciseIds = new Set<string>();
   const keptSetIdsByExerciseId = new Map<string, Set<string>>();
-  const maxExistingSetIndex = Array.from(existingSetsByExerciseId.values())
-    .flat()
-    .reduce((max, set) => Math.max(max, set.orderIndex), -1);
-  let setTombstoneCursor = Math.max(ORDER_INDEX_TOMBSTONE_BASE, maxExistingSetIndex + 1);
 
   input.exercises.forEach((exerciseInput, exerciseIndex) => {
     const requestedId = exerciseInput.id?.trim();
@@ -307,36 +357,14 @@ const savePlanGraphInTransaction = (
     keptSetIdsByExerciseId.set(exerciseId, keptSetIds);
   });
 
-  existingExerciseRows.forEach((row) => {
-    if (keptExerciseIds.has(row.id)) {
-      return;
-    }
-    tx.update(sessionPlanExercises)
-      .set({ deletedAt: now, lastModifiedBy: 'human', localDirty: true, localUpdatedAtMs, updatedAt: now })
-      .where(eq(sessionPlanExercises.id, row.id))
-      .run();
+  tombstoneDroppedPlanChildrenInTransaction(tx, {
+    existingExerciseRows,
+    existingSetsByExerciseId,
+    keptExerciseIds,
+    keptSetIdsByExerciseId,
+    now,
+    localUpdatedAtMs,
   });
-
-  for (const [exerciseId, sets] of existingSetsByExerciseId) {
-    const keptSetIds = keptSetIdsByExerciseId.get(exerciseId) ?? new Set<string>();
-    sets.forEach((set) => {
-      if (keptSetIds.has(set.id)) {
-        return;
-      }
-      tx.update(sessionPlanSets)
-        .set({
-          orderIndex: setTombstoneCursor,
-          lastModifiedBy: 'human',
-          deletedAt: now,
-          localDirty: true,
-          localUpdatedAtMs,
-          updatedAt: now,
-        })
-        .where(eq(sessionPlanSets.id, set.id))
-        .run();
-      setTombstoneCursor += 1;
-    });
-  }
 
   return planId;
 };
@@ -728,16 +756,16 @@ const savePlanExerciseGraph = async (input: { planExerciseId: string; exerciseDe
         .from(sessionPlanSets)
         .where(eq(sessionPlanSets.sessionPlanExerciseId, block.id))
         .all();
-      existingSetRows.forEach((row) => {
+      const setScratchBase = scratchBaseForRows(existingSetRows);
+      existingSetRows.forEach((row, index) => {
         tx.update(sessionPlanSets)
-          .set({ orderIndex: row.orderIndex + ORDER_INDEX_SCRATCH_OFFSET })
+          .set({ orderIndex: setScratchBase + index })
           .where(eq(sessionPlanSets.id, row.id))
           .run();
       });
 
       const keptSetIds = new Set<string>();
-      const maxExistingSetIndex = existingSetRows.reduce((max, row) => Math.max(max, row.orderIndex), -1);
-      let setTombstoneCursor = Math.max(ORDER_INDEX_TOMBSTONE_BASE, maxExistingSetIndex + 1);
+      let setTombstoneCursor = ORDER_INDEX_TOMBSTONE_BASE;
       input.sets.forEach((setInput, setIndex) => {
         const requestedSetId = setInput.id?.trim();
         const existingSet = requestedSetId
