@@ -583,16 +583,21 @@ type SessionGraphWriteTx = Pick<LocalDatabase, 'select' | 'insert' | 'update'>;
 // kept in the table with `deleted_at` set so the deletion pushes to the server
 // and survives a device reinstall, never hard-deleted. The local unique index
 // on `(parent, order_index)` is NOT partial, so a tombstone keeps occupying its
-// slot. To stop a surviving/new live row (which takes a position in `0..n-1`)
-// from colliding with a parked tombstone, every existing row is first shifted
-// into a high scratch band (`+SCRATCH_OFFSET`), then live rows are written back
-// down to their final positions. A set tombstone is then re-parked into a
-// strictly-higher band (`+TOMBSTONE_BASE`, allocated by an incrementing cursor)
-// so it cannot collide with a sibling tombstone still sitting at its
-// `SCRATCH_OFFSET + originalIndex` slot. All bands stay non-negative so the
-// `order_index >= 0` check holds, and well inside the integer range.
-const ORDER_INDEX_SCRATCH_OFFSET = 1_000_000;
-const ORDER_INDEX_TOMBSTONE_BASE = 2 * ORDER_INDEX_SCRATCH_OFFSET;
+// slot. To stop live rows (`0..n-1`) and tombstones (`ORDER_INDEX_TOMBSTONE_BASE+`)
+// from colliding — including when healing rows parked at legacy scratch slots —
+// every existing row is first lifted strictly above both `ORDER_INDEX_TOMBSTONE_BASE`
+// and the parent's current max `order_index`, then live rows are written back to
+// `0..n-1`, and every dropped row (exercise or set) is re-parked into
+// `ORDER_INDEX_TOMBSTONE_BASE+` in the same iteration order. All bands stay
+// non-negative so the `order_index >= 0` check holds, and well inside the
+// integer range.
+const ORDER_INDEX_TOMBSTONE_BASE = 2_000_000;
+
+const scratchBaseForRows = (rows: readonly { orderIndex: number }[]): number =>
+  Math.max(
+    ORDER_INDEX_TOMBSTONE_BASE + 1,
+    rows.reduce((max, row) => Math.max(max, row.orderIndex), -1) + 1,
+  );
 
 /** An open recorder may still hold a claim that lost during its latest sync. */
 const discardLostRoutineClaims = (tx: SessionGraphWriteTx, exercises: SessionDraftExerciseInput[]): SessionDraftExerciseInput[] => {
@@ -675,12 +680,6 @@ const replaceSessionExerciseGraph = (
           .all()
       : [];
   const existingSetsById = new Map(existingSetRows.map((row) => [row.id, row]));
-  const existingSetsByExerciseId = existingSetRows.reduce<Map<string, typeof existingSetRows>>((acc, row) => {
-    const current = acc.get(row.sessionExerciseId) ?? [];
-    current.push(row);
-    acc.set(row.sessionExerciseId, current);
-    return acc;
-  }, new Map<string, typeof existingSetRows>());
   const existingTagRows =
     existingExerciseIds.length > 0
       ? (tx
@@ -704,20 +703,22 @@ const replaceSessionExerciseGraph = (
     new Map<string, StoredSessionExerciseTagRecord[]>()
   );
 
-  // Pass 1: lift every currently-stored child row into the high scratch band
-  // so the final positions in `0..n-1` are free of collisions while we write
-  // the reconciled graph back. Tombstones that stay parked here keep a
-  // non-colliding, non-negative `order_index`.
+  // Pass 1: lift every currently-stored child row strictly above both the
+  // tombstone band and every existing `order_index`, so neither the live
+  // `0..n-1` writes nor Pass 2's re-park into `ORDER_INDEX_TOMBSTONE_BASE+`
+  // can collide with any row (including legacy tombstones parked at 1_000_000+).
   if (existingExerciseIds.length > 0) {
-    existingExerciseRows.forEach((row) => {
+    const exerciseScratchBase = scratchBaseForRows(existingExerciseRows);
+    existingExerciseRows.forEach((row, index) => {
       tx.update(sessionExercises)
-        .set({ orderIndex: row.orderIndex + ORDER_INDEX_SCRATCH_OFFSET })
+        .set({ orderIndex: exerciseScratchBase + index })
         .where(eq(sessionExercises.id, row.id))
         .run();
     });
-    existingSetRows.forEach((row) => {
+    const setScratchBase = scratchBaseForRows(existingSetRows);
+    existingSetRows.forEach((row, index) => {
       tx.update(exerciseSets)
-        .set({ orderIndex: row.orderIndex + ORDER_INDEX_SCRATCH_OFFSET })
+        .set({ orderIndex: setScratchBase + index })
         .where(eq(exerciseSets.id, row.id))
         .run();
     });
@@ -726,10 +727,6 @@ const replaceSessionExerciseGraph = (
   const keptExerciseIds = new Set<string>();
   const keptSetIdsByExerciseId = new Map<string, Set<string>>();
   const keptTagIdsByExerciseId = new Map<string, Set<string>>();
-  // Allocator for set-tombstone park slots, in a band strictly above every
-  // `SCRATCH_OFFSET + originalIndex` slot so re-parking one tombstone never
-  // lands on a sibling tombstone that has not been re-parked yet.
-  let tombstoneCursor = ORDER_INDEX_TOMBSTONE_BASE;
 
   exercises.forEach((exercise, exerciseIndex) => {
     const requestedId = exercise.id?.trim();
@@ -923,17 +920,19 @@ const replaceSessionExerciseGraph = (
     keptSetIdsByExerciseId.set(sessionExerciseId, keptSetIds);
   });
 
-  // Pass 2: tombstone every child row that was not reused.
-  //
-  // An exercise tombstone keeps its pass-1 `SCRATCH_OFFSET + originalIndex`
-  // slot: that band never overlaps the live `0..n-1` band, and distinct
-  // original indexes keep distinct slots, so no extra re-park is needed.
+  // Pass 2: tombstone every child row that was not reused, re-parking both
+  // exercises and sets into `ORDER_INDEX_TOMBSTONE_BASE+` in Pass-1 order.
+  // Because Pass 1 lifted row `i` to `scratchBase + i >= TOMBSTONE_BASE + 1 + i`,
+  // assigning `TOMBSTONE_BASE + k` (with `k <= i`) never collides with any live
+  // row, already-parked tombstone, or not-yet-processed row still in scratch.
+  let exerciseTombstoneCursor = ORDER_INDEX_TOMBSTONE_BASE;
   existingExerciseRows.forEach((row) => {
     if (keptExerciseIds.has(row.id)) {
       return;
     }
     tx.update(sessionExercises)
       .set({
+        orderIndex: exerciseTombstoneCursor,
         deletedAt: input.now,
         localDirty: true,
         localUpdatedAtMs: input.localUpdatedAtMs,
@@ -941,31 +940,25 @@ const replaceSessionExerciseGraph = (
       })
       .where(eq(sessionExercises.id, row.id))
       .run();
+    exerciseTombstoneCursor += 1;
   });
 
-  // A set tombstone IS re-parked into the strictly-higher tombstone band: a
-  // revived sibling may have just taken a `0..n-1` slot, and a sibling
-  // tombstone may still sit at its `SCRATCH_OFFSET + originalIndex` slot, so the
-  // fresh allocator value avoids both.
-  existingExerciseRows.forEach((exerciseRow) => {
-    const keptSetIds = keptSetIdsByExerciseId.get(exerciseRow.id) ?? new Set<string>();
-    const sets = existingSetsByExerciseId.get(exerciseRow.id) ?? [];
-    sets.forEach((setRow) => {
-      if (keptSetIds.has(setRow.id)) {
-        return;
-      }
-      tx.update(exerciseSets)
-        .set({
-          orderIndex: tombstoneCursor,
-          deletedAt: input.now,
-          localDirty: true,
-          localUpdatedAtMs: input.localUpdatedAtMs,
-          updatedAt: input.now,
-        })
-        .where(eq(exerciseSets.id, setRow.id))
-        .run();
-      tombstoneCursor += 1;
-    });
+  let setTombstoneCursor = ORDER_INDEX_TOMBSTONE_BASE;
+  existingSetRows.forEach((setRow) => {
+    if (keptSetIdsByExerciseId.get(setRow.sessionExerciseId)?.has(setRow.id)) {
+      return;
+    }
+    tx.update(exerciseSets)
+      .set({
+        orderIndex: setTombstoneCursor,
+        deletedAt: input.now,
+        localDirty: true,
+        localUpdatedAtMs: input.localUpdatedAtMs,
+        updatedAt: input.now,
+      })
+      .where(eq(exerciseSets.id, setRow.id))
+      .run();
+    setTombstoneCursor += 1;
   });
 
   existingExerciseRows.forEach((exerciseRow) => {

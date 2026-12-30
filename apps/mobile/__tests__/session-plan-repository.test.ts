@@ -588,4 +588,65 @@ describe('programme repository', () => {
     ).toBe(true);
     expect(plans.map((row) => row.scheduledFor)).toEqual([T0, T1]);
   });
+
+  it('re-parks tombstoned plan exercises into the tombstone band so subsequent saves do not collide', async () => {
+    const created = await planRepository.createPlan(
+      planDraft({
+        exercises: [
+          exercise({ exerciseDefinitionId: 'def-squat', name: 'Back Squat' }),
+          exercise({ exerciseDefinitionId: 'def-bench', name: 'Bench Press' }),
+        ],
+      }),
+      T0,
+    );
+    if (created.status !== 'saved') throw new Error(`unexpected ${JSON.stringify(created)}`);
+    const initial = await store.loadPlanGraph(created.id);
+    const survivor = initial!.exercises[1];
+
+    // Save 1: drop the first exercise so survivor moves to order_index 0.
+    await store.savePlanGraph(
+      {
+        planId: created.id,
+        gymId: null,
+        title: 'Heavy Day',
+        scheduledFor: null,
+        exercises: [
+          {
+            id: survivor.id,
+            exerciseDefinitionId: 'def-bench',
+            name: 'Bench Press',
+            sets: [{ id: survivor.sets[0].id, targetWeightValue: '80', targetReps: 5, targetSetType: null }],
+          },
+        ],
+      },
+      T1,
+    );
+
+    const droppedAfterFirstSave = blockRows().find((row) => row.id === initial!.exercises[0].id);
+    expect(droppedAfterFirstSave?.deletedAt).not.toBeNull();
+    expect(droppedAfterFirstSave?.orderIndex).toBe(2_000_000);
+
+    // Save 2: edit the survivor again — must not collide on (session_plan_id, order_index).
+    await store.savePlanGraph(
+      {
+        planId: created.id,
+        gymId: null,
+        title: 'Heavy Day',
+        scheduledFor: null,
+        exercises: [
+          {
+            id: survivor.id,
+            exerciseDefinitionId: 'def-bench',
+            name: 'Bench Press',
+            sets: [{ id: survivor.sets[0].id, targetWeightValue: '85', targetReps: 5, targetSetType: null }],
+          },
+        ],
+      },
+      new Date('2026-10-07T08:00:00.000Z'),
+    );
+
+    const droppedAfterSecondSave = blockRows().find((row) => row.id === initial!.exercises[0].id);
+    expect(droppedAfterSecondSave?.deletedAt).not.toBeNull();
+    expect(droppedAfterSecondSave?.orderIndex).toBe(2_000_000);
+  });
 });
